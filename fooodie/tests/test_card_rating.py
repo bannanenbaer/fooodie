@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""card.js: the five stars in the opened recipe – your last rating, changed or taken back there, and the average of all."""
+import unittest
+
+from tests.test_card_startup import NODE, run
+
+NODES = r"""
+const node = (tag, cls, text) => ({ tag, cls: cls || "", text: text || "", kids: [], attr: {}, style: {}, classList: { add() {} },
+  append(...x) { x.forEach((k) => { k.parent = this; }); this.kids.push(...x); }, setAttribute(k, v) { this.attr[k] = v; },
+  replaceChildren(...x) { this.kids = []; this.append(...x); }, addEventListener() {},
+  replaceWith(x) { x.parent = this.parent; this.parent.kids = this.parent.kids.map((k) => (k === this ? x : k)); },
+  remove() { this.parent.kids = this.parent.kids.filter((k) => k !== this); },
+  get children() { return this.kids; }, contains(x) { return all(this).includes(x); }, focus() { root.activeElement = this; },
+  querySelectorAll(s) { return all(this).filter((k) => k.cls.split(" ").includes(s.slice(1))); },
+  set textContent(v) { this.text = v; }, set className(v) { this.cls = v; } });
+const all = (n) => n.kids.flatMap((k) => [k, ...all(k)]);
+const root = node("root"); root.activeElement = null;
+const settle = async () => { for (let i = 0; i < 40; i++) await 0; };
+const stars = (n) => all(n).filter((k) => k.cls.startsWith("star") && k.tag === "button");
+const make = (may, answers) => {
+  const log = [];
+  const c = card({ _rcache: { 7: "kept" }, _rz: "kept", _dataState: "kept", shadowRoot: root, _el: node, _iso: () => "2026-12-23",
+    _message: (t) => log.push(t), _load() { log.push("load"); }, _run: async (f) => { try { return await f(); } catch { return null; } },
+    _button: (t, f, cls) => { const b = node("button", cls, t); b.press = f; return b; },
+    _api: async (p, d) => { log.push([p, d.date, d.stars]); await 0; const a = answers.shift(); if (!a) throw new Error("refused"); return a; } });
+  c.may = may; Object.defineProperty(c, "_may", { get: () => c.may });
+  return { c, log, kept: () => [c._rz, c._dataState, 7 in c._rcache] };
+};
+const look = (n) => all(n).filter((k) => k.cls === "small").map((k) => k.text).concat(stars(n).map((k) => k.text).join(""));
+const mine = { average: 3.5, count: 2, mine: { stars: 4, date: "2026-12-01" } };
+"""
+
+RATE = NODES + r"""
+const out = {};
+const show = (may, r) => { const x = make(may, []).c._rating(r); return x && look(x); };
+out.shown = [show(true, { id: 7, rating: mine }), show(true, { id: 7, rating: { average: 4, count: 1, mine: mine.mine } }),
+  show(true, { id: 7, rating: { average: null, count: 0, mine: null } }), show(false, { id: 7, rating: mine })];
+out.none = [show(false, { id: 7, rating: { average: null, count: 0, mine: null } }), show(true, { id: 7 }),
+  show(true, { rating: mine }), show(true, { id: 7, status: "preview", rating: mine })];
+const none = { average: null, count: 0, mine: null }, x = (average, count) => ({ average, count, mine: null });
+for (const [name, rating, taps, answers, away] of [
+  ["changed", mine, [2], [x(2.5, 2)]], ["taken back", mine, [4], [x(3, 1)]], ["first", none, [5], [x(5, 1)]], ["refused", mine, [2], []],
+  ["corrected at once", mine, [3, 1, 2], [x(3, 2), x(2.5, 2)]], ["no longer allowed", none, [5], [x(null, 0)], true],
+  ["given with two taps", none, [5, 5], [x(5, 1), x(null, 0)]], ["taken back with two taps", mine, [4, 4], [x(3, 1), x(3.5, 2)]]]) {
+  const { c, log, kept } = make(true, answers), r = { id: 7, rating }, other = { id: 8, rating: mine };
+  root.replaceChildren(); root.append(c._rating(r), c._rating(other));
+  const b = stars(root.kids[0]);
+  root.activeElement = null; if (name !== "first") b[taps[0] - 1].focus();
+  if (away) c.may = false;
+  taps.forEach((n) => { if (root.activeElement) b[n - 1].focus(); b[n - 1].press(); }); await settle();
+  const now = root.kids.length > 1 ? stars(root.kids[0]) : [];
+  out[name] = [log, root.kids.length > 1 ? look(root.kids[0]) : "gone", kept(), now.indexOf(root.activeElement),
+    now.map((k) => k.attr["aria-pressed"]).indexOf("true"), (r.rating.mine || {}).date || "", look(root.kids.at(-1)).at(-1)];
+}
+// taken back, then rated again: the same day, never an older one
+const { c, log } = make(true, [x(3, 1), x(4, 2)]);
+root.replaceChildren(); root.append(c._rating({ id: 7, rating: mine }));
+stars(root)[3].press(); await settle(); stars(root)[4].press(); await settle();
+out.again = log.filter((l) => Array.isArray(l));
+// given at the end of the cooking mode: the recipe below shows it
+root.replaceChildren(); const r = { id: 7, rating: mine }, m = make(true, [x(4.5, 3)]); let told = null;
+root.append(m.c._rating(r)); stars(m.c._stars(7, "2026-12-23", 0, (a) => { told = a.count; }))[4].press(); await settle();
+out.below = [look(root), r.rating.mine, told];
+// the end page of the cooking mode, drawn again after a rating (a step back and forth): what was given stays
+const done = { id: 7, rating: mine }, e = make(true, [{ average: 5, count: 3, mine: { stars: 5, date: "2026-12-23" } }]);
+const page = () => stars({ kids: [e.c._doneStars(done, null)] }), first = page();
+out.done = [first.map((k) => k.text).join("")]; first[4].press(); await settle(); out.done.push(page().map((k) => k.text).join(""));
+e.c._plan = { days: [{ date: "2026-12-20", my_stars: { 7: 2 } }] };
+out.done.push(stars({ kids: [e.c._doneStars(done, "2026-12-20")] }).map((k) => k.text).join(""));
+out.label = make(true, []).c._stars(7, "2026-12-23", 0).kids[2].attr["aria-label"];
+console.log(JSON.stringify(out));"""
+
+VIEW = NODES + r"""
+const { c } = make(true, []), box = node("div");
+Object.assign(c, { _imageBox: () => node("i"), _imageField: () => node("i"), _classification: () => node("i"), _filterTags: () => node("i"),
+  _myPreferences: async () => [], _portionsChoice: () => node("i"), _factor: () => 1, _notes: () => node("i") });
+c._recipeView(box, { id: 7, title: "Dal", ingredients: [], steps: [], rating: mine });
+console.log(JSON.stringify(all(box).filter((k) => k.cls === "row rate").map(look)));"""
+
+
+@unittest.skipUnless(NODE, "Node.js needed")
+class RatingInTheRecipe(unittest.TestCase):
+    def test_the_recipe_shows_it(self):
+        self.assertEqual(run(VIEW), [["Your rating", "Average: 3.5 ★ (2)", "★★★★☆"]])
+
+    def test_shown_changed_and_taken_back(self):
+        r = run(RATE)
+        self.assertEqual(r["shown"], [["Your rating", "Average: 3.5 ★ (2)", "★★★★☆"],
+                                      ["Your rating", "★★★★☆"],                        # only yours: the average would repeat it
+                                      ["Your rating", "☆☆☆☆☆"],
+                                      ["Average: 3.5 ★ (2)", ""]])                          # who may only look sees the average
+        self.assertEqual(r["none"], [None] * 4)            # nothing to show, an older server, not stored, a preview
+        gone, day, other = [None, None, False], "2026-12-01", "★★★★☆"        # lists are read again; another recipe stays as it is
+        self.assertEqual(r["changed"], [[["rating", day, 2], "2 ★ saved", "load"], ["Your rating", "Average: 2.5 ★ (2)", "★★☆☆☆"],
+                                        gone, 1, 1, day, other])
+        self.assertEqual(r["taken back"], [[["rating", day, 0], "Rating removed", "load"], ["Your rating", "Average: 3 ★ (1)", "☆☆☆☆☆"],
+                                           gone, 3, -1, day, other])
+        self.assertEqual(r["first"], [[["rating", "2026-12-23", 5], "5 ★ saved", "load"], ["Your rating", "★★★★★"], gone, -1, 4,
+                                      "2026-12-23", other])
+        self.assertEqual(r["refused"], [[["rating", day, 2]], ["Your rating", "Average: 3.5 ★ (2)", "★★★★☆"],
+                                        ["kept", "kept", True], 1, 3, day, other])
+        # taps while the first one is being saved: the last one counts
+        self.assertEqual(r["corrected at once"][0], [["rating", day, 3], ["rating", day, 2], "2 ★ saved", "load"])
+        self.assertEqual(r["corrected at once"][1], ["Your rating", "Average: 2.5 ★ (2)", "★★☆☆☆"])
+        self.assertEqual(r["corrected at once"][3], 1)                       # the focus stays on the star tapped last
+        self.assertEqual(r["no longer allowed"][1], "gone")
+        self.assertEqual(r["given with two taps"][0], [["rating", "2026-12-23", 5], "5 ★ saved", "load"])
+        self.assertEqual(r["taken back with two taps"][0], [["rating", day, 0], "Rating removed", "load"])
+        self.assertEqual(r["done"], ["☆☆☆☆☆", "★★★★★", "★★☆☆☆"])
+        self.assertEqual(r["again"], [["rating", day, 0], ["rating", day, 5]])
+        self.assertEqual(r["below"], [["Your rating", "Average: 4.5 ★ (3)", "★★★★★"], {"stars": 5, "date": "2026-12-23"}, 3])
+        self.assertEqual(r["label"], "3 of 5 stars")
+
+
+if __name__ == "__main__":
+    unittest.main()
