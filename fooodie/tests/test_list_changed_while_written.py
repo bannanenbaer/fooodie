@@ -89,6 +89,8 @@ class ChangedMeanwhile(Writing):
             return "ignore"
         todo = Todo("Brot", "Ingwer").on("add_item", 3, lambda t: t.rename("Ingwer", "Ingwer (Bio)")).on("remove_item", 1, gone)
         self.assertEqual(sorted(self.write(todo, ["Eier", "Ingwer", "Brot"], seconds=1)), ["Brot", "Eier", "Ingwer"])
+        todo.rename("Ingwer", "Ingwer (Bio)")                                       # the one that stayed gets words now
+        self.assertEqual(sorted(self.write(todo, ["Brot"])), ["Brot", "Ingwer (Bio)"])
 
     def test_another_one_is_changed_while_the_first_goes(self):
         # taking the second ginger off takes a while: what someone does to the bread in it counts as well
@@ -102,7 +104,10 @@ class ChangedMeanwhile(Writing):
         for what, left in ((deleted, ["Brot"]), (lambda t: t.rename("Brot", "Kuchen", last=True), ["Brot", "Kuchen"]),
                            (lambda t: t.rename("Brot", "Kuchen"), ["Brot", "Kuchen"]),
                            (lambda t: t.rename("Brot", "Brot (Bio)"), ["Brot", "Brot (Bio)"])):
-            self.assertEqual(sorted(self.write(first(what), ["Brot", "Eier", "Ingwer"], seconds=1)), sorted([*left, "Eier", "Ingwer (Bio)"]))
+            todo = first(what)
+            self.assertEqual(sorted(self.write(todo, ["Brot", "Eier", "Ingwer"], seconds=1)), sorted([*left, "Eier", "Ingwer (Bio)"]))
+        # words given to it just then stay through the next fill as well (CodeRabbit)
+        self.assertEqual(sorted(self.write(todo, ["Brot"])), ["Brot", "Brot (Bio)", "Ingwer (Bio)"])
 
     def test_the_list_does_not_answer(self):
         # looking at both fails, is empty, or the other one cannot be ticked off: twice rather than gone
@@ -209,7 +214,7 @@ class OwnWords(Writing):
 
     def test_what_the_app_remembers(self):
         self.write(Todo("Brot"), ["Brot"])
-        self.assertEqual(list(ha._written("todo.e").values()), ["Brot"])
+        self.assertEqual(ha._written("todo.e"), {"old0": "Brot", "new1": "Brot"})        # also the one that went
         self.assertEqual(ha._written("todo.other"), {})
         db.run("UPDATE remembered SET value='{' WHERE name='list_written'")
         self.assertEqual(ha._written("todo.e"), {})

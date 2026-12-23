@@ -693,9 +693,9 @@ class _Write:
         return off
 
     def known(self):
-        """The entries of the app with their texts, for _written: its own, and old ones someone changed meanwhile."""
-        return ({u: s for u, s in self.holds.items() if u in self.seen}
-                | {u: s for u, s in self.before.items() if u not in self.holds and self.seen.get(u, s) != s})
+        """The entries of the app with their texts, for _written: the new ones and the old ones. Also those that are gone
+        by now: which of them stay is only known after the last look, and one that is gone is never asked for (CodeRabbit)."""
+        return self.before | self.holds
 
     def outdated(self):
         """The old entries to take off (uid -> text): those that stand for no new one. One ticked off, deleted or edited
