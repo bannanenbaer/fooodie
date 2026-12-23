@@ -115,6 +115,17 @@ class ChangedMeanwhile(Writing):
             todo = Todo("Brot", "Ingwer").on("add_item", 3, lambda t: t.tick("Ingwer")).on("update_item", 1, lambda t, x=text: t.rename("Brot", x))
             self.assertEqual(sorted(self.write(todo, ["Eier", "Ingwer", "Brot"])), sorted(["Brot", "Eier", text]))
 
+    def test_changed_while_a_write_that_fails(self):
+        # ticked off, the old one or the new one: it does not come back with the list as it was
+        for uid in ("old1", "new2"):
+            todo = Todo("Brot", "Ingwer").on("add_item", 3, lambda t, x=uid: t.tick("Ingwer", x)).on("add_item", 4, "refuse")
+            self.assertEqual(self.write(todo, ["Eier", "Ingwer", "Brot", "Salz"], RuntimeError), ["Brot"])
+        def deleted(todo):
+            todo.items = [e for e in todo.items if e["uid"] != "old1"]
+        for what, left in ((deleted, ["Brot", "Ingwer"]), (lambda t: t.rename("Ingwer", "Ingwer (Bio)"), ["Brot", "Ingwer (Bio)"])):
+            todo = Todo("Brot", "Ingwer").on("add_item", 3, what).on("add_item", 4, "refuse")
+            self.assertEqual(sorted(self.write(todo, ["Eier", "Ingwer", "Brot", "Salz"], RuntimeError)), left)
+
     def test_nothing_goes_unseen(self):
         # not to be read before the removal: waited for, and without an answer both stay
         todo = Todo("Salz").on("get_items", 5, "refuse").on("get_items", 6, "empty")
@@ -262,6 +273,11 @@ class OwnWords(Writing):
             with mock.patch.object(ha, "call_service", todo):
                 ha.tidy("todo.e")
             self.assertEqual(todo.names(), ["3 Eier", "Brot", *theirs])
+
+    def test_one_that_turns_up_late_beside_theirs(self):
+        unsure = [["Ingwer", False, {"a": "Ingwer (Bio)", "b": "Brot"}, 0, True]]
+        for own, twin in ((["a"], False), ([], True)):
+            self.assertEqual(ha._shown_late(unsure, [{"uid": "new", "summary": "Ingwer"}], True, own), {"new": ["Ingwer", None, twin]})
 
     def test_a_leftover_beside_theirs_is_not_forgotten(self):
         # no meal brings ginger any more, and it cannot be taken off: tried again until it is gone (CodeRabbit)

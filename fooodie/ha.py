@@ -736,6 +736,9 @@ class _Write:
         self._new_ones(now, lambda _t, _stored: False)
         self.seen = every = now
         doubles = self._doubles(now)
+        if there is not None:            # a tick or new words on one of the two count for the other one here, too (review)
+            twice = self.settle()
+            now = self.seen | twice
         # edited by someone since: stays – a sum has not got its new text yet, so whoever wrote that one, it is theirs (Copilot)
         now = {u: s for u, s in now.items() if s == self.summed.get(u, self.holds.get(u))}
         back = {u: self.was[u] for u in self.summed if u in now and u not in self.ours}
