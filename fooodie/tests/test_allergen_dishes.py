@@ -97,6 +97,57 @@ HARMLESS = (
     "agua caliente / forno caldo / Vet de muffinvorm in.; koekkruiden")
 
 
+# 2026-12-23, ready-made products and seasonings: the short word on its own and in the usual compounds must warn …
+COMPOUNDS = {
+    "milk soy": "Dunkle Kuvertüre; Schoko-Drops; Zartbitterkuvertüre; Kuchenglasur; Schokoglasur; Schokodrops; "
+                "Schokostreusel / white couverture / couverture noire / "
+                "cobertura negra / copertura fondente / 200 g pure couverture",
+    "celery": "400 ml Fond; Putenfond; Fond angießen; Bratenfond; Wildfond; Lammfond; Geflügelfond; Kalbsfond; Rindfleischfond; Fischfond; Soßenfond; "
+              "Knochenbrühe; "
+              "Demi-glace / veal stock; fish stock; bone broth / fond brun; le fond de veau; fonds de volaille; au fond de veau; "
+              "dans le fond de veau; un fond de veau; fumet de poisson / "
+              "fondo de ave; caldo de pescado / fondo bruno; fumetto di pesce / visfond; kalfsfond; visbouillon",
+    "gluten celery": "Reh- oder Kalbssoße; Wildsauce; Jägersoße; dunkle Soße; "
+                     "Kalbsjus / brown sauce / sauce brune / salsa de carne / sugo d'arrosto / bruine saus",
+    "celery mustard": "4 Bratwürste; Currysoße; Curryketchup; Käsekrainer; Leberwurst; Fleischwurst; Currywurst; Wurstsalat; Wiener; "
+                      "4 Wiener Würstchen; Frankfurter; Krakauer; Mettenden; "
+                      "Lyoner; Leberkäse; "
+                      "Salami; Sucuk; Curry; 1 EL Currypulver; Purple Curry; Hot Dog / pork sausages; pepperoni; kielbasa; curry powder / "
+                      "saucisses de Strasbourg; saucisson sec; merguez; andouillette; boudin noir; poudre de curry / salchichas; chorizo; morcilla; "
+                      "curry en polvo / "
+                      "salsiccia; salame Milano; mortadella; würstel; curry in polvere / rookworst; knakworstjes; frikandel; kerriepoeder",
+    "crustaceans shellfish celery mustard": "Thai-Currypaste; rote Currypaste; "
+                                            "1 EL Currypaste (gelb) / red curry paste / pâte de curry / pasta de curry / pasta di curry / "
+                                            "rode currypasta",
+    "peanuts nuts sesame": "Mole; Mole (mexikanisches Gewürz); Mole-Soße / mole poblano / pollo con mole",
+    "gluten": "Röstzwiebeln; 2 EL Röstzwiebel / crispy fried onions / oignons frits / cebolla crujiente / cipolle fritte / gebakken uitjes",
+    "gluten soy": "Gochujang; 100 g Gochujang-Paste / Korean chili paste",
+    "mustard": "BBQ-Soße; BBQ Sauce; Barbecuesauce; Gewürzgurken; Gewürzgurkenscheiben; 6 Cornichons; Salz-Dillgurken; Essiggurken; "
+               "saure Gurken / barbecue sauce; gherkins; "
+               "1 dill pickle; pickles; 1 pickle / sauce barbecue; cornichons / salsa barbacoa; pepinillos / salsa barbecue; cetriolini / barbecuesaus; "
+               "augurken",
+}
+# … and what only holds its letters must not
+LOOK_ALIKES = {
+    "peanuts nuts sesame": "Guacamole; 200 g Guacamole; Kamole; guacamole / molecular / molejas",
+    "celery": "Fondue; Fonduefleisch; Rinderfondue; Gemüsefondue; Fleischfondue; Käsefondue; Fondant; Rollfondant; Tortenfondant; Überbrühen; "
+              "Gurkenfond / fond of garlic; "
+              "chocolate fondant; stockpot / Étaler au fond du moule.; dans le fond du plat; au fond d'une casserole; fond de tarte; fonds d'artichauts; "
+              ""
+              "fromage fondu / a fuego lento hasta el fondo / nel fondo della padella / bodem",
+    "milk soy": "Zuckerguss; Zuckerglasur; Puderzuckerglasur; Zitronenglasur; Glasur / sugar icing; "
+                "ham glaze / glaçage au sucre / glaseado de azúcar / glassa di zucchero / "
+                "suikerglazuur",
+    "celery mustard": "Wiener Schnitzel; Wiener Grießler; Frankfurter Kranz; Wurstkraut; würzt; Peperoni; Curryblätter; Salamander / curry leaves; "
+                      "peperoncini / feuilles de curry / "
+                      "hojas de curry / peperoni rossi / kerrieblaadjes; patate; boter / salame al cioccolato",
+    "crustaceans shellfish": "3 EL rote vegane Thai-Curry -Paste; vegane Currypaste; Currypulver; Tomatenpaste / vegan curry paste; tomato paste",
+    "gluten": "Zwiebeln; geröstete Zwiebeln; rote Zwiebel / fried rice; onions / oignons / cebolla dorada / cipolla rossa / uien",
+    "mustard": "Salatgurke; Gurke; Einlegegurken; Barbecue; Grillfleisch / cucumber; Pickle the onions.; Pickle for 20 minutes.; "
+               "barbecue / concombre / pepino / cetriolo / komkommer",
+}
+
+
 def parts(text):
     return [p.strip() for p in text.replace(" / ", "; ").split(";")]
 
@@ -118,6 +169,35 @@ class Dishes(unittest.TestCase):
     def test_tools_and_spices_do_not_count(self):
         found = [(line, k) for line in parts(HARMLESS) for k, g in allergens.GROUPS.items() if g.in_step(line)]
         self.assertEqual(found, [])
+
+    def test_products_and_seasonings_warn(self):
+        missing = [(line, key, how) for keys, text in COMPOUNDS.items() for line in parts(text) for key in keys.split()
+                   for how, found in (("line", allergens.GROUPS[key].hits(line)), ("step", allergens.GROUPS[key].in_step("Dazu %s servieren." % line)))
+                   if not found]
+        self.assertEqual(missing, [])
+
+    def test_what_only_holds_the_letters_does_not_warn(self):
+        found = [(line, key) for keys, text in LOOK_ALIKES.items() for line in parts(text) for key in keys.split()
+                 if allergens.GROUPS[key].hits(line) or allergens.GROUPS[key].in_step(line)]
+        self.assertEqual(found, [])
+
+    def test_the_bottom_and_the_stock_in_a_step(self):
+        # (review: an exclusion for the bottom of a mould must not hide the stock)
+        celery = allergens.GROUPS["celery"]
+        for step in ("Mettre au fond de veau les légumes.", "Verser au fond de veau", "Couvrir le fond de volaille et laisser cuire.",
+                     "Garnir le fond de veau de carottes.", "Mouiller avec le fond brun.", "Mouiller avec le fond de volailles.",
+                     "Den Fond angießen.", "Mit Fond ablöschen."):
+            self.assertTrue(celery.in_step(step), step)
+            self.assertTrue(celery.hits(step), step)
+        for step in ("Chemiser le fond du moule de papier.", "Déposer les pommes dans le fond du moule.", "dans le fond d'un moule à tarte",
+                     "Verser le caramel au fond du moule.", "Mélanger à fond.", "Mettre un fond d'eau dans la casserole.", "Gratter le fond",
+                     "Beurrez le fond et les bords", "Couvrir le fond."):
+            self.assertFalse(celery.in_step(step), step)
+
+    def test_a_look_alike_keeps_its_own_allergens(self):
+        for line, key in (("Käsefondue", "milk"), ("Wiener Schnitzel", "gluten"), ("Wiener Schnitzel", "eggs"), ("Frankfurter Kranz", "nuts"),
+                          ("salame al cioccolato", "milk"), ("Schokoladenglasur", "soy"), ("Käsefondue mit Bratenfond", "celery")):
+            self.assertTrue(allergens.GROUPS[key].hits(line), (line, key))
 
     def test_words_next_to_a_dish(self):
         for text, key in (("Press the sandwich together.", "gluten"), ("Cut the sandwich the long way.", "gluten"), ("200 g de boulgour", "gluten"),

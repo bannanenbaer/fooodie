@@ -94,6 +94,50 @@ DISHES = (
                "|caldo de verdura|caldo de pollo|caldo de carne|cubito de caldo|cubitos de caldo|pastilla de caldo|=brodo|dado vegetale"
                "|dado da brodo|bolognese|bolonesa|bolognaise|waldorf|fond de veau|fond de volaille|kalbsfond|rinderfond|gemusefond|geflugelfond"),
     ("nuts eggs", "waldorf"),
+    # ready-made products and seasonings: what is often in them, not in every one – in doubt they warn
+    ("milk soy", "schoko drops|schoko tropfen|schoko raspel|schoko chip|schoko streusel|schoko glasur|kuchen glasur|kakao glasur|schokostuck|"
+                 "kuverture|=couverture|=couvertures|kuchenglasur|kakaoglasur|fettglasur|schokoglasur|schokodrops|schokotropfen|schokostreusel"
+                 "|schokoraspel|schokochip|choco chip|choc chip|cobertura negra|cobertura blanca|cobertura para fundir|copertura fondente"
+                 "|copertura al latte|copertura bianca"),
+    ("celery", "putenfond|schweinefond|kaninchenfond|tomatenfond|eendenfond|varkensfond|paddenstoelenfond|fondo di vitello|fondo di manzo|"
+               "fondo vegetale|pork stock|duck stock|hot stock|=broth|"
+               "=fond|=fonds|bratenfond|wildfond|rindfleischfond|fleischfond|lammfond|fischfond|gansefond|entenfond|huhnerfond|hahnchenfond|pilzfond"
+               "|krustentierfond|hummerfond|spargelfond|suppenfond|knochenfond|schmorfond|sossenfond|saucenfond|rehfond|hirschfond|ochsenfond|hasenfond"
+               "|visfond|kalfsfond|kippenfond|groentefond|runderfond|gevogeltefond|lamsfond|wildbruhe|lammbruhe|pilzbruhe|knochenbruhe|fischbruhe"
+               "|entenbruhe|gansebruhe|kraftbruhe|suppenbruhe|fleischbouillon|huhnerbouillon|rinderbouillon|kalbsbouillon|fischbouillon|visbouillon"
+               "|kalfsbouillon|demi glace|demiglace|court bouillon|lamb stock|veal stock|fish stock|turkey stock|mushroom stock|bone broth|lamb broth"
+               "|veal broth|fish broth|turkey broth|mushroom broth|meat stock|meat broth|fumet de poisson|fumet de pescado|fumetto di pesce"
+               "|fondo de ave|fondo de carne|fondo de ternera|fondo de pollo|fondo de verdura|fondo de pescado|fondo oscuro|fondo bruno"
+               "|caldo de pescado|caldo de ternera|caldo de ave|caldo vegetal"),
+    ("gluten celery", "lammjus|entenjus|jagersaus|vleessaus|runderjus|"
+                      "kalbssosse|kalbssauce|rehsosse|rehsauce|wildsosse|wildsauce|rindersosse|rindersauce|jagersosse|jagersauce|braune sosse"
+                      "|braune sauce|dunkle sosse|dunkle sauce|sossenpulver|saucenpulver|bratenjus|kalbsjus|rinderjus|wildjus|sauce brune"
+                      "|sauce espagnole|jus de viande|jus de veau|brown sauce|salsa de carne|salsa de asado|sugo d arrosto|salsa bruna|bruine saus"
+                      "|vleesjus|braadjus"),
+    ("celery mustard", "perrito caliente|perritos calientes|saucijs|saucijz|kasekrainer|=krainer|"
+                       "wurst|=wiener|=wieners|=wienerle|frankfurter|krakauer|cabanossi|kabanos|mettende|=lyoner|leberkas|fleischkas|salami|=sucuk"
+                       "|=sujuk|salsicc|chorizo|merguez|mortadel|landjager|pfefferbeisser|debreziner|cervela|=bierschinken|=knacker|=hot dog|=hot dogs"
+                       "|hotdog|sausage|pepperoni|kielbasa|andouill|chipolata|=bangers|saucisse|saucisson|boudin|salchich|morcilla|longaniza|butifarra"
+                       "|=fuet|sobrasada|salame|cotechino|zampone|nduja|soppressat|luganega|worst|frikandel"),
+    ("celery mustard", "=curries|currysosse|currysauce|curryketchup|currysaus|kerriesaus|"
+                       "=curry|=currys|currypulver|currygewurz|currymischung|=kerrie|kerriepoeder|currypoeder|currykruiden"),
+    ("crustaceans celery mustard", "pates de curry|curry pastes|"
+                                   "currypaste|curry paste|pate de curry|pasta de curry|pasta di curry|currypasta|curry pasta|kerriepasta"),
+    ("peanuts nuts sesame", "=mole|molesosse|molesauce|molepaste"),
+    ("gluten", "rost zwiebel|"
+               "rostzwiebel|crispy onion|crispy fried onion|french fried onion|crispy shallot|oignons frits|oignons croustillants|cebolla crujiente"
+               "|cebolla frita crujiente|cipolla croccante|cipolle croccanti|cipolle fritte|gebakken uitjes|gefrituurde uitjes|krokante uitjes"),
+    ("gluten soy", "korean chile paste|korean red pepper paste|"
+                   "gochujang|gochuchang|kochujang|ssamjang|koreanische chilipaste|korean chili paste|korean chilli paste|pate de piment coreenne"
+                   "|pasta de chile coreana|pasta di peperoncino coreana|koreaanse chilipasta"),
+    ("mustard", "sauces barbecue|salsas barbacoa|"
+                "bbq sauce|bbq sosse|bbqsauce|bbqsosse|bbq saus|bbqsaus|barbecuesauce|barbecuesosse|barbecuesaus|barbecue sauce|barbecue sosse"
+                "|barbecue saus|barbeque sauce|barbeque sosse|sauce barbecue|sauce bbq|salsa barbacoa|salsa de barbacoa|salsa barbecue|salsa bbq"
+                "|grillsauce|grillsosse"),
+    ("mustard", "cetrioli sottaceto|cetriolo sottaceto|"
+                "gewurzgurk|cornichon|dillgurk|essiggurk|salzgurk|saure gurke|sauren gurke|saurer gurke|delikatessgurk|burgergurk|spreewaldgurk"
+                "|spreewalder gurke|eingelegte gurke|gherkin|=pickle|=pickles|pickled cucumber|concombre marine|concombres marines|pepinillo"
+                "|pepino encurtido|pepinos encurtidos|cetriolin|cetriolo sott aceto|cetrioli sott aceto|augurk"),
     # desserts and sweets
     ("eggs milk", "=flan|=flans|creme brulee|creme caramel|crema catalana|creme anglaise|vanillesauce|vanillesosse|natillas|mousse au chocolat"
                   "|chocolate mousse|chocolademousse|mousse de chocolate|mousse di cioccolato|mousse al cioccolato|schokomousse|=ice cream"
@@ -141,6 +185,16 @@ NOT_THE_DISH = {
 
 # the same for one group only: a base for a pizza holds no cheese, a pasta sheet no milk, German Nougat no egg
 _BABA: dict[str, tuple[str, ...]] = {"baba ganoush is an aubergine dip, no baba au rhum": ("baba ganoush", "baba ghanoush", "baba ganous")}
+# a name that only looks like a sausage or a curry spice: a schnitzel, a cake, a sweet, the leaves of the curry tree
+_NO_SAUSAGE: dict[str, tuple[str, ...]] = {
+    "Viennese dishes, flour and coffee, a cake, a green sauce, sweets of chocolate and marjoram are no sausage; the worst": (
+        "wiener schnitzel", "schnitzel wiener art", "wiener art", "wiener backhendl", "wiener griessler", "wiener kaffee",
+        "wiener kalbsschnitzel", "wiener gulasch", "wiener apfelstrudel", "wiener boden", "frankfurter sosse",
+        "frankfurter kranz", "frankfurter grune sosse", "salame al cioccolato",
+        "salame di cioccolato", "saucisson au chocolat", "salchichon de chocolate", "wurstkraut", "the worst", "at worst", "worst case"),
+    "curry leaves are the leaves of a tree": (
+        "curry leaf", "curry leaves", "curryblatt", "curryblatter", "feuille de curry", "feuilles de curry", "hoja de curry", "hojas de curry",
+        "foglie di curry", "kerrieblad", "kerrieblaadjes")}
 NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
     "gluten": _BABA,
     "milk": {**_BABA, "dough, flour and sheets for a dish": (
@@ -148,6 +202,16 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
         "impasto per pizza", "pizzadeeg", "pizzabodem", "pizzastufe", "lasagneplatte", "lasagneblatter", "lasagne sheet", "lasagna sheet",
         "lasagnebladen", "lasagnenudel", "feuilles de lasagne", "placas de lasana", "cannelloni rohre", "cannelloni rohrchen", "cannellonirohre",
         "cannellonirohrchen")},
+    "celery": {**_NO_SAUSAGE, "fondue and fondant are no stock": ("*fondue*", "*fondant*"),
+               "French fond is a bottom or a pastry case, too (in a step: allergens.NOT_FOOD)": (
+                   "fond du", "fond d un", "fond d une", "fond de la", "fond des", "fond d eau", "fond d huile", "fond de tarte", "fonds de tarte",
+                   "fond de tartelette", "fonds de tartelette", "fond de pate", "fonds de pate", "fond de biscuit", "fond precuit",
+                   "fond d artichaut", "fonds d artichaut", "fond of")},
+    "mustard": {**_NO_SAUSAGE, "to pickle is a verb": ("pickle the", "to pickle", "pickle for", "pickle overnight")},
+    "crustaceans": {"a vegan curry paste has no shrimps": (
+        "vegane currypaste", "vegane curry paste", "vegane thai curry paste", "vegane thai currypaste", "vegane rote currypaste", "vegane rote curry paste",
+        "vegane grune currypaste", "vegane gelbe currypaste", "vegan curry paste", "vegan thai curry paste", "vegan red curry paste", "vegan green curry paste",
+        "pate de curry vegane", "pate de curry vegan", "pasta de curry vegana", "pasta di curry vegana", "vegan currypasta", "vegan rode currypasta")},
     "eggs": {**_BABA, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
 }
 

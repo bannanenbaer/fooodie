@@ -88,6 +88,9 @@ NOT_FOOD = " (?:" + "|".join((
     "|een|hete|warme|droge|koude|grote|ruime|kleine|diepe|brede|zware|dezelfde|(?:in|uit|van|naar|op|met|haal|verwarm|verhit|zet|schud|laat"
     "|neem|roer|vet|leg|plaats) de)"
     " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de|con|dulce|rustico) )",
+    # the bottom of a mould (“beurrer le fond”), at full power (“à fond”) – not the stock “le fond de veau”
+    "(?:le|au|un|a|son|votre) fond(?! (?:de (?:veaux?|volailles?|boeuf|gibiers?|legumes?|poissons?|canards?|agneaux?"
+    "|porc|champignons?|crustaces|homards?|viandes?)|brun|blanc|clair) )",
     "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
 )) + ")(?= )"
 _not_food = re.compile(NOT_FOOD)
