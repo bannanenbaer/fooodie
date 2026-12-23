@@ -67,14 +67,16 @@ _MINCE = r"(?<!ge)hack(?!e|t)|hackepeter|\bgehacktes\b(?! \w)|(?<!fijn )(?<!grof
 _ANIMALS = [(re.compile(r"\b(?:%s)\b" % en, re.I), re.compile(words, re.I), group) for en, words, group in (
     (r"chickens?", r"(?<!reb)huhn|(?<!reb)hühn|hähn|hendl|geflügel|poulard|chicken|\bhen\b|poulet|poule\b|pollo|gallina|\bkip(?!fer|fler)|kippen", None),
     (r"turkeys?", r"\bpute|puten|truthahn|turkey|dinde|pavo\b|tacchin|kalkoen", None),
-    (r"ducks?|goose|geese", r"\bente\b|\benten|(?:flug|wild|bauern|barbarie)-?ente|(?<!w)(?:pekingente|gans\b)|gänse|\bduck|goose|canard|magret|"
+    (r"ducks?|goose|geese|foie gras", r"\bente\b|\benten|(?:flug|wild|bauern|barbarie)-?ente|(?<!w)(?:pekingente|gans\b)|gänse|foie gras|\bduck|goose|"
+     r"canard|magret|"
     r"\boie\b|pato\b|anatra|\beend", None),
     (r"beef|steaks?|veal|oxtails?|brisket|sirloin|pastrami", r"rind(?!en?\b)|kalb|tafelspitz|suppenfleisch|"
      r"wiener schnitzel|macinato di manzo|bresaola|pastrami|filet mignon|entrec[oô]te|"
      r"brisket|sirloin|(?<!biskuit)roulade|steak|ochsen|sauerbraten|" + _MINCE + r"|gulasch|beef|veal|"
      r"b(?:œ|oe)uf|veau|ternera|vaca|\bres\b|manzo|vitello|bovin|\brund(?:er|vle|sg|sl)|kalf|carne|viande", None),
     (r"pork|bacon|ham|hams|gammon|sausages?|salami|chorizo|prosciutto|pancetta|pepperoni|lardons?|frankfurters?|bratwursts?|mortadella",
-     r"schwein|speck|schinken|wurst|würst|\b(?:wiener|frankfurter)(?= *(?:$|[,(\n]|in |mit |und |oder ))|mortadella|cabanoss|merguez|\bschnitzel|\bkotelett|"
+     r"schwein|speck|schinken|wurst|würst|\b(?:wiener|frankfurter)(?= *(?:$|[,(\n]|in |mit |und |oder ))|mortadella|cabanoss|merguez|"
+     r"(?<!wiener )\bschnitzel|\bkotelett|"
      r"mettend|lyoner|salami|kassler|"
      r"rippchen|spare ?ribs|eisbein|\bhaxe|nackensteak|(?<!chile )(?<!chiles )(?<!chili )(?<!chilis )serrano(?!s|[ -]?(?:chil|pepper))|costilla|\blomo\b|"
      r"kasseler|" + _MINCE + r"|bauch|pork|bacon|\bhams?\b|sausage|porc|lard(?:on|o)|poitrine fum|jambon|sauciss|cerdo|jam[oó]n|chorizo|salchich|"
@@ -91,12 +93,13 @@ _ANIMALS = [(re.compile(r"\b(?:%s)\b" % en, re.I), re.compile(words, re.I), grou
     (r"shrimps?|prawns?|crabs?|lobsters?|mussels?|clams?|squid|seafood|scallops?|octopus|calamari|oysters?(?! (?:mushroom|sauce))|langoustines?|"
      r"crayfish|shellfish|cuttlefish", r"meeresfr|seafood", "shellfish"),
     # the last one: words for any of them, fine once the recipe has meat or fish of whatever kind
-    (r"meat|meats|meatballs?|minced? meat|ground meat|mince(?! pies?)|poultry|cutlets?|schnitzels?|kebabs?|ribs(?! of)|liver|hot dogs?(?! (?:buns?|rolls?))",
+    (r"meat|meats|meatballs?|minced? meat|ground meat|mince(?! pies?)|poultry|cutlets?|schnitzels?|(?<!vegetable )kebabs?|(?<!celery )ribs(?! of)|"
+     r"jerky|cold cuts|liver|hot dogs?(?! (?:buns?|rolls?))",
      r"schnitzel|kotelett|geschnetzelt|leber\b|leberk[äan]|\bliver|kebab|döner|gyros|cutlet|chuleta|escalope|cotolett|"
      r"fleisch|(?<!an)(?<!aus)(?<!ge)(?<!zum )(?<!zu )braten|meat|viande|carne|vlees|frikadell|bulett|"
      r"boulett|" + _MINCE, None))]
 # other dishes an AI likes to put beside the one it is about: only if the recipe speaks of one
-_OTHER = re.compile(r"\b(cake|biscuit|cookie|pie|tart|muffin|soup|salad|bread|pizza|pancake|burger|fries|sandwich)(?:e?s)?\b", re.I)
+_OTHER = re.compile(r"\b(cake|biscuit|cookie|pie|tart|muffin|soup|salad|bread|pizza|pancake|burger|(?<!stir-)(?<!stir )fries|sandwich)(?:e?s)?\b", re.I)
 _OF_ITS_OWN = {k: re.compile(w, re.I) for k, w in {
     "cake": r"kuchen|torte|cake|brownie|gugelhupf|biskuit|bizcocho|\btarta|g[âa]teau|pastel|\btorta|taart|tiramis",
     "biscuit": r"biskuit|biscuit|keks|plätzchen|gebäck|cookie|biscott|galleta|koek|savoiardi|spekul|kipferl|zimtstern|lebkuchen|cantucci|scone",
@@ -104,9 +107,10 @@ _OF_ITS_OWN = {k: re.compile(w, re.I) for k, w in {
     "pie": r"\bpie|apfelkuchen|tarte|taart|crostata|pastete|tourte|\bpot pie", "tart": r"tart|quiche|crostata|flammkuchen|zwiebelkuchen|\btorta|taart",
     "muffin": r"muffin|cupcake", "soup": r"suppe|soup|zuppa|sopa|potage|soep|eintopf|velouté|gazpacho", "salad": r"salat|salad|insalata|"
          r"sla\b|coleslaw|tab?boul|taboul",
-    "pizza": r"pizza|focaccia|pinsa", "pancake": r"pancake|pfannkuchen|eierkuchen|palatschinken|omelett|cr[êe]pe|pannenkoek|puffer|blin[iy]|tortit",
+    "pizza": r"pizza|focaccia|pinsa", "pancake": r"pancake|pfannkuchen|eierkuchen|palatschinken|omelett|cr[êe]pe|pannenkoek|puffer|schmarrn|flädle|"
+    r"frittaten|blin[iy]|tortit",
     "burger": r"burger|frikadell|bulett|\bbuns?\b", "fries": r"fries|frites|pommes|patat|kartoffel|potato|pomme|papas",
-    "sandwich": r"sandwich|toast|panini|panino|brot|bread|croque|bagel|baguette|brötchen|bocadillo",
+    "sandwich": r"sandwich|toast|panini|panino|brot|bread|croque|bagel|baguette|brötchen|bocadillo|pita|döner|kebab|wrap",
     "bread": r"brot|brötchen|semmel|toast|baguette|\bbuns?\b|bread|\bpain\b|\bpan\b|\bpane\b|brood|ciabatta|focaccia|panini|crouton|croûton|"
          r"naan|pita|sandwich|sauerteig|sourdough|pizza|hot ?dog|döner|kebab"}.items()}
 # a word for meat in it, but none on the plate: spices, tomatoes, a tin …
@@ -117,7 +121,7 @@ _ONLY_THE_NAME = re.compile(r"[\w-]*(?:gewürz|(?:brüh|bouillon|suppen)würfel|
 _NOT = re.compile(r"\b(?:kein\w*|ohne|(?:an)?statt|without|instead of|not?|sans|sin|senza|zonder|geen)\b"
                   r".*?(?=[,;]|\b(?:mit|aber|with|but|mais|avec|pero|con|ma|maar|met)\b|$)", re.I)
 _FOR_BROTH = re.compile(r"[\w-]*(?:brühe|fond|bouillon|broth|stock|brodo|caldo)\b(?: de \w+| di \w+)?", re.I)
-_WITHOUT_MEAT = re.compile(r"\b(?:vegan|vegetarian|veggie|vegetable|celery|plant-based|meat-?free|meatless|soy|tofu|mock)[ -]+(?:\w+[ -]+)?$", re.I)
+_WITHOUT_MEAT = re.compile(r"\b(?:vegan|vegetarian|veggie|plant-based|meat-?free|meatless|soy|tofu|mock)[ -]+(?:(?!and\b|or\b|with\b)\w+[ -]+)?$", re.I)
 
 
 def _key(r):
@@ -132,7 +136,7 @@ def _animals(r):
         return [False] * len(_ANIMALS)
     title = _NOT.sub("", title)
     if dish_picture.vegetarian_mince(r):
-        title = re.sub(r"\w*hack\w*", " ", title, flags=re.I)
+        title = re.sub(r"\w*hack\w*|\bmince\b", " ", title, flags=re.I)
     lines = [title, *(z for z in dish_picture.lines(r) if not dish_picture.without_meat(z))]
     text = " \n ".join([title, *(_NOT.sub("", _ONLY_THE_NAME.sub(" ", _FOR_BROTH.sub(" ", z))) for z in lines[1:])])
     # (the broth in the title counts: “Hühnerbrühe mit Nudeln” is a chicken soup)
@@ -197,19 +201,25 @@ def _ask_in_time(r, wish, kept, keep):
     """_ask within PATIENCE seconds, else TimeoutError. An answer that comes later is kept for the next picture all the same."""
     if not _asking.acquire(timeout=IN_LINE):
         raise TimeoutError("the text AI is still busy with another description")
-    answer, done = [], threading.Event()
+    answer, done, late = [], threading.Event(), threading.Event()
+
+    def end():
+        _asking.release()
+        done.set()
 
     def work():
         try:
+            if late.is_set():                              # every worker was busy until now: nobody waits for it any more
+                return
             answer.append(kept() or _ask(r, wish))         # written meanwhile, for someone who asked for the same recipe
             keep(answer[0])
         except (RuntimeError, OSError, ValueError) as e:       # no AI set up, none reachable, none with a usable answer
             answer.append(e)
         finally:
-            _asking.release()
-            done.set()
-    if runtime.spawn_or(_asking.release, work):
+            end()
+    if runtime.spawn_or(end, work):
         done.wait(PATIENCE)
+    late.set()
     if not answer:
         raise TimeoutError("no answer within %d seconds" % PATIENCE)
     if isinstance(answer[0], Exception):

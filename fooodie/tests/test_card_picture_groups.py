@@ -15,6 +15,7 @@ const node = (tag, cls, text) => ({ tag, cls: cls || "", text: text || "", kids:
   replaceChildren(...x) { this.kids = x; }, addEventListener(kind, f) { this[kind] = f; }, setAttribute() {}, focus() { focused = this.text; } });
 const all = (n) => n.kids.flatMap((k) => [k, ...all(k)]);
 let focused = null; globalThis.confirm = (t) => { asked.push(t); return yes; };
+globalThis.document = { body: "body", activeElement: "body" };
 let asked = [], yes = true, during = null, refuse = false, theirs = 0;
 const words = (n, hidden = false) => n.kids.flatMap((k) => [
   ...(k.tag === "button" || k.cls === "small" ? [[k.text, hidden || !!k.hidden]] : []), ...words(k, hidden || !!k.hidden)]);
@@ -93,10 +94,10 @@ for (const what of ["Use this picture", "Delete"]) {
   release(); for (let i = 0; i < 9; i++) await 0;
   result.push([composing, once, all(field).filter((n) => n.tag === "img").map((n) => n.alt)]);
   calls.length = 0; field.kids[0].press();                                 // painted by keys: on to “Use this picture”, unless …
-  for (const elsewhere of [null, "x"]) {
+  for (const elsewhere of [null, "body", "a field somewhere"]) {
     const ai = all(field).find((n) => n.tag === "button" && n.text.includes("AI image"));
     focused = null; c.shadowRoot.activeElement = ai; const painted = ai.press();
-    c.shadowRoot.activeElement = elsewhere; release(); await painted; result.push(focused);
+    c.shadowRoot.activeElement = null; document.activeElement = elsewhere; release(); await painted; result.push(focused);
   }
   const none = { id: 1, image: 0 }, drawn = [];
   const d = card({ _status: null, _rcache: {}, _el: node, _load() {}, _message() {}, shadowRoot: { activeElement: null },
@@ -145,8 +146,8 @@ class Groups(unittest.TestCase):
 
     @unittest.skipUnless(NODE, "node not installed")
     def test_one_change_at_a_time_and_a_refused_one(self):
-        take, delete, keys, focus, elsewhere, refused, upload = run(FIELD)[3:]
-        self.assertEqual((focus, elsewhere, upload), ("Use this picture", None, [True, False]))
+        take, delete, keys, focus, on_the_body, elsewhere, refused, upload = run(FIELD)[3:]
+        self.assertEqual((focus, on_the_body, elsewhere, upload), ("Use this picture", "Use this picture", None, [True, False]))
         for steps, path, note, done in ((take, "image", "Loading picture …", "Picture saved"), (delete, "image_remove", "", "Picture deleted")):
             sent = ["recipe/1/" + path, True, note]                                # nothing can be pressed meanwhile
             button = "Use this picture" if path == "image" else "🗑 Delete picture"

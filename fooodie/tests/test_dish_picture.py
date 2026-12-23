@@ -100,7 +100,8 @@ class Picture(unittest.TestCase):
     def test_nothing_private_in_the_name(self):
         for title, left in (("Omas Suppe 0171 1234567", "Omas Suppe"), ("Suppe von erna@example.com", "Suppe von"), ("Suppe (030) 123456", "Suppe"),
                             ("Suppe 030 / 123456", "Suppe"), ("Suppe 0171.123.45.67", "Suppe"), ("Suppe 07031 – 12 34 56", "Suppe"),
-                            ("Kuchen 01.02.2026", "Kuchen 01.02.2026"),
+                            ("Kuchen 01.02.2026", "Kuchen 01.02.2026"), ("Soupe 01.23.45.67.89", "Soupe"), ("Soupe 06.12.34.56.78", "Soupe"),
+                            ("Kuchen 01.02.2026 18 Uhr", "Kuchen 01.02.2026 18 Uhr"), ("Menü 01.02.2026 – 03.04.2026", "Menü 01.02.2026 – 03.04.2026"),
                             ("Suppe +49 171 123 45 67", "Suppe"), ("Auflauf 1200-1500 g", "Auflauf 1200-1500 g"), ("Kuchen 24.12.2026", "Kuchen 24.12.2026")):
             with self.subTest(title):
                 self.assertEqual(dish_picture.public(title), left)

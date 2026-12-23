@@ -131,7 +131,11 @@ class Check(unittest.TestCase):
         for line in ("4 Putenschnitzel", "4 Hähnchenschnitzel", "1 Kalbshaxe", "4 Lammkoteletts"):
             with self.subTest(line):
                 self.assertIn("pork", self.refused(text % "pork", {"title": "Topf", "ingredients": [line, "200 g Linsen"], "steps": []}))
-        for word in ("celery ribs", "vegetable kebabs", "veggie cutlets", "lady fingers"):
+        self.assertIn("pork", self.refused(text % "pork", {"title": "Wiener Schnitzel", "ingredients": ["4 Kalbsschnitzel"], "steps": []}))
+        for word in ("celery and bacon", "celery with ham", "vegetable beef", "tofu and chicken", "vegan sausage and bacon", "foie gras", "cold cuts"):
+            with self.subTest(word):
+                self.assertIn("names", self.refused(text % word, DAL))
+        for word in ("celery ribs", "vegetable kebabs", "veggie cutlets", "lady fingers", "stir-fries"):
             with self.subTest(word):
                 self.assertTrue(picture_order.check(text % word, DAL))
         # “meat” goes with any animal, another animal does not
@@ -142,7 +146,8 @@ class Check(unittest.TestCase):
     def test_no_meat_by_the_title(self):
         text = "A thick red stew of beans and onions with pieces of %s, served in a deep bowl with a few fresh herbs."
         for title, *lines in (("Chili sin carne", "500 g Kidneybohnen"), ("Bolognese ohne Fleisch", "200 g Linsen"),
-                              ("Hackauflauf", "400 g veganes Hack", "2 Zwiebeln")):
+                              ("Hackauflauf", "400 g veganes Hack", "2 Zwiebeln"),
+                              ("Hackauflauf", "400 g veganes Hack", "1 Pck. Hackbraten-Gewürz"), ("Cottage Pie with mince", "400 g vegan mince")):
             for meat in ("beef", "meat"):
                 with self.subTest(title=title, meat=meat):
                     self.assertIn("names", self.refused(text % meat, {"title": title, "ingredients": lines, "steps": []}))
@@ -151,7 +156,7 @@ class Check(unittest.TestCase):
     def test_dishes_the_recipe_speaks_of(self):
         text = "A fresh %s with sliced tomatoes and creamy white cheese, with a glossy look and green basil, on a plate."
         for title, word in (("Insalata caprese", "salad"), ("Tomaten-Quiche", "tart"), ("Tomaten auf Toast", "bread"), ("Zuppa di pomodoro", "soup"),
-                            ("Tomaten-Pastete", "pot pie"), ("Tomaten-Schmortopf", "pot roast")):
+                            ("Tomaten-Pastete", "pot pie"), ("Tomaten-Schmarrn", "pancake"), ("Tomaten-Pita", "sandwich"), ("Tomaten-Schmortopf", "pot roast")):
             with self.subTest(title):
                 picture_order.check(text % word, {"title": title, "ingredients": ["4 Tomaten", "1 Mozzarella"], "steps": []})
         self.assertIn("salad", self.refused(text % "salad", {"title": "Tomaten", "ingredients": ["4 Tomaten"], "steps": []}))
@@ -300,6 +305,11 @@ class Order(unittest.TestCase):
             for spawn in (mock.Mock(side_effect=RuntimeError("can't start new thread")), mock.Mock(return_value=None)):
                 with mock.patch.object(runtime, "spawn", spawn):
                     self.assertEqual(picture_order.order(self.r), dish_picture.description(self.r))
+            jobs = []                                                              # all workers busy: it comes when nobody waits any more
+            with mock.patch.object(runtime, "spawn", lambda job, *a: jobs.append(job) or jobs), mock.patch.object(picture_order, "PATIENCE", 0):
+                self.assertEqual(picture_order.order(self.r), dish_picture.description(self.r))
+            jobs[0]()
+            self.asked.assert_not_called()
             self.assertEqual(picture_order.order(self.r), dish_picture.photo(GOOD))            # the next one is served again
 
     def test_a_busy_database_costs_no_picture(self):

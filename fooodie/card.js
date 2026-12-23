@@ -4836,7 +4836,7 @@ class AppleFooodieCard extends HTMLElement {
       const proposal = this._el("div", "ai-proposal"); proposal.hidden = true;
       ai = this._button(r.image ? T("✨ New AI image") : T("✨ AI image"), async () => {
         const from = focused(), old = ai.textContent; ai.disabled = true;     // (a disabled button loses the focus)
-        const idle = () => from && !this.shadowRoot.activeElement;           // unless the person went on to something else
+        const idle = () => from && [null, document.body].includes(document.activeElement);    // unless the person went on elsewhere
         ai.textContent = T("✨ Painting image …"); const was = r.image;
         const x = await this._run(() => this._api(`recipe/${r.id}/ai_image`, was ? { preview: true, wish: wish.value.trim(), asked: was } : { asked: 0 }), false);
         ai.disabled = false; ai.textContent = old;

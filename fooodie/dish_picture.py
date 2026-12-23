@@ -71,8 +71,8 @@ _NO_MEAT = re.compile(r"\bvegan|\bvegetar|\bveggie|\bpflanzlich|\bsoja(?![ -]?(?
 # what the line is about: “Hackfleisch (oder veganes Hack)” is meat
 _FIRST = re.compile(r"\b(?:oder|or|ou|o|of|alternativ|in|mit|with|nicht|not|ohne|without)\b", re.I)
 _ANIMAL = re.compile(r"huhn|hühn|hähnchen|pute|rind(?!en?\b)|schwein|speck|schinken|lachs|fisch|garnele|lamm|chicken|beef|pork|bacon|\bham\b|salmon|fish", re.I)
-_DATE = r"(?!\d\d?\.\d\d?\.(?:\d\d){1,2}\b)"
-_PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b" + _DATE + r"0)\d(?:[ ()/.–-]{0,3}\d){6,}|\d{7,}")
+_DATE = r"(?!\d\d?\.\d\d?\.(?:\d\d){1,2}(?!\.?\d))"
+_PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b(?<!\d\.)" + _DATE + r"0)\d(?:[ ()/.–-]{0,3}\d){6,}|\d{7,}")
 _NUMBER_OR_ADDRESS = re.compile(r"@|(?:\+|\b0)\d(?:[ /-]?\d){6}|\d{7}")          # a phone number in a line is no ingredient, and leaves the house to nobody
 
 # the kind of dish, by the end of a word of its name (German compounds end with it), in all languages of the app
@@ -252,7 +252,7 @@ def meat_free(title):
 
 def vegetarian_mince(r):
     """Is the mince in the recipe a vegetarian one? Then “Hackauflauf” is a dish without meat."""
-    mince = [without_meat(z) for z in lines(r) if re.search(r"hack(?!e|t)", z, re.I)]
+    mince = [without_meat(z) for z in lines(r) if re.search(r"hack(?!e|t)|\bmince\b", z, re.I) and "gewürz" not in z.lower()]
     return bool(mince) and all(mince)
 
 
