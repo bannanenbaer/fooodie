@@ -71,7 +71,9 @@ corrected afterwards in a built-in editor.
 - **AI pictures** – one click paints a photo for recipes without one (image AI in Home Assistant, an AI provider such as
   OpenAI or Gemini, your own image server – Automatic1111/Forge, Fooocus or OpenAI-compatible – or a free service).
   Not happy with a picture? Ask for a new one with a wish (“with more noodles”); the old one stays until you take the new one.
-  Title, main ingredients and your wish go to the image service you chose (phone numbers and mail addresses are left out).
+  If a text AI is set up, it gets the title, ingredients and steps of the recipe and your wish, and describes the dish.
+  The image service you chose gets this description, or without one the title, main ingredients and your wish. Phone numbers
+  and mail addresses are left out as far as Fooodie recognises them.
 - **Pantry** (optional) – scan barcodes (Open Food Facts), expiry dates, minimum stock.
 - **Ratings, allergies & preferences** – preferences are stored encrypted and only shown to their owner. Common allergens (the 14 EU allergens, in all six languages) also match their typical ingredients, e.g. “shellfish” → shrimp, mussels.
   > **Note:** Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.

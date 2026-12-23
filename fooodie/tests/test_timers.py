@@ -146,7 +146,7 @@ class Timers(unittest.TestCase):
         gone: list = []
         self.assertEqual(timers.stop(A, t["id"], series=True, gone=gone), [])               # the shown one: all of it
         self.assertEqual(len(gone), 2)                                                       # both times are named
-        self.assertEqual(timers.stop(A, 999, series=True), [])                              # unknown: nothing happens
+        self.assertEqual(timers.stop(A, 999999, series=True), [])                              # unknown: nothing happens
         me = api.Caller(safe_who=A)
         u = timers.start(A, 60, "x")
         self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % u["id"], {}, {"series": True})[1], {"timers": [], "stopped": [u["id"]]})

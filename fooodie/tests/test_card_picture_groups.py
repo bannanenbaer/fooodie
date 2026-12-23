@@ -12,11 +12,12 @@ FIELD = r"""
 const result = [];
 const node = (tag, cls, text) => ({ tag, cls: cls || "", text: text || "", kids: [], value: "", isConnected: true,
   append(...x) { this.kids.push(...x); }, prepend(...x) { this.kids.unshift(...x); }, contains(x) { return all(this).includes(x); },
-  replaceChildren(...x) { this.kids = x; }, addEventListener(kind, f) { this[kind] = f; }, setAttribute() {}, focus() { focused = this.text; } });
+  replaceChildren(...x) { this.kids = x; }, addEventListener(kind, f) { this[kind] = f; }, setAttribute() {}, focus() { focused = this.text; },
+  classList: { add() {}, remove() {} } });
 const all = (n) => n.kids.flatMap((k) => [k, ...all(k)]);
-let focused = null; globalThis.confirm = (t) => { asked.push(t); return yes; };
+let focused = null; globalThis.setTimeout = (f) => { later = f; return 1; }; globalThis.clearTimeout = () => {};
 globalThis.document = { body: "body", activeElement: "body" };
-let asked = [], yes = true, during = null, refuse = false, theirs = 0;
+let later = null, during = null, refuse = false, theirs = 0;
 const words = (n, hidden = false) => n.kids.flatMap((k) => [
   ...(k.tag === "button" || k.cls === "small" ? [[k.text, hidden || !!k.hidden]] : []), ...words(k, hidden || !!k.hidden)]);
 for (const [r, status] of [[{ id: 1, image: 0 }, null], [{ id: 1, image: 3 }, { ai_images: true }], [{ id: 1, image: 3 }, { ai_images: false }]]) {
@@ -51,8 +52,12 @@ for (const [r, status] of [[{ id: 1, image: 0 }, null], [{ id: 1, image: 3 }, { 
     const form = all(field).find((n) => n.cls === "image-shape"), box = all(field).find((n) => n.cls === "ai-proposal");
     box.replaceChildren(); form.isConnected = false; await button("New AI image").press(); step(); steps.push(box.kids.length); form.isConnected = true;
   }
-  if (had) { yes = false; await button("Delete").press(); step(); yes = true; await button("Delete").press(); step(); }
-  result.push({ shown, steps, asked: asked.splice(0), loads: loads.slice(), cached: c._rcache[1].image });
+  if (had) {                                            // the second tap deletes; one that comes too late is a first one again
+    const away = button("Delete picture"), said = [];
+    await away.press(); said.push(away.text); later(); said.push(away.text); step();
+    await away.press(); said.push(away.text); step(); await away.press(); said.push(away.text); step(); steps.push(said);
+  }
+  result.push({ shown, steps, loads: loads.slice(), cached: c._rcache[1].image });
 }
 // while something is sent, and when it is refused
 for (const what of ["Use this picture", "Delete"]) {
@@ -71,15 +76,19 @@ for (const what of ["Use this picture", "Delete"]) {
   const form = all(field).find((n) => n.cls === "image-shape"), status = field.kids.find((n) => n.cls === "small");
   const place = { querySelector: () => ({ focus: () => calls.push("focus on the new button") }) }; field.parentNode = place;
   const button = (t) => all(field).find((n) => n.tag === "button" && n.text.includes(t));
-  yes = true; await button("New AI image").press();
-  const box = all(field).find((n) => n.cls === "ai-proposal"), press = async () => {
-    calls.length = inert.length = 0; focused = null; c.shadowRoot.activeElement = button(what);
-    await button(what).press(); return [calls.slice(), inert.slice(), !!form.inert, status.textContent, focused, r.image, box.kids.length];
+  await button("New AI image").press();
+  const box = all(field).find((n) => n.cls === "ai-proposal"), press = async (elsewhere = "body") => {
+    calls.length = inert.length = 0; focused = null; const b = button(what); c.shadowRoot.activeElement = b;
+    b.focus = () => { focused = b.text; c.shadowRoot.activeElement = b; };
+    if (what === "Delete") await b.press();
+    const sending = b.press(); c.shadowRoot.activeElement = null; document.activeElement = elsewhere;
+    await sending; document.activeElement = "body"; return [calls.slice(), inert.slice(), !!form.inert, status.textContent, focused, r.image, box.kids.length];
   };
   refuse = true;
   const out = [];
   for (theirs of [null, 3, 5]) out.push(await press());                   // not to be read; not the reason; someone's new one
-  refuse = false; out.push(await press());
+  theirs = 5; out.push(await press("a note"));                             // the person writes elsewhere meanwhile: stays there
+  refuse = false; out.push(await press()); out.push(await press("a note"));
   result.push(out);
 }
 // keys in the wish field; the picture refused because there is one meanwhile; the frame of the proposal
@@ -132,7 +141,7 @@ class Groups(unittest.TestCase):
     def test_the_old_picture_stays_until_the_new_one_is_taken(self):
         ready = "The new picture is ready – use it or keep the old one"
         with_ai = run(FIELD)[1]
-        first, box, kept, again, taken, closed, nothing, refused, away = with_ai["steps"]
+        first, box, kept, again, taken, closed, nothing, late, first_tap, away, said = with_ai["steps"]
         self.assertEqual(first, [["recipe/1/ai_image", ready], [{"preview": True, "wish": "", "asked": 3}], 3])
         self.assertEqual(box, [False, ["data:image/jpeg;base64,NEW1"]])
         self.assertEqual(kept, [True, 0, "✨ New AI image", 3])
@@ -140,7 +149,8 @@ class Groups(unittest.TestCase):
         self.assertEqual(taken, [["recipe/1/image", "Picture saved", "drawn"], [{"data": "data:image/jpeg;base64,NEW1", "asked": 3}], 9])
         self.assertEqual((closed[0], nothing), (["recipe/1/ai_image"], 0))
         self.assertEqual(with_ai["loads"], [None, None])                         # drawn anew even if plan and counts look the same
-        self.assertEqual(refused, [[], [], 9])                                    # “no” to the question: nothing is sent
+        self.assertEqual((late, first_tap), ([[], [], 9], [[], [], 9]))           # one tap: nothing is sent
+        self.assertEqual(said, ["Really delete?", "🗑 Delete picture", "Really delete?", "🗑 Delete picture"])
         self.assertEqual(away, [["recipe/1/image_remove", "Picture deleted", "drawn"], [{"asked": 9}], 0])
         self.assertEqual(with_ai["cached"], 0)                                    # opened again, the recipe shows the same
 
@@ -158,7 +168,9 @@ class Groups(unittest.TestCase):
             # someone else's picture is there: it is shown, the next try is about that one
             self.assertEqual(steps[2][0], ["refused", "drawn", "focus on the new button"])
             self.assertEqual(steps[2][5], 5)
-            self.assertEqual(steps[3][0], [done, "drawn", "focus on the new button"])
+            self.assertEqual((steps[3][0], steps[3][4]), (["refused"], None))      # the focus stays where the person went on
+            self.assertEqual(steps[4][0], [done, "drawn", "focus on the new button"])
+            self.assertEqual(steps[5][0], [done, "drawn"])
         self.assertEqual(keys, [0, 1, ["New picture"]])                            # not while a word is being composed, not twice
         self.assertEqual(refused, [8, 9])                                         # their picture, then the upload
 

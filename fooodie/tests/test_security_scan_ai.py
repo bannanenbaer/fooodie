@@ -192,7 +192,7 @@ class IngredientLines(unittest.TestCase):
         new = db.run("INSERT INTO recipes (id, title, ingredients, created) VALUES (?, 'New', '[\"2 cebollas\"]', 2000.0)", old)
         self.assertEqual(new, old)
         self.assertNotEqual(ingredients_ai.recipe_scope(new), first)     # … but not the scope of its rewrites
-        self.assertEqual(ingredients_ai.recipe_scope(999), "r999.0")     # gone: still a scope of its own
+        self.assertEqual(ingredients_ai.recipe_scope(999999), "r999999.0")     # gone: still a scope of its own
 
     def test_amount_check(self):
         k = ingredients_ai._keeps_amount

@@ -60,7 +60,7 @@ class UiCooking(AssistBase):
         for name, data in (("recipe id not a number", {"action": "open", "recipe_id": "x"}),
                            ("step None", {"action": "open", "recipe_id": self.dal, "step": None}),
                            ("step 3", {"action": "open", "recipe_id": self.dal, "step": 3}),
-                           ("unknown recipe", {"action": "open", "recipe_id": 999})):
+                           ("unknown recipe", {"action": "open", "recipe_id": 999999})):
             with self.subTest(name), self.assertRaises(A.Error, msg=data):
                 A.ui_cooking("Alex", data)
         with self.assertRaisesRegex(A.Error, "action"):

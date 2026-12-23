@@ -116,11 +116,14 @@ _OF_ITS_OWN = {k: re.compile(w, re.I) for k, w in {
 # a word for meat in it, but none on the plate: spices, tomatoes, a tin …
 _ONLY_THE_NAME = re.compile(r"[\w-]*(?:gewürz|(?:brüh|bouillon|suppen)würfel|hühnerei|gulaschkraut)[\w-]*|"
                             r"\b(?:steakpfeffer|(?:steak|fisch|austern)(?:so(?:ß|ss)e|sauce))|"
-                            r"\b(?:fish|oyster) sauce|\b(?:rinder|ochsenherz|fleisch)tomaten?\b|"
+                            r"\b(?:fish|oyster) sauce|\b(?:chicken|poultry|turkey|beef|steak|burger|pork|rib|lamb|meat|fish|seafood) "
+                            r"(?:seasoning|spice|rub)s?\b(?!-)|"
+                            r"\b(?:rinder|ochsenherz|fleisch)tomaten?\b|"
                             r"\bbeefsteak tomato\w*|\bc(?:œ|oe)urs? de b(?:œ|oe)uf|\blammkraut|\brehrückenform|\bentenei\w*", re.I)
 _NOT = re.compile(r"\b(?:kein\w*|ohne|(?:an)?statt|without|instead of|not?|sans|sin|senza|zonder|geen)\b"
                   r".*?(?=[,;]|\b(?:mit|aber|with|but|mais|avec|pero|con|ma|maar|met)\b|$)", re.I)
-_FOR_BROTH = re.compile(r"[\w-]*(?:brühe|fond|bouillon|broth|stock|brodo|caldo)\b(?: de \w+| di \w+)?", re.I)
+_FOR_BROTH = re.compile(r"(?<![\w-])(?:(?:chicken|beef|veal|turkey|duck|lamb|pork|ham|fish|seafood|shrimp|lobster|bone|vegetable)[ /-]+(?:(?:or|and)[ -]+)?)*"
+                        r"[\w-]*(?:brühe|fond|bouillon|broth|stock|brodo|caldo)\b(?: de \w+| di \w+)?", re.I)
 _WITHOUT_MEAT = re.compile(r"\b(?:vegan|vegetarian|veggie|plant-based|meat-?free|meatless|soy|tofu|mock)[ -]+(?:(?!(?:and|or|with|plus|in)\b)\w+[ -]+)?$", re.I)
 
 
@@ -149,8 +152,8 @@ def check(text, r, wished=False):
     their own (“with a salad beside it”) – then it need not be in the recipe, but meat still only if named."""
     if not isinstance(text, str):
         raise ai.Unusable(_('an answer of another form'))
-    t = re.sub(r"\s+", " ", text).strip().strip('"“”')
-    if not SHORTEST <= len(t) <= LONGEST or _ODD.search(t):
+    t = re.sub(r"\s+", " ", text).strip(' "“”')
+    if not SHORTEST <= len(t) <= LONGEST or _ODD.search(t) or dish_picture.public(t) != t:
         raise ai.Unusable(_('an answer of another form'))
     if len(_ENGLISH.findall(t)) < max(4, len(t.split()) // 6) or len(_GERMAN.findall(t)) > 3:
         raise ai.Unusable(_('the picture description is not in English'))
@@ -184,15 +187,15 @@ def _fits(text, r):
 
 
 def _ask(r, wish):
-    lines = [z.lstrip("# ") if ingredients.is_heading(z) else "- " + z for z in dish_picture.lines(r)[:60]]
-    steps = " ".join(str(s) for s in (r.get("steps") or []))[:2500]
+    lines = [z.lstrip("# ") if ingredients.is_heading(z) else "- " + z for z in map(dish_picture.public, dish_picture.lines(r)[:60])]
+    steps = dish_picture.public(" ".join(str(s) for s in (r.get("steps") or [])), 2500)
     asked = "But the cook wishes for this picture, describe it like that: %s\n" % json.dumps(wish, ensure_ascii=False) if wish else ""
 
     wished = dict(r, ingredients=[*(r.get("ingredients") or []), wish]) if wish else r         # bacon wished for may be named
 
     def usable(answer):
         check(answer.get("description") if isinstance(answer, dict) else None, wished, bool(wish))
-    prompt = _PROMPT % (str(r.get("title") or "")[:200], "\n".join(lines), steps, dish_picture.dish(r), dish_picture.tableware(r), asked)
+    prompt = _PROMPT % (dish_picture.public(str(r.get("title") or ""))[:200], "\n".join(lines), steps, dish_picture.dish(r), dish_picture.tableware(r), asked)
     answer, _which = ai.question_json(prompt, urgent=True, check=usable)
     return check(answer["description"], wished, bool(wish))
 

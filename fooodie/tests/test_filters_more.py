@@ -18,10 +18,10 @@ class Filters(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def test_errors(self):
-        self.assertRaises(filters.Error, filters.save, {"id": 999, "name": "X", "description": "y"})
-        self.assertRaises(filters.Error, filters.delete, 999)
-        self.assertRaises(filters.Error, filters.move, 999, 1)
-        self.assertRaises(filters.Error, filters.mapping_set, 1, 999, True)
+        self.assertRaises(filters.Error, filters.save, {"id": 999999, "name": "X", "description": "y"})
+        self.assertRaises(filters.Error, filters.delete, 999999)
+        self.assertRaises(filters.Error, filters.move, 999999, 1)
+        self.assertRaises(filters.Error, filters.mapping_set, 1, 999999, True)
         self.assertFalse(filters._rule_fits("unknown", {}, None))
 
     def test_back_to_ai_by_hand(self):
@@ -36,7 +36,7 @@ class Filters(unittest.TestCase):
         rid = db.save_recipe({"title": "Chili", "ingredients": ["## Basis", "1 Chili"], "steps": ["x"]})
         f = db.one("SELECT * FROM filter WHERE id=?", fid)
         with mock.patch("ai.question_json", return_value=({"fits": [{"id": rid}, "kaputt", None]}, "t")):
-            self.assertEqual(filters.ai_assign(f, [rid, 999]), 2)
+            self.assertEqual(filters.ai_assign(f, [rid, 999999]), 2)
         self.assertEqual(filters.tags_by(rid)[fid]["fits"], 1)
 
     def test_background_loop(self):

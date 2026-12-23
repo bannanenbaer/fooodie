@@ -413,7 +413,7 @@ class Classify(unittest.TestCase):
 
     def test_manual_recheck_and_ai(self):
         rid = self.recipe("Gulasch", ["500 g Rindfleisch"])
-        self.assertRaises(ValueError, classify.by_manual, 999, {})
+        self.assertRaises(ValueError, classify.by_manual, 999999, {})
         self.assertEqual(classify.by_manual(rid, {"effort": "simple"})["effort"], "simple")
         sweet = self.recipe("Gulasch süß", ["500 g Rindfleisch"])
         db.run("UPDATE recipes SET kind='sweet', classification='ai' WHERE id=?", sweet)
@@ -422,7 +422,7 @@ class Classify(unittest.TestCase):
         classify.rules_catch_up()
         answer = {"recipes": [{"id": other, "kind": "main", "effort": "simple", "cost": "cheap"}, {"id": "x"}, {"id": rid, "kind": "sweet"}]}
         with mock.patch("ai.question_json", return_value=(answer, "o")):
-            self.assertEqual(classify.ai_classify([other, 999]), 1)
+            self.assertEqual(classify.ai_classify([other, 999999]), 1)
         self.assertEqual(db.one("SELECT classification FROM recipes WHERE id=?", other)["classification"], "ai")
 
     def test_background_round(self):
