@@ -1502,6 +1502,7 @@
 "Ingredients as before": "Ingrédients comme avant",
 "%d ingredients, %d of them in the text, %d steps": "%d ingrédients, dont %d dans le texte, %d étapes",
 "%d ingredients, %d steps": "%d ingrédients, %d étapes",
+"Average: {0} ★ ({1})": "Moyenne : {0} ★ ({1})",
 "No AI could read a complete recipe from the picture.": "Aucune IA n'a pu lire une recette complète sur l'image.",
 "No AI could read the recipe from this text.": "Aucune IA n'a pu lire la recette dans ce texte.",
 "Read without AI – please check briefly.": "Lu sans IA – vérifie rapidement.",
@@ -1510,6 +1511,9 @@
 "Recipe without a name": "Recette sans nom",
 "The AI before could not manage it, %s is trying …": "L'IA précédente n'y est pas arrivée, %s essaie …",
 "Unusable AI answer – %s": "Réponse de l'IA inutilisable – %s",
+"No answer – maybe your vote did not arrive. Please vote again, that does no harm.": "Pas de réponse – ton vote n’est peut-être pas arrivé. Vote encore une fois, cela ne fait rien.",
+"Your rating": "Ta note",
+"Your vote was not saved.": "Ton vote n’a pas été enregistré.",
 "an answer of another form": "une réponse sous une autre forme",
 "the picture description is not in English": "la description de l’image n’est pas en anglais",
 "the picture description names “%s”": "la description de l’image mentionne « %s »",
@@ -1518,5 +1522,6 @@
 "does not match the text: %s": "ne correspond pas au texte : %s",
 "incomplete: %s": "incomplète : %s",
 "no JSON in the answer": "pas de JSON dans la réponse",
+"{0} of 5 stars": "{0} étoiles sur 5",
 "“no recipe”, although the text lists ingredients": "« pas de recette », alors que le texte liste des ingrédients"
 }

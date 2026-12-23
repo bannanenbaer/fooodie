@@ -60,7 +60,7 @@ class Rating(unittest.TestCase):
         r = recipe("Gulasch", ["1 kg Rind"])
         preferences.rate(r, B, "2026-11-18", 5)
         preferences.rate(r, S, "2026-11-18", 3)
-        self.assertEqual(preferences.rating(r), {"average": 4.0, "count": 2})
+        self.assertEqual(preferences.rating(r), {"average": 4.0, "count": 2, "mine": None})
         preferences.rate(r, B, "2026-11-18", 0)                 # withdraw
         self.assertEqual(preferences.sections(), {r: 3.0})
         with self.assertRaises(ValueError):

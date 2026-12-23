@@ -105,7 +105,8 @@ console.log(JSON.stringify({id: s.id, titles: day.suggestions.map((v) => v.title
   comments: r1.comments.map((c) => [c.who, c.text, c.step]), empty}));""")
         self.assertEqual(r["titles"], ["Spaghetti Bolognese", "Pancakes with berries"])
         self.assertEqual(r["mine"], {str(self.en["ids"]["bolognese"]): 5})
-        self.assertEqual(r["rating"], {"average": 5, "count": 1})
+        self.assertEqual({k: r["rating"][k] for k in ("average", "count")}, {"average": 5, "count": 1})
+        self.assertEqual(r["rating"]["mine"]["stars"], 5)
         self.assertEqual(r["comments"], [["Alex", "More garlic", 1]])
         self.assertEqual(r["empty"], [400, {"error": "Die Notiz ist leer."}])
 

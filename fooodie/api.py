@@ -1428,8 +1428,9 @@ def _lead_shown(r):
     return lead
 
 
-def _recipe_shown(r):
-    """A recipe as the card shows it: classification, filters, steps as shown with their ingredients, notes.
+def _recipe_shown(r, who):
+    """A recipe as the card shows it: classification, filters, steps as shown with their ingredients, notes, rating.
+    who: only a verified person (Caller.safe_who) – their own stars, never those of a name sent along (F40).
     The edit answer is the same, so a saved recipe looks as it does when opened again."""
     r["classification"] = plan.classification(r)
     with runtime.keep_going():
@@ -1440,6 +1441,7 @@ def _recipe_shown(r):
     # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
     # view_origin = index of the stored step (step pictures and notes belong to it)
     r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])
+    r["rating"] = preferences.rating(r["id"], who)
     # a stored step with a picture or a note stays a step of its own (also a “Tipp:” one): both stay reachable
     keep = db.step_keep(r)
     view = ingredients.view_steps(r["steps"], keep)
@@ -1724,7 +1726,7 @@ def route(c, method, p, q, d, own=None):
         if not r:
             raise plan.Error(_('Recipe does not exist.'))
         if not act:
-            return _recipe_shown(r)
+            return _recipe_shown(r, safe)
         if act == "pdf" and method == "GET":         # “Save as PDF”: the sheet of the print button as a file (base64 in JSON)
             s, doc = _recipe_document(rid, q.get("servings"))
             return {"name": _pdf_name(s["title"]), "pdf": base64.b64encode(doc.pdf()).decode()}
@@ -1799,7 +1801,7 @@ def route(c, method, p, q, d, own=None):
         if act == "headings_undo":            # the ingredients as they were before the headings were fetched
             if not db.headings_undo(rid):
                 raise plan.Error(_('The ingredients were changed since – nothing to undo.'))
-            return _recipe_shown(db.recipe(rid))
+            return _recipe_shown(db.recipe(rid), safe)
         if act == "edit" and method == "POST":
             # correct a recipe afterwards – the status (e.g. preview) stays as it is
             if "title" in d and not str(d["title"]).strip():
@@ -1827,7 +1829,7 @@ def route(c, method, p, q, d, own=None):
                     db.run("UPDATE recipes SET ingredients_before=NULL WHERE id=?", rid)
                     saved["headings_undo"] = False
             try:
-                return _recipe_shown(saved)
+                return _recipe_shown(saved, safe)
             except sqlite3.Error:            # saved already: the plain recipe, not an error that invites a second save
                 # marked: without its notes and the rest of the view – the card must not keep it as the full recipe
                 return dict(saved, view_incomplete=True)

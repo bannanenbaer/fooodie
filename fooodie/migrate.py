@@ -359,7 +359,9 @@ def nas(folder):
 # Scripts, shortcuts and Home Assistant automations written for 0.7.0 may still use the old paths and field names
 # (e.g. the barcode scanner automation: POST /api/einkauf/barcode {"code": …, "quelle": …}).
 LEGACY_PATHS = {"/karte.js": "/card.js", "/einkauf/barcode": "/shopping/barcode", "/einkauf/fuellen": "/shopping/fill", "/import/sammel": "/import/batch",
-                "/rezepte": "/recipes", "/vorschlag": "/suggestion", "/stimme": "/vote", "/abstimmung": "/poll"}
+                "/rezepte": "/recipes", "/vorschlag": "/suggestion", "/stimme": "/vote", "/abstimmung": "/poll",
+                # an own dashboard card of that time sends votes here: every one of them ended in 404
+                "/ballot": "/vote"}
 LEGACY_FIELDS = {"wer": "who", "quelle": "source", "tage": "days", "datum": "date", "rezept_id": "recipe_id",
                  "vorschlag_id": "suggestion_id", "wert": "value", "schluessel": "key", "absicht": "intent", "tag": "day",
                  "gericht": "dish", "zutat": "ingredient", "geraet": "device", "sprache": "language", "lauf": "run"}
