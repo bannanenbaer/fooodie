@@ -1502,6 +1502,7 @@
 "Ingredients as before": "Ingrediënten als eerder",
 "%d ingredients, %d of them in the text, %d steps": "%d ingrediënten, waarvan %d in de tekst, %d stappen",
 "%d ingredients, %d steps": "%d ingrediënten, %d stappen",
+"Average: {0} ★ ({1})": "Gemiddeld: {0} ★ ({1})",
 "No AI could read a complete recipe from the picture.": "Geen enkele AI kon een volledig recept uit de afbeelding lezen.",
 "No AI could read the recipe from this text.": "Geen enkele AI kon het recept uit deze tekst lezen.",
 "Read without AI – please check briefly.": "Gelezen zonder AI – kijk het even na.",
@@ -1510,6 +1511,9 @@
 "Recipe without a name": "Recept zonder naam",
 "The AI before could not manage it, %s is trying …": "De vorige AI kwam er niet uit, %s probeert het …",
 "Unusable AI answer – %s": "Onbruikbaar AI-antwoord – %s",
+"No answer – maybe your vote did not arrive. Please vote again, that does no harm.": "Geen antwoord – misschien is je stem niet aangekomen. Stem nog een keer, dat kan geen kwaad.",
+"Your rating": "Jouw beoordeling",
+"Your vote was not saved.": "Je stem is niet opgeslagen.",
 "an answer of another form": "een antwoord in een andere vorm",
 "the picture description is not in English": "de beschrijving van de afbeelding is niet in het Engels",
 "the picture description names “%s”": "de beschrijving van de afbeelding noemt ‘%s’",
@@ -1518,5 +1522,6 @@
 "does not match the text: %s": "past niet bij de tekst: %s",
 "incomplete: %s": "onvolledig: %s",
 "no JSON in the answer": "geen JSON in het antwoord",
+"{0} of 5 stars": "{0} van 5 sterren",
 "“no recipe”, although the text lists ingredients": "‘geen recept’, terwijl de tekst ingrediënten opsomt"
 }
