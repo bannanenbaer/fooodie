@@ -272,10 +272,11 @@ class Order(unittest.TestCase):
 
     def test_no_phone_number_or_address_leaves(self):
         private = dict(SOUP, title="Omas Suppe 0171 1234567", ingredients=[*SOUP["ingredients"], "Fragen an erna@example.com"],
-                       steps=["Kochen.", "Anruf unter 030.123.45.67.", "Um 18 Uhr servieren."])
+                       steps=["Kochen.", "Anruf unter 030.123.45.67.", "030", "123\n45 68",
+                              "Um 18 Uhr servieren."])
         with self.ask({"description": GOOD}):
             picture_order.order(private)
-            for text in ("1234567", "123.45", "erna", "@"):
+            for text in ("1234567", "123.45", "45 68", "erna", "@"):
                 self.assertNotIn(text, self.prompt)
             for text in ("Omas Suppe", "Fragen an", "Kochen. Anruf unter", "Um 18 Uhr servieren."):
                 self.assertIn(text, self.prompt)
