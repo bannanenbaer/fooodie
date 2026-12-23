@@ -90,6 +90,20 @@ class ChangedMeanwhile(Writing):
         todo = Todo("Brot", "Ingwer").on("add_item", 3, lambda t: t.rename("Ingwer", "Ingwer (Bio)")).on("remove_item", 1, gone)
         self.assertEqual(sorted(self.write(todo, ["Eier", "Ingwer", "Brot"], seconds=1)), ["Brot", "Eier", "Ingwer"])
 
+    def test_another_one_is_changed_while_the_first_goes(self):
+        # taking the second ginger off takes a while: what someone does to the bread in it counts as well
+        def first(what):
+            def change(todo):
+                what(todo)
+                return "ignore"
+            return Todo("Brot", "Ingwer", "Salz").on("add_item", 3, lambda t: t.rename("Ingwer", "Ingwer (Bio)")).on("remove_item", 1, change)
+        def deleted(todo):
+            todo.items = [e for e in todo.items if e["uid"] != "new1"]
+        for what, left in ((deleted, ["Brot"]), (lambda t: t.rename("Brot", "Kuchen", last=True), ["Brot", "Kuchen"]),
+                           (lambda t: t.rename("Brot", "Kuchen"), ["Brot", "Kuchen"]),
+                           (lambda t: t.rename("Brot", "Brot (Bio)"), ["Brot", "Brot (Bio)"])):
+            self.assertEqual(sorted(self.write(first(what), ["Brot", "Eier", "Ingwer"], seconds=1)), sorted([*left, "Eier", "Ingwer (Bio)"]))
+
     def test_the_list_does_not_answer(self):
         # looking at both fails, is empty, or the other one cannot be ticked off: twice rather than gone
         for what in ("refuse", "empty"):
@@ -161,6 +175,28 @@ class OwnWords(Writing):
             if look == 6:
                 todo.on("remove_item", todo.count["remove_item"] + 1, "ignore")
             self.assertIn("Ingwer: 20 g", self.write(todo, ["Brot", "Ingwer: 20 g"], seconds=1))
+
+    def test_does_not_count_as_the_other_one(self):
+        def kept():
+            todo = Todo("Brot", "Ingwer")
+            self.write(todo, ["Brot", "Ingwer"])
+            todo.rename("Ingwer", "Ingwer (Bio)")
+            self.write(todo, ["Brot", "Ingwer"])
+            return todo
+        def uid(todo):
+            return next(e["uid"] for e in todo.items if e["summary"] == "Ingwer")
+        # the app's own one is ticked off meanwhile: the new one as well
+        todo = kept()
+        todo.on("add_item", todo.count["add_item"] + 2, lambda t: t.tick("Ingwer", uid(t)))
+        self.assertEqual(sorted(self.write(todo, ["Ingwer", "Brot"])), ["Brot", "Ingwer (Bio)"])
+        # … or renamed, and deleted before the new one is gone: that one stays
+        def gone(todo):
+            todo.items = [e for e in todo.items if e["summary"] != "Ingwer (Frisch)"]
+            return "ignore"
+        todo = kept()
+        todo.on("add_item", todo.count["add_item"] + 2, lambda t: t.rename("Ingwer", "Ingwer (Frisch)"))
+        todo.on("remove_item", todo.count["remove_item"] + 1, gone)
+        self.assertEqual(sorted(self.write(todo, ["Ingwer", "Brot"], seconds=1)), ["Brot", "Ingwer", "Ingwer (Bio)"])
 
     def test_which_change_is_read_as_usual(self):
         for was, now, own in (("Ingwer", "Ingwer (Bio)", True), ("Ingwer", "Ingwer TEST geändert", True),

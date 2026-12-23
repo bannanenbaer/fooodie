@@ -210,9 +210,12 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     # it keeps failing: both stay on the list – more, never less. The new list is written all the same, and the app keeps
     # its note of it (else the next try added the same meals again, Copilot): the old ones go later (tidy)
     twice = write.settle()
-    rest = _take_off(entity, twice, others=bool(write.seen), stay=[s for u, s in write.seen.items() if u not in twice], own=own)
+    rest = _take_off(entity, twice, others=bool(write.seen), own=own,
+                     stay=[s for u, s in write.seen.items() if u not in twice])
     old_ones = write.outdated()
-    rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), stay=write.holds.values(), own=own)
+    # (look: the first round may have taken a while, and someone changed another entry meanwhile)
+    rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), stay=write.holds.values(), own=own,
+                      look=bool(twice))
     _remember_left(entity, _left_entries(rest, write.holds.values()) | wrong, [])
     _remember_written(entity, write.known() | own)              # (own: a list may put a new entry on it, it stays theirs)
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
