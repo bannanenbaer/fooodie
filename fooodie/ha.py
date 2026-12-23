@@ -210,7 +210,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     # it keeps failing: both stay on the list – more, never less. The new list is written all the same, and the app keeps
     # its note of it (else the next try added the same meals again, Copilot): the old ones go later (tidy)
     twice = write.settle()
-    rest = _take_off(entity, twice, others=bool(write.seen), own=own, stay={u: s for u, s in write.seen.items() if u not in twice})
+    rest = _take_off(entity, twice, others=bool(write.seen), own=own, stay=write.known())    # (each has its other one)
     old_ones = write.outdated()
     rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), own=own, stay=write.holds)
     _remember_left(entity, _left_entries(rest, write.holds, own) | wrong, [])
@@ -374,14 +374,18 @@ def tidy(entity):
     own = _own_before(entity)
     gone, texts = _left_there(left, pending, own)
     for uid, text in texts.items():
-        _rename(entity, uid, text)
+        _rename(entity, uid, left[uid][0], text)
     # asked once only: whoever changes the list waits meanwhile, and the next round is not far
     rest = _take_off(entity, gone, others=len(pending) > len(gone), limit=0, own=own,
                      stay={e["uid"]: e["summary"] for e in pending if e["uid"] not in gone})
     _remember_left(entity, {u: x for u, x in left.items() if u in rest or u in texts})     # (renamed: gone next time)
 
 
-def _rename(entity, uid, text):
+def _rename(entity, uid, was, text):
+    """Give an entry its text, if it still reads as it was: the rename before may have taken a while, and what someone
+    wrote meanwhile stays (review). Not to be read: left as it is, tried again later."""
+    if not any(e["uid"] == uid and e["summary"] == was for e in _open_entries(entity) or []):
+        return
     with contextlib.suppress(Exception):         # its answer does not count: the list is read again
         call_service("todo", "update_item", {"entity_id": entity, "item": uid, "rename": text})
 
@@ -652,7 +656,7 @@ class _Write:
         """Entries holding a sum get their new text -> those that do not have it yet, for _left_over."""
         sums = [u for u, text in self.summed.items() if self.seen.get(u) == text and not _reads_same(text, self.holds[u])]
         for uid in sums:
-            _rename(self.entity, uid, self.holds[uid])
+            _rename(self.entity, uid, self.summed[uid], self.holds[uid])
         if sums:
             # (the list may spell the new text its own way: it is enough that the sum is gone)
             with contextlib.suppress(Exception):
@@ -662,11 +666,8 @@ class _Write:
         self.seen = self.seen if now is None else now
         return {u: [self.summed[u], self.holds[u], False] for u in sums if self.seen.get(u) == self.summed[u]}
 
-    def settle(self):
-        """While the list is written, an entry is on it twice, old and new. What someone did to one of the two counts: one
-        ticked off -> the other is ticked off as well; one given another text -> the other goes. Only where both say the
-        same and nothing else on the list does – in doubt both stay, as when it is another product now: a dish may need
-        the first one. -> the entries to take off (uid -> text)."""
+    def _open_and_done(self):
+        """The list now: its open entries and those ticked off (uid -> text). None: not to be read, or not loaded yet."""
         now, done = {}, {}
         with contextlib.suppress(Exception):
             r = call_service("todo", "get_items", {"entity_id": self.entity, "status": ["needs_action", "completed"]},
@@ -674,25 +675,41 @@ class _Write:
             there = r["service_response"][self.entity]["items"]
             now = {e["uid"]: e["summary"] for e in there if e.get("status") != "completed"}
             done = {e["uid"]: e["summary"] for e in there if e.get("status") == "completed"}
-        if not now and not self.seen.keys() <= done.keys():           # not to be read now, or not loaded yet: both stay
+        return (now, done) if now or self.seen.keys() <= done.keys() else None
+
+    def settle(self):
+        """While the list is written, an entry is on it twice, old and new. What someone did to one of the two counts: one
+        ticked off -> the other is ticked off as well; one given another text -> the other goes. Only where both say the
+        same and nothing else on the list does – in doubt both stay, as when it is another product now: a dish may need
+        the first one. -> the entries to take off (uid -> text)."""
+        state = self._open_and_done()
+        if state is None:                            # both stay
             return {}
-        self.seen = now
+        self.seen, done = state
         texts = {u: s for u, s in self.before.items() if u not in self.holds}
         texts |= {u: self.holds[u] for u in self.ours if u not in self.summed}
-        off = {}
+        off: dict[str, str] = {}
+        ticked = set()
         for old in [u for u in self.before if u in texts]:
             same = [u for u, s in texts.items() if _words(s) == _words(texts[old])]
             # (one more of it that someone put on meanwhile: which of them a tick means is not known, CodeRabbit)
-            third = any(_words(s) == _words(texts[old]) for u, s in now.items() if u not in same and u not in self.own)
+            third = any(_words(s) == _words(texts[old]) for u, s in self.seen.items() if u not in same and u not in self.own)
             if third or len(same) != 2 or same[1] not in self.ours or not _reads_same(texts[old], texts[same[1]]):
                 continue
             for one, other in (same, same[::-1]):
+                now = self.seen
                 if now.get(other) != texts[other]:
                     continue                         # (both changed: both are someone's)
                 if one in done and _words(done[one]) == _words(texts[one]):       # (not “Zitronen” by now, CodeRabbit)
                     with contextlib.suppress(Exception):         # it stays open then: rather twice than gone
                         call_service("todo", "update_item", {"entity_id": self.entity, "item": other, "status": "completed"})
                         del now[other]
+                        ticked.add(other)
+                    # that took a while, and someone may have changed the next ones: looked at again (CodeRabbit)
+                    state = self._open_and_done()
+                    if state is None:
+                        return off
+                    self.seen, done = {u: s for u, s in state[0].items() if u not in off and u not in ticked}, state[1]
                 elif one in now and now[one] != texts[one] and _words(now[one]) == _words(texts[one]):
                     off[other] = now.pop(other)
         return off
@@ -720,7 +737,8 @@ class _Write:
         """The second one of a text put on twice (added), if both turned up."""
         res = {}
         for text in self.twice:
-            free = [u for u, s in now.items() if _key(s) == _key(text) and u not in self.before and u not in self.holds]
+            free = [u for u, s in now.items() if _key(s) == _key(text) and u not in self.before and u not in self.own
+                    and u not in self.holds]       # (own: never this write's to take off, CodeRabbit)
             if free and any(_key(now.get(u)) == _key(text) for u in self.ours):
                 res[free[0]] = now[free[0]]
                 self.found_twice.append(text)
@@ -745,7 +763,7 @@ class _Write:
         off = {u: s for u, s in now.items() if u in self.ours} | doubles
         if there is not None:
             for uid, text in back.items():
-                _rename(self.entity, uid, text)
+                _rename(self.entity, uid, now[uid], text)
             off = _take_off(self.entity, off, others=len(every) > len(off), own=self.own, stay=self.before)
         after = self._entries() if back else {}
         texts = now if after is None else after

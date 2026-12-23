@@ -115,6 +115,57 @@ class ChangedMeanwhile(Writing):
             todo = Todo("Brot", "Ingwer").on("add_item", 3, lambda t: t.tick("Ingwer")).on("update_item", 1, lambda t, x=text: t.rename("Brot", x))
             self.assertEqual(sorted(self.write(todo, ["Eier", "Ingwer", "Brot"])), sorted(["Brot", "Eier", text]))
 
+    def test_changed_while_another_one_is_ticked_off(self):
+        # both bought; while the second bread is ticked off, the second ginger becomes lemons: they stay (CodeRabbit)
+        def bought(todo):
+            todo.tick("Brot")
+            todo.tick("Ingwer")
+        def write(todo, **more):
+            return self.write(todo.on("add_item", 3, bought), ["Eier", "Ingwer", "Brot"], **more)
+        self.assertEqual(write(Todo("Brot", "Ingwer")), ["Eier"])
+        todo = Todo("Brot", "Ingwer").on("update_item", 1, lambda t: t.rename("Ingwer", "Zitronen"))
+        self.assertEqual(sorted(write(todo)), ["Eier", "Zitronen"])
+        # not to be read in between: what is not certain stays open; refused: looked at again all the same
+        def unreadable(todo):
+            todo.on("get_items", todo.count["get_items"] + 1, "refuse")
+        self.assertEqual(sorted(write(Todo("Brot", "Ingwer").on("update_item", 1, unreadable))), ["Eier", "Ingwer"])
+        self.assertEqual(sorted(write(Todo("Brot", "Ingwer").on("update_item", 1, "refuse"))), ["Brot", "Eier"])
+
+    def test_the_last_one_stays_while_another_one_is_ticked_off(self):
+        # the old salt renamed, so the new one is to go; while the bread is ticked off, the renamed one goes as well
+        def changed(todo):
+            todo.rename("Salz", "Salz (grob)")
+            todo.tick("Brot")
+        def deleted(todo):
+            todo.items = [e for e in todo.items if e["summary"] != "Salz (grob)"]
+        for what, left in ((deleted, ["Eier", "Salz"]), (lambda t: t.rename("Salz (grob)", "Pfeffer"), ["Eier", "Pfeffer", "Salz"]),
+                           ("", ["Eier", "Salz (grob)"])):
+            todo = Todo("Salz", "Brot").on("add_item", 3, changed).on("update_item", 1, what)
+            self.assertEqual(sorted(self.write(todo, ["Brot", "Salz", "Eier"])), left)
+
+    def test_an_amount_changed_while_another_one_gets_its_text(self):
+        # a list that adds up: the bread is changed by hand while the eggs get their new amount
+        def edited(todo):
+            next(e for e in todo.items if e["summary"].endswith("Brot"))["summary"] = "9 Brot"
+        todo = Todo("3 Eier", "2 Brot", sums=True).on("update_item", 1, edited)
+        self.assertEqual(self.write(todo, ["5 Eier", "3 Brot"]), ["5 Eier", "9 Brot"])
+        todo = Todo("3 Eier", "2 Brot", sums=True).on("add_item", 4, "refuse").on("update_item", 1, edited)
+        self.assertIn("9 Brot", self.write(todo, ["5 Eier", "3 Brot", "1 Salz"], RuntimeError))
+        todo = Todo("8 Eier", "6 Brot").on("update_item", 1, edited)
+        ha._remember_left("todo.e", {"old0": ["8 Eier", "5 Eier", False], "old1": ["6 Brot", "3 Brot", False]})
+        with mock.patch.object(ha, "call_service", todo):
+            ha.tidy("todo.e")
+        self.assertEqual(todo.names(), ["5 Eier", "9 Brot"])
+
+    def test_theirs_is_never_the_second_one(self):
+        # a text put on twice: an entry someone made their own reads the same by now (CodeRabbit)
+        mine = {"uid": "old", "summary": "Brot"}
+        write = ha._Write("todo.e", [mine], [mine, {"uid": "own", "summary": "Ingwer"}])
+        write.ours, write.twice = {"new"}, ["Ingwer"]
+        self.assertEqual(write._doubles({"own": "Ingwer", "new": "Ingwer"}), {"new": "Ingwer"})
+        write.holds = {"new": "Ingwer"}
+        self.assertEqual(write._doubles({"own": "Ingwer", "new": "Ingwer"}), {})
+
     def test_changed_while_a_write_that_fails(self):
         # ticked off, the old one or the new one: it does not come back with the list as it was
         for uid in ("old1", "new2"):
