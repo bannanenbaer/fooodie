@@ -129,7 +129,8 @@ class CardStep1(unittest.TestCase):
 
 STEP2 = r"""
 const out = {};
-for (const [name, held] of [["none held", []], ["run out", []], ["only run out", []],
+let answer = null;
+for (const [name, held] of [["none held", []], ["run out", []], ["only run out", []], ["run out, slow", []], ["only run out, refused", []],
                            ["held", [{ name: "sahne", token: "fresh:sahne@7", text: "200 ml Sahne", recipe: "Suppe" }]]]) {
   const el = (tag, cls, text) => ({ tag, cls, text, kids: [], checked: false, on: {}, isConnected: true, style: {},
     append(...x) { this.kids.push(...x); }, replaceChildren(...x) { this.kids = x; },
@@ -138,8 +139,9 @@ for (const [name, held] of [["none held", []], ["run out", []], ["only run out",
       return this.kids.flatMap((k) => (k.tag === (s === "button" ? s : "input") ? [k] : k.querySelectorAll ? k.querySelectorAll(s) : [])); } });
   const buttons = {}, sent = [], frame = el("div");
   const runOut = name.includes("run out");
-  const result = { sections: name === "only run out" ? [] : [{ name: "Gemuese", post: [{ name: "kartoffel", text: "1 kg Kartoffeln", recipes: ["Suppe"] }] }],
-                   items: [], left_out: [], held, fresh_days: 2, days: [] };
+  const result = { sections: name.startsWith("only run out") ? [] :
+                     [{ name: "Gemuese", post: [{ name: "kartoffel", text: "1 kg Kartoffeln", recipes: ["Suppe"] }] }],
+                   items: name.includes("slow") ? ["Kartoffeln: 1 kg"] : [], left_out: [], held, fresh_days: 2, days: [] };
   const c = card({ _c: {}, _start: null, _days: () => 7, _window: () => frame, _el: el, _message: () => {}, _to: () => {},
     _button: (text, fn, cls) => { buttons[text] = fn; return el("button", cls, text); }, _pantryOn: () => false,
     _meter: () => ({ el: el("div"), put() {} }), _run: async (fn) => fn(),
@@ -147,13 +149,20 @@ for (const [name, held] of [["none held", []], ["run out", []], ["only run out",
       if (path === "shopping/preview") return { job: "j" };
       if (path === "shopping/preview/j") return { done: true, progress: 100, result };
       if (path === "shopping/fill") { sent.push(body.classify); return { entries: 1, days: [] }; }
+      if (body && name.includes(",")) return new Promise((ok) => { answer = ok; });
       return { pantry: runOut ? [{ name: "milch", display: "Milch", all: false }] : [] };
     } });
   Object.defineProperty(c, "_may", { value: false });
   await c._f_shopping2({ days_choice: ["2026-12-22|7"] });
   const go = frame.querySelectorAll("button").find((k) => (k.text || "").includes("🛒"));
   if (name === "only run out") sent.push(go.disabled);
-  if (runOut) await frame.querySelectorAll("button").find((k) => k.on && k.on.click).on.click();
+  if (name.includes(",")) {
+    const chip = frame.querySelectorAll("button").find((k) => k.on && k.on.click), was = go.disabled;
+    const tap = chip.on.click(); chip.on.click();                       // tapped twice: one request
+    sent.push([was, go.disabled]);
+    answer(name.includes("slow") ? {} : null); await tap;
+    sent.push(go.disabled);
+  } else if (runOut) await frame.querySelectorAll("button").find((k) => k.on && k.on.click).on.click();
   if (name === "only run out") sent.push(go.disabled);
   await buttons[Object.keys(buttons).find((t) => t.includes("🛒"))]();
   out[name] = sent;
@@ -168,4 +177,7 @@ class CardStep2(unittest.TestCase):
         self.assertEqual(r["none held"], [["kartoffel", "shown:"]])
         self.assertEqual(r["run out"], [["kartoffel", "milch", "shown:"]])       # “goes on the list” – and it does
         self.assertEqual(r["only run out"], [True, False, ["milch", "shown:"]])   # nothing else on the preview: the button works now
+        # confirming waits for the tap being saved: the list would miss it otherwise; refused, there is nothing to confirm
+        self.assertEqual(r["run out, slow"], [[False, True], False, ["kartoffel", "milch", "shown:"]])
+        self.assertEqual(r["only run out, refused"], [[True, True], True, ["shown:"]])
         self.assertEqual(r["held"], [["kartoffel", "fresh:sahne@7", "shown:fresh:sahne@7", "shown:"]])

@@ -551,8 +551,9 @@ def _matcher(value):
 
 
 def _step_text(step):
-    """A step to look for one's own words in: other characters as a space, and left out as in _norm (“E-120” is “e120” there)."""
-    s = unicodedata.normalize("NFC", step)
+    """A step to look for one's own words in: other characters as a space, and left out as in _norm (“E-120” is “e120” there).
+    Pots (“Töpfen”) are written out: without the dots they would read like Topfen, the curd cheese."""
+    s = allergens.POTS.sub("toepfen", unicodedata.normalize("NFC", step))
     return _norm(re.sub(r"[^\w]|_", " ", s)) + " | " + _norm(s)
 
 

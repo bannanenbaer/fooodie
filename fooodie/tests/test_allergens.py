@@ -461,7 +461,11 @@ class Steps(unittest.TestCase):
            ("Pilze", "Steinpilze braten", True), ("Beeren", "Himbeeren dazu", True), ("Apfel", "Bratäpfel", True), ("Honig", "Waldhonig", True),
            ("E-120", "Mit E-120 färben", True), ("E120", "Mit E 120, E-120 färben", True), ("Süß-kartoffel", "Süßkartoffeln schälen", True),
            ("Süßkartoffel", "Süß-Kartoffeln schälen", True), ("Reis", "Reispapier einweichen", True), ("Süßholz", "Süßholz mitkochen", True),
-           ("Citroen", "Voeg de citroenrasp toe", True), ("Tomate", "Im Topf garen", False), ("Rübe", "darübergeben", False))
+           ("Citroen", "Voeg de citroenrasp toe", True), ("Tomate", "Im Topf garen", False), ("Rübe", "darübergeben", False),
+           ("Wrap", "Put the wrap in foil.", True), ("Wrap", "Heat the warm wrap in a pan.", True), ("Wrap", "Wrap in foil.", False),
+           ("Topfen", "In den Töpfen garen.", False), ("Topfen", "In den To\u0308pfen garen.", False), ("Topfen", "Alles in den Topf geben.", False),
+           ("Topfen", "Im Kochtopf erhitzen.", False), ("Topfen", "Topfen unterheben.", True), ("Topfen", "Topfenknödel formen.", True),
+           ("Topfen", "Den Bauerntopfen abtropfen.", True), ("Eintopf", "Mit Eintöpfen servieren", True), ("Eintopf", "Den Eintopf wärmen", True))
 
     def test_own_words_as_entered(self):
         for value, step, found in self.OWN:
@@ -504,6 +508,41 @@ class Steps(unittest.TestCase):
         self.assertFalse(allergens.GROUPS["milk"].hits("200 g Edamame"))
         for group in ("gluten", "eggs"):
             self.assertTrue(allergens.GROUPS[group].hits("500 g de ñoquis"))
+
+    @unittest.skipUnless(NODE, "node is missing")
+    def test_all_steps_share_one_read_of_the_preferences(self):
+        card = card_source()
+        methods = card[card.index("  async _myPreferences(fresh) {"):card.index("  _unreadableLines(kind, again) {")]
+        helper = card[card.index("function _withDeadline("):card.index("function _ingressState(")]
+        self.assertIn("ms = 15000", helper)
+        js = helper.replace("ms = 15000", "ms = 200") + "class C {" + methods + """}
+(async () => {
+  const c = new C(), waiting = []; let reads = 0; const out = [];
+  c._c = { direct: "x" }; c._api = () => { reads++; return new Promise((ok, no) => waiting.push([ok, no])); };
+  const later = () => new Promise((r) => setTimeout(r, 0));
+  let all = Promise.all([1, 2, 3].map(() => c._myPreferences()));
+  waiting[0][1](new Error("offline")); out.push(await all, reads);                      // failed: all go on, nothing is kept
+  all = Promise.all([1, 2, 3].map(() => c._myPreferences()));
+  waiting[1][0]({ owned: ["a"] }); out.push(await all, reads);                          // … and the next to ask reads again
+  out.push(await c._myPreferences(), reads);
+  const old = c._myPreferences(true), fresh = c._myPreferences(true);
+  waiting[2][0]({ owned: ["old"] }); await later(); waiting[3][0]({ owned: ["new"] });
+  out.push(await old, await fresh);                                                     // the newer read wins
+  const late = c._myPreferences(true); c._prefs({ owned: ["saved"] });
+  waiting[4][0]({ owned: ["before"] }); out.push(await late);                           // and so does a change saved meanwhile
+  const broken = c._myPreferences(true), after = c._myPreferences(true);
+  waiting[5][1](new Error("offline")); await later(); waiting[6][0]({ owned: ["b"] });
+  out.push(await broken, await after);
+  const kept = c._myPreferences(true); waiting[7][1](new Error("offline")); out.push(await kept);      // the list already here stays
+  const n = new C(); let asked = 0; n._c = c._c;
+  n._api = () => (asked++ ? Promise.resolve({ owned: ["late"] }) : new Promise(() => {}));
+  out.push(await n._myPreferences(), await n._myPreferences());                         // never answered: given up, asked again
+  console.log(JSON.stringify(out));
+})();"""
+        r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [[[], [], []], 1, [["a"], ["a"], ["a"]], 2, ["a"], 2, ["new"], ["new"], ["saved"], ["b"], ["b"], ["b"],
+                                                [], ["late"]])
 
     @unittest.skipUnless(NODE, "node is missing")
     def test_the_text_below_the_steps_is_marked_too(self):

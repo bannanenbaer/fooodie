@@ -82,7 +82,7 @@ NOT_FOOD = " (?:" + "|".join((
     "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
 )) + ")(?= )"
 _not_food = re.compile(NOT_FOOD)
-_POTS = re.compile("töpfen", re.IGNORECASE)      # pots; folded they read like Topfen, the curd cheese (the same in card.js)
+POTS = re.compile("töpfen", re.IGNORECASE)      # pots; folded they read like Topfen, the curd cheese (the same in card.js)
 # the food, not the verb (“heat the warm wrap”; the same in card.js)
 _A_WRAP = re.compile(" (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )")
 
@@ -94,17 +94,24 @@ _BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?moules?" + 
 @functools.lru_cache(4096)
 def _step_parts(text):
     """The parts of a step without tools and shapes; kept, as every allergen group and every person asks for the same step."""
-    parts = SEPARATORS.split(_POTS.sub(" ", unicodedata.normalize("NFC", text)))
-    return tuple(_not_food.sub(" ", _BUTTERED.sub(r" \1", _A_WRAP.sub(r" \1\2 wraps", " %s " % fold(p)))) for p in parts)
+    parts = SEPARATORS.split(POTS.sub(" ", unicodedata.normalize("NFC", text)))
+    return tuple(_food(" %s " % fold(p)) for p in parts)
+
+
+def _food(text):
+    """A folded step without tools and shapes; a wrap to eat stays, the verb goes."""
+    return _not_food.sub(" ", _BUTTERED.sub(r" \1", _A_WRAP.sub(r" \1\2 wraps", text)))
 
 
 def word_in_step(stem, text, full=""):
     """An allergy in one's own words (stem and text as preferences._norm writes them): inside a word (“Kirschtomaten”), a short
     one at its start or, from four letters on, its end (“Babymais”; “Ente” is not in “Zentrum”, “Rübe” not in “darüber”).
     full: the whole word entered. From five letters on it counts anywhere, too: the stem of “Tomate” has only four."""
-    t = _not_food.sub(" ", " %s " % " ".join(text.split()))
+    t = _food(" %s " % " ".join(text.split()))
     if len(full) > 4 and full in t:
         return True
+    if full == "topfen":          # curd cheese: its stem is a pot (“im Kochtopf”), only the whole word counts
+        return False
     return stem in t if len(stem) > 4 else " " + stem in t or len(stem) == 4 and stem + " " in t
 
 
