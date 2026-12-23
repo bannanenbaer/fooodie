@@ -59,6 +59,37 @@ class ChangedMeanwhile(Writing):
             todo.items = [e for e in todo.items if e["summary"] != "Ingwer"]
         self.assertEqual(self.change(Todo("Brot", "Ingwer"), gone, n=1), ["Brot", "Eier", "Ingwer"])
 
+    def test_renamed_and_ticked_off(self):
+        def bought(text):
+            def what(todo):
+                todo.rename("Ingwer", text)
+                todo.tick(text)
+            return what
+        self.assertEqual(self.change(Todo("Brot", "Ingwer"), bought("Ingwer (Bio)")), ["Brot", "Eier"])
+        # another product by then: the ginger was not bought (CodeRabbit)
+        self.assertEqual(self.change(Todo("Brot", "Ingwer"), bought("Zitronen")), ["Brot", "Eier", "Ingwer"])
+
+    def test_one_more_put_on_meanwhile(self):
+        # which of the three a tick or a new name means is not known (CodeRabbit)
+        def more(todo):
+            todo.items.append({"summary": "Ingwer", "uid": "theirs"})
+        def ticked(todo):
+            more(todo)
+            todo.tick("Ingwer")
+        def renamed(todo):
+            more(todo)
+            todo.rename("Ingwer", "Ingwer (Bio)")
+        self.assertEqual(self.change(Todo("Brot", "Ingwer"), ticked), ["Brot", "Eier", "Ingwer", "Ingwer"])
+        self.assertEqual(self.change(Todo("Brot", "Ingwer"), renamed), ["Brot", "Eier", "Ingwer", "Ingwer", "Ingwer (Bio)"])
+
+    def test_the_renamed_one_is_deleted_before_the_other_is_gone(self):
+        # the first removal does nothing, then the renamed one goes: the last ginger stays (CodeRabbit)
+        def gone(todo):
+            todo.items = [e for e in todo.items if e["summary"] != "Ingwer (Bio)"]
+            return "ignore"
+        todo = Todo("Brot", "Ingwer").on("add_item", 3, lambda t: t.rename("Ingwer", "Ingwer (Bio)")).on("remove_item", 1, gone)
+        self.assertEqual(sorted(self.write(todo, ["Eier", "Ingwer", "Brot"], seconds=1)), ["Brot", "Eier", "Ingwer"])
+
     def test_the_list_does_not_answer(self):
         # looking at both fails, is empty, or the other one cannot be ticked off: twice rather than gone
         for what in ("refuse", "empty"):
@@ -95,6 +126,14 @@ class OwnWords(Writing):
         self.write(todo, ["Brot", "Ingwer"])
         self.assertEqual(sorted(self.write(todo, lambda pending: pending)), ["Brot", "Ingwer (Bio)"])
         self.assertEqual(sorted(self.write(todo, [])), ["Ingwer (Bio)"])
+
+    def test_on_a_list_that_merges_same_names(self):
+        todo = Todo("Brot", "Ingwer", merges=True)
+        self.write(todo, ["Brot", "Ingwer"])
+        todo.rename("Ingwer", "Ingwer (Bio)")
+        # a new entry of that very text lands on theirs: it stays theirs, and through the fill after that (CodeRabbit)
+        for new in (["Brot", "Ingwer (Bio)"], ["Brot"], ["Brot"]):
+            self.assertEqual(sorted(self.write(todo, new)), ["Brot", "Ingwer (Bio)"])
 
     def test_on_a_list_that_adds_up(self):
         todo = Todo("3 Eier", "2 Brot", sums=True)
