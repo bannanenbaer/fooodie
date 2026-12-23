@@ -92,6 +92,27 @@ class Check(unittest.TestCase):
         self.refused(("Zuppa di carote in a deep bowl con panna and a lot of crostini in a creamy crema, servita calda con olio, "
                                               "pepe nero, timo fresco, mandorle tostate e prezzemolo tritato finemente sopra."))
 
+    def test_the_dish_by_its_own_name(self):
+        for title, line, text in (("Ramen", "200 g Ramen-Nudeln", "A steaming bowl of noodle soup with %s in the broth, topped "
+                                                                  "with sliced spring onions and a soft glow of golden fat."),
+                                  ("Hühnerbrühe mit Nudeln", "200 g Nudeln", "A clear golden chicken soup with fine %s in the "
+                                                                             "deep bowl, topped with chopped green herbs and tiny golden drops of fat."),
+                                  ("Brownies", "200 g Nudeln", "A dark and moist chocolate cake with %s on the plate, cut in neat "
+                                                               "squares with a thin and crackled crust on the top."),
+                                  ("Erbsensuppe", "500 g Erbsen", "A bright green pea soup, creamy and smooth, in a deep bowl "
+                                                                  "with a swirl of cream and a few whole peas on the top.")):
+            r = {"title": title, "ingredients": [line], "steps": []}
+            self.assertTrue(picture_order.check(text.replace("%s", "noodles"), r), title)
+
+    def test_more_words_for_meat(self):
+        for word, line in (("beef", "500 g Gehacktes"), ("beef", "8 gehaktballetjes"), ("venison", "500 g Wild"), ("goose", "1 Martinsgans")):
+            r = {"title": "Eintopf", "ingredients": [line, "200 g Nudeln"], "steps": []}
+            self.assertTrue(picture_order.check("A deep bowl with noodles and browned pieces of %s in a dark and shiny gravy, "
+                                                "topped with fresh herbs and served hot on the table." % word, r), line)
+            self.assertIn(word, self.refused("A deep bowl with noodles and pieces of %s in a dark and shiny gravy, topped with "
+                                             "fresh herbs and served hot on the table." % word,
+                                             {"title": "Eintopf", "ingredients": ["2 uien, gehakt", "gehacktes Basilikum", "200 g Nudeln"], "steps": []}))
+
     def test_a_wish_may_add_things_but_no_people(self):
         with_salad = "A golden breaded cutlet with a green salad and a glass of water on a dark background, served on a plate."
         dish = {"title": "Schnitzel", "ingredients": ["4 Schnitzel", "2 Eier"], "steps": []}

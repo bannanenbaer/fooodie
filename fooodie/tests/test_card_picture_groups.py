@@ -19,8 +19,9 @@ let asked = [], yes = true;
 const words = (n, hidden = false) => n.kids.flatMap((k) => [
   ...(k.tag === "button" || k.cls === "small" ? [[k.text, hidden || !!k.hidden]] : []), ...words(k, hidden || !!k.hidden)]);
 for (const [r, status] of [[{ id: 1, image: 0 }, null], [{ id: 1, image: 3 }, { ai_images: true }], [{ id: 1, image: 3 }, { ai_images: false }]]) {
-  const calls = [], sent = [];
-  const c = card({ _status: status, _rcache: {}, _el: node, _load() {}, _message: (t) => calls.push(t), _run: (f) => f(),
+  const calls = [], sent = [], loads = [];
+  const c = card({ _status: status, _dataState: "same as before", _rcache: {},
+    _el: node, _load() { loads.push(c._dataState); }, _message: (t) => calls.push(t), _run: (f) => f(),
     _api: async (p, d) => {
       calls.push(p); sent.push(d);
       const away = "providers";
@@ -42,8 +43,12 @@ for (const [r, status] of [[{ id: 1, image: 0 }, null], [{ id: 1, image: 3 }, { 
     wish.value = " more noodles "; wish.keydown({ key: "x" }); await wish.keydown({ key: "Enter" }); await 0; await 0; await 0; step();
     button("Use this picture").press(); await 0; await 0; await 0; await 0; step();
   }
+  if (had && status.ai_images) {                       // closed while it is painted: nothing opens any more, nothing is said
+    const form = all(field).find((n) => n.cls === "image-shape"), box = all(field).find((n) => n.cls === "ai-proposal");
+    box.replaceChildren(); form.isConnected = false; await button("New AI image").press(); step(); steps.push(box.kids.length); form.isConnected = true;
+  }
   if (had) { yes = false; await button("Delete").press(); step(); yes = true; await button("Delete").press(); step(); }
-  result.push({ shown, steps, asked: asked.splice(0) });
+  result.push({ shown, steps, asked: asked.splice(0), loads });
 }
 console.log(JSON.stringify(result));
 """
@@ -64,12 +69,15 @@ class Groups(unittest.TestCase):
     @unittest.skipUnless(NODE, "node not installed")
     def test_the_old_picture_stays_until_the_new_one_is_taken(self):
         ready = "The new picture is ready – use it or keep the old one"
-        first, box, kept, again, taken, refused, away = run(FIELD)[1]["steps"]
+        with_ai = run(FIELD)[1]
+        first, box, kept, again, taken, closed, nothing, refused, away = with_ai["steps"]
         self.assertEqual(first, [["recipe/1/ai_image", ready], [{"preview": True, "wish": ""}], 3])
         self.assertEqual(box, [False, ["data:image/jpeg;base64,NEW1"]])
         self.assertEqual(kept, [True, 0, "✨ New AI image", 3])
         self.assertEqual(again, [["recipe/1/ai_image", ready], [{"preview": True, "wish": "more noodles"}], 3])
         self.assertEqual(taken, [["recipe/1/image", "Picture saved", "drawn"], [{"data": "data:image/jpeg;base64,NEW1", "asked": 3}], 9])
+        self.assertEqual((closed[0], nothing), (["recipe/1/ai_image"], 0))
+        self.assertEqual(with_ai["loads"], [None, None])                         # drawn anew even if plan and counts look the same
         self.assertEqual(refused, [[], [], 9])                                    # “no” to the question: nothing is sent
         self.assertEqual(away, [["recipe/1/image_remove", "Picture deleted", "drawn"], [{}], 0])
 

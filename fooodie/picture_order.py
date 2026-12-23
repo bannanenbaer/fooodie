@@ -54,19 +54,21 @@ _ODD = re.compile(r"[^\x20-\x7eéèêàâçñîôûäöüß’‘“”–—°�
 _GERMAN = re.compile(r"[äöüß]", re.I)
 _ENGLISH = re.compile(r"\b(?:a|an|and|the|with|in|of|on|over|topped|served)\b", re.I)
 # minced meat, but not “gehackte Tomaten” and “fijn gehakte ui”
-_MINCE = r"(?<!ge)hack(?!e|t)|hackepeter|(?<!fijn )(?<!grof )gehakt\b|\bmince\b"
+_MINCE = r"(?<!ge)hack(?!e|t)|hackepeter|\bgehacktes\b(?! \w)|(?<!fijn )(?<!grof )(?<!, )\bgehakt(?:bal\w*)?\b|\bmince\b"
 # kinds of meat and fish: in the description, and in a recipe (six languages; fish by the words of the allergen group)
 _ANIMALS = [(re.compile(r"\b(?:%s)\b" % en, re.I), re.compile(words, re.I), group) for en, words, group in (
     (r"chickens?", r"huhn|hühn|hähn|hendl|geflügel|poulard|chicken|\bhen\b|poulet|poule\b|pollo|gallina|\bkip(?!fer)|kippen", None),
     (r"turkeys?", r"\bpute|puten|truthahn|turkey|dinde|pavo\b|tacchin|kalkoen", None),
-    (r"ducks?|goose|geese", r"\bente\b|\benten|(?:flug|wild|bauern|barbarie)-?ente|\bgans\b|gänse|\bduck|goose|canard|\boie\b|pato\b|anatra|\beend", None),
+    (r"ducks?|goose|geese", r"\bente\b|\benten|(?:flug|wild|bauern|barbarie)-?ente|(?<!w)(?:pekingente|gans\b)|gänse|\bduck|goose|canard|"
+    r"\boie\b|pato\b|anatra|\beend", None),
     (r"beef|steaks?|veal|oxtails?", r"rind(?!en?\b)|kalb|tafelspitz|(?<!biskuit)roulade|steak|ochsen|sauerbraten|" + _MINCE + r"|gulasch|beef|veal|"
      r"b(?:œ|oe)uf|veau|ternera|vaca|\bres\b|manzo|vitello|bovin|\brund(?:er|vle|sg|sl)|kalf|carne|viande", None),
     (r"pork|bacon|ham|hams|sausages?|salami|chorizo|prosciutto|pancetta", r"schwein|speck|schinken|wurst|würst|mettend|lyoner|salami|kassler|"
      r"kasseler|" + _MINCE + r"|bauch|pork|bacon|\bhams?\b|sausage|porc|lard(?:on|o)|poitrine fum|jambon|sauciss|cerdo|jam[oó]n|chorizo|salchich|"
      r"tocino|maiale|pancetta|guanciale|mortadella|prosciutto|salsicc|varken|spek(?!ul)|worst", None),
     (r"lamb|mutton|goat meat", r"(?<!f)lamm|hammel|schaf(?!s?(?:käse|milch))|lamb|mutton|agneau|mouton|cordero|agnello|\blams", None),
-    (r"venison|rabbit|hare|boar", r"wild(?:schwein|fleisch|gulasch|ragout|bret)|hirsch|\breh(?!eat)|\bhase(?!l)|kaninchen|venison|rabbit|boar|chevreuil|"
+    (r"venison|rabbit|hare|boar", r"wild(?:schwein|fleisch|gulasch|ragout|bret|keule|braten)|\bg wild\b|hirsch|\breh(?!eat)|\bhase(?!l)|"
+    r"kaninchen|venison|rabbit|boar|chevreuil|"
      r"lapin|ciervo|conejo|cervo|coniglio|\bhert|konijn", None),
     (r"fish|salmon|tuna|cod|trout|herring|mackerel|anchov(?:y|ies)|halibut|haddock|hake|sardines?|sea ?bass|plaice", r"fisch|fish", "fish"),
     (r"shrimps?|prawns?|crabs?|lobsters?|mussels?|clams?|squid|seafood|scallops?", r"meeresfr|seafood", "shellfish"),
@@ -75,12 +77,14 @@ _ANIMALS = [(re.compile(r"\b(?:%s)\b" % en, re.I), re.compile(words, re.I), grou
 # other dishes an AI likes to put beside the one it is about: only if the recipe speaks of one
 _OTHER = re.compile(r"\b(cake|biscuit|cookie|pie|tart|muffin|soup|salad|bread)s?\b", re.I)
 _OF_ITS_OWN = {k: re.compile(w, re.I) for k, w in {
-    "cake": r"kuchen|torte|cake|g[âa]teau|pastel|\btorta|taart|tiramis",
-    "biscuit": r"biskuit|biscuit|keks|plätzchen|gebäck|cookie|biscott|galleta|koek|savoiardi|spekul",
-    "cookie": r"biscuit|keks|plätzchen|gebäck|cookie|biscott|galleta|koek|spekul",
-    "pie": r"\bpie|pastete|tourte|\bpot pie", "tart": r"tart|quiche|crostata|flammkuchen|zwiebelkuchen|\btorta|taart",
-    "muffin": r"muffin", "soup": r"suppe|soup|zuppa|sopa|potage|soep|eintopf|velouté|gazpacho", "salad": r"salat|salad|insalata|sla\b",
-    "bread": r"brot|brötchen|semmel|toast|baguette|\bbuns?\b|bread|\bpain\b|\bpan\b|\bpane\b|brood|ciabatta|focaccia|panini|crouton|croûton|naan|pita"}.items()}
+    "cake": r"kuchen|torte|cake|brownie|gugelhupf|biskuit|bizcocho|\btarta|g[âa]teau|pastel|\btorta|taart|tiramis",
+    "biscuit": r"biskuit|biscuit|keks|plätzchen|gebäck|cookie|biscott|galleta|koek|savoiardi|spekul|kipferl|zimtstern|lebkuchen|cantucci|scone",
+    "cookie": r"biscuit|keks|plätzchen|gebäck|cookie|biscott|galleta|koek|spekul|kipferl|zimtstern|lebkuchen|cantucci",
+    "pie": r"\bpie|apfelkuchen|tarte|taart|crostata|pastete|tourte|\bpot pie", "tart": r"tart|quiche|crostata|flammkuchen|zwiebelkuchen|\btorta|taart",
+    "muffin": r"muffin|cupcake", "soup": r"suppe|soup|zuppa|sopa|potage|soep|eintopf|velouté|gazpacho", "salad": r"salat|salad|insalata|"
+         r"sla\b|coleslaw|tab?boul|taboul",
+    "bread": r"brot|brötchen|semmel|toast|baguette|\bbuns?\b|bread|\bpain\b|\bpan\b|\bpane\b|brood|ciabatta|focaccia|panini|crouton|croûton|"
+         r"naan|pita|sandwich|sauerteig|sourdough|pizza|hot ?dog|döner|kebab"}.items()}
 _FOR_BROTH = re.compile(r"[\w-]*(?:brühe|fond|bouillon|broth|stock|brodo|caldo)\b(?: de \w+| di \w+)?", re.I)
 _WITHOUT_MEAT = re.compile(r"\b(?:vegan|vegetarian|plant-based|meat-?free|meatless|soy|tofu|mock)[ -]+(?:\w+[ -]+)?$", re.I)
 
@@ -96,7 +100,7 @@ def _animals(r):
     if dish_picture.without_meat(title):
         return [False] * len(_ANIMALS)
     lines = [title, *(z for z in dish_picture.lines(r) if not dish_picture.without_meat(z))]
-    text = " \n ".join(_FOR_BROTH.sub(" ", z) for z in lines)
+    text = " \n ".join([title, *(_FOR_BROTH.sub(" ", z) for z in lines[1:])])         # “Hühnerbrühe mit Nudeln” is a chicken soup
     return [bool(words.search(text)) or (group is not None and any(map(allergens.GROUPS[group].hits, text.split("\n"))))
             for _en, words, group in _ANIMALS]
 
@@ -121,10 +125,12 @@ def check(text, r, wished=False):
             if not known and not (m.group().lower().startswith("meat") and any(there)) and not _WITHOUT_MEAT.search(t[:m.start()]):
                 raise ai.Unusable(_('the picture description names “%s”') % m.group())
     own = " ".join([str(r.get("title") or ""), *dish_picture.lines(r)])
+    kind = dish_picture.dish(r).lower()                     # “soup” for ramen, “cake” for brownies: what the fixed rules call it
     for m in () if wished else _OTHER.finditer(t):
-        if not _OF_ITS_OWN[m.group(1).lower()].search(own):
+        if m.group(1).lower() not in kind and not _OF_ITS_OWN[m.group(1).lower()].search(own):
             raise ai.Unusable(_('the picture description names “%s”') % m.group())
-    if not wished and not _fits(t.lower(), r):
+    meat = any(k and named.search(t) for (named, _words, _group), k in zip(_ANIMALS, there, strict=True))
+    if not (wished or meat or _fits(t.lower().replace("noodle", "pasta noodle"), r)):
         raise ai.Unusable(_('the picture description does not fit the ingredients'))
     return t if t[-1] in ".!" else t + "."
 
@@ -135,7 +141,7 @@ _KNOWN = {w for _de, en, plural, _more in ingredients_en.ENTRIES for x in (en, p
 def _fits(text, r):
     """At least one main ingredient is named, if their English names are known."""
     names = [n for n in dish_picture.main_ingredients(r) if n in _KNOWN or n.split()[-1] in _KNOWN]
-    return not names or any(w[:max(4, len(w) - 2)] in text for n in names for w in n.split() if len(w) > 2)
+    return not names or any((w[:max(4, len(w) - 2)] if len(w) > 4 else w.removesuffix("s")) in text for n in names for w in n.split() if len(w) > 2)
 
 
 def _ask(r, wish):
