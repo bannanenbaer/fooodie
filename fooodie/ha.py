@@ -210,11 +210,14 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     # it keeps failing: both stay on the list – more, never less. The new list is written all the same, and the app keeps
     # its note of it (else the next try added the same meals again, Copilot): the old ones go later (tidy)
     twice = write.settle()
-    rest = _take_off(entity, twice, others=bool(write.seen))
+    rest = _take_off(entity, twice, others=bool(write.seen), own=own,
+                     stay=[s for u, s in write.seen.items() if u not in twice])
     old_ones = write.outdated()
-    rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), stay=write.holds.values(), own=own)
+    # (look: the first round may have taken a while, and someone changed another entry meanwhile)
+    rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), stay=write.holds.values(), own=own,
+                      look=bool(twice))
     _remember_left(entity, _left_entries(rest, write.holds.values()) | wrong, [])
-    _remember_written(entity, own | write.known())
+    _remember_written(entity, write.known() | own)              # (own: a list may put a new entry on it, it stays theirs)
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     with contextlib.suppress(sqlite3.Error):        # the list is written: a failing note of “for …” must not undo it
         shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
@@ -659,14 +662,14 @@ class _Write:
         ticked off -> the other is ticked off as well; one given another text -> the other goes. Only where both say the
         same and nothing else on the list does – in doubt both stay, as when it is another product now: a dish may need
         the first one. -> the entries to take off (uid -> text)."""
-        now, done = {}, set()
+        now, done = {}, {}
         with contextlib.suppress(Exception):
             r = call_service("todo", "get_items", {"entity_id": self.entity, "status": ["needs_action", "completed"]},
                              answer=True)
             there = r["service_response"][self.entity]["items"]
             now = {e["uid"]: e["summary"] for e in there if e.get("status") != "completed"}
-            done = {e["uid"] for e in there if e.get("status") == "completed"}
-        if not now and not self.seen.keys() <= done:                  # not to be read now, or not loaded yet: both stay
+            done = {e["uid"]: e["summary"] for e in there if e.get("status") == "completed"}
+        if not now and not self.seen.keys() <= done.keys():           # not to be read now, or not loaded yet: both stay
             return {}
         self.seen = now
         texts = {u: s for u, s in self.before.items() if u not in self.holds}
@@ -674,12 +677,14 @@ class _Write:
         off = {}
         for old in [u for u in self.before if u in texts]:
             same = [u for u, s in texts.items() if _words(s) == _words(texts[old])]
-            if len(same) != 2 or same[1] not in self.ours or not _reads_same(texts[old], texts[same[1]]):
+            # (one more of it that someone put on meanwhile: which of them a tick means is not known, CodeRabbit)
+            third = any(_words(s) == _words(texts[old]) for u, s in now.items() if u not in same and u not in self.own)
+            if third or len(same) != 2 or same[1] not in self.ours or not _reads_same(texts[old], texts[same[1]]):
                 continue
             for one, other in (same, same[::-1]):
                 if now.get(other) != texts[other]:
                     continue                         # (both changed: both are someone's)
-                if one in done:
+                if one in done and _words(done[one]) == _words(texts[one]):       # (not “Zitronen” by now, CodeRabbit)
                     with contextlib.suppress(Exception):         # it stays open then: rather twice than gone
                         call_service("todo", "update_item", {"entity_id": self.entity, "item": other, "status": "completed"})
                         del now[other]
