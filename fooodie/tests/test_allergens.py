@@ -407,6 +407,8 @@ class LettersOnly(unittest.TestCase):
 
 # phrases of the method in six languages: harmless (review of 2026-12-23), and the same words as food
 PHRASES = [
+    "Versare l'olio a filo.", "Versare l’olio a filo.", "Aggiungere l'olio a filo, mescolando.", "Versare a filo lo sciroppo.",
+    "Die Gurken in die Sole legen.", "Die Oliven 2 Stunden in der Sole lassen.",
     "In kleinen Töpfen anrichten.", "Fest stopfen.", "Zu Schnecken aufrollen.", "Das Fleisch in der Pfanne schwenken.", "Bring to room temperature.",
     "Toast the spices in a dry pan.", "Heat the oil in a large pan over medium heat.", "Cook the chili con carne in a pan.", "Line a sieve with cheesecloth.",
     "Perch the lid on top.", "Fermer la cocotte-minute.", "Ajouter une noix de saindoux.", "Verser dans des moules à muffins.", "Remplir le moule.",
@@ -421,6 +423,8 @@ PHRASES = [
     "Remove the plastic wrap.", "Wrap the potatoes in foil.", "Wrap up and chill.", "Make room for the lid.", "Swirl pan once.", "Wrap it tightly.",
     "Cover with plastic wrap.", "Nelken in ein Tee-Ei geben."]
 FOOD = [
+    ("gluten", "Lay a filo sheet on the tray."), ("gluten", "Make a filo parcel."), ("gluten", "Stendere la pasta filo."),
+    ("fish", "Fry the sole in butter."), ("fish", "Faire dorer la sole."), ("fish", "Coat the fish slices in flour."),
     ("gluten", "Serve with toast for dipping."), ("gluten", "A slice of toast lightly buttered."), ("nuts", "Bestrooi met kokosrasp."),
     ("milk", "Kaasrasp erover strooien."), ("milk", "Den Teig in Topfen wenden."), ("milk", "Marillen in Topfen einschlagen."),
     ("gluten", "Verser la semoule."), ("gluten", "Fill each wrap."),
@@ -463,9 +467,22 @@ class Steps(unittest.TestCase):
            ("Süßkartoffel", "Süß-Kartoffeln schälen", True), ("Reis", "Reispapier einweichen", True), ("Süßholz", "Süßholz mitkochen", True),
            ("Citroen", "Voeg de citroenrasp toe", True), ("Tomate", "Im Topf garen", False), ("Rübe", "darübergeben", False),
            ("Wrap", "Put the wrap in foil.", True), ("Wrap", "Heat the warm wrap in a pan.", True), ("Wrap", "Wrap in foil.", False),
+           ("Wrap", "Lettuce wrap. It is ready.", True), ("Toast", "Cheese on toast, the rest later.", True), ("Toast", "Toast the spices.", False),
+           ("Toast", "Serve with toast. The soup keeps.", True), ("Rote Zwiebel", "Rote, Zwiebeln", True),
            ("Topfen", "In den Töpfen garen.", False), ("Topfen", "In den To\u0308pfen garen.", False), ("Topfen", "Alles in den Topf geben.", False),
            ("Topfen", "Im Kochtopf erhitzen.", False), ("Topfen", "Topfen unterheben.", True), ("Topfen", "Topfenknödel formen.", True),
-           ("Topfen", "Den Bauerntopfen abtropfen.", True), ("Eintopf", "Mit Eintöpfen servieren", True), ("Eintopf", "Den Eintopf wärmen", True))
+           ("Topfen", "Den Bauerntopfen abtropfen.", True), ("Topfen", "Fest stopfen.", False),
+           ("Topfen", "Die Gans ausstopfen.", False), ("Topfen", "Mit Topfen vollstopfen.", True), ("Topfen", "Schafstopfen zugeben.", True),
+           ("Eintopf", "Mit Eintöpfen servieren", True), ("Eintopf", "Den Eintopf wärmen", True))
+
+    SENTENCES = ("Serve with toast. The soup keeps for two days.", "Serve with toast! It keeps.", "Cheese on toast, the rest later.",
+                 "Servir avec du “toast.” The rest later.")
+
+    def test_a_new_sentence_does_not_belong_to_the_word_before(self):
+        for step in self.SENTENCES:
+            self.assertTrue(allergens.GROUPS["gluten"].in_step(step), step)
+        for step in ("Ajouter les noix de St. Jacques.", "Ajouter les noix de Saint-Jacques."):
+            self.assertFalse(allergens.GROUPS["nuts"].in_step(step), step)
 
     def test_own_words_as_entered(self):
         for value, step, found in self.OWN:
@@ -486,7 +503,7 @@ class Steps(unittest.TestCase):
         method = card[card.index("  _stepAllergy(step) {"):card.index("  _myHits(ingredient) {")]
         texts = [t for _k, t in STEP_HITS + FOOD] + STEP_TOOLS + PHRASES + [w for d in (LETTERS_ONLY, REAL) for t in d.values() for w in t.split(";")] \
             + [w for t in (*test_allergen_dishes.USUAL.values(), test_allergen_dishes.HARMLESS) for w in test_allergen_dishes.parts(t)] \
-            + ["Beurrer un moule.", "Beurrez le moule à cake.", "Beurrer les moules."]
+            + list(self.SENTENCES) + ["Ajouter les noix de St. Jacques.", "Beurrer un moule.", "Beurrez le moule à cake.", "Beurrer les moules."]
         js = code + "class C {" + method + "}\nconst c = new C(), out = {};" \
             + "const specs = %s, texts = %s;" % (json.dumps({k: g.spec() for k, g in allergens.GROUPS.items()}), json.dumps(texts)) \
             + "for (const k in specs) { c._vl = [{ kind: 'allergy', value: k, match: specs[k] }]; out[k] = texts.map((t) => c._stepAllergy(t)); }" \

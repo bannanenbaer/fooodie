@@ -49,6 +49,14 @@ def fold(t):
 
 
 SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)
+# in a step a sentence ends, too: “Serve with toast. The soup keeps” is no “toast the” (the same in card.js, fooodieStepParts)
+_SENTENCES = re.compile(SEPARATORS.pattern + "|[.!?:…][\"”“’»')]*(?=\\s|$)")
+_SAINT = re.compile(r"\b(ste?)\.", re.IGNORECASE | re.ASCII)      # “noix de St. Jacques” stays together
+
+
+def step_parts(text):
+    """A step in parts: at the separators and at the end of a sentence."""
+    return _SENTENCES.split(_SAINT.sub(r"\1", unicodedata.normalize("NFC", text)))
 
 
 # in a step, but no food (folded text; no lookbehind, the card uses the same): tools, shapes and sizes, and verbs that hold a
@@ -94,8 +102,7 @@ _BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?moules?" + 
 @functools.lru_cache(4096)
 def _step_parts(text):
     """The parts of a step without tools and shapes; kept, as every allergen group and every person asks for the same step."""
-    parts = SEPARATORS.split(POTS.sub(" ", unicodedata.normalize("NFC", text)))
-    return tuple(_food(" %s " % fold(p)) for p in parts)
+    return tuple(_food(" %s " % fold(POTS.sub(" ", p))) for p in step_parts(text))
 
 
 def _food(text):
@@ -103,15 +110,18 @@ def _food(text):
     return _not_food.sub(" ", _BUTTERED.sub(r" \1", _A_WRAP.sub(r" \1\2 wraps", text)))
 
 
+_STUFF = re.compile(" (?:aus|voll|hinein|zu|nach)?stopfen(?= )")      # the same in card.js
+
+
 def word_in_step(stem, text, full=""):
     """An allergy in one's own words (stem and text as preferences._norm writes them): inside a word (“Kirschtomaten”), a short
     one at its start or, from four letters on, its end (“Babymais”; “Ente” is not in “Zentrum”, “Rübe” not in “darüber”).
     full: the whole word entered. From five letters on it counts anywhere, too: the stem of “Tomate” has only four."""
     t = _food(" %s " % " ".join(text.split()))
+    if full == "topfen":          # curd cheese: its stem is a pot (“im Kochtopf”), only the whole word counts, not stuffing
+        return full in _STUFF.sub(" ", t)
     if len(full) > 4 and full in t:
         return True
-    if full == "topfen":          # curd cheese: its stem is a pot (“im Kochtopf”), only the whole word counts
-        return False
     return stem in t if len(stem) > 4 else " " + stem in t or len(stem) == 4 and stem + " " in t
 
 
@@ -260,7 +270,7 @@ GROUPS = {g.key: g for g in (
            "Schmalz is rendered fat – also at the end of a compound (Butterschmalz)": ("*schmalz",),
            "cauliflower and sunflower (Dutch bloemkool, zonnebloem)": ("bloemkool", "zonnebloem", "zonnebloemolie", "zonnebloempitten"),
            "ginger ale is a soft drink": ("ginger ale",),
-           "un filo d’olio is a drizzle of oil": ("filo d olio", "filo di"),
+           "un filo d’olio is a drizzle of oil, a filo in a thin stream": ("filo d olio", "filo di", "olio a filo", "versare a filo"),
            "geraspelt, broth, feinkörnig, steigen … only contain the letters": (
                "*raspelt", "*raspeltem", "*broth", "*feinkornig*", "*schlemmer*", "*scorzoner*", "sforzo", "steige", "steigt", "steigend", "steigern",
                "steigert", "gesteigert", "ansteigen", "ansteigt", "aufsteigen", "aufsteigt", "aufsteigend", "impastare",
@@ -349,7 +359,8 @@ GROUPS = {g.key: g for g in (
           {"shellfish and squid are no fish (the shellfish group has them)": (
               "shellfish", "*tintenfisch*", "cuttlefish", "crayfish", "jellyfish"),
            "Lachsschinken is pork": ("lachsschinken",),
-           "Italian rape are turnips, rape oil is a plant oil; al sole means in the sun": (
+           "Italian rape are turnips, rape oil is a plant oil; al sole means in the sun, die Sole is brine": (
+              "in die sole", "in der sole",
               "cime di rape", "rape rosse", "rape bianche", "di rape", "foglie de rape", "rape oil", "rape seed", "al sole"),
            "browned, not the fish": ("cebolla dorada", "cipolla dorata", "carne dorada"),
            "olives (aceituna), sharing, gathering, flax (Flachs) … only contain the letters": (

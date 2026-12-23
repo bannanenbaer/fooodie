@@ -127,10 +127,51 @@ class CardStep1(unittest.TestCase):
         self.assertEqual(r["old server"], [["2026-12-22"], ["2026-12-22"]])                    # no key: the day
 
 
+CHIPS = r"""
+const out = {};
+for (const name of ["at home", "marked later", "nothing in the preview", "unticked", "closed meanwhile"]) {
+  const el = (tag, cls, text) => ({ tag, cls, text, kids: [], checked: false, on: {}, isConnected: true, style: {},
+    append(...x) { x.forEach((k) => { if (k && k.kids) k.parent = this; }); this.kids.push(...x); }, replaceChildren(...x) { this.kids = x; },
+    remove() { this.parent.kids = this.parent.kids.filter((k) => k !== this); },
+    addEventListener(ev, fn) { this.on[ev] = fn; },
+    querySelectorAll(s) {
+      return this.kids.flatMap((k) => (k.tag === (s === "button" ? s : "input") ? [k] : k.querySelectorAll ? k.querySelectorAll(s) : [])); } });
+  const buttons = {}, frame = el("div"), log = []; let closed = 0;
+  const line = (n) => ({ name: n, text: n, recipes: [] });
+  const names = name === "nothing in the preview" ? [] : name === "marked later" ? ["reis"] : ["reis", "milch"];
+  const result = { sections: names.length ? [{ name: "x", post: names.map(line) }] : [], items: names, left_out: [], held: [], days: [] };
+  const c = card({ _c: {}, _start: null, _days: () => 7, _window: () => frame, _el: el, _message: () => {}, _to: () => { closed++; },
+    _button: (text, fn, cls) => { (buttons[text] = buttons[text] || []).push(fn); return el("button", cls, text); }, _pantryOn: () => true,
+    _meter: () => ({ el: el("div"), put() {} }), _run: async (fn) => fn(),
+    _api: async (path, body) => {
+      if (path === "shopping/preview") return { job: "j" };
+      if (path === "shopping/preview/j") return { done: true, progress: 100, result };
+      if (path === "shopping/fill") { log.push(body.classify); if (name === "closed meanwhile") frame.isConnected = false; return { entries: 1, days: [] }; }
+      return { pantry: [{ name: "milch", display: "Milch", all: true }] };         // the mark is already stored
+    } });
+  Object.defineProperty(c, "_may", { value: true });
+  await c._f_shopping2({ days_choice: ["2026-12-22|7"] });
+  const chip = () => frame.querySelectorAll("button").find((k) => k.on.click);
+  const go = frame.querySelectorAll("button").find((k) => (k.text || "").includes("\u{1F6D2}"));
+  log.push(chip().textContent, go.disabled);
+  if (name === "at home") await buttons["always at home"][1]();
+  if (name === "unticked") {
+    const box = frame.querySelectorAll("input").find((b) => b.value === "milch"); box.checked = false; box.on.change();
+    for (const k of all(frame)) if (k.on.change && k.tag !== "input") k.on.change();       // it bubbles
+  }
+  log.push(chip().textContent);
+  if (name !== "closed meanwhile") { await chip().on.click(); log.push(chip().textContent, go.disabled); }
+  await buttons[Object.keys(buttons).find((t) => t.includes("\u{1F6D2}"))][0]();
+  out[name] = [...log, closed];
+}
+function all(k) { return [k, ...(k.kids || []).flatMap((x) => (x && x.kids ? all(x) : []))]; }
+console.log(JSON.stringify(out));"""
+
 STEP2 = r"""
 const out = {};
 let answer = null;
-for (const [name, held] of [["none held", []], ["run out", []], ["only run out", []], ["run out, slow", []], ["only run out, refused", []],
+for (const [name, held] of [["none held", []], ["run out", []], ["only run out", []], ["run out, slow", []], ["tapped while writing", []],
+                           ["only run out, refused", []],
                            ["held", [{ name: "sahne", token: "fresh:sahne@7", text: "200 ml Sahne", recipe: "Suppe" }]]]) {
   const el = (tag, cls, text) => ({ tag, cls, text, kids: [], checked: false, on: {}, isConnected: true, style: {},
     append(...x) { this.kids.push(...x); }, replaceChildren(...x) { this.kids = x; },
@@ -138,7 +179,7 @@ for (const [name, held] of [["none held", []], ["run out", []], ["only run out",
     querySelectorAll(s) {
       return this.kids.flatMap((k) => (k.tag === (s === "button" ? s : "input") ? [k] : k.querySelectorAll ? k.querySelectorAll(s) : [])); } });
   const buttons = {}, sent = [], frame = el("div");
-  const runOut = name.includes("run out");
+  const runOut = name.includes("run out"); let marks = 0;
   const result = { sections: name.startsWith("only run out") ? [] :
                      [{ name: "Gemuese", post: [{ name: "kartoffel", text: "1 kg Kartoffeln", recipes: ["Suppe"] }] }],
                    items: name.includes("slow") ? ["Kartoffeln: 1 kg"] : [], left_out: [], held, fresh_days: 2, days: [] };
@@ -148,9 +189,15 @@ for (const [name, held] of [["none held", []], ["run out", []], ["only run out",
     _api: async (path, body) => {
       if (path === "shopping/preview") return { job: "j" };
       if (path === "shopping/preview/j") return { done: true, progress: 100, result };
+      if (path === "shopping/fill" && name === "tapped while writing") {
+        sent.push(body.classify);
+        const chip = frame.querySelectorAll("button").find((k) => k.on && k.on.click);
+        await chip.on.click(); sent.push([chip.disabled, chip.textContent, marks]); return null;
+      }
+      if (body && path === "pantry") marks++;
       if (path === "shopping/fill") { sent.push(body.classify); return { entries: 1, days: [] }; }
       if (body && name.includes(",")) return new Promise((ok) => { answer = ok; });
-      return { pantry: runOut ? [{ name: "milch", display: "Milch", all: false }] : [] };
+      return { pantry: runOut || name === "tapped while writing" ? [{ name: "milch", display: "Milch", all: false }] : [] };
     } });
   Object.defineProperty(c, "_may", { value: false });
   await c._f_shopping2({ days_choice: ["2026-12-22|7"] });
@@ -165,6 +212,7 @@ for (const [name, held] of [["none held", []], ["run out", []], ["only run out",
   } else if (runOut) await frame.querySelectorAll("button").find((k) => k.on && k.on.click).on.click();
   if (name === "only run out") sent.push(go.disabled);
   await buttons[Object.keys(buttons).find((t) => t.includes("🛒"))]();
+  if (name === "tapped while writing") sent.push(frame.querySelectorAll("button").find((k) => k.on && k.on.click).disabled);
   out[name] = sent;
 }
 console.log(JSON.stringify(out));"""
@@ -179,5 +227,16 @@ class CardStep2(unittest.TestCase):
         self.assertEqual(r["only run out"], [True, False, ["milch", "shown:"]])   # nothing else on the preview: the button works now
         # confirming waits for the tap being saved: the list would miss it otherwise; refused, there is nothing to confirm
         self.assertEqual(r["run out, slow"], [[False, True], False, ["kartoffel", "milch", "shown:"]])
+        # the choice is already sent: no tap, no “goes on the list” for nothing; the writing failed: it can be tapped again
+        self.assertEqual(r["tapped while writing"], [["kartoffel", "shown:"], [True, "Milch · run out?", 0], False])
         self.assertEqual(r["only run out, refused"], [[True, True], True, ["shown:"]])
         self.assertEqual(r["held"], [["kartoffel", "fresh:sahne@7", "shown:fresh:sahne@7", "shown:"]])
+
+    def test_a_chip_says_on_the_list_only_when_it_is_sent(self):
+        r = card_test.run(CHIPS)
+        on, off, sent = "Milch – goes on the list", "Milch · run out?", ["reis", "milch", "shown:"]
+        self.assertEqual(r["at home"], [on, False, off, on, False, sent, 1])                 # its line is gone: tap it, or it is not wanted
+        self.assertEqual(r["marked later"], [off, False, off, on, False, sent, 1])            # after the preview was made, on another device
+        self.assertEqual(r["nothing in the preview"], [off, True, off, on, False, ["milch", "shown:"], 1])
+        self.assertEqual(r["unticked"], [on, False, off, on, False, sent, 1])
+        self.assertEqual(r["closed meanwhile"], [on, False, on, sent, 0])                     # whatever was opened since stays open

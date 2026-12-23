@@ -550,11 +550,13 @@ def _matcher(value):
     return allergens.group(value) or own
 
 
-def _step_text(step):
-    """A step to look for one's own words in: other characters as a space, and left out as in _norm (“E-120” is “e120” there).
+def _step_texts(step):
+    """A step in its parts (allergens.step_parts), and as a whole for an entry of several words, to look for one's own words in:
+    other characters as a space, and left out as in _norm (“E-120” is “e120” there).
     Pots (“Töpfen”) are written out: without the dots they would read like Topfen, the curd cheese."""
-    s = allergens.POTS.sub("toepfen", unicodedata.normalize("NFC", step))
-    return _norm(re.sub(r"[^\w]|_", " ", s)) + " | " + _norm(s)
+    whole = unicodedata.normalize("NFC", step)
+    texts = [allergens.POTS.sub("toepfen", s) for s in (*allergens.step_parts(whole), whole)]
+    return [_norm(re.sub(r"[^\w]|_", " ", s)) + " | " + _norm(s) for s in texts]
 
 
 def enter(who, kind, value):
@@ -725,7 +727,7 @@ def hits(recipe, entries=None):
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
     lines = recipe.get("ingredients") or []
     steps = [str(s) for s in recipe.get("steps") or []]
-    texts, step_texts = _recipe_texts(recipe), [_step_text(s) for s in steps]
+    texts, step_texts = _recipe_texts(recipe), [t for s in steps for t in _step_texts(s)]
     for who, kind, m in (entries if entries is not None else planning_entries()):
         if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
             res[kind].add(who)

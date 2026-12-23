@@ -5092,13 +5092,17 @@ class AppleFooodieCard extends HTMLElement {
       if (v.match) return fooodieAllergenHit(v, step, true);
       const stem = this._myStem(v.value);
       if (!stem) return false;
-      // as preferences._step_text: other characters as a space, and left out as in _myNorm (“E-120” is “e120” there)
-      const s = String(step).normalize("NFC").replace(/t\u00f6pfen/gi, "toepfen"), full = this._myNorm(v.value).trim();
-      const own = " " + `${this._myNorm(s.replace(/[^\p{L}\p{N}]/gu, " "))} | ${this._myNorm(s)}`.split(" ").filter(Boolean).join(" ") + " ";
-      const food = fooodieStepFood(own), t = v.tools ? food.replace(new RegExp(v.tools, "g"), " ") : food;
-      if (full.length > 4 && t.includes(full)) return true;
-      if (full === "topfen") return false;             // curd cheese: its stem is a pot, only the whole word counts
-      return stem.length > 4 ? t.includes(stem) : t.includes(" " + stem) || stem.length === 4 && t.includes(stem + " ");
+      const full = this._myNorm(v.value).trim();
+      // as preferences._step_texts: its parts and the whole; other characters as a space, and left out as in _myNorm (“E-120” is “e120” there)
+      return [...fooodieStepParts(step), String(step).normalize("NFC")].some((part) => {
+        const s = part.replace(/t\u00f6pfen/gi, "toepfen");
+        const own = " " + `${this._myNorm(s.replace(/[^\p{L}\p{N}]/gu, " "))} | ${this._myNorm(s)}`.split(" ").filter(Boolean).join(" ") + " ";
+        const food = fooodieStepFood(own), t = v.tools ? food.replace(new RegExp(v.tools, "g"), " ") : food;
+        // curd cheese: its stem is a pot, only the whole word counts, not stuffing (allergens._STUFF)
+        if (full === "topfen") return t.replace(/ (?:aus|voll|hinein|zu|nach)?stopfen(?= )/g, " ").includes(full);
+        if (full.length > 4 && t.includes(full)) return true;
+        return stem.length > 4 ? t.includes(stem) : t.includes(" " + stem) || stem.length === 4 && t.includes(stem + " ");
+      });
     });
   }
   _myNorm(t) { return (t || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, ""); }
@@ -5360,8 +5364,23 @@ class AppleFooodieCard extends HTMLElement {
       }
     }
     const runOut = new Set();
-    let marking = 0;                 // “run out” taps still being saved: confirming waits, or the list would miss them
-    const ready = () => { go.disabled = marking > 0 || !fooodieToConfirm(v) && !runOut.size; };
+    const chips = this._el("div", "chips");
+    // “run out” taps still being saved: confirming waits, or the list would miss them; and while the list is written
+    // no further tap: its choice is already sent, the chip would say “goes on the list” for nothing
+    let marking = 0, writing = false, items = [];
+    // “goes on the list” only for what this confirming really sends: tapped here, or a ticked line above
+    const goes = (name) => runOut.has(name)
+      || [...before.querySelectorAll("input[type=checkbox]")].some((b) => b.checked && b.value === name);
+    const ready = () => {
+      go.disabled = marking > 0 || !fooodieToConfirm(v) && !runOut.size;
+      chips.querySelectorAll("button").forEach((b) => { b.disabled = writing; });
+      for (const { x, c } of items) {
+        const on = goes(x.name);
+        c.className = on ? "chip on" : "chip";
+        c.textContent = x.display + (on ? T(" – goes on the list") : T(" · run out?"));
+      }
+    };
+    before.addEventListener("change", ready);
     const z = this._el("div", "row");
     const go = this._button(T("🛒 Put ticked items on the shopping list"), async () => {
       const classify = [...before.querySelectorAll("input[type=checkbox]")].filter((c) => c.checked).map((c) => c.value);
@@ -5369,9 +5388,12 @@ class AppleFooodieCard extends HTMLElement {
       classify.push(...(v.held || []).map((e) => "shown:" + (e.token || "fresh:" + e.name)));
       classify.push(...runOut);         // tapped as “run out” below the preview: “goes on the list”
       classify.push("shown:");          // this card says which held boxes it showed – also when there were none (Codex 12)
+      writing = true; ready();
       const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
+      writing = false; ready();
       if (r) {
-        this._shoppingState = null; this._to();
+        this._shoppingState = null;
+        if (f.isConnected) this._to();         // closed meanwhile: whatever is open now stays
         // short: dish names can be long – the first two, shortened, then “+3”
         const names = r.days.map((t) => t.title.split(/ – | - | \/ |: /)[0]).map((t) => (t.length > 28 ? t.slice(0, 27) + "…" : t));
         const shown = names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : "");
@@ -5381,27 +5403,28 @@ class AppleFooodieCard extends HTMLElement {
     ready();          // also with only fresh things held back for later (they are saved then)
     z.append(go, this._button(T("🖨 Print"), () => this._serverPrint("print", {})));
     bottom.append(z);
-    const chips = this._el("div", "chips");
     const pantryShow = async () => {
       const vr = (await this._api("pantry")).pantry;
-      chips.replaceChildren();
+      chips.replaceChildren(); items = [];
       if (!vr.length) chips.append(this._el("span", "small", T("Nothing marked as “always at home” yet.")));
       for (const x of vr) {
-        const c = this._el("button", "chip" + (x.all ? " on" : ""), x.display + (x.all ? T(" – goes on the list") : T(" · run out?")));
+        const c = this._el("button", "chip");          // its text: ready()
+        items.push({ x, c });
         let busy = false;                    // (not disabled: the focus would be lost)
         c.addEventListener("click", async () => {
-          if (x.all || busy) return;
+          if (busy || writing || goes(x.name)) return;
           busy = true; marking++; ready();
           try {
-            if (await this._run(() => this._api("pantry", { name: x.name, all: true }), false)) {
-              x.all = true; runOut.add(x.name); c.className = "chip on"; c.textContent = x.display + T(" – goes on the list");
-            }
+            if (await this._run(() => this._api("pantry", { name: x.name, all: true }), false)) runOut.add(x.name);
           } finally { busy = false; marking--; ready(); }
         });
-        const away = this._button("×", async () => { if (await this._run(() => this._api("pantry", { name: x.name, staple: false }), false)) pantryShow(); }, "chip");
+        const away = this._button("×", async () => {
+          if (await this._run(() => this._api("pantry", { name: x.name, staple: false }), false)) { runOut.delete(x.name); pantryShow(); }
+        }, "chip");
         away.title = T("no longer “always at home”");
         chips.append(c, away);
       }
+      ready();                               // drawn anew while the list is written
     };
     f.append(this._el("h4", null, T("Always at home – tap “run out”")), chips, bottom);     // buttons stay visible at the bottom
     await pantryShow();
@@ -5586,6 +5609,9 @@ const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot 
 // a folded step: the wrap to eat, not the verb (allergens._A_WRAP), and the butter without the moulds (allergens._BUTTERED)
 const fooodieStepFood = (t) => t.replace(/ (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )/g, " $1$2 wraps")
   .replace(/ (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?moules?(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))?(?= )/g, " $1");
+// a step in parts, at the separators and at the end of a sentence (allergens.step_parts)
+const fooodieStepParts = (text) => String(text || "").normalize("NFC").replace(/\b(ste?)\./gi, "$1")
+  .split(/[+,;/&|()[\]\n]|[.!?:…]["”“’»')]*(?=\s|$)/);
 // step: running text of the method, tools and shapes with a food's name do not count (as allergens.Group.in_step)
 const fooodieAllergenHit = (v, text, step = false) => {
   if (!v._re) {
@@ -5597,9 +5623,8 @@ const fooodieAllergenHit = (v, text, step = false) => {
   const tools = step && v.match.tools ? new RegExp(v.match.tools, "g") : null;
   // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”
   // pots in a step (“Töpfen”): folded they would read like Topfen, the curd cheese (allergens.POTS)
-  const line = String(text || "");
-  return (step ? line.normalize("NFC").replace(/t\u00f6pfen/gi, " ") : line).split(/[+,;/&|()[\]\n]/).some((part) => {
-    let t = " " + fooodieFold(part) + " ";
+  return (step ? fooodieStepParts(text) : String(text || "").split(/[+,;/&|()[\]\n]/)).some((part) => {
+    let t = " " + fooodieFold(step ? part.replace(/t\u00f6pfen/gi, " ") : part) + " ";
     if (step) t = fooodieStepFood(t);
     if (tools) t = t.replace(tools, " ");
     if (v._re.skip) t = t.replace(v._re.skip, " ");
