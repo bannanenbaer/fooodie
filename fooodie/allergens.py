@@ -88,7 +88,7 @@ _A_WRAP = re.compile(" (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?
 
 
 # “beurrer les moules”: the butter stays, the moulds (no mussels) go; the same in card.js
-_BUTTERED = re.compile(" (beurr[a-z]+) (?:(?:un|le|les|des|vos) )?moules?" + _FOR + "?(?= )")
+_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?moules?" + _FOR + "?(?= )")
 
 
 @functools.lru_cache(4096)
@@ -219,7 +219,7 @@ GROUPS = {g.key: g for g in (
           ("wheat", "weizen", "trigo", "frumento", "tarwe", "flour", "mehl", "farine", "harina", "farina", "bloem",
            "meel", "barley", "gerst", "cebada", "orzo", "rogge", "seigle", "centeno", "segale", "spelt",
            "dinkel", "epeautre", "espelta", "farro", "hafer", "avoine", "avena", "haver", "oatmeal", "emmer",
-           "einkorn", "kamut", "khorasan", "triticale", "grunkern", "freekeh", "bulgur", "couscous", "semolina", "semola", "semoule", "gries",
+           "einkorn", "kamut", "khorasan", "triticale", "grunkern", "freekeh", "bulgur", "boulgour", "couscous", "semolina", "semola", "semoule", "gries",
            "pasta", "nudel", "noodle", "spaghett", "macaroni", "makkaroni", "maccheroni", "lasagn", "tagliatell",
            "fettuccin", "tortellin", "ravioli", "gnocchi", "spatzle", "bread", "brot", "brood", "broodkruim",
            "panko", "panier", "crouton", "cracker", "biscuit", "biscott", "keks", "zwieback", "galleta", "seitan",

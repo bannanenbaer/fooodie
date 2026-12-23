@@ -123,27 +123,32 @@ NOT_THE_DISH = {
         "pfannkuchenpfanne", "quiche tin", "flan tin", "flan dish", "flan ring", "souffle dish", "crepe maker", "pie weight", "cookie scoop",
         "cookie press", "cookie tray", "poele a crepes", "plat a tarte", "cercle a tarte", "stampo per crostata", "stampini per muffin",
         "padella per crepes", "molde para flan", "molde para bizcocho", "quichevorm", "pannenkoekenpan", "poffertjespan", "koekjessteker",
-        "sushimatte", "sushimat", "paellapan", "paella pan", "paellapfanne", "paellera", "pizza oven", "pizza peel", "pizza wheel",
+        "sushimatte", "sushimat", "paellapan", "paella pan", "paellapfanne", "paellera", "pizza oven", "pizzaofen", "pizzaschaufel", "pizzasteen",
+        "pizza peel", "pizza wheel",
         "sandwich bag", "ice cream scoop", "ice cream maker", "ice cream machine"),
     "spices and sauces for a dish": (
         "lebkuchengewurz", "spekulatiusgewurz", "pfefferkuchengewurz", "gingerbread spice", "pumpkin pie spice", "apple pie spice", "speculaaskruiden",
         "koekkruiden", "pizzagewurz", "pizzakruiden", "pizzasauce", "pizzasosse", "pizza sauce", "pizzatomaten", "waldorfsalz"),
     "rice for a dish, and waffles of rice or maize": (
-        "sushireis", "sushi rice", "riz a sushi", "arroz para sushi", "riso per sushi", "sushirijst", "paellareis", "paella rice", "arroz para paella",
+        "sushireis", "sushi rice", "riz a sushi", "arroz para sushi", "riso per sushi", "sushirijst", "paellareis", "paella rice",
+        "arroz para paella", "arroz de paella", "riz a paella", "sushi reis",
         "reiswaffel", "maiswaffel", "rijstwafel", "maiswafel"),
     "other meanings": (
-        "wafer thin", "sandwich the", "sandwich together", "nugget of", "pies de cerdo", "pie de cordero", "al pie", "trifle more", "chou roux",
+        "wafer thin", "ciboulette", "semi tosti", "pudina", "nugget of", "pies de cerdo", "pie de cordero", "al pie", "trifle more", "chou roux",
         "choux roux", "cheveux roux", "recept printen", "papier gaufre"),
     "a boil, not a stock": ("gros bouillon", "petit bouillon", "premier bouillon"),
 }
 
 # the same for one group only: a base for a pizza holds no cheese, a pasta sheet no milk, German Nougat no egg
+_BABA: dict[str, tuple[str, ...]] = {"baba ganoush is an aubergine dip, no baba au rhum": ("baba ganoush", "baba ghanoush", "baba ganous")}
 NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
-    "milk": {"dough, flour and sheets for a dish": (
+    "gluten": _BABA,
+    "milk": {**_BABA, "dough, flour and sheets for a dish": (
         "pizzateig", "pizzaboden", "pizzamehl", "pizza dough", "pizza base", "pizza flour", "pate a pizza", "masa de pizza", "masa para pizza",
         "impasto per pizza", "pizzadeeg", "pizzabodem", "pizzastufe", "lasagneplatte", "lasagneblatter", "lasagne sheet", "lasagna sheet",
-        "lasagnebladen", "cannelloni rohre", "cannelloni rohrchen", "cannellonirohre", "cannellonirohrchen")},
-    "eggs": {"German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
+        "lasagnebladen", "lasagnenudel", "feuilles de lasagne", "placas de lasana", "cannelloni rohre", "cannelloni rohrchen", "cannellonirohre",
+        "cannellonirohrchen")},
+    "eggs": {**_BABA, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
 }
 
 

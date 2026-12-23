@@ -5563,7 +5563,7 @@ const fooodieAllergenHit = (v, text, step = false) => {
     let t = " " + fooodieFold(part) + " ";
     // the food, not the verb (allergens._A_WRAP)
     if (step) t = t.replace(/ (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )/g, " $1$2 wraps")
-      .replace(/ (beurr[a-z]+) (?:(?:un|le|les|des|vos) )?moules?(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))?(?= )/g, " $1");      // (allergens._BUTTERED)
+      .replace(/ (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?moules?(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))?(?= )/g, " $1");      // (allergens._BUTTERED)
     if (tools) t = t.replace(tools, " ");
     if (v._re.skip) t = t.replace(v._re.skip, " ");
     return v._re.hit.test(t);

@@ -91,7 +91,8 @@ HARMLESS = (
     "Line a muffin tin.; Use a cookie cutter.; Grease a pie dish.; an ice cream scoop; tart apples; pumpkin pie spice / "
     "Porter à petit bouillon.; Laisser bouillonner.; Verser dans un moule à cake.; Prendre un moule à tarte.; "
     "choux rouges; éclaircir; chou roux; papier gaufré; riz à sushi / "
-    "Reiswaffeln; 200 g Sushireis; Paellareis; Muffinbleche; Crêpeplatte; rijstwafels / wafer-thin slices; Sandwich the halves together.; "
+    "Reiswaffeln; 200 g Sushireis; Paellareis; Muffinbleche; Crêpeplatte; rijstwafels / wafer-thin slices; 1 botte de ciboulette; "
+    "Ciseler la ciboulette.; semi tosti; pudina leaves; Sushi-Reis; "
     "a nugget of ginger; a trifle more / pies de cerdo; arroz para paella / riso per sushi / Recept printen.; "
     "agua caliente / forno caldo / Vet de muffinvorm in.; koekkruiden")
 
@@ -117,6 +118,12 @@ class Dishes(unittest.TestCase):
     def test_tools_and_spices_do_not_count(self):
         found = [(line, k) for line in parts(HARMLESS) for k, g in allergens.GROUPS.items() if g.in_step(line)]
         self.assertEqual(found, [])
+
+    def test_words_next_to_a_dish(self):
+        for text, key in (("Press the sandwich together.", "gluten"), ("Cut the sandwich the long way.", "gluten"), ("200 g de boulgour", "gluten"),
+                          ("Sauter dans le beurre les moules.", "molluscs"), ("Sauter dans le beurre les moules.", "milk")):
+            self.assertTrue(allergens.GROUPS[key].in_step(text), (text, key))
+        self.assertEqual([k for k, g in allergens.GROUPS.items() if g.hits("Baba Ganoush")], ["sesame"])
 
     def test_only_one_allergen_less(self):
         for line, key, other in (("Pizzateig", "milk", "gluten"), ("12 Lasagneplatten", "milk", "eggs"), ("Nuss-Nougat-Creme", "eggs", "nuts")):
