@@ -95,9 +95,9 @@ NOT_FOOD = " (?:" + "|".join((
     "|marmite|assiette|verre|verrine|ramequin|tourtiere|saladier)s?",
     "fonds? (?:du|d un|de ce) (?:petit |grand )?moule" + _FOR + "?",
     "fonds? de (?:votre|chaque)(?= moule )|fonds (?:des|de vos)(?= moules )",
-    "(?:gratt|racl|chemis|tapiss)(?:er|ez|e|ant) (?:le|les) fonds?(?! (?:de|brun|blanc|clair) )",
+    "(?:gratt|racl|chemis|tapiss)(?:er|ez|e|ant) (?:le|les) fonds?(?= (?:$|(?:et|avec|puis) ))",
     "(?:re)?(?:couvr|garn|napp|fonc)(?:ir|ez|issez|er) (?:le|les) fonds?(?= (?:$|et (?:les|le|la|ses) (?:bords?|parois?) ))",
-    "a fond(?! (?:de|brun|blanc|clair) )",
+    "a fond(?= (?:$|(?:et|avec|puis|pour|pendant|epais|amovible) ))",
     "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
 )) + ")(?= )"
 _not_food = re.compile(NOT_FOOD)
@@ -107,7 +107,7 @@ _A_WRAP = re.compile(" (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?
 
 
 # “beurrer les moules”, “beurrer le fond”: the butter stays, the moulds (no mussels) and their bottom go; the same in card.js
-_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?" + _FOR + "?|fonds?(?! (?:de|brun|blanc|clair) ))(?= )")
+_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?" + _FOR + "?|fonds?(?= (?:$|(?:et|avec|puis) )))(?= )")
 
 
 @functools.lru_cache(4096)

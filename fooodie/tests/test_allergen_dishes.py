@@ -189,6 +189,7 @@ class Dishes(unittest.TestCase):
                      "Garnir le fond de veau de carottes.", "Mouiller avec le fond brun.", "Mouiller avec le fond de volailles.",
                      "Ajouter le fond de poulet.", "Ajouter le fond chaud.", "Ajouter le fond.", "Verser un fond de dinde.", "Arroser de votre fond maison.",
                      "Couvrir le fond et laisser cuire.", "Les fonds de volaille maison.", "Déglacer au fond.",
+                     "Beurrer le fond d'agneau réduit.", "Racler les fonds blancs au tamis.", "Racler le fond brun.", "Mouiller à fond corsé.",
                      "Beurrer le fond de veau réduit.", "Racler le fond de volaille au tamis.", "50 cl de fond de votre choix", "50 cl de fond de moules",
                      "Ajouter les fonds de l'agneau rôti.", "Verser le fond de cette cuisson", "Napper le fond et les côtes de porc.",
                      "Den Fond des Bratens angießen.", "Den Fond angießen.", "Mit Fond ablöschen."):
@@ -207,7 +208,8 @@ class Dishes(unittest.TestCase):
             self.assertTrue(allergens.GROUPS["molluscs"].in_step(step), step)
         self.assertFalse(allergens.GROUPS["molluscs"].in_step("Verser le caramel au fond du moule."))
         # an allergy in one's own words
-        for step, stock in (("ajouter le fond de poulet", True), ("ajouter le fond chaud", True), ("racler le fond de veau", True), ("beurrer le fond", False)):
+        for step, stock in (("ajouter le fond de poulet", True), ("ajouter le fond chaud", True), ("racler le fond de veau", True),
+                            ("beurrer le fond d agneau", True), ("beurrer le fond", False)):
             self.assertEqual(allergens.word_in_step("fond", step), stock, step)
 
     def test_wiener_is_a_sausage_unless_it_names_something_else(self):
