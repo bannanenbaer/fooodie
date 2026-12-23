@@ -15,6 +15,7 @@ on:
       - "fooodie/apparmor.txt"
       - "fooodie/*.py"
       - "tools/container_check.sh"
+      - "tools/headings_check.py"
       - ".github/workflows/container.yml"
   pull_request:
     paths:
@@ -24,6 +25,7 @@ on:
       - "fooodie/apparmor.txt"
       - "fooodie/*.py"
       - "tools/container_check.sh"
+      - "tools/headings_check.py"
       - ".github/workflows/container.yml"
   workflow_dispatch:
 

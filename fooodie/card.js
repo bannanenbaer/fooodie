@@ -8,6 +8,7 @@
 
 // ---------- i18n: T("English") / T`English ${x}` -> German if the language is German
 const FOOODIE_DE = {
+"Fooodie added subheadings from the recipe page to the ingredients.": "Fooodie hat die Zutaten um Zwischenüberschriften von der Rezeptseite ergänzt.", "↩ Ingredients as before": "↩ Zutaten wie vorher", "Ingredients as before": "Zutaten wie vorher",
 "Still to buy": "Noch einzukaufen", "What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Was die Erinnerung nennt. „Habe ich noch“ lässt es ab jetzt weg – Gewürze und Konserven zwei Monate, Frisches bis Sonntag.", "Nothing missing for the next days.": "Für die nächsten Tage fehlt nichts.", "I still have it": "Habe ich noch", "To the shopping list": "Zur Einkaufsliste", 
 "Marinate": "Marinieren", "Soak": "Einweichen", "Prepare": "Vorbereiten", "the day before": "am Vortag", "{0} days ahead": "{0} Tage vorher", "{0}–{1} days ahead": "{0}–{1} Tage vorher", "for {0}: {1}": "für {0}: {1}", "for {0}: from {1}, at the latest {2}": "für {0}: ab {1}, spätestens {2}", 
 "No printer set": "Kein Drucker eingestellt", 
@@ -4447,6 +4448,11 @@ class AppleFooodieCard extends HTMLElement {
         if (j.status === "error") {
           clearInterval(this._ipoll); go.disabled = false; this._state(100, T("Didn't work – tap"), true);
           off.replaceChildren(this._el("div", "hint", T("Didn't work: ") + j.error));
+          if (j.draft) {                         // the pasted text is not lost: the form for own recipes starts with it
+            const own = this._el("div", "row"); own.style.marginTop = "10px";
+            own.append(this._button(T("✍️ Write it yourself"), () => this._show("self", { draft: Object.assign({ source: from }, j.draft) }), "button blue"));
+            off.append(own);
+          }
         } else if (j.status === "done") {
           clearInterval(this._ipoll); this._state(100, T("Done – tap to view"));
           if (this._back) this._message(T("Recipe read – tap bottom right to view"));
@@ -4672,6 +4678,22 @@ class AppleFooodieCard extends HTMLElement {
     const trStatus = this._el("span", "small");
     trLine.append(trButton, trStatus);
     if (!newCreate) target.append(trLine);
+    if (!newCreate && r.headings_undo) {         // subheadings fetched from the recipe's page: the list as it was can come back
+      const undo = this._el("div", "row");
+      undo.append(this._el("span", "small", T("Fooodie added subheadings from the recipe page to the ingredients.")),
+        this._button(T("↩ Ingredients as before"), async () => {
+          const old = await this._run(() => this._api(`recipe/${r.id}/headings_undo`, {}));
+          if (!old) return;
+          // what was typed into the editor stays; ingredients changed there only lose the headings that were fetched
+          const typed = ingredientsRead();
+          const same = JSON.stringify(typed) === JSON.stringify(shown);
+          const lines = same ? old.ingredients : typed.filter((x) => !x.startsWith("##") || old.ingredients.includes(x) || !shown.includes(x));
+          zliste.replaceChildren(); for (const x of lines) lineNew(x); if (!zliste.children.length) lineNew("");
+          Object.assign(r, old); this._rcache[old.id] = r; this._rz = null; undo.remove(); this._message(T("Ingredients as before"));
+          zliste.querySelector("input").focus();        // the button is gone: the keyboard goes on at the ingredients
+        }, "button small"));
+      target.append(undo);
+    }
     const field = (label, el) => { const l = this._el("label", "plan-row"); l.append(this._el("span", "p-name", label), el); target.append(l); return el; };
     const title = field(T("Title"), Object.assign(this._el("input", "input"), { value: r.title || "" }));
     const numbers = this._el("div", "row");
@@ -4710,6 +4732,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     for (const zz of (r.ingredients || [])) lineNew(zz);
     if (!zliste.children.length) lineNew("");
+    const shown = [...zliste.querySelectorAll("input")].map((i) => i.value.trim()).filter(Boolean);
     const zplus = this._button(T("＋ Ingredient"), () => lineNew("").focus(), "button small");
     zplus.type = "button";
     target.append(zliste, zplus);
@@ -4835,9 +4858,9 @@ class AppleFooodieCard extends HTMLElement {
     target.append(z);
   }
 
-  _f_self() {
+  _f_self({ draft } = {}) {
     const f = this._window(T("Write a recipe yourself"));
-    this._recipeEditor(f, { title: "", ingredients: [], steps: [] }, (fresh) => {
+    this._recipeEditor(f, Object.assign({ title: "", ingredients: [], steps: [] }, draft, { id: undefined }), (fresh) => {
       if (!fresh || !fresh.id) return this._to();
       this._show("recipe", { id: fresh.id });
     });

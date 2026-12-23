@@ -5,7 +5,8 @@
 
 # Runs the built app image the way Home Assistant's Supervisor does – with Docker's init and under the app's own
 # AppArmor profile – and checks what no unit test can: the app starts and answers, the import browser starts and ends, a print sheet
-# is made, a browser import that is killed leaves no zombie processes, AppArmor refuses nothing, and the app stops when asked to.
+# is made, the subheadings of stored recipes are fetched, a browser import that is killed leaves no zombie processes, AppArmor
+# refuses nothing, and the app stops when asked to.
 # For .github/workflows/container.yml: Linux with AppArmor and root (sudo) – it loads a profile into the kernel.
 #   tools/container_check.sh <image>
 set -euo pipefail
@@ -111,28 +112,28 @@ else:
 # browser_run.py crashes midway: driver and Chromium lose their parent. The script is frozen first, so that the browser is
 # known to be running at the moment of the kill (the import itself is over quickly)
 import_killed() {
-  local pid now
-  for _ in $(seq 20); do
+  local import now try
+  for try in $(seq 20); do
     docker exec "$name" python3 -c '
 import recipe_import
 try:
     recipe_import.page_load("http://127.0.0.1:9/", still=True)
 except RuntimeError:
     pass' > /dev/null 2>&1 &
-    for _ in $(seq 100); do
-      if pgrep -f '/ms-playwright/.*--remote-debugging-pipe' > /dev/null; then
-        pid=$(processes | awk 'NR > 1 && /browser_run/ && !found { found = $1 } END { print found }')
-        if [[ -n "$pid" ]] && sudo kill -STOP "$pid" 2> /dev/null; then
-          now=$(processes)
-          sudo kill -9 "$pid" 2> /dev/null || true
-          wait
-          if [[ "$now" == *--remote-debugging-pipe* ]]; then echo "import cut off while its browser ran"; return; fi
-        fi
-        break
-      fi
-      sleep 0.05
-    done
-    wait
+    import=$!
+    # one root shell that looks and freezes at once: "docker top" and sudo in between took longer than the browser ran.
+    # The brackets keep the patterns from matching that shell's own command line
+    if sudo bash -c 'for _ in $(seq 500); do
+        if pgrep -f "/[m]s-playwright/.*--remote-debugging-pipe" > /dev/null; then pkill -STOP -f "[b]rowser_run"; exit; fi
+        sleep 0.01
+      done
+      exit 1'; then
+      now=$(processes)
+      sudo pkill -9 -f '[b]rowser_run' 2> /dev/null || true
+      wait "$import" || true
+      if [[ "$now" == *--remote-debugging-pipe* ]]; then echo "import cut off while its browser ran (try $try)"; return; fi
+    fi
+    wait "$import" || true
     settled
   done
   fail "No running browser import was caught to kill"
@@ -189,6 +190,34 @@ else:
     raise SystemExit("the print sheet was not cut off")' || fail "The print sheet did not work as expected"
 }
 
+# Fetching the subheadings of stored recipes, by the app itself: from a site on this host under an address that is public
+# to the app (its guard for the local network stays as it is), reached by nobody else
+site=11.22.33.44
+hits=$(mktemp -d)/hits        # (written by root: not possible for a file of ours right in /tmp)
+headings() { docker exec -i "$name" python3 - "$@" < tools/headings_check.py; }
+site_starts() {
+  sudo ip address add "$site/32" dev lo
+  sudo python3 tools/headings_check.py serve "$site" "$hits" &
+  for _ in $(seq 50); do
+    if (exec 3<> "/dev/tcp/$site/80") 2> /dev/null; then return; fi
+    sleep 0.2
+  done
+  fail "The recipe site of this check does not answer"
+}
+headings_fetched() {
+  for _ in $(seq 60); do     # it begins two minutes after the start, and waits a minute between two pages of a site
+    if headings done; then
+      headings verify || fail "Fetching the subheadings changed a recipe wrongly"
+      python3 tools/headings_check.py pause "$hits" || fail "The pages were not asked for as they should be"
+      if docker logs "$name" 2>&1 | grep Traceback; then fail "Fetching the subheadings left an error in the log"; fi
+      return
+    fi
+    sleep 5
+  done
+  headings verify || true
+  fail "The subheadings were not fetched"
+}
+
 settled() {   # until the browser's processes are gone
   for _ in $(seq 20); do
     if [[ -z "$(browser)" ]]; then return; fi
@@ -206,7 +235,7 @@ sudo apparmor_parser --replace --skip-cache fooodie/apparmor.txt
 # Ubuntu alone forbids the browser's sandbox (user namespaces) to programs without a rule for it; Home Assistant OS does not
 sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 sudo sysctl -q -w kernel.printk_ratelimit=0
-trap 'docker rm -fv "$name" > /dev/null 2>&1 || true' EXIT
+trap 'docker rm -fv "$name" > /dev/null 2>&1 || true; sudo pkill -f "[h]eadings_check.py serve" || true' EXIT
 
 echo "== the profile: network for the app, none for the browser"
 sockets
@@ -227,8 +256,12 @@ if [[ -z "$(refused)" ]]; then fail "A refusal does not show up in the kernel's 
 
 echo "== as Home Assistant runs it: with the init"
 sudo dmesg --clear
-start --init
+site_starts
+start --init --add-host "recipes.example:$site" --add-host "away.example:$site"
+headings seed
 answers
+headings_fetched             # before anything else uses the browser: the kill below must not hit the app's own fetch
+settled
 import_once
 settled
 printed
@@ -253,4 +286,4 @@ if [[ -n "$found" ]]; then
   echo "$found"
   fail "AppArmor refused something"
 fi
-echo "All good: started, imported, no zombies, stopped, nothing refused by AppArmor"
+echo "All good: started, imported, subheadings fetched, no zombies, stopped, nothing refused by AppArmor"
