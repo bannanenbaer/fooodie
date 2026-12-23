@@ -56,11 +56,11 @@ NOT_FOOD = " (?:" + "|".join((
     "(?:wein|bier)glas|eierbecher|milchtopf|muschelform|nutcracker|(?:bread|butter) knife|cheese grater|cheesecloth|(?:wine|beer) glass",
     "egg timer|pastry (?:brush|cutter|blender|bag)|(?:walnut|hazelnut|almond|chestnut|peanut|nut|egg) sized",
     "size of (?:a|an) (?:walnut|hazelnut|almond|chestnut|peanut|nut|egg)",
-    "dough hook|fish out the|(?:ab|heraus|raus)fischen|perch the|(?:room|some|enough|leave|more) room|room temperature|toast (?:the|them|it)",
+    "dough hook|fish out the|(?:ab|heraus|raus)fischen|perch the|(?:some|enough|leave|more|little|make) room|room temperature|toast (?:the|them|it)",
     "[a-z]*(?:halbier|probier|schwenk)[a-z]*|(?:zer|ein|ab|auf|aus)?reiss(?:en|t)|(?:um)?kreis(?:e[ns]?|formig[a-z]*)?|preis(?:e[ns]?)?"
     "|zerbrosel[a-z]*|zu schnecken",
     "creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|cremeu(?:x|ses?)|soyeu(?:x|ses?)",
-    "wrap (?:the|it|them|each|tightly|in (?:foil|plastic|cling|parchment|paper|a))|(?:plastic|cling|saran) wrap|filo da cucina",
+    "wrap (?:the|it|them|each|tightly|loosely|up|(?:in|with) (?:foil|plastic|cling|parchment|paper|a))|(?:plastic|cling|saran) wrap|filo da cucina",
     "cocottes?|(?:le|un|du|au|votre|ce) moule|(?:de)?moul(?:er|ez|age)|demoul[a-z]*|moules? individuels?",
     "(?:graiss|beurr|rempl)[a-z]+ (?:(?:les|des|vos) )?moules?|dans (?:(?:les|des|vos|de petits|des petits|[0-9]+) )?moules?",
     "moules? (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?)",
@@ -71,7 +71,7 @@ NOT_FOOD = " (?:" + "|".join((
     "(?:este|esten|quede|queden|vea|vean|bien|ligeramente|superficie|masa|cebollas?|verduras?|patatas?) (?:dorad|cuajad)[ao]s?",
     "(?:hacer|haz|formar|obtener) una pasta|una pasta (?:homogenea|fina|suave|espesa)|al sole",
     "(?:an?|the|your|same|another|separate|large|big|small|medium|wide|deep|shallow|heavy|hot|warm|cold|dry|clean|empty|greased|oiled"
-    "|stick|nonstick|bottomed|iron|frying|saute|grill|roasting|baking|cake|loaf|oven|heat|preheat|put|remove|shake|return|cover|sheet|muffin|inch|to|into|in|from|each"
+    "|stick|nonstick|bottomed|iron|frying|saute|grill|roasting|baking|cake|loaf|oven|heat|preheat|put|remove|shake|swirl|rotate|grease|return|cover|sheet|muffin|inch|to|into|in|from|each"
     "|een|hete|warme|droge|koude|grote|ruime|kleine|diepe|brede|zware|dezelfde|(?:in|uit|van|naar|op|met|haal|verwarm|verhit|zet|schud|laat"
     "|neem|roer|vet|leg|plaats) de)"
     " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de) )",
@@ -79,12 +79,15 @@ NOT_FOOD = " (?:" + "|".join((
 )) + ")(?= )"
 _not_food = re.compile(NOT_FOOD)
 _POTS = re.compile("töpfen", re.IGNORECASE)      # pots; folded they read like Topfen, the curd cheese (the same in card.js)
+# the food, not the verb (“heat the warm wrap”; the same in card.js)
+_A_WRAP = re.compile(" (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )")
 
 
 @functools.lru_cache(4096)
 def _step_parts(text):
     """The parts of a step without tools and shapes; kept, as every allergen group and every person asks for the same step."""
-    return tuple(_not_food.sub(" ", " %s " % fold(p)) for p in SEPARATORS.split(_POTS.sub(" ", unicodedata.normalize("NFC", text))))
+    parts = SEPARATORS.split(_POTS.sub(" ", unicodedata.normalize("NFC", text)))
+    return tuple(_not_food.sub(" ", _A_WRAP.sub(r" \1\2 wraps", " %s " % fold(p))) for p in parts)
 
 
 def word_in_step(stem, text, full=""):
@@ -200,7 +203,8 @@ GROUPS = {g.key: g for g in (
            "sojasauce", "sojasosse", "soy sauce", "soya sauce", "sauce soja", "salsa de soja",
            "salsa di soia", "sojasaus", "ketjap", "kecap", "teriyaki", "hoisin", "semmel", "brosel",
            "pitatasch", "pappardell", "tagliolin", "spirelli", "tortiglioni", "paccheri", "bagel",
-           "piadin", "panini", "panino", "panecillo", "burgerbun", "kornwrap", "kornpenne", "korntoast", "knodel", "strudel", "graupen", "udon", "ramen",
+           "piadin", "panini", "panino", "panecillo", "burgerbun", "kornwrap", "proteinwrap", "maiswrap", "kornpenne", "korntoast", "knodel",
+           "strudel", "graupen", "udon", "ramen",
            "chapelure", "fideo", "cuscus", "pangrattato", "grissini", "beschuit", "vermicell",
            "fusilli", "maultasche", "farfalle", "rigatoni", "linguin", "orecchiett", "cannellon", "canelon", "macarron", "bucatini", "conchigli",
            "tortilla", "coquillette",
@@ -288,7 +292,8 @@ GROUPS = {g.key: g for g in (
           ("vis", "vissen", "thon", "thons", "cod", "hake", "zander", "pez", "aal", "wels", "hecht", "buckling", "bucklinge", "sole", "soles",
            "carp", "eel", "eels", "pike", "perch", "bream", "coley", "kipper", "colin", "merlu", "merlus", "carpe", "lotte", "raie", "grouper",
            "groupers", "brochet", "brochets", "skrei", "sandre", "sandres",
-           "rouget", "rougets", "corvina", "triglia", "triglie", "mullet", "mullets", "rapes", "g rape", "1 rape", "2 rape", "3 rape", "4 rape", "kg rape",
+           "rouget", "rougets", "corvina", "triglia", "triglie", "mullet", "mullets", "rapes", "g rape", "1 rape", "2 rape", "3 rape", "4 rape",
+           "5 rape", "6 rape", "8 rape", "kg rape", "gr rape",
            "al rape", "un rape", "rape mediano", "el rape", "de rape",
            "rape en", "rape fresco", "rape limpio", "rape grande",
            "rape congelado",

@@ -5561,6 +5561,8 @@ const fooodieAllergenHit = (v, text, step = false) => {
   const line = String(text || "");
   return (step ? line.normalize("NFC").replace(/t\u00f6pfen/gi, " ") : line).split(/[+,;/&|()[\]\n]/).some((part) => {
     let t = " " + fooodieFold(part) + " ";
+    // the food, not the verb (allergens._A_WRAP)
+    if (step) t = t.replace(/ (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )/g, " $1$2 wraps");
     if (tools) t = t.replace(tools, " ");
     if (v._re.skip) t = t.replace(v._re.skip, " ");
     return v._re.hit.test(t);

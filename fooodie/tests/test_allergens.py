@@ -320,9 +320,11 @@ MORE = {
     "milk": ("250 g Topfen", "paneer", "comté", "cuajada", "taleggio", "stracchino", "Edamer", "Tilsiter", "Obazda", "Philadelphia", "grana", "lemon curd"),
     "eggs": ("Remoulade", "Biskuitboden")}
 MORE["fish"] += ("1 rape de 1 kg", "2 kg rape")
-MORE["fish"] += ("600 g rape", "4 rape", "2 rapes", "1/2 rape", "Zanderfilet", "Welsfilet", "Flunder", "Rotzunge", "Skrei", "daurade", "merlan", "sandre",
+MORE["fish"] += ("600 g rape", "300 gr rape", "5 rape", "4 rape", "2 rapes", "1/2 rape", "Zanderfilet", "Welsfilet", "Flunder", "Rotzunge", "Skrei",
+                   "daurade", "merlan", "sandre",
                  "rouget", "limande", "corvina", "rodaballo", "besugo", "platessa", "triglia", "coda di rospo", "mullet", "zeeduivel", "snoekbaars")
-MORE["gluten"] += ("1 Wrap", "Vollkornwraps", "Pitataschen", "Burgerbuns", "Vollkornpenne", "Vollkorntoast", "Pappardelle", "Tagliolini", "Spirelli",
+MORE["gluten"] += ("1 Wrap", "Proteinwraps", "Vollkornwraps", "Pitataschen", "Burgerbuns", "Vollkornpenne", "Vollkorntoast", "Pappardelle",
+                   "Tagliolini", "Spirelli",
                    "Tortiglioni", "Paccheri", "bagel", "piadina", "panino", "panini", "panecillos")
 MORE["milk"] += ("Schafstopfen", "Qualitätstopfen", "Reblochon", "Fontina", "Asiago", "Scamorza", "Stilton", "Leerdammer", "Greyerzer",
                  "Bauerntopfen", "Paneerwürfel")
@@ -356,11 +358,18 @@ PHRASES = [
     "In den Töpfen garen.", "In drei TO\u0308PFEN.", "Shake pan gently.", "Return pan to heat.", "Line a sheet pan.", "A 9-inch pan.",
     "Legare con filo da cucina.",
     "Leave some room at the top.", "Mouler la préparation.", "Déposer dans des petits moules.", "Mit dem Nudelholz ausrollen, auf Backpapier legen.",
-    "Wrap in foil.", "Wrap it tightly.", "Cover with plastic wrap."]
+    "Wrap in foil.",
+    "Remove the plastic wrap.", "Wrap the potatoes in foil.", "Wrap up and chill.", "Make room for the lid.", "Swirl pan once.", "Wrap it tightly.",
+    "Cover with plastic wrap."]
 FOOD = [
     ("gluten", "Serve with toast for dipping."), ("gluten", "A slice of toast lightly buttered."), ("nuts", "Bestrooi met kokosrasp."),
     ("milk", "Kaasrasp erover strooien."), ("milk", "Den Teig in Topfen wenden."), ("milk", "Marillen in Topfen einschlagen."),
     ("gluten", "Verser la semoule."), ("gluten", "Fill each wrap."),
+    ("gluten", "Place the wrap in a hot pan."), ("gluten", "Heat each wrap in a dry pan."), ("gluten", "Roll the wrap tightly."),
+    ("gluten", "Put the wrap in foil."), ("gluten", "Roll up the warm wrap tightly."),
+    ("gluten", "Heat one large wrap in a dry pan."), ("gluten", "Roll your filled wrap up."), ("gluten", "Roll another wrap up."),
+    ("gluten", "Fold the wrap the long way."),
+
     ("fish", "Bak de tong in de pan."), ("fish", "Añadir el rape en trozos."), ("fish", "Colocar la dorada en la bandeja."), ("fish", "Grill the grouper."),
     ("gluten", "Die Wraps füllen und aufrollen."), ("gluten", "Fill the wraps."), ("gluten", "Remojar pan duro en leche."), ("gluten", "Rallar pan duro."),
     ("gluten", "Tagliare il pan di Spagna a dischi."), ("gluten", "3 fette di pan carré."), ("gluten", "Toast bread in the pan."),
