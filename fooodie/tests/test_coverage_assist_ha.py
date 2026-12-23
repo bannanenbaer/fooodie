@@ -313,7 +313,8 @@ class VoiceRuns(unittest.TestCase):
             return [{"id": m["id"], "success": True,
                      "result": {"context": {"id": "ctx-1"}, "trace": {"trigger/0": [], "action/0": [{}]}}}]
         ws = _ScriptedWs(reply)
-        with mock.patch.object(ha_users, "_WS", return_value=ws):
+        with mock.patch.object(ha_users, "_WS", return_value=ws), \
+                mock.patch.object(ha_users, "STARTED", time.time() - 5):           # (start is cut to whole seconds)
             self.assertIsNone(ha_users.run("automation.fooodie", "ctx-1"))     # a trigger step with nothing in it
         self.assertTrue(ws.closed)
         self.assertIn("ctx-1", ha_users._used_runs)

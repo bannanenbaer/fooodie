@@ -72,7 +72,8 @@ _NO_MEAT = re.compile(r"\bvegan|\bvegetar|\bveggie|\bpflanzlich|\bsoja(?![ -]?(?
 _FIRST = re.compile(r"\b(?:oder|or|ou|o|of|alternativ|in|mit|with|nicht|not|ohne|without)\b", re.I)
 # … and “of” is only the Dutch “or” where no English measure stands before it: “1 cup of vegan mince”
 _MEASURE_OF = re.compile(r"(?<![a-z])(cups?|pounds?|lbs?|ounces?|oz|cans?|tins?|jars?|packs?|packets?|packages?|blocks?|bags?|slices?|pieces?|handfuls?|"
-                         r"strips?|rashers?|chunks?|box|boxes|tubs?|fillets?|tablespoons?|teaspoons?|tbsp|tsp|grams?|g|kg|ml)\.?(?: \([^)]*\))? of\b", re.I)
+                         r"strips?|rashers?|chunks?|box|boxes|tubs?|fillets?|tablespoons?|teaspoons?|tbsp|tsp|grams?|g|kg|ml)\.?(?: ?\([^)]*\))? of\b"
+                         r"(?! (?:vegetarisch|veganistisch|plantaardig))", re.I)
 _ANIMAL = re.compile(r"huhn|hühn|hähnchen|pute|rind(?!en?\b)|schwein|speck|schinken|lachs|fisch|garnele|lamm|chicken|beef|pork|bacon|\bham\b|salmon|fish", re.I)
 _DATE = r"(?!\d\d?\.\d\d?\.(?:\d\d){1,2}(?!\.?\d))"
 _PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b(?<!\d\.)" + _DATE + r"0)\d(?:[ ()/.–-]{0,3}\d){6,}|\d{7,}")

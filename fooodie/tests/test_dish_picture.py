@@ -104,7 +104,8 @@ class Picture(unittest.TestCase):
             with self.subTest(line):
                 self.assertTrue(dish_picture.without_meat(line))
                 self.assertIn("vegetarian", self.main("Pan", line)[0])
-        for line in ("300 g gehakt of vegetarisch gehakt", "1 cup of mince or vegan mince", "1 lb of beef with vegan cheese"):
+        for line in ("300 g gehakt of vegetarisch gehakt", "rundergehakt 300 g of vegetarisch gehakt",
+                     "1 cup of mince or vegan mince", "1 lb of beef with vegan cheese"):
             with self.subTest(line):
                 self.assertFalse(dish_picture.without_meat(line))
 
