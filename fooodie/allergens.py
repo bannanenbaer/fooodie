@@ -32,9 +32,12 @@ Sources (as of 2026-12-10; tools/allergens_check.py compares them weekly with th
   https://www.canada.ca/en/health-canada/services/food-allergies-intolerances/food-allergies.html
 Crustaceans (no. 2) and molluscs (no. 14) are two groups as in Annex II; the “shellfish” chip means both.
 """
+import copy
 import functools
 import re
 import unicodedata
+
+import allergen_dishes as dishes
 
 
 def fold(t):
@@ -51,6 +54,7 @@ SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (foood
 # in a step, but no food (folded text; no lookbehind, the card uses the same): tools, shapes and sizes, and verbs that hold a
 # food's name (“halbieren”, “Toast the spices”). Only the harmless phrase goes, never the bare name of a food: “une noix de
 # beurre” keeps the butter, “el rape” stays monkfish. “pan” is a pan next to English or Dutch words, else it may be bread.
+_FOR = ("(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))")      # moule à …
 NOT_FOOD = " (?:" + "|".join((
     "(?:nudel|teig|well)holz|(?:back|kuchen|brot|butter|butterbrot|pergament|bak)papier|[a-z]+(?:schaber|messer|reibe|sieb|pinsel|gross(?:e[nrs]?)?|formig(?:e[nrs]?)?|weich(?:e[nrs]?)?|zacht)",
     "(?:wein|bier)glas|eierbecher|milchtopf|muschelform|nutcracker|(?:bread|butter) knife|cheese grater|cheesecloth|(?:wine|beer) glass",
@@ -61,9 +65,9 @@ NOT_FOOD = " (?:" + "|".join((
     "|zerbrosel[a-z]*|zu schnecken",
     "creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|cremeu(?:x|ses?)|soyeu(?:x|ses?)",
     "wrap (?:the|it|them|each|tightly|loosely|up|(?:in|with) (?:foil|plastic|cling|parchment|paper|a))|(?:plastic|cling|saran) wrap|filo da cucina",
-    "cocottes?|(?:le|un|du|au|votre|ce) moule|(?:de)?moul(?:er|ez|age)|demoul[a-z]*|moules? individuels?",
-    "(?:graiss|beurr|rempl)[a-z]+ (?:(?:les|des|vos) )?moules?|dans (?:(?:les|des|vos|de petits|des petits|[0-9]+) )?moules?",
-    "moules? (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?)",
+    "cocottes?|(?:le|un|du|au|votre|ce) moule" + _FOR + "?|(?:de)?moul(?:er|ez|age)|demoul[a-z]*|moules? individuels?",
+    "(?:(?:graiss|rempl)[a-z]+ (?:(?:un|le|les|des|vos) )?|dans (?:(?:un|le|les|des|vos|de petits|des petits|[0-9]+) )?)moules?" + _FOR + "?",
+    "moules?" + _FOR,
     "une noix de(?! (?:coco|cajou|pecan|macadamia|grenoble|bresil) )|(?:taille|grosseur) d une (?:noix|noisette|amande)",
     "una nuez de(?! (?:macadamia|brasil|castilla|california|pecan) )|(?:tamano|medida) de una (?:nuez|avellana|almendra)",
     "una noce di(?! (?:cocco|pecan|macadamia) )|(?:grand[ei] come|grandezza di|dimension[ei] di) una (?:noce|nocciola|mandorla)",
@@ -74,7 +78,7 @@ NOT_FOOD = " (?:" + "|".join((
     "|stick|nonstick|bottomed|iron|frying|saute|grill|roasting|baking|cake|loaf|oven|heat|preheat|put|remove|shake|swirl|rotate|grease|return|cover|sheet|muffin|inch|to|into|in|from|each"
     "|een|hete|warme|droge|koude|grote|ruime|kleine|diepe|brede|zware|dezelfde|(?:in|uit|van|naar|op|met|haal|verwarm|verhit|zet|schud|laat"
     "|neem|roer|vet|leg|plaats) de)"
-    " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de) )",
+    " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de|con|dulce|rustico) )",
     "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
 )) + ")(?= )"
 _not_food = re.compile(NOT_FOOD)
@@ -83,11 +87,15 @@ _POTS = re.compile("töpfen", re.IGNORECASE)      # pots; folded they read like 
 _A_WRAP = re.compile(" (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )")
 
 
+# “beurrer les moules”: the butter stays, the moulds (no mussels) go; the same in card.js
+_BUTTERED = re.compile(" (beurr[a-z]+) (?:(?:un|le|les|des|vos) )?moules?" + _FOR + "?(?= )")
+
+
 @functools.lru_cache(4096)
 def _step_parts(text):
     """The parts of a step without tools and shapes; kept, as every allergen group and every person asks for the same step."""
     parts = SEPARATORS.split(_POTS.sub(" ", unicodedata.normalize("NFC", text)))
-    return tuple(_not_food.sub(" ", _A_WRAP.sub(r" \1\2 wraps", " %s " % fold(p))) for p in parts)
+    return tuple(_not_food.sub(" ", _BUTTERED.sub(r" \1", _A_WRAP.sub(r" \1\2 wraps", " %s " % fold(p)))) for p in parts)
 
 
 def word_in_step(stem, text, full=""):
@@ -105,12 +113,15 @@ def _longest_first(words):
 
 
 class Group:
-    def __init__(self, key, names, words, whole=(), skip=None):
+    def __init__(self, key, names, words, whole=(), skip=None, dishes_of=None):
         self.key = key
         self.names = {fold(n) for n in (key, *names)}
-        self.words = sorted({fold(w) for w in words})
-        self.whole = sorted(self.names | {fold(w) for w in whole})
-        self.reasons = dict(skip or {})
+        # (dishes by their name, too: “Spätzle” are gluten and eggs)
+        of = [dishes.BY_GROUP[k] for k in dishes_of or (key,) if k in dishes.BY_GROUP]
+        self.named = (sorted({fold(w) for w in words}), sorted(self.names | {fold(w) for w in whole}))      # without the dishes
+        self.words = sorted({*self.named[0], *(w for dish, _alone in of for w in dish)})
+        self.whole = sorted({*self.named[1], *(w for _dish, alone in of for w in alone)})
+        self.reasons = {**(skip or {}), **(dishes.NOT_THE_DISH if of else {}), **dishes.NOT_IN.get(key, {})}
         every = [w for ws in self.reasons.values() for w in ws]
         # an exclusion ends with the word, plus at most an inflection ending (-e, -n, -s, -en, -er, -es …; never a word
         # of its own like “nut” in “cocoanut”) – it never eats the start of a longer word (“coconut milk” in
@@ -131,7 +142,18 @@ class Group:
         if self.inner:
             parts.append("|".join(map(re.escape, self.inner)))
         self._skip = re.compile("|".join(parts)) if parts else None
+        self.compile()
+
+    def compile(self):
         self._hit = re.compile("|".join([*map(re.escape, self.words), *(" %s " % re.escape(w) for w in self.whole)]))
+
+    def plain(self):
+        """The group by the names of the allergen alone, without the dishes: is it said that peanuts are in it? “Form the dumplings”
+        names no new ingredient, and sushi rice is no fish."""
+        g = copy.copy(self)
+        g.words, g.whole = self.named
+        g.compile()
+        return g
 
     def hits(self, text):
         """Each part of a line on its own (split at + , ; / & | and brackets): folding would join “coconut + milk” to
@@ -237,8 +259,8 @@ GROUPS = {g.key: g for g in (
                "steigert", "gesteigert", "ansteigen", "ansteigt", "aufsteigen", "aufsteigt", "aufsteigend", "impastare"),
            "sweetbread is offal (in one word it may be a sweet bread, too)": (
                "veal sweetbread", "calf sweetbread", "lamb sweetbread", "beef sweetbread"),
-           "whole grains of pepper, coffee or maize, a steamer basket, a baking pan": (
-               "pimienta en grano", "grano de pimienta", "cafe en grano", "maiz en grano", "panier vapeur", "for the pan")}),
+           "whole grains of pepper, coffee or maize, a steamer basket": (
+               "pimienta en grano", "grano de pimienta", "cafe en grano", "maiz en grano", "panier vapeur")}),
     Group("milk",                 # EU Annex II no. 7 (including lactose)
           ("dairy", "Milch", "Milchprodukte", "Kuhmilch", "leche", "lácteos", "lait", "produits laitiers", "latte",
            "latticini", "melk", "zuivel", "lactose", "Laktose"),
@@ -265,7 +287,8 @@ GROUPS = {g.key: g for g in (
               "cacao butter", "butterbohne", "butter bean", "beurre de cacahuete", "beurre de cacao",
               "mantequilla de cacahuete", "mantequilla de mani", "burro di arachidi", "burro di cacao", "pindakaas"),
            "bean curd is tofu": ("bean curd", "beancurd"),
-           "pots and stuffing are no Topfen, breadcrumbs no paneer": (
+           "pots and stuffing are no Topfen, breadcrumbs (gepaneerd) no paneer": (
+              "*gepaneerd*",
               "*kochtopfen", "*eintopfen", "stopfen", "ausstopfen", "vollstopfen", "hineinstopfen", "paneermeel"),
            "butternut squash is a pumpkin": ("butternut", "butternuss"),
            "cream of tartar is a grape salt; balsamic cream and crème de cassis have no milk": (
@@ -391,16 +414,17 @@ GROUPS = {g.key: g for g in (
 # The “shellfish” chip (and the chip labels it had before, e.g. French “crustacés”) means crustaceans AND molluscs.
 # Fail-safe: a nut allergy also warns on peanuts (a legume, but often confused, processed together and cross-reactive) –
 # the nuts group takes over every peanut term, its exclusions (nutmeg …) stay.
-GROUPS["nuts"] = Group("nuts", tuple(GROUPS["nuts"].names), (*GROUPS["nuts"].words, *GROUPS["peanuts"].words),
-                       (*GROUPS["nuts"].whole, *GROUPS["peanuts"].whole), GROUPS["nuts"].reasons)
+GROUPS["nuts"] = Group("nuts", tuple(GROUPS["nuts"].names), (*GROUPS["nuts"].named[0], *GROUPS["peanuts"].named[0]),
+                       (*GROUPS["nuts"].named[1], *GROUPS["peanuts"].named[1]), GROUPS["nuts"].reasons, ("nuts", "peanuts"))
 GROUPS["shellfish"] = Group(
     "shellfish",
     ("seafood", "Schalentiere", "Meeresfrüchte", "marisco", "mariscos", "fruits de mer", "frutti di mare", "zeevruchten",
      "crustacés", "crostacei", "schaaldieren", "crustacés et mollusques", "crostacei e molluschi", "schaal en weekdieren"),
     ("shellfish", "seafood", "schalentier", "meeresfrucht", "marisco", "fruits de mer", "frutti di mare", "zeevrucht",
-     *GROUPS["crustaceans"].words, *GROUPS["molluscs"].words),
-    (*GROUPS["crustaceans"].whole, *GROUPS["molluscs"].whole),
-    {**GROUPS["crustaceans"].reasons, **GROUPS["molluscs"].reasons})
+     *GROUPS["crustaceans"].named[0], *GROUPS["molluscs"].named[0]),
+    (*GROUPS["crustaceans"].named[1], *GROUPS["molluscs"].named[1]),
+    {**GROUPS["crustaceans"].reasons, **GROUPS["molluscs"].reasons}, ("crustaceans", "molluscs"))
+PLAIN = {k: g.plain() for k, g in GROUPS.items()}        # by the names of the allergens alone (Group.plain)
 
 _BY_NAME = {n: g for g in GROUPS.values() for n in g.names}
 

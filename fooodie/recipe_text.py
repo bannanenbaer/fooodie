@@ -209,7 +209,7 @@ def _is_ingredient(line):
 def _unlisted(steps, listed):
     """Do the steps name an allergen that no ingredient holds (“Für den Dip 2 Handvoll Erdnüsse zerstoßen”)? However the amount is written:
     the shopping list and every check that looks at the ingredients only would miss it."""
-    return any(any(map(g.in_step, steps)) and not any(map(g.hits, listed)) for g in allergens.GROUPS.values())
+    return any(any(map(g.in_step, steps)) and not any(map(g.hits, listed)) for g in allergens.PLAIN.values())
 
 
 def _steps(lines):

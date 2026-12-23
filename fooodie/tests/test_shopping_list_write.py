@@ -500,7 +500,7 @@ class Write(Writing):
                 todo.on("update_item", 1, wrong)
             self.assertEqual(self.tidy(todo), want)
         # not to be read after the rename: nothing is taken off, and tried again next time
-        todo = Todo("5 Eier", "Tee").on("get_items", 2, "refuse")
+        todo = Todo("5 Eier", "Tee").on("get_items", 3, "refuse")
         ha._remember_left("todo.e", {"old0": ["5 Eier", "3 Eier", False], "old1": ["Tee", None, False]})
         self.assertEqual((self.tidy(todo), todo.count.get("remove_item")), (["3 Eier", "Tee"], None))
         self.assertEqual(self.tidy(todo), ["3 Eier"])

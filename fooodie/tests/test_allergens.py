@@ -17,6 +17,7 @@ from unittest import mock
 import allergens
 import db as db
 import preferences
+from tests import test_allergen_dishes
 
 HERE = os.path.dirname(__file__)
 CARD = os.path.join(HERE, "..", "card.js")
@@ -246,7 +247,7 @@ class Groups(unittest.TestCase):
                 self.assertTrue(words, (g.key, reason))
                 for w in words:
                     self.assertFalse(g.hits(w), (g.key, w))
-        self.assertEqual(allergens.GROUPS["celery"].skip, [])          # no exclusions at all is fine
+        self.assertEqual(allergens.GROUPS["lupin"].skip, [])          # no exclusions at all is fine
 
     def test_every_chip_label_in_every_language_has_its_group(self):
         labels = chip_labels()
@@ -359,7 +360,7 @@ LETTERS_ONLY = {
     "gluten": ("geraspelter Käse;geraspelte Möhren;500 ml chicken broth;broths;Bone broth;Hitze steigern;"
         "Temperatur steigt;der Dampf aufsteigen;feinkörniges "
         "Salz;feinkörnig;Schlemmertopf;Schmalz;scorzonera;escorzonera;con sforzo;veal sweetbreads;pimienta en grano;"
-        "panier vapeur;zonnebloemolie;butter for the pan;impastare;Buchweizen"),
+        "panier vapeur;zonnebloemolie;impastare;Buchweizen"),
     "eggs": ("di nuovo;nuova;leggermente;leggero;correggere di sale;galleggiano;schegge di cioccolato;scheggia;maneggiare;"
         "proteggere;zweierlei Paprika;Dreierlei vom "
         "Kohl;zur Feier;Feiertage;veggies;veggie;Parmigiano Reggiano;boeuf"),
@@ -379,7 +380,7 @@ REAL = {
     "nuts": ("Orangenusskuchen;Feigenussbrot;olio di nocciolo;Cocomeringue;Nuss;Haselnussgenuss;Walnüsse;Genussnüsse;"
         "nocciole;nocciola tritata;crema di nocciole;coco râpé;cocco;shea butter;marron "
         "glacé;marrons;Kokosblätter;leche de coco;castagne"),
-    "gluten": ("Raspelteig;Kokosraspelteig;Raspeltoast;Portuguese sweetbread;grano;Brot;Brothälften;Brotscheiben;Fladenbrot;spelt "
+    "gluten": ("For the pan de mie;Raspelteig;Kokosraspelteig;Raspeltoast;Portuguese sweetbread;grano;Brot;Brothälften;Brotscheiben;Fladenbrot;spelt "
         "flour;Dinkel;Weihnachtsteig;Geburtstagsteig;Mürbeteig;Blätterteig;Einkorn;Emmer;Emmermehl;orzo;pasta;bread;Plattenbrot;Teig;malt;Malzbier"),
     "eggs": ("Chinesische Tee-Eier;6 Tee Eier;1 uovo nuovo;Senfeier;Eier;Spiegeleier;Ostereier;eggs;egg;Ei;1 Tee, Ei;"
         "Hühnerei;Rührei;zwei Eier;drei Eier;Scotch egg;eggnog;Biskuit;uova;Solei;Weicheier"),
@@ -477,7 +478,9 @@ class Steps(unittest.TestCase):
         card = card_source()
         code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
         method = card[card.index("  _stepAllergy(step) {"):card.index("  _myHits(ingredient) {")]
-        texts = [t for _k, t in STEP_HITS + FOOD] + STEP_TOOLS + PHRASES + [w for d in (LETTERS_ONLY, REAL) for t in d.values() for w in t.split(";")]
+        texts = [t for _k, t in STEP_HITS + FOOD] + STEP_TOOLS + PHRASES + [w for d in (LETTERS_ONLY, REAL) for t in d.values() for w in t.split(";")] \
+            + [w for t in (*test_allergen_dishes.USUAL.values(), test_allergen_dishes.HARMLESS) for w in test_allergen_dishes.parts(t)] \
+            + ["Beurrer un moule.", "Beurrez le moule à cake.", "Beurrer les moules."]
         js = code + "class C {" + method + "}\nconst c = new C(), out = {};" \
             + "const specs = %s, texts = %s;" % (json.dumps({k: g.spec() for k, g in allergens.GROUPS.items()}), json.dumps(texts)) \
             + "for (const k in specs) { c._vl = [{ kind: 'allergy', value: k, match: specs[k] }]; out[k] = texts.map((t) => c._stepAllergy(t)); }" \

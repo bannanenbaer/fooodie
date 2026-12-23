@@ -140,7 +140,7 @@ def _animals(r):
     lines = [title, *(z for z in dish_picture.lines(r) if not dish_picture.without_meat(z))]
     text = " \n ".join([title, *(_NOT.sub("", _ONLY_THE_NAME.sub(" ", _FOR_BROTH.sub(" ", z))) for z in lines[1:])])
     # (the broth in the title counts: “Hühnerbrühe mit Nudeln” is a chicken soup)
-    return [bool(words.search(text)) or (group is not None and any(map(allergens.GROUPS[group].hits, text.split("\n"))))
+    return [bool(words.search(text)) or (group is not None and any(map(allergens.PLAIN[group].hits, text.split("\n"))))
             for _en, words, group in _ANIMALS]
 
 
