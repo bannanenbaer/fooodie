@@ -98,6 +98,17 @@ class Picture(unittest.TestCase):
         self.assertIn("(ground meat baked casserole)", dish_picture.dish(dish("Hackauflauf", "200 g veganes Hack", "300 g Hackfleisch")))
         self.assertIn("(ground meat baked", dish_picture.dish(dish("Hackauflauf", "200 g veganes Hack", "300 g gewürztes Hackfleisch")))
 
+    def test_of_after_a_measure_is_no_or(self):
+        for line in ("1 cup of vegan mince", "2 lbs. of vegetarian mince", "400 g of plant-based mince", "1 pack of veggie mince",
+                     "400g of vegan mince", "4 rashers of vegan bacon", "1 cup (200 g) of vegan mince"):
+            with self.subTest(line):
+                self.assertTrue(dish_picture.without_meat(line))
+                self.assertIn("vegetarian", self.main("Pan", line)[0])
+        for line in ("300 g gehakt of vegetarisch gehakt", "rundergehakt 300 g of vegetarisch gehakt",
+                     "1 cup of mince or vegan mince", "1 lb of beef with vegan cheese"):
+            with self.subTest(line):
+                self.assertFalse(dish_picture.without_meat(line))
+
     def test_nothing_private_in_the_name(self):
         for title, left in (("Omas Suppe 0171 1234567", "Omas Suppe"), ("Suppe von erna@example.com", "Suppe von"), ("Suppe (030) 123456", "Suppe"),
                             ("Suppe 030 / 123456", "Suppe"), ("Suppe 0171.123.45.67", "Suppe"), ("Suppe 07031 – 12 34 56", "Suppe"),
@@ -123,6 +134,7 @@ class Picture(unittest.TestCase):
             with self.subTest(amount):
                 self.assertEqual(self.main("Pfanne", amount + " Kartoffeln"), ["potato"])
         self.assertEqual(self.main("Pfanne", "Erna 0171/1234567", "Erna 0171 12 34 567"), [])
+        self.assertEqual(self.main("Pfanne", "Zutat von Bäckerei Schulz 030.123.45.67", "Schulz (030) 123 45 67"), [])
         self.assertEqual(self.main("Pfanne", "2 Möhren", "Gäste: Erna +49 171 1234567", "Fragen an erna@example.com"), ["carrot"])
 
     def test_what_it_is_served_on(self):

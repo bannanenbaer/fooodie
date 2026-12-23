@@ -70,6 +70,10 @@ _NO_MEAT = re.compile(r"\bvegan|\bvegetar|\bveggie|\bpflanzlich|\bsoja(?![ -]?(?
                       r"\bv[ée]g[ée]ta[lr]|\bplantaardig", re.I)
 # what the line is about: “Hackfleisch (oder veganes Hack)” is meat
 _FIRST = re.compile(r"\b(?:oder|or|ou|o|of|alternativ|in|mit|with|nicht|not|ohne|without)\b", re.I)
+# … and “of” is only the Dutch “or” where no English measure stands before it: “1 cup of vegan mince”
+_MEASURE_OF = re.compile(r"(?<![a-z])(cups?|pounds?|lbs?|ounces?|oz|cans?|tins?|jars?|packs?|packets?|packages?|blocks?|bags?|slices?|pieces?|handfuls?|"
+                         r"strips?|rashers?|chunks?|box|boxes|tubs?|fillets?|tablespoons?|teaspoons?|tbsp|tsp|grams?|g|kg|ml)\.?(?: ?\([^)]*\))? of\b"
+                         r"(?! (?:vegetarisch|veganistisch|plantaardig))", re.I)
 _ANIMAL = re.compile(r"huhn|hühn|hähnchen|pute|rind(?!en?\b)|schwein|speck|schinken|lachs|fisch|garnele|lamm|chicken|beef|pork|bacon|\bham\b|salmon|fish", re.I)
 _DATE = r"(?!\d\d?\.\d\d?\.(?:\d\d){1,2}(?!\.?\d))"
 _PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b(?<!\d\.)" + _DATE + r"0)\d(?:[ ()/.–-]{0,3}\d){6,}|\d{7,}")
@@ -190,7 +194,7 @@ def main_ingredients(r):
         if ingredients.is_heading(line):
             skip = bool(_OPTIONAL.search(line))
             continue
-        if skip or not _wanted(line) or _NUMBER_OR_ADDRESS.search(line):
+        if skip or not _wanted(line) or _NUMBER_OR_ADDRESS.search(line) or _PRIVATE.search(line):
             continue
         for p in ingredients.split(line):
             name = p["name"]
@@ -202,7 +206,7 @@ def main_ingredients(r):
             english = _english(word)
             if _SOUP.search(title):                          # no whole bird in the bowl, no dry pasta
                 english = {"pasta": "soup noodles", "whole chicken": "cooked chicken meat", "chicken": "cooked chicken meat"}.get(english, english)
-            if _NO_MEAT.search(_FIRST.split(line, maxsplit=1)[0]):
+            if without_meat(line):
                 english = "vegetarian " + english
             found.setdefault(english[:60], _rank(name, title))
     return sorted(found, key=lambda x: found[x])[:MOST]
@@ -241,7 +245,7 @@ def _in_english(title):
 
 def without_meat(text):
     """Does the title or the line itself say that it is vegetarian (“vegan mince”)?"""
-    return bool(_NO_MEAT.search(_FIRST.split(text, maxsplit=1)[0]))
+    return bool(_NO_MEAT.search(_FIRST.split(_MEASURE_OF.sub(r"\1", text), maxsplit=1)[0]))
 
 
 def meat_free(title):
@@ -256,9 +260,9 @@ def vegetarian_mince(r):
     return bool(mince) and all(mince)
 
 
-def public(text):
-    """Without phone numbers and mail addresses: a text someone typed that goes to the picture AI (a service on the internet)."""
-    return re.sub(r"\s+", " ", _PRIVATE.sub(" ", text[:1000])).strip()
+def public(text, most=1000):
+    """Without phone numbers and mail addresses: a text someone typed that goes to an AI (a service on the internet)."""
+    return re.sub(r"\s+", " ", _PRIVATE.sub(" ", text[:most])).strip()
 
 
 def dish(r):

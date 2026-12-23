@@ -73,6 +73,17 @@ class Check(unittest.TestCase):
         # the broth is no meat on the plate, and one seen only in the title or the steps of a vegetarian dish is none either
         self.assertIn("chicken", self.refused(text % "chicken", dict(DAL, title="Dal", ingredients=["250 g rote Linsen", "1 l Hühnerbrühe"])))
 
+        for line in ("1 l chicken broth", "500 ml beef stock", "1 l beef bone broth", "chicken or vegetable stock", "2 chicken stock cubes",
+                     "1 tbsp chicken seasoning", "steak rub", "fish spice", "beef or vegetable stock",
+                     "1 l chicken/vegetable stock", "chicken and beef stock"):
+            with self.subTest(line):
+                self.assertFalse(any(picture_order._animals({"title": "Dal", "ingredients": [line], "steps": []})))
+        for title, line in (("Chicken noodle soup", "1 l chicken stock"), ("Pan", "300 g chicken, 1 l stock"),
+                            ("Pan", "1 chicken spice-rubbed"), ("Pan", "chicken thighs in broth")):
+            with self.subTest(line):
+                self.assertTrue(picture_order._animals({"title": title, "ingredients": [line], "steps": []})[0])
+        self.assertTrue(any(picture_order._animals({"title": "Pan", "ingredients": ["500 g ham, chicken stock"], "steps": []})))
+
     def test_words_that_only_look_like_meat(self):
         text = "A colourful pan of vegetables with chopped tomatoes and crisp onions, with pieces of %s on top, served on a plate."
         for line in ("400 g gehackte Tomaten", "50 g gehackte Mandeln", "2 EL Butter zum Anbraten", "Öl zum Braten", "200 g Rundkornreis",
@@ -258,6 +269,19 @@ class Order(unittest.TestCase):
                 self.assertEqual(self.asked.call_count, n)
             picture_order.order(dict(SOUP))                                        # a recipe not stored yet
         self.assertEqual(self.asked.call_count, 7)
+
+    def test_no_phone_number_or_address_leaves(self):
+        private = dict(SOUP, title="Omas Suppe 0171 1234567", ingredients=[*SOUP["ingredients"], "Fragen an erna@example.com"],
+                       steps=["Kochen.", "Anruf unter 030.123.45.67.", "Um 18 Uhr servieren."])
+        with self.ask({"description": GOOD}):
+            picture_order.order(private)
+            for text in ("1234567", "123.45", "erna", "@"):
+                self.assertNotIn(text, self.prompt)
+            for text in ("Omas Suppe", "Fragen an", "Kochen. Anruf unter", "Um 18 Uhr servieren."):
+                self.assertIn(text, self.prompt)
+        self.assertEqual(picture_order.check('" %s "' % GOOD, SOUP), GOOD)          # (spaces at the ends are no reason)
+        with self.assertRaises(ai.Unusable):                                       # nor by way of the text AI's answer
+            picture_order.check(GOOD[:-1] + ", 030 123 45 67.", SOUP)
 
     def test_what_it_is_kept_for(self):
         with self.ask({"description": GOOD}):

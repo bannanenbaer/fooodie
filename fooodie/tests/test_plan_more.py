@@ -36,8 +36,8 @@ class Base(unittest.TestCase):
 
 class Errors(Base):
     def test_suggest_vote_move_fix(self):
-        self.assertRaises(plan.Error, plan.suggest, day_in(1), 999, A)
-        self.assertRaises(plan.Error, plan.vote, 999, A, "yes")
+        self.assertRaises(plan.Error, plan.suggest, day_in(1), 999999, A)
+        self.assertRaises(plan.Error, plan.vote, 999999, A, "yes")
         v = plan.suggest(day_in(1), self.dal, A)
         plan.vote(v, B, "yes")
         plan.vote(v, B, "away")                              # take the vote back
@@ -50,10 +50,10 @@ class Errors(Base):
         db.run("INSERT INTO shopped VALUES (?,?,?)", day_in(2), self.curry, 1.0)
         plan.move(day_in(1), day_in(2), B)
         self.assertEqual(db.one("SELECT recipe_id FROM shopped WHERE date=?", day_in(2))["recipe_id"], self.dal)
-        self.assertRaises(plan.Error, plan.fix, 999, A)
-        self.assertRaises(plan.Error, plan.for_all_approve, 999, A)
-        self.assertRaises(plan.Error, plan.approve, 999, A)
-        self.assertIsNone(plan.plan_info(999))
+        self.assertRaises(plan.Error, plan.fix, 999999, A)
+        self.assertRaises(plan.Error, plan.for_all_approve, 999999, A)
+        self.assertRaises(plan.Error, plan.approve, 999999, A)
+        self.assertIsNone(plan.plan_info(999999))
 
     def test_learning_errors_never_block_deleting(self):
         v = plan.suggest(day_in(1), self.dal, A)
@@ -68,8 +68,8 @@ class Errors(Base):
         self.assertRaises(plan.Error, plan.withdraw, v, B)    # others are in favour
 
     def test_courses_and_manual_plan(self):
-        self.assertRaises(plan.Error, plan.course_add, day_in(1), "dessert", A, recipe_id=999)
-        self.assertRaises(plan.Error, plan.course_remove, 999, A)
+        self.assertRaises(plan.Error, plan.course_add, day_in(1), "dessert", A, recipe_id=999999)
+        self.assertRaises(plan.Error, plan.course_remove, 999999, A)
         self.assertRaises(plan.Error, plan.manual_plan, A, {day_in(i): self.dal for i in range(plan.MAX_DAYS + 1)})
         self.assertRaises(plan.Error, plan.manual_plan, A, {})
         self.assertRaises(plan.Error, plan.manual_plan, A, {day_in(200): self.dal})

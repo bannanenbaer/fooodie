@@ -72,8 +72,9 @@ corretto in un editor integrato.
 - **Immagini con IA** – un clic dipinge una foto per le ricette che non ne hanno (IA per immagini in Home Assistant, un
   fornitore di IA come OpenAI o Gemini, il tuo server di immagini – Automatic1111/Forge, Fooocus o compatibile con OpenAI –
   o un servizio gratuito). Un'immagine non ti piace? Chiedine una nuova con un desiderio («con più pasta»); la vecchia resta
-  finché non prendi la nuova. Titolo, ingredienti principali e il tuo desiderio vanno al servizio di immagini scelto (senza numeri
-  di telefono né indirizzi e-mail).
+  finché non prendi la nuova. Se è configurata un'IA di testo, riceve titolo, ingredienti e passaggi della ricetta e
+  il tuo desiderio, e descrive il piatto. Il servizio di immagini scelto riceve questa descrizione o, se manca, titolo,
+  ingredienti principali e il tuo desiderio. Numeri di telefono e indirizzi e-mail vengono omessi se Fooodie li riconosce.
 - **Dispensa** (opzionale) – scansione dei codici a barre (Open Food Facts), date di scadenza, scorta minima.
 - **Valutazioni, allergie e preferenze** – le preferenze sono salvate cifrate e mostrate solo a chi le ha inserite. Gli allergeni comuni (i 14 allergeni UE, in tutte e sei le lingue) riconoscono anche i loro ingredienti tipici, ad es. «crostacei e molluschi» → gamberi, cozze.
   > **Nota:** Fooodie riconosce gli allergeni solo dalle parole dell'elenco degli ingredienti e dei passaggi e può non vederne alcuni – ad es. nei prodotti pronti, con nomi insoliti, con errori di battitura o come tracce. Controlla sempre tu stesso ingredienti e confezione. Non ci assumiamo alcuna responsabilità.

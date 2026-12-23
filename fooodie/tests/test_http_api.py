@@ -814,7 +814,7 @@ class Recipes(Base):
         self.assertEqual(len(self.call("/api/recipes?status=ok,preview")[1]["recipes"]), 2)
         r = self.call("/api/recipe/%d" % rid)[1]
         self.assertEqual(r["classification"]["meat"], "meat")
-        self.assertEqual(self.call("/api/recipe/999")[0], 400)
+        self.assertEqual(self.call("/api/recipe/999999")[0], 400)
 
     def test_new_and_edit(self):
         self.assertEqual(self.call("/api/recipe/new", {"title": "X"})[0], 400)
@@ -997,7 +997,7 @@ class Imports(Base):
         self.assertEqual(self.as_device(B, "/api/import/%d" % job)[1], {"status": "unknown"})      # someone else's
         other = self.as_device(B, "/api/import", {"url": "https://www.example.org/b"})[1]["job"]
         self.assertEqual(self.as_device(A, "/api/import/%d" % other)[1]["status"], "waiting")     # an admin's look
-        self.assertEqual(self.call("/api/import/999")[1], {"status": "unknown"})
+        self.assertEqual(self.call("/api/import/999999")[1], {"status": "unknown"})
 
     def test_uploads_full(self):
         with mock.patch.object(self.server.api, "_uploads_size", return_value=400 * 1024 * 1024):

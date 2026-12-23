@@ -107,7 +107,7 @@ class ImportWorker(Base):
                 mock.patch("recipe_import.off_pasted", return_value=dict(good, image=None)), \
                 mock.patch("recipe_import.off_files", return_value=dict(good, image=b"no picture", step_images=None)), \
                 mock.patch("classify.trigger"), mock.patch("filters.trigger"):
-            self.run_worker([j1, j2, j3, j4, j5, 999])
+            self.run_worker([j1, j2, j3, j4, j5, 999999])
         rows = {j["id"]: j for j in db.rows("SELECT * FROM imports")}
         self.assertEqual([rows[j]["status"] for j in (j1, j2, j3, j4, j5)], ["done", "done", "done", "error", "done"])
         self.assertEqual(rows[j4]["error"], "Seite weg")
