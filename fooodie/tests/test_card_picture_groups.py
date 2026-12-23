@@ -69,7 +69,7 @@ class Groups(unittest.TestCase):
         self.assertEqual(box, [False, ["data:image/jpeg;base64,NEW1"]])
         self.assertEqual(kept, [True, 0, "✨ New AI image", 3])
         self.assertEqual(again, [["recipe/1/ai_image", ready], [{"preview": True, "wish": "more noodles"}], 3])
-        self.assertEqual(taken, [["recipe/1/image", "Picture saved", "drawn"], [{"data": "data:image/jpeg;base64,NEW1"}], 9])
+        self.assertEqual(taken, [["recipe/1/image", "Picture saved", "drawn"], [{"data": "data:image/jpeg;base64,NEW1", "asked": 3}], 9])
         self.assertEqual(refused, [[], [], 9])                                    # “no” to the question: nothing is sent
         self.assertEqual(away, [["recipe/1/image_remove", "Picture deleted", "drawn"], [{}], 0])
 

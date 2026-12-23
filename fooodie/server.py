@@ -201,8 +201,8 @@ def pdf_images_catch_up():
     import read
     with runtime.keep_going():
         for j in db.rows("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND " + api.MARKER_SQL):
-            r = db.one("SELECT id, image FROM recipes WHERE id=?", j["recipe_id"])
-            if not r or r["image"]:
+            r = db.one("SELECT id, image, picture_removed FROM recipes WHERE id=?", j["recipe_id"])
+            if not r or r["image"] or r["picture_removed"]:
                 continue
             for p in api.upload_paths(j["text"]):
                 if os.path.exists(p) and read.is_pdf(p):

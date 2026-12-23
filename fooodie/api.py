@@ -1258,7 +1258,8 @@ def _import_job(jid, j):
         else:
             rid = db.save_recipe(data)
         now = (old or {}).get("image") or 0
-        if r["image"] and (not old or now == (before.get("image") or 0)):      # one uploaded while the page loaded stays
+        away = old and db.one("SELECT picture_removed p FROM recipes WHERE id=?", rid)["p"]       # deleted by hand: stays away
+        if r["image"] and not away and (not old or now == (before.get("image") or 0)):      # one uploaded while the page loaded stays
             with runtime.keep_going():       # (else an earlier picture is still there)
                 recipe_import.image_save(rid, r["image"])
                 db.run("UPDATE recipes SET image=? WHERE id=?", now + 1, rid)
@@ -1825,7 +1826,8 @@ def route(c, method, p, q, d, own=None):
                 raise plan.Error(_('Image too large (max. 20 MB).'))
             saved = False
             with runtime.keep_going() as outcome:
-                version = _picture_set(rid, raw, None if d.get("data") else r["image"] or 0)
+                # a proposal of the AI says which picture it was made for: one set since stays
+                version = _picture_set(rid, raw, d.get("asked") if d.get("data") else r["image"] or 0)
                 saved = True
             if isinstance(outcome.error, (plan.Error, sqlite3.Error)):      # not the picture's fault
                 raise outcome.error

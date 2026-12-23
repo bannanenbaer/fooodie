@@ -325,6 +325,11 @@ class MergePictures(Base):
             version = db.recipe(self.keep)["image"]
             self.assertEqual((files, db.recipe(self.keep)["title"]), ([b"mine"], "Neu"))
             self.assertGreater(version, 1)
+            db.run("UPDATE recipes SET mealie_slug='x', status='import_error', image=0, picture_removed=1 WHERE id=?", self.keep)
+            with mock.patch.object(recipe_import, "import_recipe", lambda _url: {"title": "Neu", "ingredients": ["1 Ei"], "steps": ["Kochen"],
+                                                                                 "source": url, "image": b"page"}):
+                api._import_job(2, {"url": url, "auto": True})            # its picture was deleted by hand: the page's stays away
+            self.assertEqual((files, db.recipe(self.keep)["image"]), ([b"mine"], 0))
             read = db.recipe
             def meanwhile(rid):
                 r = read(rid)

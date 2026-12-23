@@ -4780,7 +4780,7 @@ class AppleFooodieCard extends HTMLElement {
     const changed = (version, message) => {
       r.image = version;
       if (this._rcache[r.id]) this._rcache[r.id].image = version;
-      this._rz = null; this._ts = 0; this._load(); this._message(message);
+      this._rz = null; this._ts = 0; this._dataState = null; this._load(); this._message(message);
       done();
     };
     const send = async (data) => {
@@ -4804,14 +4804,14 @@ class AppleFooodieCard extends HTMLElement {
       const wish = this._el("input", "input"); wish.maxLength = 200; wish.placeholder = T("Wish for the new picture (optional), e.g. “with more noodles”");
       const proposal = this._el("div", "ai-proposal"); proposal.hidden = true;
       const ai = this._button(r.image ? T("✨ New AI image") : T("✨ AI image"), async () => {
-        ai.disabled = true; const old = ai.textContent; ai.textContent = T("✨ Painting image …");
+        ai.disabled = true; const old = ai.textContent; ai.textContent = T("✨ Painting image …"); const was = r.image;
         const x = await this._run(() => this._api(`recipe/${r.id}/ai_image`, r.image ? { preview: true, wish: wish.value.trim() } : {}), false);
         ai.disabled = false; ai.textContent = old;
-        if (!x) return;
+        if (!x || (x.preview && form.isConnected === false)) return;      // closed, or the picture changed: nothing to choose any more
         if (!x.preview) { changed(x.image, x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved")); return; }
         // shown only: the picture there stays until this one is taken over
         const picture = this._el("img"); picture.alt = T("New picture"); picture.src = x.preview;
-        const row = this._el("div", "row"), take = this._button(T("Use this picture"), () => { take.disabled = true; send({ data: x.preview }).then(() => { take.disabled = false; }); }, "button blue");
+        const row = this._el("div", "row"), take = this._button(T("Use this picture"), () => { take.disabled = true; send({ data: x.preview, asked: was }).then(() => { take.disabled = false; }); }, "button blue");
         row.append(take, this._button(T("Keep the old one"), () => { proposal.hidden = true; proposal.replaceChildren(); ai.focus({ preventScroll: true }); }, "button"));
         proposal.replaceChildren(picture, row); proposal.hidden = false;
         this._message(T("The new picture is ready – use it or keep the old one"));

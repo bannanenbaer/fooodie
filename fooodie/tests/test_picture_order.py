@@ -4,6 +4,7 @@
 
 """The order for the picture AI, written by the text AI: checked closely, kept with the recipe, never without a fallback."""
 import json
+import sqlite3
 import unittest
 from unittest import mock
 
@@ -66,6 +67,39 @@ class Check(unittest.TestCase):
         # the broth is no meat on the plate, and one seen only in the title or the steps of a vegetarian dish is none either
         self.assertIn("chicken", self.refused(text % "chicken", dict(DAL, title="Dal", ingredients=["250 g rote Linsen", "1 l Hühnerbrühe"])))
 
+    def test_words_that_only_look_like_meat(self):
+        text = "A colourful pan of vegetables with chopped tomatoes and crisp onions, with pieces of %s on top, served on a plate."
+        for line in ("400 g gehackte Tomaten", "50 g gehackte Mandeln", "2 EL Butter zum Anbraten", "Öl zum Braten", "200 g Rundkornreis", "1 Zimtrinde",
+                     "4 poires", "200 g spaghetti al dente", "Spekulatius", "1 ui, fijn gehakt", "2 cloves garlic, minced", "1 Flammkuchenteig", "Wildreis"):
+            for meat in ("beef", "pork", "duck", "lamb", "venison", "meat"):
+                with self.subTest(line=line, meat=meat):
+                    self.assertIn("names", self.refused(text % meat, {"title": "Gemüsepfanne", "ingredients": ["2 Tomaten", line], "steps": []}))
+        for line, meat in (("500 g Rinderhack", "beef"), ("500 g Hackfleisch", "minced meat"), ("1 Schweinebraten", "pork"), ("500 g beef mince", "beef"),
+                           ("2 Seehechtfilets", "hake"), ("2 truites", "trout"), ("400 g merluza", "hake"), ("150 g guanciale", "bacon"), ("1 Ente", "duck")):
+            with self.subTest(line=line, meat=meat):
+                picture_order.check(text % meat, {"title": "Pfanne", "ingredients": ["2 Tomaten", line], "steps": []})
+
+    def test_dishes_the_recipe_speaks_of(self):
+        text = "A fresh %s with sliced tomatoes and creamy white cheese, with a glossy look and green basil, on a plate."
+        for title, word in (("Insalata caprese", "salad"), ("Tomaten-Quiche", "tart"), ("Tomaten auf Toast", "bread"), ("Zuppa di pomodoro", "soup"),
+                            ("Tomaten-Pastete", "pot pie"), ("Tomaten-Schmortopf", "pot roast")):
+            with self.subTest(title):
+                picture_order.check(text % word, {"title": title, "ingredients": ["4 Tomaten", "1 Mozzarella"], "steps": []})
+        self.assertIn("salad", self.refused(text % "salad", {"title": "Tomaten", "ingredients": ["4 Tomaten"], "steps": []}))
+        for bad in ("girl with a smiling face", "wall with the words BUY NOW", "sign"):
+            with self.subTest(bad):
+                self.assertIn("names", self.refused(GOOD[:-1] + " beside a " + bad + "."))
+        self.refused(("Zuppa di carote in a deep bowl con panna and a lot of crostini in a creamy crema, servita calda con olio, "
+                                              "pepe nero, timo fresco, mandorle tostate e prezzemolo tritato finemente sopra."))
+
+    def test_a_wish_may_add_things_but_no_people(self):
+        with_salad = "A golden breaded cutlet with a green salad and a glass of water on a dark background, served on a plate."
+        dish = {"title": "Schnitzel", "ingredients": ["4 Schnitzel", "2 Eier"], "steps": []}
+        self.assertEqual(picture_order.check(with_salad, dish, True), with_salad)
+        self.refused(with_salad, dish)
+        with self.assertRaises(ai.Unusable):
+            picture_order.check(with_salad[:-1] + " held by a chef.", dish, True)
+
     def test_no_other_dish_beside_it_and_not_another_dish(self):
         self.assertIn("cake", self.refused(GOOD[:-1] + " next to a cake plate."))
         self.assertIn("biscuits", self.refused(GOOD[:-1] + " with a few biscuits."))
@@ -110,11 +144,15 @@ class Order(unittest.TestCase):
             picture_order.order(dict(SOUP))                                        # a recipe not stored yet
         self.assertEqual(self.asked.call_count, 4)
 
+    def test_a_busy_database_costs_no_picture(self):
+        with self.ask({"description": GOOD}), mock.patch.object(db, "run", side_effect=sqlite3.OperationalError("locked")):
+            self.assertEqual(picture_order.order(self.r), dish_picture.photo(GOOD))
+
     def test_a_wish_is_for_one_picture_only(self):
         wish = "  mit \"mehr\" Nudeln\nund Speck " + "x" * 300
         with self.ask({"description": GOOD[:-1] + " and crispy bacon."}):
             self.assertIn("bacon", picture_order.order(self.r, wish))              # wished for: may be named
-            self.assertIn('wishes for this picture: "mit mehr Nudeln und Speck x', self.prompt)
+            self.assertIn('wishes for this picture, describe it like that: "mit mehr Nudeln und Speck x', self.prompt)
             self.assertEqual(len(picture_order.wish_of(wish)), picture_order.WISH)
         self.assertIsNone(db.one("SELECT picture_order o FROM recipes")["o"])
         with self.ask(RuntimeError("no AI")), mock.patch("builtins.print"):

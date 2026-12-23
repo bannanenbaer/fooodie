@@ -911,6 +911,11 @@ class Recipes(Base):
         self.assertFalse(recipe_import.image_add(rid, jpeg()))                     # it does not come back by itself (PDF, Mealie)
         self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"data": base64.b64encode(jpeg()).decode()})[0], 200)
         self.assertIsNone(db.one("SELECT picture_removed p FROM recipes WHERE id=?", rid)["p"])
+        now = db.one("SELECT image FROM recipes WHERE id=?", rid)["image"]          # an AI proposal never replaces one set since
+        mine = {"data": base64.b64encode(jpeg()).decode()}
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, dict(mine, asked=now - 1))[0], 400)
+        self.assertEqual(db.one("SELECT image FROM recipes WHERE id=?", rid)["image"], now)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, dict(mine, asked=now))[0], 200)
         with mock.patch("image_ai.generate", side_effect=image_ai.Error("off")):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/ai_image" % rid, {})[0], 400)
         with mock.patch("image_ai.generate", return_value=(b"junk", "x")), mock.patch("traceback.print_exc"):
