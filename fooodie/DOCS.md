@@ -21,7 +21,8 @@ never go to an AI. The common allergens – the 14 EU allergens (Regulation (EU)
 Canadian lists – also match their typical ingredients in all six languages, e.g. “shellfish” → shrimp, Garnelen, moules.
 The automatic (AI) plan never picks a dish with an allergy. Anyone can still suggest such a dish by hand – it then shows
 an allergy warning in the plan, and the ingredients (or the step naming it) are highlighted in the recipe. If stored allergies cannot be read
-(e.g. the key was lost with a restore), the AI plans nothing and the plan shows a hint – enter the allergies again.
+(e.g. the key was lost with a restore), the AI plans nothing and the plan shows a hint – put the key file (`preferences.key2`) back,
+or remove the entries shown as “not readable” under “🥜 My allergies & preferences” and enter them again.
 
 > **Note:** Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made
 > products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept

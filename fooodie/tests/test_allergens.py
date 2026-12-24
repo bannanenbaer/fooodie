@@ -422,12 +422,17 @@ PHRASES = [
     "Leave some room at the top.", "Mouler la préparation.", "Déposer dans des petits moules.", "Mit dem Nudelholz ausrollen, auf Backpapier legen.",
     "Wrap in foil.",
     "Remove the plastic wrap.", "Wrap the potatoes in foil.", "Wrap up and chill.", "Make room for the lid.", "Swirl pan once.", "Wrap it tightly.",
-    "Cover with plastic wrap.", "Nelken in ein Tee-Ei geben."]
+    "Cover with plastic wrap.", "Toast lightly.", "Toast gently until golden.", "Toast lightly in a dry pan.", "Rasp met een kaasrasp.",
+    "Den Kuchen auskühlen lassen.", "Den gebackenen Kuchen stürzen.", "Let the cake cool.", "Turn the burgers.", "Die Schnitzel klopfen.",
+    "Laisser refroidir le gâteau.", "Dejar enfriar la tarta.", "Laat de taart afkoelen.", "Line a cake tin.", "Mit der Küchenmaschine rühren.",
+    "Use a stock pot.", "Nelken in ein Tee-Ei geben."]
 FOOD = [
     ("fish", "Cocer 500 gr. rape."), ("gluten", "Put the dough in. Pan de molde."),
     ("gluten", "Lay a filo sheet on the tray."), ("gluten", "Make a filo parcel."), ("gluten", "Stendere la pasta filo."),
     ("fish", "Fry the sole in butter."), ("fish", "Faire dorer la sole."), ("fish", "Coat the fish slices in flour."),
     ("gluten", "Serve with toast for dipping."), ("gluten", "A slice of toast lightly buttered."), ("nuts", "Bestrooi met kokosrasp."),
+    ("gluten", "Mit Kuchen servieren."), ("milk", "Serve with cake."), ("gluten", "Put the patty in the burger bun."), ("nuts", "Cut the almond cake."),
+    ("gluten", "Cheese on toast lightly salted."), ("celery", "Add the stock."), ("celery", "Añadir 1 l caldo."),
     ("milk", "Kaasrasp erover strooien."), ("milk", "Den Teig in Topfen wenden."), ("milk", "Marillen in Topfen einschlagen."),
     ("gluten", "Verser la semoule."), ("gluten", "Fill each wrap."),
     ("gluten", "Place the wrap in a hot pan."), ("gluten", "Heat each wrap in a dry pan."), ("gluten", "Roll the wrap tightly."),
@@ -504,7 +509,8 @@ class Steps(unittest.TestCase):
         code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
         method = card[card.index("  _stepAllergy(step) {"):card.index("  _myHits(ingredient) {")]
         texts = [t for _k, t in STEP_HITS + FOOD] + STEP_TOOLS + PHRASES + [w for d in (LETTERS_ONLY, REAL) for t in d.values() for w in t.split(";")] \
-            + [w for t in (*test_allergen_dishes.USUAL.values(), test_allergen_dishes.HARMLESS) for w in test_allergen_dishes.parts(t)] \
+            + [w for t in (*test_allergen_dishes.USUAL.values(), *test_allergen_dishes.GAPS.values(),
+                          test_allergen_dishes.HARMLESS) for w in test_allergen_dishes.parts(t)] \
             + list(self.SENTENCES) + ["Ajouter les noix de St. Jacques.", "Beurrer un moule.", "Beurrez le moule à cake.", "Beurrer les moules."]
         js = code + "class C {" + method + "}\nconst c = new C(), out = {};" \
             + "const specs = %s, texts = %s;" % (json.dumps({k: g.spec() for k, g in allergens.GROUPS.items()}), json.dumps(texts)) \

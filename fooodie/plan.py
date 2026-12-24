@@ -1052,8 +1052,8 @@ def allergy_entries():
         except sqlite3.Error:          # not even that readable (locked, disk): could be there – rather nothing
             stored = True
         if stored:
-            raise Error(_("Allergies cannot be read right now – nothing is planned. If this lasts, please enter them "
-                          "again.")) from e
+            raise Error(_("Allergies cannot be read right now – nothing is planned. If this lasts, put the key file back, or "
+                          "remove the entries shown as “not readable” under Allergies and enter them again.")) from e
         return []
 
 
@@ -1091,5 +1091,6 @@ def overview(start=None, days=7, who=None):
     if unknown:
         hints.insert(0, {"days": [], "kind": "allergy",       # shown open, in the small card too
                          "text": _("Allergies cannot be checked right now – the plan may hold a dish someone must not "
-                                   "eat. If this lasts, please enter them again.")})
+                                   "eat. If this lasts, put the key file back, or remove the entries shown as “not readable” "
+                                   "under Allergies and enter them again.")})
     return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins()}

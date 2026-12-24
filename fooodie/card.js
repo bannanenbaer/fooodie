@@ -2514,6 +2514,7 @@ class AppleFooodieCard extends HTMLElement {
       z.append(this._imageBox(g));
       const tx = this._el("div", "text");
       tx.append(this._el("div", "name", g.title));
+      if (g.fits_not) tx.append(this._fitsNot());
       if ((t.courses || []).length) tx.append(this._el("div", "menu-row", this._courseLine(t)));
       const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
@@ -2605,6 +2606,7 @@ class AppleFooodieCard extends HTMLElement {
     if (g) {
       d.append(this._imageBox(g, "detail-image", true));
       d.append(this._el("div", "detail-name", g.title));
+      if (g.fits_not) d.append(this._fitsNot());
       const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
@@ -2618,6 +2620,7 @@ class AppleFooodieCard extends HTMLElement {
         if (!r.ingredients.length) { ingr.replaceChildren(this._el("div", "none-yet", r.status === "note" ? T("Note – no recipe") : T("No ingredients stored."))); return; }
         ingr.replaceChildren(this._el("h4", null, T("Ingredients") + (r.servings ? T` (${r.servings} servings)` : "")));
         const ul = this._el("ul"); for (const z of r.ingredients.slice(0, 14)) ul.append(this._zLi(z, 1)); ingr.append(ul);
+        this._myPreferences().then(() => [...ul.children].forEach((li, j) => this._zMark(li, r.ingredients[j])));
         if (r.ingredients.length > 14) ingr.append(this._el("div", "small", T`… and ${r.ingredients.length - 14} more`));
         const abbr = this._el("div", "row");
         abbr.append(this._button(T("View full recipe"), () => this._show("recipe", { id: g.recipe_id }), "button"));
@@ -2635,6 +2638,8 @@ class AppleFooodieCard extends HTMLElement {
     return d;
   }
 
+  _fitsNot() { return this._el("div", "warning", T("⚠ not suitable for everyone (allergy)")); }
+
   _details(t, embedded) {
     const d = this._el("div", "details" + (embedded ? " embedded" : ""));
     for (const v of t.suggestions) {
@@ -2645,7 +2650,7 @@ class AppleFooodieCard extends HTMLElement {
       tx.append(this._el("div", "v-name", v.title));
       const author = v.source === "ai" ? T("AI plan") : v.source === "mealie" ? T("from Mealie") : T`by ${this._before(v.author)}${v.source === "change" ? T(" (change)") : v.source === "plan" ? T(" (plan)") : ""}`;
       tx.append(this._el("div", "meta", [author, v.stars ? `★ ${String(v.stars).replace(".", ",")}` : "", v.note].filter(Boolean).join(" · ")));
-      if (v.fits_not) tx.append(this._el("div", "warning", T("⚠ not suitable for everyone (allergy)")));
+      if (v.fits_not) tx.append(this._fitsNot());
       header.append(tx);
       if (!v.activity) header.addEventListener("click", () => this._show("recipe", { id: v.recipe_id }));
       r.append(header);
@@ -3054,6 +3059,11 @@ class AppleFooodieCard extends HTMLElement {
   _zLi(z, f, css_class) {
     const u = this._about(z);
     return u ? this._el("li", "i-group", u) : this._el("li", css_class || null, this._scale(z, f));
+  }
+  // one of my allergies or dislikes in an ingredient line
+  _zMark(li, z) {
+    const kind = this._about(z) ? null : this._myHits(z);
+    if (kind) { li.classList.add(kind === "allergy" ? "allergy" : "dislike"); li.title = kind === "allergy" ? T("Your allergy/intolerance") : T("You don't like this"); li.append(this._el("span", "brand", kind === "allergy" ? T(" ⚠ your allergy") : T(" · you don't like this"))); }
   }
   // ---------- servings: convert amounts at the start of the line (“2 EL”, “½ Bund”, “2-3 Zwiebeln”, “1,5 l”)
   _scale(line, f) {
@@ -4730,8 +4740,7 @@ class AppleFooodieCard extends HTMLElement {
       for (const z of r.ingredients) {
         if (this._about(z)) { ul.append(this._zLi(z, f)); continue; }
         const li = this._el("li", null, this._scale(z, f));
-        const kind = this._myHits(z);
-        if (kind) { li.classList.add(kind === "allergy" ? "allergy" : "dislike"); li.title = kind === "allergy" ? T("Your allergy/intolerance") : T("You don't like this"); li.append(this._el("span", "brand", kind === "allergy" ? T(" ⚠ your allergy") : T(" · you don't like this"))); }
+        this._zMark(li, z);
         ul.append(li);
       }
     };

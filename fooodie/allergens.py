@@ -70,6 +70,7 @@ NOT_FOOD = " (?:" + "|".join((
     "tee ei|egg timer|pastry (?:brush|cutter|blender|bag)|(?:walnut|hazelnut|almond|chestnut|peanut|nut|egg) sized",
     "size of (?:a|an) (?:walnut|hazelnut|almond|chestnut|peanut|nut|egg)",
     "dough hook|fish out the|(?:ab|heraus|raus)fischen|perch the|(?:some|enough|leave|more|little|make) room|room temperature|toast (?:the|them|it)",
+    "toast (?:lightly|gently|briefly)(?= (?:$|in (?:a|the) |for [0-9]|until ))",
     "[a-z]*(?:halbier|probier|schwenk)[a-z]*|(?:zer|ein|ab|auf|aus)?reiss(?:en|t)|(?:um)?kreis(?:e[ns]?|formig[a-z]*)?|preis(?:e[ns]?)?"
     "|zerbrosel[a-z]*|zu schnecken",
     "creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|cremeu(?:x|ses?)|soyeu(?:x|ses?)",
@@ -80,6 +81,11 @@ NOT_FOOD = " (?:" + "|".join((
     "une noix de(?! (?:coco|cajou|pecan|macadamia|grenoble|bresil) )|(?:taille|grosseur) d une (?:noix|noisette|amande)",
     "una nuez de(?! (?:macadamia|brasil|castilla|california|pecan) )|(?:tamano|medida) de una (?:nuez|avellana|almendra)",
     "una noce di(?! (?:cocco|pecan|macadamia) )|(?:grand[ei] come|grandezza di|dimension[ei] di) una (?:noce|nocciola|mandorla)",
+    # with its article the dish that was just made, not one that is added (“Den Kuchen auskühlen lassen” in a recipe without flour)
+    "(?:de[rnms]|die) (?:fertigen |gebackenen |heissen |warmen |abgekuhlten |ausgekuhlten )?(?:kuchens?|schnitzeln?|burgers?|burgern)",
+    "(?:the|each|your) (?:finished |baked |cooled |hot |warm |cold )?(?:cakes?|burgers?|schnitzels?)",
+    "(?:le|les|chaque) (?:gateaux?|burgers?)|(?:la|las) (?:torta|tartas?)|(?:el|los) pastel(?:es)?|de (?:taart|cake|burgers?)",
+    "(?:met|op|over) (?:een|de) (?:fijne |grove )?kaasrasp",
     "grootte van een (?:walnoot|hazelnoot|amandel|ei)",
     "(?:este|esten|quede|queden|vea|vean|bien|ligeramente|superficie|masa|cebollas?|verduras?|patatas?) (?:dorad|cuajad)[ao]s?",
     "(?:hacer|haz|formar|obtener) una pasta|una pasta (?:homogenea|fina|suave|espesa)|al sole",
