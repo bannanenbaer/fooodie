@@ -5770,7 +5770,8 @@ const fooodieFold = (t) => String(t || "").toLowerCase().normalize("NFKD").repla
 const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot compile it
   const parts = [];
   const end = "(?:e|n|s|en|er|es|ns|ern|nen)?(?= )";
-  if (m.skip.length) parts.push(" (?:" + m.skip.map(esc).join("|") + ")" + end);
+  const pan = (w) => esc(w) + (w.endsWith(" pan") ? "(?! (?:fried|fry|seared|roasted|toasted|cooked|grilled|browned|crisped|ready) )" : "");   // allergens._pan
+  if (m.skip.length) parts.push(" (?:" + m.skip.map(pan).join("|") + ")" + end);
   if ((m.suffix || []).length) parts.push("(?:" + m.suffix.map(esc).join("|") + ")" + end);
   if ((m.inner || []).length) parts.push(m.inner.map(esc).join("|"));
   return parts.length ? new RegExp(parts.join("|"), "g") : null;

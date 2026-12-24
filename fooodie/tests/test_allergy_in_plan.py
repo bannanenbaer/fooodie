@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The week plan says at the top of a day that its dish is not for everyone, and marks my own allergies among the ingredients."""
+import json
 import os
 import unittest
 from unittest import mock
@@ -11,7 +12,7 @@ import db
 import plan
 import preferences
 import recipe_text
-from tests.test_card_startup import NODE, run
+from tests.test_card_startup import CARD, NODE, run
 
 DAY = r"""
 (async () => {
@@ -94,6 +95,29 @@ class Heading(unittest.TestCase):
             self.assertEqual(preferences.hits({"ingredients": [line, "200 g Reismehl"]}, entries)["allergy"], who, line)
 
 
+# (allergen, a step?, text, warned about)
+CUT = (("celery", True, "Add enough vegetable stock up to 2 cm above the rice.", True), ("celery", True, "Top the beef stock up with water.", True),
+       ("celery", True, "Stock up on lentils.", False), ("gluten", False, "2 fish cake pan-fried", True), ("eggs", False, "1 sponge cake pan-ready", True),
+       ("gluten", False, "1 cake pan", False), ("milk", False, "2 cake pans", False), ("gluten", True, "Grease a cake pan with oil.", False),
+       ("milk", False, "100 g parmezaan", True), ("milk", True, "Parmezaan raspen met de kaasrasp.", True), ("milk", True, "Rasp met een kaasrasp.", False))
+
+
+class AWordCutOutTooMuch(unittest.TestCase):
+    def test_the_end_of_another_food_stays(self):
+        for key, step, text, warned in CUT:
+            g = allergens.GROUPS[key]
+            self.assertEqual((g.in_step if step else g.hits)(text), warned, text)
+
+    @unittest.skipUnless(NODE, "node is missing")
+    def test_the_card_says_the_same(self):
+        asked = [[allergens.GROUPS[key].spec(), text, step] for key, step, text, _warned in CUT]
+        with open(CARD, encoding="utf-8") as f:
+            card = f.read()
+        code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
+        code += "console.log(JSON.stringify(%s.map(([m, text, step]) => fooodieAllergenHit({ match: m }, text, step))));" % json.dumps(asked)
+        self.assertEqual(run(code), [warned for *_x, warned in CUT])
+
+
 class NamedOnlyInAStep(unittest.TestCase):
     def test_a_food_with_an_amount_that_no_ingredient_holds(self):
         listed = ["500 g Mehl", "2 EL Zucker", "1 l Wasser"]
@@ -104,7 +128,7 @@ class NamedOnlyInAStep(unittest.TestCase):
             self.assertEqual(recipe_text._unlisted(["Alles verrühren.", step], listed), missing, step)
         for step, line in (("Mit 2 EL Zitronensaft", "1 Zitrone"), ("Mit 200 g Tomaten", "400 g Kirschtomaten"), ("500 ml Brühe dazu", "500 ml Gemüsebrühe"),
                            ("200 g Reis", "200 g Basmatireis"), ("1 EL Stärke", "1 EL Speisestärke"), ("1 TL Paprika", "1 TL Paprikapulver"),
-                           ("Mit 200 g Tomaten und Zwiebeln", "400 g Tomaten")):
+                           ("Mit 200 g Tomaten und Zwiebeln", "400 g Tomaten"), ("200 g Karotten raspeln", "2 Möhren")):
             self.assertFalse(recipe_text._unlisted([step], [line]), step)
         for step, line in (("Mit 200 g Erdbeeren mischen", "200 g Erbsen"), ("2 EL Schnittlauch", "1 Bund Petersilie"), ("100 ml Saft", "100 ml Weißwein")):
             self.assertTrue(recipe_text._unlisted([step], [line]), step)

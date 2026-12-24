@@ -255,7 +255,7 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
         "cannellonirohrchen")},
     "celery": {**_NO_SAUSAGE, "a pot, and what is at hand": (
         "the stock pot", "a stock pot", "your stock pot", "large stock pot", "big stock pot", "heavy stock pot",
-        "deep stock pot", "fill stock pot", "stock up", "keep in stock", "some in stock", "have in stock", "always in stock",
+        "deep stock pot", "fill stock pot", "stock up on", "keep in stock", "some in stock", "have in stock", "always in stock",
         "out of stock", "rolling stock", "stock brokkoli"),
                "fondue and fondant are no stock": ("*fondue*", "*fondant*"),
                "French fond is a bottom or a pastry case, too (in a step: allergens.NOT_FOOD)": (

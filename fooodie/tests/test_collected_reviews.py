@@ -70,6 +70,11 @@ class BrandAllergy(unittest.TestCase):
                 self.assertEqual(preferences.hits({"ingredients": [line], "steps": []}, entries)["allergy"], {"Anna"})
 
     def test_the_card_gets_the_names_and_an_unknown_kind_is_shown(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        k = mock.patch.object(preferences, "KEY", os.path.join(folder.name, "v.key"))
+        k.start()
+        self.addCleanup(k.stop)
         preferences.enter(A, "allergy", "Nutella")
         preferences.enter(A, "dislike", "Koriander")
         owned = preferences.listing(A)["owned"]
@@ -201,7 +206,7 @@ class StepPictures(Base):
                 raise SystemExit
 
         def page(url, _lines):
-            raise recipe_import.Locked("no") if "example.org" in url else RuntimeError("away")
+            raise recipe_import.Locked("no") if url.startswith("https://www.example.org/") else RuntimeError("away")
         with mock.patch("time.sleep", side_effect=slept), mock.patch("time.monotonic", side_effect=lambda: clock[0]), \
                 mock.patch.object(api, "_imports_busy", return_value=False), mock.patch("recipe_import.groups_by_page", side_effect=page):
             self.assertRaises(SystemExit, api.groups_catch_up)
