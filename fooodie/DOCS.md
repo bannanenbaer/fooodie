@@ -97,7 +97,9 @@ through the sidebar. The voice assistant always needs `fooodie_post`.
 
 **Cooking mode as an event:** when cooking mode opens and closes, the card sends the browser event `fooodie-cooking` on
 the page (`window`), with `detail.active` (`true`/`false`) and `detail.recipe_id` – for a script on a wall tablet that hides
-its bars or keeps its screen on meanwhile. Leaving or reloading the page closes it as well; only a browser that is killed or
+its bars or keeps its screen on meanwhile. Opened from the sidebar, Fooodie runs in a frame: there the event is sent on the
+surrounding Home Assistant page (`window.parent`), too, so a script on that page hears it – as long as both have the same
+address (origin), as with Ingress. Leaving or reloading the page closes it as well; only a browser that is killed or
 crashes sends nothing.
 
 Device keys are retired: dashboard cards no longer confirm their device, the app removes all device keys of earlier
