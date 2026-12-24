@@ -31,12 +31,22 @@ GROUPS = allergens.GROUPS
 LINES = (("milk", "For the rice: milk and sugar"), ("milk", "coconut - cream"), ("milk", "Soy. Milk"), ("gluten", "For the rice: flour"),
          ("gluten", "200 ml soy - sauce"),                                                  # as one phrase it stays found
          ("peanuts", "100 g Erd\u00adnüsse"), ("celery", "2 Stangen Sel\u00adle\u00adrie"), ("crustaceans", "200 g Gar\u200bnelen"),
-         ("eggs", "1\u200bEi"), ("peanuts", "\ufeffErd\u2060nüsse"),
+         ("eggs", "1\u200bEi"), ("eggs", "1\u2060Ei"), ("eggs", "1\ufeffEi"), ("eggs", "1\u200dEi"), ("peanuts", "\ufeffErd\u2060nüsse"),
          ("peanuts", "100 g Erd- und Walnüsse, gehackt"), ("peanuts", "Erd-, Hasel- und Walnüsse"), ("peanuts", "Erd-/Haselnüsse"),
-         ("peanuts", "Erd- u\u0308nd Walnüsse, Erd- oder Walnuss"), ("milk", "200 ml Kuh- oder Hafermilch"))
-HARMLESS = (("milk", "400 ml Kokosmilch"), ("milk", "Kokos- und Hafermilch"), ("milk", "Ko\u00adkos\u00admilch"), ("peanuts", "Erd- und Himbeeren"),
+         ("peanuts", "Erd- u\u0308nd Walnüsse, Erd- oder Walnuss"), ("milk", "200 ml Kuh- oder Hafermilch"),
+         ("peanuts", "Erd\u2011 und Walnüsse"), ("peanuts", "Erd\u2013 und Walnüsse"), ("peanuts", "Erd- und Walnuß"), ("peanuts", "Erd- u. Walnusskerne"),
+         ("milk", "Ziegen-, Schaf- oder Mandelmilch"))
+# compounds, not hanging words: every allergen in them is still found
+COMPOUNDS = (("eggs fish crustaceans soy shellfish peanuts", "2 EL Pad-Thai-Erdnuss-Sauce"), ("gluten soy peanuts", "Soy-Sauce-Erdnuss-Dip"),
+             ("fish nuts", "Sea-Bass-Walnuss-Kruste"), ("fish peanuts", "Nam-Pla-Erdnuss-Dip"), ("fish nuts", "Loup-de-Mer-Walnuss"),
+             ("fish crustaceans", "Tom-Kha-Kokosmilch"), ("gluten celery mustard nuts", "Hot-Dog-Walnuss-Relish"),
+             ("eggs milk nuts", "Ice-Cream-Walnuss"), ("eggs milk", "Creme-Brulee-Kokosmilch"), ("eggs mustard nuts", "Tartar-Sauce-Walnuss"))
+HARMLESS = (("milk", "400 ml Kokosmilch"), ("milk", "Kokos- und Hafermilch"), ("peanuts", "Erd- und Himbeeren"),
             ("peanuts", "Erd-, Him- und Brombeeren"), ("gluten", "Mais- und Reismehl"), ("nuts", "Noix de St. Jacques"),
-            ("milk", "1 Dose Kokosmilch (400 ml) - gut geschüttelt"))
+            ("milk", "1 Dose Kokosmilch (400 ml) - gut geschüttelt"), ("nuts", "Pfeffer- und Muskatnuss"), ("nuts", "Zimt- und Muskatnuss"),
+            ("milk", "Kürbis-Ingwer-Kokosmilch-Suppe"), ("gluten", "Bio-Vollkorn-Reismehl"), ("milk", "Mango- und Kokosmilch"),
+            ("milk", "Haselnuss- oder Mandelmilch"), ("gluten", "Soja- und Reismehl"), ("gluten", "Linsen- und Kichererbsenmehl"),
+            ("peanuts", "Erd- und Genuss"), ("peanuts", "Erd- und Butternusskürbis"), ("milk", "Kuh- und Walnüsse"), ("peanuts", "Pferd- und Walnüsse"))
 
 
 def seconds(work):
@@ -69,6 +79,9 @@ class Found(unittest.TestCase):
             self.assertTrue(GROUPS[key].hits(line), (key, line))
         for key, line in HARMLESS:
             self.assertFalse(GROUPS[key].hits(line), (key, line))
+        for keys, line in COMPOUNDS:
+            for key in keys.split():
+                self.assertTrue(GROUPS[key].hits(line) and GROUPS[key].in_step(line + " zugeben."), (key, line))
         for key, line in LINES[5:]:
             self.assertTrue(GROUPS[key].in_step(line + " zugeben."), (key, line))
         self.assertEqual(allergens.group("Erd\u00adnüsse"), GROUPS["peanuts"])
@@ -88,9 +101,9 @@ class Found(unittest.TestCase):
             card = f.read()
         code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
         methods = card[card.index("  _stepAllergy(step) {"):card.index("  // print a recipe: the app prints the sheet")]
-        cases = LINES + HARMLESS
+        cases = [*LINES, *HARMLESS, *((k, z) for _keys, z in COMPOUNDS for k in GROUPS)]
         # F107: one long word froze the tab
-        slow = ["schwenk" * 2856 + "1", "a+" * 10000, ";" * 20000, "aa-" * 6600]
+        slow = ["schwenk" * 2856 + "1", "a+" * 10000, ";" * 20000, "aa-" * 6600, "erd-, " * 3300]
         js = code + "class C {" + methods + "}\nconst c = new C(), specs = %s, tools = %s;" % (
             json.dumps({k: g.spec() for k, g in GROUPS.items()}), json.dumps(allergens.NOT_FOOD)) + """
 const out = %s.map(([k, t]) => { c._vl = [{ kind: "allergy", value: k, match: specs[k] }]; return [c._myHits(t) === "allergy", c._stepAllergy(t)]; });

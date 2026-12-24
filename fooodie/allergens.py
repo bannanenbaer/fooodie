@@ -54,19 +54,22 @@ def fold(t):
     return " ".join(re.sub(r"[^a-z0-9]+", " ", _letters(t)).split())
 
 
-# “Erd- und Walnüsse”, “Kuh- oder Hafermilch”: the first word is one with the end of the last (F61)
-_HANGING = re.compile(r"([a-zäöüß]{2,15})-(?=(?:[\s,/&+]|und\b|oder\b|bzw\b\.?|sowie\b|[a-zäöüß]{2,15}-){1,12}"
-                      r"[a-zäöüß]{1,15}?(nuss|nüss|milch|mehl))", re.IGNORECASE)
+# “Erd- und Walnüsse”, “Kuh- oder Hafermilch”: a hanging first word that names the allergen only with the end of the last one (F61).
+# Only these: other nuts and every grain are known without their end, and a compound (“Pad-Thai-Erdnuss-Sauce”) hangs nowhere
+_AND = r"(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)"
+_HANGING = re.compile(r"(?:^|[^a-zäöüß])(?:(erd)|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer))"
+                      r"[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND + r"|[a-zäöüß]{2,15}[-‐‑–]){0,12}"
+                      r"(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:(n[uü](?:ss|ß)(?:en?)?(?:kerne?n?)?)|milch)(?![a-zäöüß]))", re.IGNORECASE)
 
 
 def _written_out(text):
-    """A text as it is meant, before it is split (the same in card.js, fooodieWritten): without invisible characters, hanging
-    words completed – added, so that nothing the words said before is lost."""
+    """A text as it is meant, before it is split (the same in card.js, fooodieWritten). What is made of it is added as parts of its
+    own, nothing is put into the text: whatever the words said before is still found."""
     t = unicodedata.normalize("NFC", str(text or ""))
-    seen = INVISIBLE.sub("", t)
-    if "\u200b" in t:             # a zero-width space may stand in a word or between two: both are looked at
-        seen += "\n" + INVISIBLE.sub("", t.replace("\u200b", " "))
-    return _HANGING.sub(r"\1- \1\2 ", seen)
+    if INVISIBLE.search(t):        # it may stand in a word or between two: both are looked at
+        t = INVISIBLE.sub("", t) + "\n" + INVISIBLE.sub(" ", t)
+    whole = ["Erdnuss" if m[1] else m[2] + "milch" for m in _HANGING.finditer(t) if bool(m[1]) == bool(m[3])]
+    return "\n".join([t, *whole])
 
 
 SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)

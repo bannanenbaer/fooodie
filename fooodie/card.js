@@ -5774,11 +5774,13 @@ const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in 
 const fooodieFold = (t) => String(t || "").replace(FOOODIE_INVISIBLE, "").toLowerCase().normalize("NFKD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae")
   .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const FOOODIE_INVISIBLE = /[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g;      // allergens.INVISIBLE
-// a text as it is meant: without invisible characters, hanging words completed (“Erd- und Walnüsse”) – allergens._written_out
+// a text as it is meant: without invisible characters, hanging words completed as parts of their own (“Erd- und Walnüsse”) – allergens._written_out
+const FOOODIE_HANGING = /(?:^|[^a-zäöüß])(?:(erd)|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer))[-‐‑–](?=\s?(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)(?:\s|(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)|[a-zäöüß]{2,15}[-‐‑–]){0,12}(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:(n[uü](?:ss|ß)(?:en?)?(?:kerne?n?)?)|milch)(?![a-zäöüß]))/gi;
 const fooodieWritten = (text) => {
-  const t = String(text || "").normalize("NFC");
-  return (t.replace(FOOODIE_INVISIBLE, "") + (t.includes("\u200b") ? "\n" + t.replace(/\u200b/g, " ").replace(FOOODIE_INVISIBLE, "") : ""))
-    .replace(/([a-zäöüß]{2,15})-(?=(?:[\s,/&+]|und\b|oder\b|bzw\b\.?|sowie\b|[a-zäöüß]{2,15}-){1,12}[a-zäöüß]{1,15}?(nuss|nüss|milch|mehl))/gi, "$1- $1$2 ");
+  let t = String(text || "").normalize("NFC");
+  const seen = t.replace(FOOODIE_INVISIBLE, "");
+  if (seen !== t) t = seen + "\n" + t.replace(FOOODIE_INVISIBLE, " ");
+  return [t, ...[...t.matchAll(FOOODIE_HANGING)].filter((m) => !m[1] === !m[3]).map((m) => m[1] ? "Erdnuss" : m[2] + "milch")].join("\n");
 };
 // exclusions as in allergens.Group: whole word plus an inflection ending; *word: also at the end of a compound (suffix), *word*: anywhere (inner)
 const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot compile it
