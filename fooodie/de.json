@@ -475,6 +475,7 @@
  "same ingredients": "gleiche Zutaten",
  "same source": "gleiche Quelle",
  "tablespoons": "Esslöffel",
+ "At most %d dishes or days can be chosen at once.": "Es können höchstens %d Gerichte oder Tage auf einmal gewählt werden.",
  "tage_wahl must be a list of days.": "tage_wahl muss eine Liste von Tagen sein.",
  "teaspoons": "Teelöffel",
  "the day after tomorrow": "übermorgen",

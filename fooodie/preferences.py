@@ -780,6 +780,8 @@ def merge(keep, away):
     a, b = db.one("SELECT * FROM recipes WHERE id=?", keep), db.one("SELECT * FROM recipes WHERE id=?", away)
     if not a or not b:
         raise ValueError(_('Recipe does not exist.'))
+    import shopping
+    held = shopping.meals_held(away)
     db.run("UPDATE suggestions SET recipe_id=? WHERE recipe_id=?", keep, away)
     db.run("UPDATE courses SET recipe_id=? WHERE recipe_id=?", keep, away)      # menus too (scan 2026-12-19 F24)
     db.run("UPDATE OR IGNORE comments SET recipe_id=? WHERE recipe_id=?", keep, away)
@@ -789,6 +791,7 @@ def merge(keep, away):
     for table in ("shopped", "fresh_later", "left_out"):
         db.run("UPDATE OR IGNORE %s SET recipe_id=? WHERE recipe_id=?" % table, keep, away)
         db.run("DELETE FROM %s WHERE recipe_id=?" % table, away)
+    shopping.held_follow({(d, keep if key == away else key, lang) for d, key, lang in held}, away, keep)
     old = "%d:" % away            # “everything at home” names the day's dish first (plan.meals_of)
     db.run("UPDATE home_days SET what=? || substr(what, ?) WHERE substr(what, 1, ?)=?", "%d:" % keep, len(old) + 1, len(old), old)
     db.run("UPDATE imports SET recipe_id=? WHERE recipe_id=?", keep, away)
