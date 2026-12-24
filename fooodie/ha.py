@@ -164,7 +164,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
             still_open = [external_label(x) for x in late if fill == "fresh" and x not in replaced]
             shopping.taken_over(lambda: _store_added(entity, names if still_open else [], still_open) if fill else None)
         except Exception:                # the list as before (the app keeps nothing of it either – shopping.deferred)
-            if _check_off_new([{"name": x} for x in names], added) and fill:         # (not to be read: the note stands for the next fill)
+            if _check_off_new([{"name": x} for x in names], added) and fill:         # (else the note stands for the next fill)
                 with contextlib.suppress(sqlite3.Error):
                     _store_added(entity, names, carried)
             for item in replaced:                # its new amount did not get there: as it was
@@ -191,6 +191,8 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     known = _written(entity)
     known = {e["uid"]: known[e["uid"]] if e["uid"] in known else _as_written(e["summary"]) for e in pending}
     own = {e["uid"]: known[e["uid"]] for e in pending if _own_words(known[e["uid"]], e["summary"])}
+    # sorting keeps every text as it is: one with a note goes along to its section, and is still someone's for the next fill
+    noted_by_hand = {e["summary"]: own.pop(e["uid"]) for e in pending if not fill and e["uid"] in own and _notes(e["summary"])}
     everything, pending = pending, [e for e in pending if e["uid"] not in own]
     # what an earlier write could not take off or put back is not counted, nor what it added and the list shows only now
     unsure = _unsure(entity)                                                                       # (both Copilot)
@@ -204,7 +206,8 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     left |= {u: [there[u], *x[1:]] for u, x in shown.items()}
     gone, texts = _left_there(left, everything, _own_before(entity))
     left = {u: x for u, x in left.items() if u in gone or u in texts}         # (the others are entries like any other)
-    new = items([texts.get(e["uid"], e["summary"]) for e in pending if e["uid"] not in gone])
+    with shopping.beside(e["summary"] for e in everything if e["uid"] in own):
+        new = items([texts.get(e["uid"], e["summary"]) for e in pending if e["uid"] not in gone])
     # one that turned up after a failed write, and these meals do not bring it: it stays, whoever it is from – as does an
     # amount grown meanwhile that they leave as it was before (review)
     grown = {_key(x[1]): x[0] for u, x in shown.items() if u in texts}
@@ -230,12 +233,23 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     # what a sort or the fresh things do not go by stays noted for the next fill of the meals: a new thing among it
     waiting = [x for x in unsure if fill is not True and (not fill or x[4] != "fresh")
                and _words(x[0]) not in [_words(s) for s in x[2].values()]]
+    noting = True
+
+    def known_now():
+        return {u: noted_by_hand.get(s, s) for u, s in write.known().items()} | own
     try:
-        for t in new["items"]:
+        for n, t in enumerate(new["items"]):
             # noted before each entry: cut off in the middle (a restart, a power failure), the next write knows what this one
-            # put on so far, and that this entry may be on the list, too. Not to be stored (disk full): the list as before
-            _store_left(entity, left_by(write.undone()), unsure,
-                        [[x[0], x[1] or seen_adding() is not False, *x[2:], fill, list(write.gone)] for x in write.unsure(t)])
+            # put on so far, and that this entry may be on the list, too. Not to be stored (disk full): the list as before –
+            # only sorting, which has no meals to keep, goes on without any note
+            try:
+                if noting:
+                    _store_left(entity, left_by(write.undone()), unsure,
+                                [[x[0], x[1] or seen_adding() is not False, *x[2:], fill, list(write.gone)] for x in write.unsure(t)])
+            except sqlite3.Error:
+                if fill or n:
+                    raise
+                noting = False
             d = {"entity_id": entity, "item": t}
             desc = (new.get("descriptions") or {}).get(t) or old.get(t)
             if desc and can_description:
@@ -252,8 +266,9 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
         # all is on the list. What the app remembers of it (the meals taken over …) is stored now, as one with what is
         # still to be tidied up: cut off from here on, neither is lost – and refused (disk full), the list is put back
         def noted():
-            _store_left(entity, write.to_do(), waiting)
-            _store_written(entity, write.known() | own, list(own), seen_adding())
+            with contextlib.suppress(*(() if noting else (sqlite3.Error,))):
+                _store_left(entity, write.to_do(), waiting)
+                _store_written(entity, known_now(), list(own), seen_adding())
         shopping.taken_over(noted)
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
         # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
@@ -277,7 +292,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     _remember_left(entity, _left_entries(rest, write.holds, own) | {u: [s, None, False] for u, s in rest.items() if u in write.ticked} | wrong, waiting)
     with contextlib.suppress(sqlite3.Error):         # as noted above, now with what was tidied up
         # (own last: a list may put a new entry on it, it stays theirs)
-        _store_written(entity, write.known() | own, list(own), seen_adding())
+        _store_written(entity, known_now(), list(own), seen_adding())
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     with contextlib.suppress(sqlite3.Error):        # the list is written: a failing note of “for …” must not undo it
         shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
@@ -353,7 +368,8 @@ def _kept(entity, name):
 
 def _unsure(entity):
     """What a failed write added and the list did not show (no answer, or a list that shows it late): it may still turn
-    up -> [[text, whether the list adds up, the entries then (uid -> text), when, what the write was: fill]]."""
+    up -> [[text, whether the list adds up, the entries then (uid -> text), when, what the write was: fill]] – of one that
+    was cut off also the entries that were to go themselves (gone)."""
     kept, now = _left_kept(entity), time.time()
     # (of a write that was cut off, with what was left over then: the app may have been off for a while)
     return [x for x in [*(kept.get("unsure") or []), *(kept.get("writing") or [])] if 0 <= now - x[3] < (CUT_OFF_TIME if x[5:] else UNSURE_TIME)]
@@ -942,15 +958,19 @@ def _check_off_new(pending, added):
     add failed – it may have arrived) – only those whose name was on no open entry before (the integration merges an
     add into an entry of the same name: that one is someone's and stays), and only where exactly one open entry
     matches the text: two (someone added the same for another store meanwhile) are left alone. Read again first; each
-    on its own, best effort. -> whether the list could be read."""
+    on its own, best effort. -> whether the list could be read and none of them refused."""
+    done = True
     with contextlib.suppress(Exception):
         for item in _of_ours(external_items(), [e.get("name") for e in pending], added):
             data = {"name": item["name"]}
             if item.get("store"):
                 data["store"] = item["store"]
+            refused = True
             with contextlib.suppress(Exception):
                 call_service(EINKAUFSLISTE, "check_item", data)
-        return True
+                refused = False
+            done = done and not refused
+        return done
     return False
 
 

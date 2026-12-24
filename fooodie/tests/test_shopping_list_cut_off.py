@@ -10,6 +10,7 @@ from unittest import mock
 
 import db
 import ha
+import pantry
 import plan
 import shopping
 from tests.test_shopping_list_write import Todo, Writing
@@ -310,9 +311,67 @@ class Interrupted(Writing):
             db.reconnect(":memory:")
             todo, counted = Todo("1 Brot", text), []
             with mock.patch.object(ha, "call_service", todo), shopping.deferred():
-                ha.shopping_list_new("todo.e", lambda pending, c=counted: c.extend(pending) or {"items": pending})
+                ha.shopping_list_new("todo.e", lambda pending, c=counted: c.extend(pending) or {"items": pending}, fill=True)
             self.assertEqual(text not in counted, own, text)
             self.assertIn(text, todo.names())
+
+    def test_a_note_in_brackets_when_sorting(self):
+        """It goes to its section with the others, two of the same become one – and the next fill still leaves it alone."""
+        todo, seen = Todo("Klopapier", "Ingwer (Bio)", "Butter", "Ingwer (Bio)", "Zwiebeln"), []
+
+        def fill(pending):
+            seen.append(pending)
+            return shopping.compute([*pending, "20 g Ingwer"], days=0, remember=False)
+        with mock.patch.object(ha, "call_service", todo), mock.patch.object(shopping.ai, "question_json", side_effect=RuntimeError("no AI")):
+            for _again in range(2):
+                with shopping.deferred():
+                    ha.shopping_list_new("todo.e", shopping.resort)
+                self.assertEqual(todo.names(), ["Ingwer (Bio)", "Zwiebeln", "Butter", "Klopapier"])
+            for _again in range(2):
+                with shopping.deferred():
+                    ha.shopping_list_new("todo.e", fill, fill=True)
+                self.assertNotIn("Ingwer (Bio)", seen[-1])
+                self.assertEqual(todo.names().count("Ingwer (Bio)"), 1)
+
+    def test_what_someone_noted_is_there(self):
+        """Milk run out or below its minimum stock: “Milch (laktosefrei)” is on the list already."""
+        for fill in (True, False):
+            for own in (["Milch (laktosefrei)", "Butter (weich)"], []):
+                db.reconnect(":memory:")
+                db.run("INSERT INTO pantry (name,used_up) VALUES ('milch',1)")
+                todo = Todo("1 Brot", *own)
+                with mock.patch.object(ha, "call_service", todo), shopping.deferred(), \
+                        mock.patch.object(pantry, "low", return_value=[{"ingredient": "butter", "missing": 250, "unit": "g"}]):
+                    ha.shopping_list_new("todo.e", lambda p, fill=fill: shopping.compute(p, days=0) if fill else shopping.resort(p), fill=fill)
+                with self.subTest(fill=fill, own=own):
+                    self.assertEqual([sum(x in t for t in todo.names()) for x in ("Brot", "Milch", "Butter")], [1, 1, 1], todo.names())
+                    self.assertLessEqual({*own}, {*todo.names()})
+
+    def test_a_full_disk_when_sorting(self):
+        """Sorting has no meals to keep: it goes on without its note. Full only in the middle: the list as it was."""
+        real = db.run
+        for full, names in ((lambda n: True, ["1 Brot", "8 Eier"]), (lambda n: n > 1, OLD)):
+            db.reconnect(":memory:")
+            todo, count = Todo(*OLD), []
+
+            def run(sql, *a, full=full, count=count):
+                count.append(sql)
+                if full(len(count)):
+                    raise sqlite3.OperationalError("database or disk is full")
+                return real(sql, *a)
+            with mock.patch.object(db, "run", run), mock.patch.object(ha, "call_service", todo), shopping.deferred(), \
+                    contextlib.suppress(sqlite3.OperationalError):
+                ha.shopping_list_new("todo.e", lambda pending: {"items": pending[::-1]})
+            self.assertEqual(todo.names(), names)
+
+    def test_one_that_was_to_go_itself_is_no_other_one(self):
+        """Cut off with an old “3 Reis” still to be taken off: the new one is the only one of it that counts."""
+        now, there = ha.time.time(), [{"uid": "b", "summary": "3 Reis"}]
+        for gone, other in ((["a"], False), ([], True)):
+            writing = [["3 Reis", False, {"a": "3 Reis"}, now, True, gone]]
+            ha._store_left("todo.e", {}, [], writing)
+            self.assertEqual("b" in ha._left_over("todo.e", there), other)
+            self.assertEqual(ha._shown_late(writing, there, True)["b"][2], other)
 
     def test_without_an_amount(self):
         """A list that counts what has no amount: “Zwiebeln”, then “2 Zwiebeln”."""
@@ -415,6 +474,25 @@ class Einkaufsliste(Writing):
                     self.fill(meal=meal)
                     self.assertEqual([x for x in self.names() if x in there], there)
                     self.assertIn({"name": "Reis", "quantity": "3", **own}, self.there)
+
+    def test_nor_by_a_larger_amount(self):
+        """One with a store is someone's: it is not checked off for the larger amount."""
+        for own, there in (({"store": "Markt"}, True), ({}, False)):
+            self.cut()
+            self.there[-1].update(own)
+            self.fill(meal=("Reis", "Reis"))
+            self.assertEqual({"name": "Reis", "quantity": "3", **own} in self.there, there)
+
+    def test_one_that_could_not_be_checked_off(self):
+        """Put on, the next one refused, and so is checking it off: the next fill still knows it."""
+        def refuse(domain, name, data=None, answer=False):
+            if name == "check_item" or (name == "add_item" and data["name"] == "1 Tee"):
+                raise ValueError
+            return self.call(domain, name, data, answer)
+        with self.assertRaises(ValueError):
+            self.write("3 Reis", "1 Tee", call=refuse)
+        self.write("6 Reis", "1 Tee")
+        self.assertEqual(self.names(), ["1 Brot", "6 Reis", "1 Tee"])
 
     def test_another_amount_takes_its_place(self):
         self.cut()
