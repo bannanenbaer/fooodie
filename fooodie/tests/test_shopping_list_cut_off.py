@@ -435,6 +435,57 @@ class Einkaufsliste(Writing):
             self.fill(meal=("Reis", "Reis"))             # still known to be of the fill that was cut off
             self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
 
+    def write(self, *new, call=None, fill=True):
+        with mock.patch.object(ha, "call_service", call or self.call):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": [*pending, *new]}, fill=fill)
+
+    def test_a_failure_after_its_new_amount(self):
+        self.cut()
+
+        def call(domain, name, data=None, answer=False):
+            if name == "add_item" and data["name"] == "3 Eier":
+                raise ValueError
+            return self.call(domain, name, data, answer)
+        with self.assertRaises(ValueError):
+            self.write("6 Reis", "3 Eier", call=call)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+        self.write("6 Reis", "3 Eier")
+        self.assertEqual(self.names(), ["1 Brot", "6 Reis", "3 Eier"])
+
+    def test_the_fresh_things_in_between(self):
+        self.cut()
+        self.write("2 Salz", fill="fresh")
+        self.write("6 Reis")
+        self.assertEqual(self.names(), ["1 Brot", "2 Salz", "6 Reis"])
+
+    def test_less_than_what_is_there_and_a_refusal(self):
+        self.cut()
+        self.write("2 Reis")
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+        self.cut()
+
+        def call(domain, name, data=None, answer=False):
+            if name == "check_item":
+                raise ValueError
+            return self.call(domain, name, data, answer)
+        self.write("6 Reis", call=call)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "6 Reis"])
+
+    def test_an_amount_in_two_units_is_more(self):
+        self.there = [{"name": "Reis: 200 g"}]
+        ha._store_added(ha.EINKAUFSLISTE, [], ["Reis: 200 g"])
+        put_on = []
+
+        def call(domain, name, data=None, answer=False):
+            put_on.extend([data["name"]] if name == "add_item" else [])
+            return None if name == "add_item" else self.call(domain, name, data, answer)
+        self.write("Reis: 200 g + 2 Tassen", call=call)
+        self.assertEqual((put_on, self.there), (["Reis: 200 g + 2 Tassen"], []))
+
+    def test_one_entry_for_two_texts_of_the_note(self):
+        there = [{"name": "Reis"}]
+        self.assertEqual(ha._of_ours(there, [], ["3 Reis", "5 Reis"]), there)
+
     def test_the_list_cannot_be_made_up(self):
         self.cut()
         with mock.patch.object(ha, "call_service", self.call), self.assertRaises(ValueError):

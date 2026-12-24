@@ -127,10 +127,11 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste. written(text): called for each
     entry of the new list once it is on the list. fill: the meals not on the list yet are put on it (not just sorted);
     "fresh": only their fresh things held back before."""
+    import ingredients
     import shopping
     if entity == EINKAUFSLISTE:
         pending = external_items()
-        # what a fill that was cut off had put on is not counted, but stays – it may be someone's, typed since: only another
+        # what a fill that was cut off had put on is not counted, but stays – it may be someone's, typed since: only a larger
         # amount of the same thing takes its place (review). (With a store it is someone's: the app sets none)
         before = _kept(entity, "list_left_over") if fill else {}
         late = [x for x in _of_ours(pending, before["names"], before["added"]) if not x.get("store")] \
@@ -145,18 +146,25 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
         replaced: list[dict] = []
         try:
             for text in new["items"]:
-                if text.strip().casefold() not in present:
+                same = [x for x in late if _words(external_label(x)) == _words(text)]
+                # (“200 g + 2 Tassen” is more than its first amount)
+                enough = len(ingredients.entry_lines(text)) == 1 and any(
+                    _unit(external_label(x)) == _unit(text) and _amount(external_label(x)) >= _amount(text) for x in same)
+                if text.strip().casefold() not in present and not enough:
                     added.append(text)           # before the call: one that times out may have arrived all the same
                     if fill:                     # noted, too: the app itself may be gone before the end
                         _store_added(entity, names, carried + added)
-                    for item in [x for x in late if _words(external_label(x)) == _words(text)]:
+                    for item in same:            # (refused: both stay – more, never less)
                         replaced.append(item)
-                        call_service(EINKAUFSLISTE, "check_item", {"name": item["name"]})
+                        with contextlib.suppress(Exception):
+                            call_service(EINKAUFSLISTE, "check_item", {"name": item["name"]})
                     call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
                 written(text)
-            shopping.taken_over(lambda: _store_added(entity, [], []) if fill else None)
+            # (the fresh things alone say nothing about the rest of a fill that was cut off: that stays noted)
+            still_open = [external_label(x) for x in late if fill == "fresh" and x not in replaced]
+            shopping.taken_over(lambda: _store_added(entity, names if still_open else [], still_open) if fill else None)
         except Exception:                # the list as before (the app keeps nothing of it either – shopping.deferred)
-            if _check_off_new(pending, added) and fill:         # (not to be read: the note stands for the next fill)
+            if _check_off_new([{"name": x} for x in names], added) and fill:         # (not to be read: the note stands for the next fill)
                 with contextlib.suppress(sqlite3.Error):
                     _store_added(entity, names, carried)
             for item in replaced:                # its new amount did not get there: as it was
@@ -920,11 +928,13 @@ def _of_ours(there, names, added):
     exactly one matches the text – with its amount: one changed since, “Brot”, now “2x Brot”, is someone's (CodeRabbit); the
     integration keeps the amount apart and writes “1x” where there was none. One with a note or a person is someone's (Copilot)."""
     names = {str(n or "").strip().casefold() for n in names}
+    found: list[dict] = []
     fresh = [i for i in there if str(i.get("name") or "").strip().casefold() not in names]
     for text in dict.fromkeys(t.strip().casefold() for t in added):
         match = [i for i in fresh if _alike(text, external_label(i)) and _same_amount(text, external_label(i))]
-        if len(match) == 1 and not match[0].get("note") and not match[0].get("for_whom"):
-            yield match[0]
+        if len(match) == 1 and match[0] not in found and not match[0].get("note") and not match[0].get("for_whom"):
+            found.append(match[0])
+    return found
 
 
 def _check_off_new(pending, added):
