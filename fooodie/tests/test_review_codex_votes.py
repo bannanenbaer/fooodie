@@ -5,7 +5,7 @@
 """External review (Codex, 21.12.2026, findings 13–15): a vote is one step (two at once leave one yes per person and
 day, the replacement after a no runs once it is stored); a plan by hand is stored as a whole or not at all; a dish
 suggested before becomes part of the plan, and a plan of nothing new is refused."""
-import threading
+import concurrent.futures
 import time
 from unittest import mock
 
@@ -23,21 +23,9 @@ class Votes(Base):
         def slow():               # both have dropped the other yes before either stores its own
             time.sleep(0.2)
             return real()
-        failed = []
-
-        def vote(v):                 # an error in a thread is not raised by join(): collected (Copilot)
-            try:
-                plan.vote(v, A, "yes")
-            except (plan.Error, db.sqlite3.Error) as e:
-                failed.append(e)
-        with mock.patch.object(plan.time, "time", side_effect=slow):
-            threads = [threading.Thread(target=vote, args=(v,)) for v in (v1, v2)]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join(10)
-                self.assertFalse(t.is_alive())
-        self.assertEqual(failed, [])                                          # both votes went through
+        with mock.patch.object(plan.time, "time", side_effect=slow), concurrent.futures.ThreadPoolExecutor(2) as pool:
+            for vote in [pool.submit(plan.vote, v, A, "yes") for v in (v1, v2)]:
+                vote.result(10)                    # both votes went through: raises whatever a thread raised, of every kind
         self.assertEqual(db.one("SELECT COUNT(*) n FROM votes WHERE who=? AND value='yes'", A)["n"], 1)
 
     def test_the_replacement_after_a_no_comes_once_it_is_stored(self):       # (guards the new order, passed before too)

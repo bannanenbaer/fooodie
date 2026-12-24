@@ -160,10 +160,11 @@ def _answer(c, method, path, q, d, own):
             return 200, ("file",) + PAGES[path]
         m = re.match(r"^/(?:api/)?image/(\d+)(?:(_small)|_s(\d+))?\.jpg$", path)
         if m:
-            p = _image_path(m.group(1), m.group(2), m.group(3))
-            if not os.path.exists(p):
-                return 404, {"error": _('no picture')}
-            return 200, ("image", p)
+            for _look in range(2):       # once more: it may just be moving from the local folder to the share
+                p = _image_path(m.group(1), m.group(2), m.group(3))
+                if os.path.exists(p):
+                    return 200, ("image", p)
+            return 404, {"error": _('no picture')}
         res = route(c, method, path.replace("/api", "", 1) if path.startswith("/api") else path, q, d or {}, own)
         if res is None:
             return 404, {"error": _('Does not exist: %s') % path}
@@ -1175,7 +1176,7 @@ def import_worker():
 def import_next():
     """Integration timer: clean up, then run the oldest waiting import. -> True if there was one."""
     _uploads_cleanup()
-    while True:
+    while not _imports_stopping:                 # (stopping: every one would stay waiting, and be asked for again)
         try:
             jid = import_queue.get_nowait()
         except queue.Empty:
@@ -1185,13 +1186,45 @@ def import_next():
             jid = j["id"]
         if import_run(jid):
             return True
+    return False
 
 
 _IMPORT_HOOKS = (recipe_import.report, ai.on__wait)      # while no import runs
+_HOOKS_LOCK = threading.Lock()          # both hooks change as one: an import may outlive a reload beside a newer one
+_imports = threading.Condition()        # guards the two below
+_imports_running = 0
+_imports_stopping = False
+
+
+def imports_stop():
+    """The app is being stopped: no import begins any more. Those waiting go on after the next start."""
+    global _imports_stopping
+    with _imports:
+        _imports_stopping = True
+
+
+def imports_wait(seconds):
+    """Give running imports a moment to finish -> whether none runs any more."""
+    with _imports:
+        return _imports.wait_for(lambda: not _imports_running, seconds)
 
 
 def import_run(jid):
-    """Run one import job. -> False if it is not (or no longer) waiting."""
+    """Run one import job. -> False if it is not (or no longer) waiting, or the app is being stopped."""
+    global _imports_running
+    with _imports:
+        if _imports_stopping:
+            return False
+        _imports_running += 1
+    try:
+        return _import_run(jid)
+    finally:
+        with _imports:
+            _imports_running -= 1
+            _imports.notify_all()
+
+
+def _import_run(jid):
     j = db.one("SELECT * FROM imports WHERE id=?", jid)
     if not j or j["status"] not in ("waiting", "running"):
         return False
@@ -1209,8 +1242,8 @@ def import_run(jid):
             _state[jid] = (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …'))
     # this job's progress only while it runs: put back afterwards, so a later AI call (classification, the plan) does
     # not write into a job long done (Gemini 3.1)
-    recipe_import.report = progress
-    ai.on__wait = waiting
+    with _HOOKS_LOCK:
+        recipe_import.report, ai.on__wait = progress, waiting
     error = _('Error')
     with runtime.keep_going() as outcome:      # something unforeseen: in the log with its traceback
         try:
@@ -1223,8 +1256,9 @@ def import_run(jid):
                 traceback.print_exc()
             error = str(e)
         finally:
-            if recipe_import.report is progress:       # not the hooks of an import that began meanwhile (after a reload)
-                recipe_import.report, ai.on__wait = _IMPORT_HOOKS
+            with _HOOKS_LOCK:
+                if recipe_import.report is progress:       # not the hooks of an import that began meanwhile (after a reload)
+                    recipe_import.report, ai.on__wait = _IMPORT_HOOKS
     if outcome.error is not None:
         error = str(outcome.error) or error
     if error is not None:
@@ -1856,6 +1890,10 @@ def route(c, method, p, q, d, own=None):
                 saved = True
             if isinstance(outcome.error, (plan.Error, sqlite3.Error)):      # not the picture's fault
                 raise outcome.error
+            # the system's own error has a number; those of the picture library about a broken picture have none
+            if isinstance(outcome.error, OSError) and outcome.error.errno is not None:
+                raise plan.Unavailable(_('The picture could not be stored (storage full or not reachable) – please try again later.')) \
+                    from outcome.error
             if not saved:
                 raise plan.Error(_('That is not an image the app can read (JPEG, PNG, WebP …).'))
             return {"image": version}

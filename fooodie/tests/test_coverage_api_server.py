@@ -604,7 +604,8 @@ class HandlerDirect(Base):
             finish.clear()
             done.clear()
             srv = server.Server(("127.0.0.1", 0), server.Handler)
-            with mock.patch.object(server.Handler, "_go", slow), mock.patch.object(server, "STOP_TIME", wait):
+            with mock.patch.object(server.Handler, "_go", slow), mock.patch.object(server, "STOP_TIME", wait), \
+                    mock.patch.object(api, "_imports_stopping", False):                # (put back: it holds for good)
                 serving = threading.Thread(target=srv.serve, daemon=True)
                 serving.start()
                 client = threading.Thread(target=lambda url="http://127.0.0.1:%d/x" % srv.server_address[1]:
@@ -621,6 +622,49 @@ class HandlerDirect(Base):
                 self.assertEqual(done, expected)
                 finish.set()
                 client.join(5)
+            srv.server_close()
+            shopping.FILL_LOCK.release()                        # (kept until the app has ended)
+
+    def test_stopped_while_a_recipe_is_imported(self):
+        """The import under way may finish within the time there is; the next one stays waiting for the next start."""
+        for wait, expected in ((5, "done"), (0, "running")):
+            begun, finish = threading.Event(), threading.Event()
+            first, second = (db.run("INSERT INTO imports (url, who, status, ts) VALUES (?,'Anna','waiting',1.0)", u) for u in ("a", "b"))
+
+            def job(jid, _j, begun=begun, finish=finish):
+                begun.set()
+                finish.wait(10)
+                db.run("UPDATE imports SET status='done' WHERE id=?", jid)
+            stopping, real = threading.Event(), api.imports_stop
+
+            def stop(stopping=stopping, real=real):
+                real()
+                stopping.set()
+            srv = server.Server(("127.0.0.1", 0), server.Handler)
+            with mock.patch.object(api, "_import_job", side_effect=job), mock.patch.object(server, "STOP_TIME", wait), \
+                    mock.patch.object(api, "imports_stop", stop), \
+                    mock.patch.object(api, "_imports_stopping", False):
+                serving = threading.Thread(target=srv.serve, daemon=True)
+                serving.start()
+                running = threading.Thread(target=api.import_run, args=(first,), daemon=True)
+                running.start()
+                self.assertTrue(begun.wait(5))
+                srv.stop(signal.SIGTERM, None)
+                self.assertTrue(stopping.wait(5))
+                if wait:
+                    self.assertFalse(api.import_run(second))
+                    self.assertFalse(api.import_next())
+                    serving.join(0.3)
+                    self.assertTrue(serving.is_alive())        # waits for the first one
+                    finish.set()
+                serving.join(5)
+                self.assertFalse(serving.is_alive())
+                self.assertEqual(db.one("SELECT status FROM imports WHERE id=?", first)["status"], expected)
+                self.assertEqual(db.one("SELECT status FROM imports WHERE id=?", second)["status"], "waiting")
+                finish.set()
+                running.join(5)
+                self.assertFalse(running.is_alive())
+            self.assertEqual(api._imports_running, 0)
             srv.server_close()
             shopping.FILL_LOCK.release()                        # (kept until the app has ended)
 

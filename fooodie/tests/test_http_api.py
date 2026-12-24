@@ -5,6 +5,7 @@
 """HTTP endpoints of server.py: who may do what (confirmed device, API key, Ingress sidebar, HA core, SYSTEM paths)
 and the error cases. Home Assistant, the AI and the network are mocked – nothing leaves the machine."""
 import base64
+import errno
 import datetime as dt
 import http.client
 import io
@@ -877,7 +878,14 @@ class Recipes(Base):
         with mock.patch("recipe_import.image_load", return_value=None):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"url": "https://img.example/a.jpg"})[0], 400)
         self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"data": base64.b64encode(b"no image").decode()})[0], 400)
-        code, v = self.as_device(A, "/api/recipe/%d/image" % rid, {"data": "data:image/jpeg;base64," + base64.b64encode(jpeg()).decode()})
+        good = {"data": "data:image/jpeg;base64," + base64.b64encode(jpeg()).decode()}
+        for broken in (base64.b64encode(jpeg()[:n]).decode() for n in (30, -200)):        # cut off: the picture's fault
+            code, v = self.as_device(A, "/api/recipe/%d/image" % rid, {"data": broken})
+            self.assertEqual((code, "JPEG, PNG" in v["error"]), (400, True))
+        with mock.patch("recipe_import.write_safely", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+            code, v = self.as_device(A, "/api/recipe/%d/image" % rid, good)                   # not the picture's fault
+        self.assertEqual((code, "JPEG, PNG" in v["error"]), (503, False))
+        code, v = self.as_device(A, "/api/recipe/%d/image" % rid, good)
         self.assertEqual(code, 200)
         self.assertGreater(v["image"], 1)
         code, b = self.call("/api/image/%d.jpg" % rid)

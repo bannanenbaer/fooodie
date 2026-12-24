@@ -595,6 +595,33 @@ class NewPicture(Base):
             recipe_import.image_save(self.rid, jpeg())
         self.assertEqual(self.files(), {})
 
+    @mock.patch("time.sleep", mock.Mock())
+    def test_a_link_at_a_pictures_name_and_then_a_failure(self):
+        """A link at either name is no old picture to put back: after a failure nothing of the new pair stays there."""
+        real, read = os.replace, recipe_import.read_regular
+        for link, step in ((self.small, 4), (self.large, 5)):
+            other = self.large if link == self.small else self.small
+            for n in (self.small, self.large):
+                write(os.path.join(self.images, n), b"old")
+            calls = []
+
+            def late(*a, calls=calls, step=step, **kw):               # carried out, yet answered with an error
+                calls.append(a)
+                real(*a, **kw)
+                if len(calls) == step:
+                    raise OSError(errno.EIO, "timed out")
+
+            def reads(path, *a, calls=calls, step=step, link=link, **kw):
+                if len(calls) >= step:
+                    raise OSError(errno.EIO, "offline")
+                if os.path.basename(path) == link:
+                    raise OSError(errno.ELOOP, "a link")
+                return read(path, *a, **kw)
+            with mock.patch("os.replace", late), mock.patch.object(recipe_import, "read_regular", reads), \
+                    self.assertRaises(OSError):
+                recipe_import.image_save(self.rid, jpeg())
+            self.assertEqual(self.files(), {other: b"old"}, link)
+
     def test_in_the_folder_opened_once(self):
         fs = FolderSystem()
         write(os.path.join(self.images, self.small), b"old small")

@@ -342,17 +342,35 @@ def nas(folder):
     """Old folder names on the network storage (pictures and database backups)."""
     if not folder or not os.path.isdir(folder):
         return
-    _move(os.path.join(folder, "bilder"), os.path.join(folder, "images"))
-    _thumbnails(os.path.join(folder, "images"))
-    backups = os.path.join(folder, "backup")
-    _move(os.path.join(folder, "sicherung"), backups)
+    _rename_on_nas(folder, ".", lambda n: {"bilder": "images", "sicherung": "backup"}.get(n))
+    _rename_on_nas(folder, "images", lambda n: n[:-len("_klein.jpg")] + "_small.jpg" if n.endswith("_klein.jpg") else None)
+    _rename_on_nas(folder, "backup", lambda n: "fooodie-" + n[len("essen-"):] if n.startswith("essen-") and n.endswith(".db") else None)
+
+
+def _rename_on_nas(nas_folder, child, new_name):
+    """Rename what lies in a folder on the share, in that folder opened once without following a link: other apps can
+    write there, too. new_name(name) -> the new name or None. A share that fails does not keep the app from starting –
+    the next start tries again."""
+    import recipe_import            # (not at the top: it reads settings that are not there yet when this module loads)
+    where, fd = os.path.join(nas_folder, child), None
     try:
-        names = os.listdir(backups)
-    except OSError:
-        return
-    for n in names:
-        if n.startswith("essen-") and n.endswith(".db"):
-            _move(os.path.join(backups, n), os.path.join(backups, "fooodie-" + n[len("essen-"):]))
+        fd = recipe_import.open_nas(child, nas_folder, readable=True)
+        names = set(os.listdir(where if fd is None else fd))
+        for old in sorted(names):
+            new = new_name(old)
+            if new and new not in names:           # (a link at the new name counts, too)
+                if fd is None:
+                    os.replace(os.path.join(where, old), os.path.join(where, new))
+                else:
+                    os.replace(old, new, src_dir_fd=fd, dst_dir_fd=fd)
+                _log("%s -> %s" % (os.path.join(where, old), new))
+    except FileNotFoundError:
+        pass                                       # no such folder: nothing old in it
+    except OSError as e:
+        _log("%s: old names not changed (%s)" % (where, e))
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 # ---------------------------------------------------------------- requests from outside the app
