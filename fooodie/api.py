@@ -567,14 +567,14 @@ def upload_paths(text):
 
 def import_trigger(url, who, auto=False, text=None, files=None):
     url = (url or "").strip() or None
-    text = (text or "").strip() or None
+    # half an emoji (cut while copying) goes first: the database cannot store it, and a marker could hide behind it
+    text = re.sub("[\ud800-\udfff]", "", text or "").strip() or None
     if text and text.lower().startswith(("@@files", "@@draft")):   # internal markers – never from outside
         raise plan.Error(_('Invalid recipe text.'))
     if text:
         most = recipe_text.DATA_LIMIT if recipe_text.is_data(text) else recipe_text.TEXT_LIMIT
         if len(text) > most:
             raise plan.Error(str(read.too_much_text(most)))
-        text = re.sub("[\ud800-\udfff]", "", text)          # half an emoji (cut while copying): the database cannot store it
     paths = files_save(files)
     try:
         if paths:
@@ -1407,11 +1407,14 @@ def _import_draft(jid):
     for a long text – and kept instead of the text. None: files, recipe data or no text."""
     t = (db.one("SELECT substr(text, 1, ?) t FROM imports WHERE id=?", recipe_text.DATA_LIMIT, jid) or {}).get("t") or ""
     if t.startswith(DRAFT):
-        return json.loads(t[len(DRAFT):])
+        try:
+            return json.loads(t[len(DRAFT):])
+        except ValueError:                   # not readable (cut, damaged): the import is still shown, without a draft
+            return None
     if not t or t.startswith("@@FILES") or recipe_text.is_data(t):
         return None
     draft = recipe_text.draft(t)
-    db.run("UPDATE imports SET text=? WHERE id=? AND status='error'", DRAFT + json.dumps(draft), jid)
+    db.run("UPDATE imports SET text=? WHERE id=? AND status='error'", DRAFT + json.dumps(draft, ensure_ascii=False), jid)
     return draft
 
 

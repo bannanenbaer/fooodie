@@ -85,7 +85,15 @@ class Pictures(Folder):
             self.refused(picture((1000, 1000), progressive=True, subsampling=0))        # 6 MB of coefficients
             self.assertTrue(recipe_import.image_small(picture((1000, 1000), subsampling=0), 400))          # baseline: none
             self.assertTrue(recipe_import.image_small(picture((700, 400), progressive=True), 400))         # 0.84 MB (4:2:0)
-        self.assertEqual(read.JPEG_COEFFICIENTS, 20_000_000 * 3 * 2)
+
+    def test_large_progressive_photos_of_cameras_pass(self):
+        def frame(width, height, sampling):                # only the header of a progressive picture, 4:4:4 or 4:2:0
+            return b"\xff\xd8\xff\xc2\x00\x11\x08" + height.to_bytes(2, "big") + width.to_bytes(2, "big") \
+                + bytes([3, 1, sampling, 0, 2, 0x11, 1, 3, 0x11, 1]) + b"\xff\xda\x00\x0c\x03" + bytes(40)
+        read.jpeg_check(frame(6000, 4000, 0x11))           # 24 MP in full colour and 48 MP: 144 MB each
+        read.jpeg_check(frame(8000, 6000, 0x22))
+        self.assertRaises(ValueError, read.jpeg_check, frame(6400, 4000, 0x11))
+        self.assertRaises(ValueError, read.jpeg_check, frame(8400, 6000, 0x22))
 
     def test_a_scan_with_only_some_colours_counts_like_progressive(self):
         data = bytearray(picture((1000, 1000), subsampling=0))
@@ -391,12 +399,14 @@ class Page(Base):
     def test_the_limits_are_applied_again_outside_the_page(self):
         good = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": ["1 g x"] * 5000,
                            "recipeInstructions": ["Kochen."] * 5000})
-        page = FakePage(text="Rezept " * 100_000, blocks=[5, "[" + "1," * 2_000_000 + "1]", good])
+        page = FakePage(text="Rezept " * 200_000, blocks=[5, "[" + "1," * 2_000_000 + "1]", good])
         with fake_playwright(page)[0], mock.patch.object(net, "internal", return_value=False), \
                 mock.patch.object(net, "fetch", side_effect=OSError), mock.patch.object(recipe_import, "report"):
             r = recipe_import.page_load_direct("https://www.example.org/dal")
         self.assertEqual(len(r["text"]), recipe_import.TEXTS_MAX)
         self.assertEqual([len(r["recipe"][k]) for k in ("ingredients", "steps", "step_image_urls")], [recipe_import.LINES_READ] * 3)
+        self.assertGreaterEqual(recipe_import.TEXTS_MAX, 1_000_000)               # cut without a word: no real page is
+        self.assertNotIn("document.body", recipe_import.PAGE_TEXT_JS)             # <img name="body"> would take its place
         self.assertEqual(recipe_import._texts("abc", 5, 5), [])
         self.assertEqual(recipe_import._texts(["abc", 1, "d", "e"], 3, 2), ["ab", "d"])
 
@@ -426,6 +436,32 @@ class Pasted(unittest.TestCase):
     def test_half_an_emoji_does_not_stop_the_import(self):
         self.assertEqual(self.stored(api.import_trigger(None, A, text="Lecker \ud83d Dal"))["text"], "Lecker  Dal")
         self.assertRaises(plan.Error, api.import_trigger, None, A, text="@@DRAFT@@{}")
+
+    def test_half_an_emoji_hides_no_marker(self):
+        for text in ("\ud800@@FILES@@[]", " \udfff @@draft@@nojson", "@@\ud800FILES@@[]"):
+            self.assertRaises(plan.Error, api.import_trigger, None, A, text=text)
+        self.assertRaises(plan.Error, api.import_trigger, None, A, text="\ud800")
+        self.assertEqual(db.rows("SELECT id FROM imports"), [])
+        self.assertTrue(api.import_trigger(None, A, text="\ud800" + "a" * recipe_text.TEXT_LIMIT))
+
+    def test_an_unreadable_draft_does_not_hide_the_import(self):
+        jid = api.import_trigger(None, A, text="Kochen")
+        db.run("UPDATE imports SET status='error', text=?", api.DRAFT + "nojson")
+        answer = api.handle(api.Caller(safe_who=A), "GET", "/import/%d" % jid, {}, {})[1]
+        self.assertEqual((answer["status"], "draft" in answer), ("error", False))
+
+    def test_the_draft_keeps_all_of_a_long_text(self):
+        lines = ["Zeile %d mit Haselnüssen" % i for i in range(7000)]
+        lists = ["Dal", "Zutaten", "200 g Linsen", "Zubereitung"]
+        for text, steps in ((lines, lines), (lists + lines, lines), (["a" * 150_000], ["a" * 60_000, "a" * 60_000, "a" * 30_000])):
+            whole = "\n".join(text)
+            self.assertGreater(len(whole), 2 * recipe_text.TEXT_MAX)
+            jid = api.import_trigger(None, A, text=whole)
+            db.run("UPDATE imports SET status='error'")
+            for _again in range(2):                        # made, then kept
+                kept = api._import_draft(jid)["steps"]
+                self.assertEqual("".join(kept), "".join(steps))
+        self.assertEqual(recipe_text.draft("\n".join(lists + lines))["ingredients"], ["200 g Linsen"])
 
     def test_no_files_stay_behind_without_an_import(self):
         files = [{"data": base64.b64encode(b"%PDF-1.4 x").decode()}]
@@ -489,6 +525,30 @@ class Pasted(unittest.TestCase):
             r = recipe_import.off_pasted(text, "https://a.example/dal")
         self.assertEqual(fetch.call_count, 4)                          # 32 MB, not 160
         self.assertEqual((len(r["step_images"]), sum(1 for x in r["step_images"] if x)), (20, 4))
+
+    def test_the_address_of_the_page_goes_along_as_a_header_can_carry_it(self):
+        for url, sent in (("https://a.example/Käse 日本?x=%C3%A4&y=1#teil", "https://a.example/K%C3%A4se%20%E6%97%A5%E6%9C%AC?x=%C3%A4&y=1"),
+                          ("https://a.example/\ud800\r\nX: 1", "https://a.example/?%0D%0AX:%201"), ("https://a.example/dal", "https://a.example/dal")):
+            self.assertEqual(recipe_import._referer(url), {"Referer": sent})
+        self.assertEqual((recipe_import._referer(""), recipe_import._referer(None)), ({}, {}))
+        with mock.patch.object(net, "fetch", return_value=(b"x" * 2000, "image/jpeg", "u")) as fetch:
+            self.assertEqual(recipe_import._step_images_load(None, ["https://a.example/1.jpg"], "https://a.example/日本"), [b"x" * 2000])
+        self.assertEqual(fetch.call_args[0][1], {"Referer": "https://a.example/%E6%97%A5%E6%9C%AC"})
+
+    def test_a_photo_counts_once_for_the_day(self):
+        photo = os.path.join(self.tmp, "a.jpg")
+        with open(photo, "wb") as f:
+            f.write(picture())
+        with mock.patch.object(recipe_import, "AI_PER_DAY", 2), mock.patch.dict(recipe_import._ai_read, clear=True), \
+                mock.patch.object(recipe_import, "report"), mock.patch.object(read, "ocr_available", return_value=True), \
+                mock.patch.object(read, "ocr_image", side_effect=["x" * 200, "x", "x" * 200]), \
+                mock.patch.object(recipe_import.ai, "question_json", side_effect=RuntimeError("no answer")) as asked:
+            for calls in (2, 3):             # text and picture; too little text: only the picture
+                self.assertRaisesRegex(RuntimeError, "no answer", recipe_import.off_files, [photo])
+                self.assertEqual(asked.call_count, calls)
+                self.assertEqual(list(recipe_import._ai_read.values()), [calls - 1])
+            self.assertRaises(recipe_import.AiEnough, recipe_import.off_files, [photo])        # nor past it with the picture
+        self.assertEqual(asked.call_count, 3)
 
     def test_the_ai_reads_so_many_recipes_a_day(self):
         with mock.patch.object(recipe_import, "AI_PER_DAY", 2), mock.patch.dict(recipe_import._ai_read, {"2026-01-01": 2}, clear=True), \

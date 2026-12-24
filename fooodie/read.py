@@ -81,8 +81,8 @@ def _run(command, timeout=180, max_output=2 * 1024 * 1024):
 FULL_DECODE_PIXELS = 20_000_000    # pictures decoded at full size (not JPEG): 80 MB as RGBA at most
 JPEG_PIXELS = 60_000_000           # JPEG is read already scaled down (draft)
 # What a multi-scan (progressive) JPEG needs whatever draft() asks for: libjpeg keeps the coefficients of the whole
-# picture, two bytes a sample – 40 MP as cameras and sites save it (4:2:0), 20 MP with full colour
-JPEG_COEFFICIENTS = 120_000_000
+# picture, two bytes a sample – 50 MP as cameras and sites save it (4:2:0), 25 MP with full colour (4:4:4)
+JPEG_COEFFICIENTS = 150_000_000
 JPEG_SCANS = 100                   # real progressive files have about 10; every scan walks the whole picture once more
 JPEG_SEGMENTS = 5_000              # tables, metadata and scans of one file
 # what phones, browsers and recipe sites use. Not TIFF, ICO, ICNS …: what they unpack to is not what their header says

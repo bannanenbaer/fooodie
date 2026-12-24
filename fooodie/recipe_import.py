@@ -845,13 +845,17 @@ _ai_read: dict[str, int] = {}     # today's date -> how many
 _ai_read_lock = threading.Lock()
 
 
+class AiEnough(RuntimeError):
+    """The AI has read AI_PER_DAY recipes today."""
+
+
 def _ai_day():
-    """Count one more recipe for the AI to read; RuntimeError if there were AI_PER_DAY today (as image_ai.PRO_DAY does)."""
+    """Count one more recipe for the AI to read; AiEnough if there were AI_PER_DAY today (as image_ai.PRO_DAY does)."""
     today = time.strftime("%Y-%m-%d")
     with _ai_read_lock:
         n = _ai_read.get(today, 0)
         if n >= AI_PER_DAY:
-            raise RuntimeError(_('The AI has read enough recipes for today (%d) – please try again tomorrow.') % AI_PER_DAY)
+            raise AiEnough(_('The AI has read enough recipes for today (%d) – please try again tomorrow.') % AI_PER_DAY)
         _ai_read.clear()
         _ai_read[today] = n + 1
 
@@ -1010,6 +1014,13 @@ def _large_url(u):
 IMPORT_TIME = 300                 # seconds a whole import may spend fetching (page, pictures, step pictures)
 
 
+def _referer(url):
+    """The page a picture belongs to, as a header can carry it: ä, spaces … quoted, without its #fragment – a header that
+    cannot be sent would lose the picture. No address: no header."""
+    url = urllib.parse.quote(_split(str(url or ""))[0], safe="%/:?=&;,+@!$'()*[]~", errors="replace")
+    return {"Referer": url} if url else {}
+
+
 def _step_images_load(ctx, urls, referer, until=None):
     """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together and none after
     `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11)."""
@@ -1020,7 +1031,7 @@ def _step_images_load(ctx, urls, referer, until=None):
             if total > 30 * 1024 * 1024:
                 break
             try:
-                content, field_type, _end = net.fetch(candidate, {"Referer": referer}, timeout=20, max_bytes=8 * 1024 * 1024,
+                content, field_type, _end = net.fetch(candidate, _referer(referer), timeout=20, max_bytes=8 * 1024 * 1024,
                                                       until=until)
                 if len(content) > 1000 and "image" in (field_type or "image"):
                     b = content
@@ -1279,8 +1290,9 @@ def separated():
 
 LINE_READ = 4000               # characters of a line of the import browser's own output (progress, errors)
 URL_MAX = 8000                 # longest address opened
-TEXTS_MAX = recipe_text.TEXT_LIMIT          # characters of a page's visible text
-PAGE_TEXT_JS = "() => (document.body ? document.body.innerText : '').slice(0, %d)" % TEXTS_MAX
+TEXTS_MAX = 1_000_000          # characters of a page's visible text: more than any real page has
+# not document.body: an <img name="body"> in the page would take its place
+PAGE_TEXT_JS = "() => { const b = document.querySelector('body'); return ((b && b.innerText) || '').slice(0, %d); }" % TEXTS_MAX
 
 
 def _texts(x, count, size):
@@ -1490,7 +1502,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
             if image_url:
                 report(48, _('Loading picture …'))
                 try:
-                    image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
+                    image = net.fetch(image_url, _referer(final), timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
                 except (OSError, ValueError, http.client.HTTPException):
                     image = None
             return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": page,
@@ -1635,7 +1647,7 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
     if image_url:
         report(48, _('Loading picture …'))
         try:
-            image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
+            image = net.fetch(image_url, _referer(final), timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
         except (OSError, ValueError, http.client.HTTPException):
             image = None
     return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": None,
@@ -1702,11 +1714,14 @@ def image_add(rid, data):
     return True
 
 
+AI_TEXT_MIN = 150                 # characters: a shorter text is no recipe, no AI is asked
+
+
 def _off_source(r, text, title):
     """Complete or replace the structured data with the AI from the text."""
     if complete(r):
         return r, None
-    if len(text or "") < 150:
+    if len(text or "") < AI_TEXT_MIN:
         raise RuntimeError(_('No recipe found (too little text).'))
     try:
         k = off_text_with_ai(text, (r or {}).get("title") or title, bool((r or {}).get("steps")))
@@ -1834,9 +1849,9 @@ def _unreadable():
     return RuntimeError(_('This picture cannot be read (too large or in an unusual format) – please save it again as a normal JPEG and try once more.'))
 
 
-def off_images_with_ai(image_paths, left_out=None):
+def off_images_with_ai(image_paths, left_out=None, counted=False):
     """Second try: the image model reads the photo itself (if text recognition delivers too little).
-    left_out: a list that gets the pictures that could not be opened."""
+    left_out: a list that gets the pictures that could not be opened. counted: this import counts for today already."""
     import read
     report(70, _('Image model is reading the photo …'))
     pictures = []
@@ -1848,7 +1863,8 @@ def off_images_with_ai(image_paths, left_out=None):
                 left_out.append(p)
     if not pictures:
         raise _unreadable()
-    _ai_day()
+    if not counted:
+        _ai_day()
 
     def usable(a):
         r = _answer(a)
@@ -1921,11 +1937,13 @@ def _off_files(paths, url, away):
     try:
         r, _x = _off_source(None, text, None)
         hint = _('Read by text recognition – please check briefly.')
+    except AiEnough:
+        raise
     except RuntimeError as e:
         if not images:
             raise RuntimeError(_('No recipe found in the PDF: %s') % e) from e
         left_out: list[str] = []
-        r, source = off_images_with_ai(images, left_out)
+        r, source = off_images_with_ai(images, left_out, counted=len(text) >= AI_TEXT_MIN)     # its text was with the AI
         hint = (_('Text recognition was not enough – the image model (%s) read the photo. Please check carefully, reading errors are possible.') % source)
         if left_out:
             hint = _('Not all pictures could be read – part of the recipe may be missing.') + " " + hint

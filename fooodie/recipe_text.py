@@ -330,7 +330,15 @@ def is_data(text):
 
 
 def draft(text):
-    """What the form for own recipes starts with when no AI could read the text: nothing of it is lost."""
+    """What the form for own recipes starts with when no AI could read the text: nothing of it is lost – what comes after
+    TEXT_MAX is not looked at any closer, its lines follow as steps."""
+    end = len(text) if len(text) <= TEXT_MAX else text.rfind("\n", 0, TEXT_MAX) + 1 or TEXT_MAX
+    d = _draft(text[:end])
+    d["steps"] += [_bare(z) for z in without_refs(text[end:]).replace("\r", "").split("\n") if z.strip()]
+    return d
+
+
+def _draft(text):
     r = read(text)
     if r:
         return r
@@ -340,7 +348,7 @@ def draft(text):
         steps = [_NUMBERED.sub("", _bare(z)) for z in rest if z.strip()]
         return {"title": title_of(before), "ingredients": [_bare(z) for z in listed if z.strip()], "steps": steps,
                 "servings": servings_in([head, *before])}
-    lines = [_bare(z) for z in without_refs(text[:TEXT_MAX]).replace("\r", "").split("\n") if z.strip()]
+    lines = [_bare(z) for z in without_refs(text).replace("\r", "").split("\n") if z.strip()]
     return {"title": "", "ingredients": [], "steps": lines, "servings": None}
 
 
