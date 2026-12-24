@@ -9,6 +9,7 @@
 "The plan is still loading – please try again in a moment.": "El plan aún se está cargando: inténtalo de nuevo en un momento.",
 "The plan has just been updated – please check it and tap again.": "El plan se acaba de actualizar: revísalo y vuelve a tocar.",
 "The step pictures cannot be read right now (%s) – nothing was changed, please try again later.": "Las imágenes de los pasos no se pueden leer ahora mismo (%s): no se ha cambiado nada, inténtalo de nuevo más tarde.",
+"The picture of step %d was not found – nothing was changed. Is the network folder connected? If the picture is gone for good, remove that step, save, and add it again.": "No se ha encontrado la imagen del paso %d: no se ha cambiado nada. ¿Está conectada la carpeta de red? Si la imagen se ha perdido para siempre, quita ese paso, guarda y vuelve a añadirlo.",
 "This period is over – there is nothing left to vote on.": "Este periodo ya ha pasado: no queda nada que votar.",
 "%d texts kept their old translation": "%d textos han conservado su traducción anterior",
 "The printer's answer broke off – the page may be printing. Please look at the printer before printing again.": "La respuesta de la impresora se cortó: puede que la página se esté imprimiendo. Mira la impresora antes de volver a imprimir.",

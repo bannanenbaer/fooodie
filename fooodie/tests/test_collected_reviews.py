@@ -130,19 +130,73 @@ class StepPictures(Base):
             status, _answer = api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Neu.", "Eins."]})
         self.assertEqual((status, db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)), (503, before))
 
-    def test_a_missing_picture_beside_an_empty_share(self):
-        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
-        for empty, answer in ((True, 503), (False, 200)):                    # an empty share is perhaps away; else it is gone
-            with self.subTest(empty=empty), mock.patch.object(recipe_import, "nas_empty", return_value=empty):
-                self.assertEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {},
-                                            {"steps": ["Neu.", "Eins.", "Zwei.", "Drei."]})[0], answer)
-        self.assertEqual(self.edit(title="x"), [False, False, False, True])
+    def test_a_missing_picture_with_a_nas(self):
+        """Perhaps the share is just away, whatever lies in its place (CodeRabbit on #238); without a NAS it is gone."""
         share = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, share, True)
-        with mock.patch.object(recipe_import, "nas_images", return_value=share):
-            self.assertTrue(recipe_import.nas_empty())
-            with open(os.path.join(share, "1.jpg"), "wb"):
-                self.assertFalse(recipe_import.nas_empty())
+        os.mkdir(os.path.join(share, "images"))
+        with open(os.path.join(share, "images", "other.txt"), "wb"):
+            pass
+        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
+        before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}):
+            status, answer = api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Neu.", "Eins.", "Zwei.", "Drei."]})
+            self.assertEqual((status, "Schritt 1 " in answer["error"]), (503, True))
+            self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid), before)
+            self.assertEqual(self.edit(steps=["Eins, anders.", "Zwei.", "Drei."]), [True, False, True])          # none moves
+            self.assertEqual(self.edit(steps=["Zwei.", "Drei."]), [False, True])                 # lost for good: without its step it goes
+            self.assertEqual(self.colour(1), "blue")
+
+    def test_a_step_that_goes_while_its_picture_is_away(self):
+        """Its old picture may still be on the share under the number another step gets: that one lies on the VM, looked at first."""
+        for place in (False, True):                          # no picture folder at all, and the empty place of a share that is away
+            with self.subTest(place=place):
+                share = tempfile.mkdtemp()
+                self.addCleanup(shutil.rmtree, share, True)
+                there = os.path.join(share, "images")
+                if place:
+                    os.mkdir(there)
+                rid = self.rid = self.recipe(steps=["Eins.", "Zwei."])
+                first, second = ("%d_s%d.jpg" % (rid, i) for i in (0, 1))
+                db.run("UPDATE recipes SET step_images='[7, 8]' WHERE id=?", rid)
+                recipe_import.write_safely(os.path.join(self.images, second), jpg("blue"))
+                before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", rid)
+                with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}), mock.patch.object(recipe_import, "nas_needed", return_value=True):
+                    with mock.patch.object(db, "save_recipe", side_effect=OSError("disk full")), mock.patch("traceback.print_exc"):
+                        self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % rid, {}, {"steps": ["Zwei."]})[0], 500)
+                    self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", rid), before)
+                    self.assertFalse(os.path.exists(os.path.join(self.images, first)))      # not left as the first step's picture
+                    self.assertEqual(self.colour(1), "blue")
+                    self.assertEqual(self.edit(steps=["Zwei."]), [True])
+                    os.makedirs(there, exist_ok=True)                                       # the share is back, with its old one
+                    with open(os.path.join(there, first), "wb") as f:
+                        f.write(jpg("red"))
+                    self.assertEqual(recipe_import.image_find(first), os.path.join(self.images, first))
+                self.assertEqual(self.colour(0), "blue")
+
+    def test_a_picture_not_to_be_read_for_a_moment_is_kept(self):
+        """The share answers again before the save fails: the picture of the step that was to go is still there."""
+        share = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, share, True)
+        os.mkdir(os.path.join(share, "images"))
+        first = "%d_s0.jpg" % self.rid
+        os.replace(os.path.join(self.images, first), os.path.join(share, "images", first))
+        read = recipe_import.picture_data
+
+        def now(name):
+            if name == first:
+                raise OSError("input/output error")
+            return read(name)
+
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}):
+            with mock.patch.object(recipe_import, "picture_data", side_effect=now), mock.patch("traceback.print_exc"), \
+                    mock.patch.object(db, "save_recipe", side_effect=OSError("disk full")):
+                self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Drei."]})[0], 500)
+            self.assertEqual(recipe_import.image_find(first), os.path.join(share, "images", first))
+
+    def test_a_missing_picture_without_a_nas(self):
+        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
+        self.assertEqual(self.edit(steps=["Neu.", "Eins.", "Zwei.", "Drei."]), [False, False, False, True])
 
     def test_moved_within_one_second_it_has_a_new_address(self):
         before = json.loads(db.one("SELECT step_images FROM recipes WHERE id=?", self.rid)["step_images"])
