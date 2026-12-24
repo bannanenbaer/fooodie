@@ -69,6 +69,9 @@ def _one_form():
                               COALESCE((SELECT staple FROM pantry WHERE name=?1),staple)),
                               used_up=MAX(COALESCE(used_up,0),COALESCE((SELECT used_up FROM pantry WHERE name=?1),0)) WHERE name=?2""",
                            r["name"], new)
+                if table == "bought":            # of two purchases the one that covers more days stays (a mark without an amount longest)
+                    db.run("""DELETE FROM bought WHERE name=?1 AND (COALESCE(until,''),amount IS NULL) <
+                              (SELECT COALESCE(until,''),amount IS NULL FROM bought WHERE name=?2)""", new, r["name"])
                 # one already there under the new name stays; the old one goes then
                 db.run("UPDATE OR IGNORE %s SET %s=? WHERE %s=?" % (table, column, column), new, r["name"])
                 db.run("DELETE FROM %s WHERE %s=?" % (table, column), r["name"])

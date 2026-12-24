@@ -139,7 +139,8 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     later = fresh_days()
     if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
-            lines_all = {"": list(present or [])}       # one group per recipe (F40)
+            # one group per recipe (F40); an entry of the list in the lines _entry reads it as
+            lines_all = {"": [z for t in present or [] for z in ingredients.entry_lines(t)]}
             days_all = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
             for d in days_all:
                 if _day_chosen(days_choice, d) and d not in homes:

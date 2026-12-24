@@ -110,6 +110,21 @@ class OneForm(Base):
             self.assertEqual([r["name"] for r in db.rows("SELECT * FROM fresh_later")], ["bread"])
 
 
+class OfTwoPurchases(Base):
+    def test_the_one_that_covers_more_days_stays(self):
+        pantry.setup()
+        early, late = "2026-12-27", "2027-01-03"
+        for old, now, left in (((3, late), (2, early), (3, late)), ((3, early), (2, late), (2, late)), ((None, late), (2, late), (None, late)),
+                               ((3, late), (None, late), (None, late)), ((3, late), (2, late), (2, late)), ((3, late), None, (3, late))):
+            with self.subTest(old=old, now=now):
+                db.run("DELETE FROM bought")
+                for name, row in (("äpfel", old), ("apfel", now)):
+                    if row:
+                        db.run("INSERT INTO bought (name, amount, unit, day, until) VALUES (?,?,'',?,?)", name, row[0], "2026-12-21", row[1])
+                pantry._one_form()
+                self.assertEqual([(r["name"], r["amount"], r["until"]) for r in db.rows("SELECT * FROM bought")], [("apfel", *left)])
+
+
 class Rebuild(Base):
     def setUp(self):
         super().setUp()
@@ -325,6 +340,14 @@ class Merged(Base):
         self.assertEqual({x["name"] for x in parts}, {"hähnchenbrust", "sahne"})
 
 
+class Rewritten(Base):
+    def test_an_entry_in_two_units_is_prepared_as_it_is_read(self):
+        """The AI's wording is remembered per line: “Ryż: 200 g + 2 Tassen” is looked up as two of them."""
+        with mock.patch.object(shopping.ingredients_ai, "prepare") as prepare:
+            shopping.compute(["Ryż: 200 g + 2 Tassen", "Milch: 1 l"], start="2026-12-21", days=1)
+        self.assertEqual(prepare.call_args.args[0][""], ["Ryż: 200 g", "Ryż: 2 Tassen", "Milch: 1 l"])
+
+
 class Choice(Base):
     def test_too_many_are_named_as_such(self):
         self.assertIsNone(api._days_choice({}))
@@ -340,6 +363,10 @@ class Jars(unittest.TestCase):
         for lines in (["1 jar pickles in oil", "2 tbsp brine from the pickles"], ["1 jar pickles, no brine", "brine from the pickles"],
                       ["1 Glas Honig; Oliven", "3 EL Einlegeflüssigkeit"],
                       ["1 Glas Gewürzgurken", "100 ml Aquafaba, 2 EL Gurkenwasser"],
+                      *[["1 jar pickles (%s)" % note, "2 tbsp brine from the pickles"] for note in (
+                          "in oil", "in extra-virgin olive oil", "in sunflower or olive oil", "marinated in garlic and olive oil", "oil-cured",
+                          "mit Öl", "in Sonnenblumen- oder Olivenöl", "in coarse salt", "in Meersalz", "no brine")],
+                      ["1 Glas Honig; Oliven)", "3 EL Einlegeflüssigkeit"],
                       ["250 g Hummus (aus Kichererbsen aus der Dose)", "100 ml Aquafaba"]):
             with self.subTest(lines):
                 self.assertEqual(prep.to_buy(lines), lines)
@@ -347,6 +374,9 @@ class Jars(unittest.TestCase):
     def test_and_goes_when_the_jar_brings_it(self):
         for jar, liquid in (("1 jar pickles", "2 tbsp brine from the pickles"), ("1 can corn", "2 tbsp brine from the corn"),
                             ("1 jar pickles, do not drain", "2 tbsp brine from the pickles"), ("1 can corn, no salt added", "brine from the corn"),
+                            ("1 jar pickles (for the dressing)", "2 tbsp brine from the pickles"),
+                            ("1 jar pickles (in water with salt)", "2 tbsp brine from the pickles"),
+                            ("200 g Oliven (entsteint; im Glas)", "3 EL Einlegeflüssigkeit"),
                             ("1 Glas Gurken; abgetropft", "3 EL Einlegeflüssigkeit"), ("Gurken (aus dem Glas)", "2 EL Gurkenwasser"),
                             ("1 Dose Kichererbsen", "100 ml Kichererbsenwasser/Aquafaba"),
                             ("1 Dose Kichererbsen", "100 ml Kichererbsenwasser (Aquafaba)")):
