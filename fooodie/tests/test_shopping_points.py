@@ -203,6 +203,31 @@ class Rebuild(Base):
                     entry = ["Kartoffeln: 400 g"]
                 self.assertEqual(shopping.new_compute(entry, start=day(0), days=7, days_choice=choice)["items"], [after])
 
+    def test_an_entry_in_two_units_keeps_both(self):
+        # independent review: every fill cut what stood behind the “+”
+        for language, entry in (("de", "Reis: 200 g + 2 Tassen"), ("de", "Petersilie: 2 EL + 1 Bund"), ("en", "Parsley: 2 tbsp + 1 bunch"),
+                                ("de", "Tee: Kanne + 2 Tassen"), ("de", "2 Sorten: 1 + 2")):      # not in our words: as it is
+            with self.subTest(entry):
+                i18n.apply(language)
+                self.addCleanup(i18n.apply, "de")
+                first = shopping.compute([entry], start=day(0), days=0)["items"]
+                self.assertEqual(shopping.compute(first, start=day(0), days=0)["items"], first)
+                if "Sorten" not in entry and "Kanne" not in entry:
+                    self.assertEqual(first, [entry])
+                    self.assertEqual(shopping.fresh_due([entry])["items"], [entry])
+        i18n.apply("de")
+        db.run("DELETE FROM suggestions")
+        plan.suggest(day(1), recipe("Neu", ["200 g Reis"]), B)
+        self.assertEqual(shopping.new_compute(["Reis: 100 g + 2 Tassen"], start=day(0), days=7)["items"], ["Reis: 300 g + 2 Tassen"])
+
+    def test_equally_likely_means_put_back(self):
+        # two meals with the same amount, one of them unticked: nobody knows which – rather too much
+        db.run("DELETE FROM suggestions")
+        plan.suggest(day(1), recipe("Eins", ["200 g Kartoffeln"]), B)
+        plan.suggest(day(6), recipe("Zwei", ["200 g Kartoffeln"]), B)
+        shopping.compute([], start=day(0), days=7)
+        self.assertEqual(shopping.new_compute(["Kartoffeln: 200 g"], start=day(0), days=7, days_choice=[day(1)])["items"], ["Kartoffeln: 400 g"])
+
     def test_a_share_not_computed_now_takes_no_room(self):
         # the first meal's cream is unticked again: the entry was the second meal's alone
         plan.suggest(day(1), recipe("Eins", ["200 ml Sahne"]), B)

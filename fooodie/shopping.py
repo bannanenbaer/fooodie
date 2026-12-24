@@ -156,7 +156,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             print(_("Ingredient lines via AI failed: %s") % e, flush=True)
     homes = home_dates()              # the marks as they are now, for the pass below
     for t in present or []:
-        for x in ingredients_ai.split(t):          # what someone enters themselves stays – salt too
+        for x in _entry(t):          # what someone enters themselves stays – salt too
             x["present"] = True
             parts.append(x)
     pantry = _pantry_db()
@@ -217,6 +217,11 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     _forget([r for r in release if r["name"] not in on])
     res["release"] = [r for r in release if r["name"] in on]
     return res
+
+
+def _entry(t):
+    """The ingredients of an open entry of the list, each amount of “Reis: 200 g + 2 Tassen”."""
+    return [x for z in ingredients.entry_lines(t) for x in ingredients_ai.split(z)]
 
 
 def _picked(days_choice, d, key):
@@ -339,7 +344,7 @@ def fresh_due(present, rows=None, held=None):
     parts_held, due, _sent = held or _held(rows)
     parts: list[dict[str, Any]] = []
     for t in present or []:
-        for x in ingredients_ai.split(t):
+        for x in _entry(t):
             x["present"] = True
             parts.append(x)
     res = _finish(parts + parts_held, stock=False)
@@ -654,7 +659,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
         _write("DELETE FROM left_out WHERE date=? AND recipe_id=?", d, key)
     stays, gone = [], []
     for t in pending:
-        found = ingredients.split(t)
+        found = [x for z in ingredients.entry_lines(t) for x in ingredients.split(z)]
         if any(x["name"] in recipe_names for x in found):
             gone += found
         else:
@@ -711,7 +716,7 @@ def _that_fits(others, gone, had):
     for k, entry in entries.items():
         share, rest = own.get(k, 0), need.get(k, 0)
         room[k] = max(entry - share, 0)
-        if share > entry * 1.1 or (rest <= entry * 1.1 and abs(entry - rest) < abs(entry - share)):
+        if share > entry * 1.1 or (rest <= entry * 1.1 and abs(entry - rest) <= abs(entry - share)):
             room[k] = entry              # the recipe was changed since, or the entry was the other meals' alone
     parts = []
     for x in others:

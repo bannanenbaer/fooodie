@@ -691,6 +691,16 @@ def split(line):
     return res
 
 
+def entry_lines(text):
+    """An entry of the list in several units (“Reis: 200 g + 2 Tassen”) as one line per amount: read as a whole, only the
+    first counts. Any other entry stays as it is."""
+    name, _colon, rest = str(text or "")[:400].partition(":")
+    amounts = [a.strip() for a in rest.split(" + ")]
+    if len(amounts) < 2 or not name.strip() or any(c.isdigit() for c in name) or not all(_AMOUNT_RE.match(a) for a in amounts):
+        return [text]
+    return ["%s: %s" % (name.strip(), a) for a in amounts]
+
+
 def _mz(e, name):
     """Plural of a catalogue entry in the language of the request (never the German one in another language)."""
     k = list_language()
@@ -757,7 +767,7 @@ _RULES = [   # (pattern in the name, section) – when the catalogue knows nothi
     (r"rind|schwein|hähnchen|hühn|huhn|pute|geflügel|chicken|beef|speck|bacon|schinken|wurst|würst|salami|salsiccia|chorizo|"
      r"\bhack|\bmett\b|kass?ler|lamm|\bente\b|\bgans|hirsch|\breh|wild(?:schwein|fond)|ochse|kalb|leber|"
      r"fisch|lachs|thun|garnele|scampi|shrimp|muschel|calamar|kabeljau|zander|forelle|hering|matjes|"
-     r"\bmeat|\bpork|\blamb|turkey|\bveal|mince\b|sausage|\bham\b|\bfish|salmon|\bcod\b|prawn|tuna|steak", MEAT),
+     r"\bmeat loaf|\bpork|\blamb|turkey|\bveal|mince\b|sausage|\bham\b|\bfish|salmon|\bcod\b|prawn|tuna|steak", MEAT),
     (r"käse|quark|joghurt|sahne|schmand|crème|butter|milch|teig\b|teige\b|tofu|feta|mozzarella|ricotta|mascarpone|eier\b|"
      r"cheese|yog(?:h)?urt|\bcream\b|\bmilk\b|pastry|\beggs?\b", CHILLED),
     (r"gewürz|pulver\b|pfeffer|salz\b|kerne\b|nüsse|samen\b|zucker|backpulver|vanille|essig|öl\b|mehl\b|stärke|"
