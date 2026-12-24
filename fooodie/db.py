@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS approvals (
   plan_id INTEGER, who TEXT, ts REAL, PRIMARY KEY (plan_id, who)
 );
 CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS section_memory (name TEXT PRIMARY KEY, section TEXT);
+CREATE TABLE IF NOT EXISTS section_memory (name TEXT PRIMARY KEY, section TEXT, ts REAL);
 CREATE TABLE IF NOT EXISTS shopped (date TEXT, recipe_id INTEGER, ts REAL, PRIMARY KEY (date, recipe_id));
 -- shopping at retailers: what went into which retailer's cart (sent once, not again unless asked)
 CREATE TABLE IF NOT EXISTS retailer_sent (item TEXT, retailer TEXT, ts REAL, PRIMARY KEY (item, retailer));
@@ -135,6 +135,9 @@ def _upgrade(c):
     for s, kind in (("every", "REAL"), ("times", "INTEGER"), ("remind", "TEXT"), ("series", "INTEGER")):   # 0.9.3.3: own timers (repeat, push)
         if s not in columns:
             c.execute("ALTER TABLE timers ADD COLUMN %s %s" % (s, kind))
+    if "ts" not in {r[1] for r in c.execute("PRAGMA table_info(section_memory)")}:     # asked again some day (scan 2026-12-24 F67)
+        c.execute("ALTER TABLE section_memory ADD COLUMN ts REAL")
+        c.execute("UPDATE section_memory SET ts=?", (time.time(),))
     columns = {r[1] for r in c.execute("PRAGMA table_info(imports)")}
     if "text" not in columns:
         c.execute("ALTER TABLE imports ADD COLUMN text TEXT")

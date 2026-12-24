@@ -29,6 +29,8 @@ MAX_PAGES = 30                      # drawn pages at most – a real sheet has a
 # bytes of the drawn pages of one sheet (Pillow keeps an RGB pixel in 4 bytes): 11 A4 pages in colour at 300 dpi (35 MB
 # each), 30 at 150 dpi, never fewer than 4 (600 dpi: 0.56 GB). api._RENDER draws two sheets at once: 0.8 GB, at 600 dpi 1.1 GB
 PAGE_MEMORY = 400_000_000
+NEED_TEXT = 4000                    # characters of the ingredients above one step, and NEEDS_TEXT above all steps together: a
+NEEDS_TEXT = 300_000                # long step has many parts, each named them all again – 3 MB made 1.4 GB (scan 2026-12-24 F5)
 LIST_TEXT = 300                     # characters of one shopping-list entry or note that are drawn, wrapped to the column (F38)
 
 
@@ -89,6 +91,25 @@ def scale(line, f):
     return fresh + line[m.end():]
 
 
+def _needed(mapping, scaled):
+    """The ingredients each step needs, as text lines; what is too much for a sheet ends with “…” (the full list stands
+    beside the steps)."""
+    needs: list[list[str]] = []
+    left = NEEDS_TEXT
+    for m in mapping:
+        lines: list[str] = []
+        room = min(NEED_TEXT, left)
+        for text in (t for t in (scaled[i] for i in m if i < len(scaled)) if t):
+            if len(text) > room:
+                lines.append("…")
+                break
+            lines.append(text)
+            room -= len(text)
+            left -= len(text)
+        needs.append(lines)
+    return needs
+
+
 def sheet(r, servings=None, image=None, step_images=None):
     """Recipe (db.recipe) + chosen servings -> what is printed. image: JPEG bytes or None; step_images: per stored step
     JPEG bytes or None (the pictures of the steps are printed below their step)."""
@@ -117,7 +138,7 @@ def sheet(r, servings=None, image=None, step_images=None):
     origin = [o for _t, o in view]
     mapped = ingredients.mapped_view([str(x) for x in r.get("steps") or []], keep)
     mapping = ingredients.step_mapping(r.get("ingredients") or [], mapped, r.get("title") or "") if texts else []
-    needs = [[scaled[i] for i in m if i < len(scaled) and scaled[i]] for m in mapping]
+    needs = _needed(mapping, scaled)
     pictures = step_images or []
     step_pics = [pictures[o] if o < len(pictures) and (k + 1 == len(origin) or origin[k + 1] != o) else None
                  for k, o in enumerate(origin)]

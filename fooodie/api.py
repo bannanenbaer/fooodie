@@ -745,6 +745,19 @@ def ha_language_forget():
     _ha_language_cache["ts"] = 0
 
 
+CLASSIFY_MAX = 2000      # names and boxes chosen in the preview of one shopping list
+CLASSIFY_TEXT = 10_000   # characters of one of them (it names every meal it stands for)
+
+
+def _classify(d):
+    """What was chosen in the preview, as the request names it (None: no preview) – checked before the list is locked (F41)."""
+    chosen = d.get("classify")
+    if chosen is not None and not (isinstance(chosen, list) and len(chosen) <= CLASSIFY_MAX
+                                   and all(isinstance(t, str) and len(t) <= CLASSIFY_TEXT for t in chosen)):
+        raise plan.Error(_('Invalid value: %s') % "classify")
+    return chosen
+
+
 def _printer_error(e):
     """printer.Error -> a message people understand (German/English …), the technical detail in brackets."""
     text = {"off": _("The printer does not answer – is it switched on and in the home network?"),
@@ -756,10 +769,11 @@ def _printer_error(e):
     return plan.Error((text + " (%s)" % e) if text else _("Printing failed: %s") % e)
 
 
-def _print(address, title, items):
+def _print(address, title, items, who=None):
     """Print the list on the network printer (setting printer) -> {"ok", "way", "printer"}."""
     try:
-        return {"ok": True, "way": printer.print_list(address, title, items), "printer": address}
+        return {"ok": True, "way": printer.print_list(address, title, items, turn=lambda make: _rendered(make, who)),
+                "printer": address}
     except printer.Error as e:
         raise _printer_error(e) from e
 
@@ -789,17 +803,29 @@ def _find_printers():
         _FIND_LOCK.release()
 
 
-_RENDER = threading.BoundedSemaphore(2)
+_RENDER = runtime.Slots(2, 1)
+_LOOK_UPS = runtime.Slots(2, 1)         # products looked up at Open Food Facts for the pantry (F66)
 
 
-def _rendered(make):
-    """A recipe sheet as PDF or pages – at most two at a time; more at once are turned away, not queued (F36)."""
-    if not _RENDER.acquire(blocking=False):
+def _asking(c):
+    """Whose slot a request takes: the person's; all keys without a person share one."""
+    return c.safe_who or c.sidebar_id or ""
+
+
+def _in_turn(slots, make, who):
+    """make() in a slot of its own; more at once, or a second one of the same person, are turned away, not queued."""
+    if not slots.acquire(who):
         raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
     try:
         return make()
     finally:
-        _RENDER.release()
+        slots.release(who)
+
+
+def _rendered(make, who=None):
+    """A sheet as PDF or raster pages – at most two at a time (F36), one per person: whoever may only view cannot keep the
+    others from printing (F72)."""
+    return _in_turn(_RENDER, make, who)
 
 
 def _printer_for(d, admin=False):
@@ -830,21 +856,55 @@ def _printer_for(d, admin=False):
     return None, {"choose": found}
 
 
-def _recipe_document(rid, servings):
-    """Recipe -> (sheet, printer.Document); the PDF is made once, only when needed."""
+SHEET_PICTURE = 3 * 1024 * 1024       # bytes: a picture of a sheet as it is stored – the app's own are well below
+SHEET_PIXELS = 12_000_000             # … and in pixels
+SHEET_PICTURES = 60 * 1024 * 1024     # … and of all pictures of one sheet
+
+
+def _sheet_picture(raw):
+    """A picture as a print sheet takes it: as it is, made smaller when it is large, None when it cannot be."""
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(raw)) as in_:
+            large = in_.width * in_.height > SHEET_PIXELS
+    except Image.DecompressionBombError:
+        large = True
+    except OSError:                      # no picture: the sheet shows none there
+        large = False
+    if not large and len(raw) <= SHEET_PICTURE:
+        return raw
+    with runtime.keep_going():
+        return recipe_import.picture_jpeg(raw)
+    return None
+
+
+def _sheet_pictures(paths):
+    """The pictures of a print sheet (None: no picture). Files on the share may be anything: one too large in bytes or
+    pixels is made smaller or left out, and past SHEET_PICTURES the sheet goes on without the rest (F53)."""
+    left, res = SHEET_PICTURES, []
+    for path in paths:
+        raw = _picture(path) if path and left > 0 else None
+        raw = _sheet_picture(raw) if raw else None
+        left -= len(raw or b"")
+        res.append(raw)
+    return res
+
+
+def _recipe_document(rid, servings, who=None):
+    """Recipe -> (sheet, printer.Document); the PDF is made once, only when needed. who: see _rendered."""
     r = db.recipe(rid)
     if not r:
         raise plan.Error(_('Recipe does not exist.'))
-    image = _picture(_image_path(rid, False)) if r.get("image") else None
-    step_images = [_picture(_image_path(rid, False, i)) if v else None for i, v in enumerate(r.get("step_images") or [])]
+    image, *step_images = _sheet_pictures([_image_path(rid, False) if r.get("image") else None] + [
+        _image_path(rid, False, i) if v else None for i, v in enumerate(r.get("step_images") or [])])
     s = recipe_print.sheet(r, servings, image, step_images)
     made = {}
 
     def pdf():
         if "pdf" not in made:
-            made["pdf"] = _rendered(lambda: recipe_print.pdf(s, i18n.language()))
+            made["pdf"] = _rendered(lambda: recipe_print.pdf(s, i18n.language()), who)
         return made["pdf"]
-    return s, printer.Document(pdf, lambda dpi: _rendered(lambda: recipe_print.pages(s, dpi)))
+    return s, printer.Document(pdf, lambda dpi: recipe_print.pages(s, dpi), turn=lambda make: _rendered(make, who))
 
 
 def _pdf_name(title):
@@ -1858,14 +1918,14 @@ def route(c, method, p, q, d, own=None):
         if not act:
             return _recipe_shown(r, safe)
         if act == "pdf" and method == "GET":         # “Save as PDF”: the sheet of the print button as a file (base64 in JSON)
-            s, doc = _recipe_document(rid, q.get("servings"))
+            s, doc = _recipe_document(rid, q.get("servings"), _asking(c))
             return {"name": _pdf_name(s["title"]), "pdf": base64.b64encode(doc.pdf()).decode()}
         if act == "print" and method == "POST":      # print on the network printer (the HA app on iPhone/iPad cannot print a page)
             plan.check_who(who)
             address, answer = _printer_for(d, may_configure(c))
             if answer:
                 return answer
-            s, doc = _recipe_document(rid, d.get("servings"))
+            s, doc = _recipe_document(rid, d.get("servings"), _asking(c))
             try:
                 return {"ok": True, "way": printer.send(address, doc), "printer": address}
             except printer.Error as e:
@@ -2152,10 +2212,10 @@ def route(c, method, p, q, d, own=None):
     if p == "/plan/approve" and method == "POST":
         return plan.approve(int(d["plan_id"]), who)
     if p == "/shopping/fill" and method == "POST":
-        tw = _days_choice(d)
+        tw, chosen = _days_choice(d), _classify(d)
         # impatient taps (or a script started twice): one fill at a time, the same request within FILL_REPEAT
         # seconds gets the answer of the first instead of filling again
-        sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw, bool(d.get("new"))],
+        sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), chosen, tw, bool(d.get("new"))],
                          sort_keys=True, default=str)
         # wait a little for a fill that runs, never for ever: in the integration a waiting request holds one of Home
         # Assistant's shared threads (F29)
@@ -2163,13 +2223,18 @@ def route(c, method, p, q, d, own=None):
             t, last_sig, last = _FILL_LAST
             if last_sig == sig and time.time() - t < FILL_REPEAT:
                 return last
-            res = shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
+            res = shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), chosen, tw,
                                 new=bool(d.get("new")))
             _FILL_LAST[:] = [time.time(), sig, res]
             return res
     if p == "/printer/find" and method == "POST":
         configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
-        return {"printers": printer.find(ha.host_addresses())}
+        if not _FIND_LOCK.acquire(blocking=False):         # one search at a time (F29)
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+        try:
+            return {"printers": printer.find(ha.host_addresses())}
+        finally:
+            _FIND_LOCK.release()
     if p == "/printer/test" and method == "POST":
         configure_check(c)
         address = str(d.get("address") or "").strip() or (runtime.get("FOOODIE_PRINTER") or "").strip()
@@ -2191,7 +2256,7 @@ def route(c, method, p, q, d, own=None):
         if answer:
             return answer
         notes = shopping.for_remembered()
-        return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in items])
+        return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in items], _asking(c))
     # ---- kitchen timers (cooking mode and every card; they run on the server, see timers.py)
     if p == "/timers":
         if method == "POST":
@@ -2238,7 +2303,7 @@ def route(c, method, p, q, d, own=None):
         return {"unknown": scanner.unknown()}
     m = re.match(r"^/product/(\d+)$", p)
     if m:
-        return pantry.product(m.group(1))
+        return _in_turn(_LOOK_UPS, lambda: pantry.product(m.group(1)), _asking(c))
     if p == "/stock":
         if method == "POST":
             plan.check_who(who)
