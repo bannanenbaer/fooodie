@@ -28,7 +28,7 @@
 - **„Op”:** wat je onder het voorbeeld aantikt, komt nu echt op de lijst.
 - **Nieuw, standaard uit – „Vers kort van tevoren”:** vlees, vis, brood, salade en dergelijke komen pas 1–4 dagen (naar keuze) voor het koken of voorbereiden op de lijst.
 - **Nieuw, standaard uit – „Hele dag in huis”:** één knop zegt dat alles voor een dag er is.
-- **Nauwkeuriger:** elk gerecht en elke gang kies je apart, en wat je zelf maakt, zoals „400 ml marinade”, blijft van de lijst. „2 brood” wordt „2 broden”.
+- **Nauwkeuriger:** elk gerecht en elke gang kies je apart, en wat je zelf maakt, zoals „400 ml marinade”, blijft bij recepten in het Duits en Engels van de lijst. „2 brood” wordt „2 broden”.
 
 ### Allergieën
 - **Er wordt meer herkend, in alle zes talen:** vis-, pasta- en kaassoorten, gerechten, kant-en-klare producten en kruiden (zoals worst en kerriepoeder voor selderij en mosterd), en ingrediënten die alleen in een stap staan. Bij twijfel waarschuwt Fooodie, en als je allergieën niet te lezen zijn, plant de AI niets.
