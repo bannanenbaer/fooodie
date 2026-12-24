@@ -2,22 +2,56 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
-## Unveröffentlicht
-- **⚠ Vor dem Update – AppArmor 3.0 oder neuer ist Voraussetzung.** Home Assistant OS bringt es mit (18.4, 18.5 und die Vorabversion von 19.0: AppArmor 3.1.7), dort ist nichts zu tun. Läuft Home Assistant auf einem eigenen Linux, sieh mit `sudo apparmor_parser --version` nach: Debian ab 12 und Ubuntu ab 22.04 haben es. Ältere Systeme wie Debian 11 oder Ubuntu 20.04 können das Schutzprofil von Fooodie nicht mehr laden, und die App startet dort möglicherweise nicht – aktualisiere zuerst das System.
-- **Stoppen:** Die App beendet sich jetzt selbst, wenn Home Assistant sie stoppt, statt nach 10 Sekunden abgeschossen zu werden; eine laufende Änderung bekommt bis zu 8 Sekunden. Beendete Hilfsprozesse des Import-Browsers bleiben nicht mehr liegen.
-- **KI-Bild eines Gerichts:** Es zeigt jetzt, was im Gericht ist. Die Bild-KI bekommt die Hauptzutaten auf Englisch (Fleisch, Gemüse, Nudeln, Beilagen; kein Wasser, Salz oder Gewürz), die Art des Gerichts und die Vorgabe, Suppe und Eintopf in einer Schale und Kuchen auf einer Kuchenplatte zu zeigen. Ist eine Text-KI eingerichtet, beschreibt sie der Bild-KI das fertige Gericht; die Beschreibung wird geprüft (unter anderem: kein Fleisch und kein Fisch, die nicht im Rezept stehen, kein anderes Gericht daneben) und beim Rezept gespeichert. Nicht zufrieden mit dem Bild? Unter „🖼 Bild ändern“ gibt es „✨ Neues KI-Bild“, auch mit einem Wunsch („mit mehr Nudeln“), der an die Bild-KI geht. Das alte Bild bleibt, bis du das neue nimmst.
-- **Bild löschen:** „🖼 Bild ändern“ → „🗑 Bild löschen“. Das Rezept bleibt, und das Bild kommt nicht von selbst zurück.
-- **Gruppenüberschriften der Zutaten** („Brühe & Fleisch“) stehen bündig mit der Liste und ragen nicht mehr links heraus.
-- **Einkaufsliste, während des Schreibens geändert:** Ein Eintrag, den du in diesen wenigen Sekunden abhakst oder umbenennst, steht danach nicht mehr noch einmal da. Eigene Zusätze an einem Eintrag von Fooodie („Ingwer (Bio)“) bleiben beim nächsten Füllen und Sortieren stehen; was ein Rezept braucht, bekommt dann einen eigenen Eintrag.
-- **Eingefügten Text importieren:** Ein Text mit Namen und klaren Überschriften („Zutaten“, „Zubereitung“) wird ganz ohne KI gelesen. Gibt eine KI eine unbrauchbare Antwort, wird die nächste eingerichtete gefragt, zuletzt die KI aus Home Assistant (etwa Google Gemini); am Rezept steht, welche es gelesen hat. Schafft es keine, öffnet „✍️ Selbst schreiben“ das Formular mit deinem Text. Die anderen KI-Helfer (Rezepte einordnen, Filter, Einkaufsliste, Übersetzung, Sprachsätze) gehen ebenfalls zur nächsten KI weiter.
-- **Allergien in den Schritten:** Was du nicht verträgst und nur in der Zubereitung steht („50 g Erdnüsse zerstoßen“), zählt jetzt auch: Der KI-Plan lässt das Gericht weg, der Plan warnt, und der Schritt ist im Rezept markiert. Werkzeuge wie „Teigschaber“ oder „Buttermesser“ zählen nicht.
-- **„Ist alle“ beim Einkaufen:** Was du unter der Vorschau der Einkaufsliste als „ist alle“ antippst, kommt jetzt auf die Liste. Bisher fehlte es dort, und die Markierung war weg. Was du abwählst, bleibt markiert und wird wieder angeboten.
-- **Brot auf der Liste:** Aus „2 Brot“ wird „2 Brote“ und nicht mehr „2 Stück“ und danach nur „2“, in jeder Listensprache. Brötchen bleiben Brötchen.
-- **Mehr Wörter bei Allergien:** Fische mit ihrem Namen (Heilbutt, Scholle, Seezunge, Barsch, Karpfen, Aal …), Nudeln nach ihrer Form (Penne, Fusilli, Farfalle …), Wraps und Tortillas, weitere Käsesorten (Topfen, Edamer, Comté, Taleggio …) und mehr werden jetzt erkannt, in allen sechs Sprachen. Alltagswörter, in denen nur die Buchstaben stecken, warnen nicht mehr („Lorbeerblätter“, „geraspelt“, „Genuss“).
-- **Allergien bei Gerichten und Fertigprodukten:** Zusammengesetzte Lebensmittel zählen jetzt für alles, was üblicherweise darin steckt: Spätzle und Knödel für Eier, Pfannkuchen und Mürbeteig für Gluten, Eier und Milch, Panade für Eier, Brühe für Sellerie, Schokolade für Milch und Soja. Auch Produkte und Gewürze, in denen ein Allergen oft steckt, zählen: Wurst und Currypulver für Sellerie und Senf, Fond und fertige Bratensoße für Sellerie, Kuvertüre für Milch und Soja, Currypaste für Krebstiere, Mole für Erdnüsse, Nüsse und Sesam, Gewürzgurken und BBQ-Soße für Senf. Im Zweifel warnt Fooodie, auch bei einem Produkt ohne dieses Allergen. **Fooodie kann trotzdem ein Allergen übersehen: Lies immer selbst die Packung. Wir übernehmen keine Verantwortung.**
-- **Zwischenüberschriften der Zutaten (nur App):** Nach dem Update schaut Fooodie noch einmal auf die Seiten importierter Rezepte, deren Zutaten noch keine Zwischenüberschriften haben („Für die Soße“) oder bei denen eine ältere Version sie in Großbuchstaben übernommen hat. Ergänzt werden nur Zwischenüberschriften, und nur, wenn jede Zutat noch wie auf der Seite ist; Mengen, Schritte, Titel und Bilder bleiben unberührt. Eine KI wird nicht gefragt. Das läuft langsam im Hintergrund, eine Seite je Website und Minute; eine nicht erreichbare Seite wird an höchstens drei Tagen versucht. Die alte Liste bleibt aufgehoben: „↩ Zutaten wie vorher“ im Rezept-Editor, bis du die Zutaten von Hand änderst. Zwischenüberschriften, die du in einer älteren Version von Hand gelöscht hast, können einmal wiederkommen.
-- **Stimmen, die nicht ankamen:** Konnte Fooodie eine Stimme beim Wischen nicht speichern (zum Beispiel auf einem noch nicht bestätigten Gerät), flog das Gericht trotzdem weg, und am Ende stand „Fertig – danke!“. Jetzt kommt das Gericht zurück, und der Grund bleibt stehen, bis die Stimme gespeichert ist oder du auf „Später“ tippst. Stimmen einer alten Dashboard-Karte, die noch eine frühere Adresse benutzte, wurden abgelehnt; sie werden jetzt wieder gespeichert.
-- **Bewerten im Rezept:** Die fünf Sterne stehen jetzt auch im geöffneten Rezept, daneben der Durchschnitt aller Bewertungen. Angezeigt wird deine letzte Bewertung; Antippen ändert sie, derselbe Stern noch einmal nimmt sie zurück. Bisher gab es die Sterne nur im Wochenplan und am Ende des Kochmodus.
+## 0.9.3.4 – eine Einkaufsliste, die deine Änderungen respektiert, mehr Allergie-Warnungen, aufgeräumte Einstellungen
+
+### Vor dem Update
+- **⚠ Zuerst ein Backup der App machen.** Die Datenbank wird beim Update umgebaut, und nur mit diesem Backup kommst du zu 0.9.3.3 zurück.
+- **⚠ AppArmor 3.0 oder neuer ist Voraussetzung.** Home Assistant OS bringt es mit; auf einem eigenen Linux haben es Debian ab 12 und Ubuntu ab 22.04, auf älteren Systemen startet die App möglicherweise nicht.
+
+### Das Wichtigste
+- **Die Einkaufsliste geht sorgsamer mit deinen Änderungen um:** Abgehaktes und Umbenanntes bleibt in aller Regel erhalten, auch während sie gerade geschrieben wird.
+- **Viel mehr Allergie-Warnungen.** Fooodie kann trotzdem etwas übersehen: Lies immer selbst die Packung.
+- **Stimmen gehen nicht mehr unbemerkt verloren.**
+- **Die Einstellungen sind aufgeräumt.**
+- **KI-Bilder zeigen, was wirklich im Gericht ist.**
+
+### Einkaufen
+- **Abgehakt heißt zuhause:** Haltbares merkt sich Fooodie 60 Tage, Frisches bis Sonntag, und lässt es auf der nächsten Liste weg, bis ein Gericht es verbraucht hat. Ein Tipp auf die Einkaufs-Erinnerung öffnet „Noch einzukaufen“ mit „Habe ich noch“ bei jeder Zutat.
+- **Deine Änderungen bleiben:** Was du beim Schreiben der Liste abhakst oder umbenennst, steht in aller Regel nicht noch einmal da, und eigene Zusätze an Einträgen von Fooodie, etwa „Ingwer (Bio)“, bleiben. Scheitert das Schreiben, steht nie weniger auf der Liste als vorher.
+- **„Ist alle“:** Was du unter der Vorschau antippst, kommt jetzt wirklich auf die Liste.
+- **Neu, standardmäßig aus – „Frisches kurz vorher“:** Fleisch, Fisch, Brot, Salat und Ähnliches kommen erst 1–4 Tage (wählbar) vor dem Kochen oder Vorbereiten auf die Liste.
+- **Neu, standardmäßig aus – „Tag komplett zuhause“:** Ein Knopf sagt, dass für einen Tag alles da ist.
+- **Genauer:** Jedes Gericht und jeder Gang wird einzeln gewählt, und selbst Gemachtes wie „400 ml Marinade“ bleibt von der Liste. Aus „2 Brot“ wird „2 Brote“.
+
+### Allergien
+- **Mehr erkannt, in allen sechs Sprachen:** Fisch-, Nudel- und Käsesorten, Gerichte, Fertigprodukte und Gewürze (etwa Wurst und Currypulver für Sellerie und Senf) sowie Zutaten, die nur in einem Schritt stehen. Im Zweifel warnt Fooodie, und wenn sich deine Allergien nicht lesen lassen, plant die KI nichts.
+- **⚠ Fooodie kann trotzdem ein Allergen übersehen: Lies immer selbst die Packung. Wir übernehmen keine Verantwortung.**
+
+### Rezepte und Bilder
+- **Sterne im Rezept:** Du kannst direkt im geöffneten Rezept bewerten und siehst den Durchschnitt aller Bewertungen.
+- **KI-Bilder:** Die Bild-KI erfährt die Hauptzutaten und die Art des Gerichts. Unter „🖼 Bild ändern“ gibt es „✨ Neues KI-Bild“, auch mit einem Wunsch, und „🗑 Bild löschen“.
+- **Text einfügen:** Ein Text mit Namen und klaren Überschriften wird ganz ohne KI gelesen. Versagt eine KI, wird die nächste eingerichtete gefragt.
+- **Fooodie ruft nach dem Update Rezeptseiten noch einmal ab (nur App):** Bei importierten Rezepten ohne Zwischenüberschriften („Für die Soße“) ergänzt es diese langsam im Hintergrund, Mengen, Schritte und Bilder bleiben unberührt. Mit „↩ Zutaten wie vorher“ im Rezept-Editor nimmst du es zurück.
+- **⚠ Gelöschte Zwischenüberschriften können dabei einmal wiederkommen,** wenn du sie in einer älteren Version von Hand entfernt hast.
+- **⚠ Rezeptseiten, die nur über IPv6 erreichbar sind,** lassen sich nicht mehr importieren.
+- **Rezepte-Seite und Suche:** Rezepte ohne Quelle oder mit Importfehler stehen wieder in der Liste. Einfache Wünsche wie „ohne Pilze“ klappen auf Deutsch und Englisch.
+
+### Planen und Kochen
+- **Stimmen:** Lässt sich eine Stimme beim Wischen nicht speichern, bleibt das Gericht stehen und du siehst den Grund, statt „Fertig – danke!“.
+- **Rechtzeitig vorbereiten:** In deutschen und englischen Rezepten erkennt Fooodie Schritte, die am Vortag oder früher beginnen, etwa Marinieren. Ist „Erinnerung zum Auftauen und Vorbereiten“ eingeschaltet, sagt sie abends Bescheid.
+- **Timer:** Der ⏱-Knopf ist jetzt im Kochmodus. Nicht erreichbare Lautsprecher werden ausgelassen und genannt.
+- **Vorrat:** „Gekocht“ zieht ein Gericht nur einmal ab, und fehlende Packungen werden aufgerundet.
+
+### Bedienung
+- **Einstellungen:** sechs Bereiche, eine Zeile pro Einstellung, Seltenes hinter „Weitere Einstellungen“.
+- **Schneller:** Der letzte Plan erscheint sofort, der neue gleich danach. Am Handy springt die Seite beim Öffnen eines Tages nicht mehr nach oben.
+- **Barrierefreiheit:** Dialoge funktionieren mit Tastatur und Screenreader.
+
+### Technik und Sicherheit
+- **Sicherheit:** Die Funde aus zwei Sicherheitsscans im Dezember 2026 sind behoben. Ein gespeicherter KI-Schlüssel geht nie an einen anderen Anbieter oder Server mit.
+- **Drucken:** Bricht die Antwort des Druckers ab, wird die Seite nicht doppelt geschickt. Ohne eingestellten Drucker kann nur ein Administrator danach suchen lassen.
+- **Stoppen:** Die App beendet sich selbst, wenn Home Assistant sie stoppt, und schließt eine laufende Änderung möglichst noch ab.
+- **Integration (HACS):** Ein gescheiterter Start wird sofort gemeldet und wiederholt. PDFs werden mit pypdf 7.4.2 gelesen, das eine Sicherheitslücke schließt.
 
 ## 0.9.3.3 – Kochtimer, die weiterlaufen und sich ansagen, neue Funktionen standardmäßig aus
 - **Eigene Timer:** Der ⏱-Knopf in der Leiste stellt eigene Timer – einmal, „alle 30 Minuten, 4-mal“ oder „täglich um 18:00, 3 Tage“ – und wer per Push erinnert wird (nur wer planen darf; ein Kiosk-Tablet nie). Schritt-Timer verstehen jetzt auch Minuten und Stunden auf Englisch, Französisch, Spanisch, Italienisch und Niederländisch sowie „1 Stunde 30 Minuten“.
