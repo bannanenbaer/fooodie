@@ -191,7 +191,8 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     adds_up = _kept(entity, "list_written").get("adds_up")               # (None: not known yet)
 
     def seen_adding():
-        return write.adds_up or (False if write.beside() else adds_up)
+        # (merging shows nothing on a list known to add up: its adds may just have got lost)
+        return write.adds_up or (False if write.beside() or (write.merges and adds_up is None) else adds_up)
 
     def left_by(entries):
         """What earlier writes left over with what this one would (one left over already keeps what was to become of it)."""
@@ -234,12 +235,13 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     # it keeps failing: both stay on the list – more, never less. The new list is written all the same, and the app keeps
     # its note of it (else the next try added the same meals again, Copilot): the old ones go later (tidy)
     twice = write.settle()
-    rest = _take_off(entity, write.ticked, others=bool(write.seen), own=own, stay={})        # (its other one is ticked off)
+    rest = dict(_take_off(entity, write.ticked, others=bool(write.seen), own=own, stay={}))        # (its other one is ticked off)
     rest |= _take_off(entity, {u: s for u, s in twice.items() if u not in write.ticked}, others=bool(write.seen), own=own,
                       stay=write.known())                                                    # (each has its other one)
     old_ones = write.outdated()
     rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), own=own, stay=write.holds)
-    _remember_left(entity, _left_entries(rest, write.holds, own) | wrong, waiting)
+    # (one whose other one is ticked off has none left on the list: it goes the next time)
+    _remember_left(entity, _left_entries(rest, write.holds, own) | {u: [s, None, False] for u, s in rest.items() if u in write.ticked} | wrong, waiting)
     with contextlib.suppress(sqlite3.Error):         # as noted above, now with what was tidied up
         # (own last: a list may put a new entry on it, it stays theirs)
         _store_written(entity, write.known() | own, list(own), seen_adding())
@@ -607,6 +609,7 @@ class _Write:
         self.entity = entity
         self.gone = set(gone)
         self.named: dict[str, set[str]] = {}                          # text -> its words, see _kin
+        self.kin: dict[str, dict[str, str]] = {}                      # text added -> the entries of its product before that
         self.before = {e["uid"]: e["summary"] for e in pending}       # the old entries
         self.seen = {e["uid"]: e["summary"] for e in everything}      # all entries at the last look
         self.own = self.seen.keys() - self.before.keys()              # someone's own (_own_words): not looked after here
@@ -616,12 +619,14 @@ class _Write:
         self.was: dict[str, str] = {}                                 # … and their text before this write
         self.open: list[str] = []                                     # added, but not found on the list yet
         self.adds_up = False                                          # the list was seen adding amounts up
+        self.merges = False                                           # … or leaving an entry of the same text and amount as it was
         self.twice: list[str] = []                                    # texts put on a second time to find that out
         self.ticked: dict[str, str] = {}                              # entries to go, as their other one is ticked off
         self.found_twice: list[str] = []                              # … whose second entry turned up
 
     def added(self, text):
         self.open.append(text)
+        self.kin[text] = self._kin(text)
         seen = self.seen
         uid = self._look(text)
         if not uid:
@@ -717,6 +722,7 @@ class _Write:
         for text in list(self.open) if late else []:         # not just shown late: put into an entry of the same name
             uid = next((u for u, s in now.items() if _key(s) == _key(text)), None)
             if uid:
+                self.merges = self.merges or bool(re.search(r"\d", text))
                 self.holds[uid] = now[uid]
                 self.open.remove(text)
         if self.twice and not late:                          # both of them may still turn up
@@ -805,7 +811,9 @@ class _Write:
     def unsure(self, text=None):
         """What was added and is not on the list so far, for _unsure (after take_back). text: one that is added next."""
         texts = self.open + [t for t in self.twice if t not in self.found_twice] + ([] if text is None else [text])
-        return [[t, self.adds_up, self._kin(t), int(time.time())] for t in texts]
+        # (as they were before it was added: the last look may show the sum already)
+        return [[t, self.adds_up, {u: (was if (was := self.kin.get(t, {}).get(u, s)) != s and (self.adds_up or _is_sum(was, t, s)) else s)
+                                   for u, s in self._kin(t).items()}, int(time.time())] for t in texts]
 
     def _kin(self, text):
         """The entries of the product of text at the last look (the others say nothing about it)."""
@@ -851,7 +859,7 @@ class _Write:
         doubles = self._doubles(now)
         if there is not None:            # a tick or new words on one of the two count for the other one here, too (review)
             twice = self.settle()
-            left = _take_off(self.entity, self.ticked, others=bool(self.seen), own=self.own, stay={})
+            left = dict(_take_off(self.entity, self.ticked, others=bool(self.seen), own=self.own, stay={}))
             every = now = self.seen | {u: s for u, s in twice.items() if u not in self.ticked or u in left}
         # edited by someone since: stays – a sum has not got its new text yet, so whoever wrote that one, it is theirs (Copilot)
         now = {u: s for u, s in now.items() if s == self.summed.get(u, self.holds.get(u))}
@@ -860,11 +868,14 @@ class _Write:
         if there is not None:
             for uid, text in back.items():
                 _rename(self.entity, uid, now[uid], text)
-            off = _take_off(self.entity, off, others=len(every) > len(off), own=self.own, stay=self.before)
+            # (the other one of a ticked entry was asked for above: left, it goes by that)
+            off = _take_off(self.entity, {u: s for u, s in off.items() if u not in left}, others=len(every) > len(off), own=self.own,
+                            stay=self.before) | left
         after = self._entries() if back else {}
         texts = now if after is None else after
         back = {u: text for u, text in back.items() if texts.get(u) == now[u]}
-        return _left_entries(off, self.before, self.own | self.gone) | {u: [now[u], text, False] for u, text in back.items()}
+        off_too = {u: [s, None, False] for u, s in off.items() if u in self.ticked}         # (none is left beside it)
+        return _left_entries(off, self.before, self.own | self.gone) | off_too | {u: [now[u], text, False] for u, text in back.items()}
 
 
 def _check_off_new(pending, added):
