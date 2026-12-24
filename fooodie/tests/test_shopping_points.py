@@ -254,6 +254,48 @@ class Rebuild(Base):
                 db.run("RELEASE here")
 
 
+class OnlySorted(Base):
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI"))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_no_amount_changes(self):
+        # Benno's automation sorts after every entry typed by hand: nothing is converted, rounded, shortened or lost
+        for entry in ("300 ml Sahne", "3 Kartoffeln", "800 g Zwiebeln", "10 g Pfeffer", "2 Äpfel (rote)", "Reis: 200 g + 2 Tassen",
+                      "Salz und Pfeffer", "Für die Party:", "## Party", "2-3 Möhren", "REWE Butter 250 g", "1/2 Gurke", "Geschenk für Oma", "2 kg mehl"):
+            with self.subTest(entry):
+                self.assertEqual(shopping.resort([entry])["items"], [entry])
+                self.assertEqual(shopping.resort(["Klopapier", entry, "2 Eier"])["items"].count(entry), 1)
+
+    def test_by_section_and_together_where_it_is_exact(self):
+        self.assertEqual(shopping.resort(["Hackfleisch: 500 g", "2 Äpfel", "Party:", "1 Apfel"])["items"], ["3 Äpfel", "Hackfleisch: 500 g", "Party:"])
+        for lines, now in ((["500 g Mehl", "Mehl: 1 kg"], ["Mehl: 1,5 kg"]), (["Milch", "Milch"], ["Milch"]),
+                           (["Milch", "2 l Milch"], None), (["2 Äpfel (rote)", "1 Apfel"], None), (["3 Kartoffeln", "2 Kartoffeln"], None),
+                           (["300 ml Sahne", "1 Becher Sahne"], None), (["1 Prise Zimt", "2 Prisen Zimt"], None),
+                           (["Salz und Pfeffer", "Salz"], None)):
+            with self.subTest(lines):
+                self.assertEqual(shopping.resort(lines)["items"], now or lines)
+                self.assertEqual(shopping.resort(lines, merge=False)["items"], lines)
+
+    def test_the_call_of_the_automation(self):
+        # through the route's function: also what is below its minimum comes along
+        db.run("INSERT INTO pantry VALUES ('butter',0,1)")
+        lists = []
+
+        def write(entity, items, written, fill):
+            lists.append((items(["3 Kartoffeln", "2 Eier", "300 ml Sahne"])["items"], fill))
+            return {"items": lists[-1][0], "days": [], "left_out": []}
+        with mock.patch.object(api.ha, "available", return_value=True), mock.patch.object(api, "_items", return_value="todo.x"), \
+                mock.patch.object(api.ha, "shopping_list_new", write):
+            self.assertEqual(api.shopping_fill(only_sort=True, days=7, new=True)["entries"], 4)
+        items, fill = lists[0]
+        self.assertFalse(fill)
+        self.assertEqual({"3 Kartoffeln", "2 Eier", "300 ml Sahne"} - set(items), set())
+        self.assertTrue([x for x in items if "Butter" in x])
+
+
 class Merged(Base):
     def setUp(self):
         super().setUp()

@@ -223,11 +223,15 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
         raise plan.Error(_('No shopping list set (app option shopping_list).'))
     days = 0 if only_sort else int(days or runtime.get("FOOODIE_DAYS", "7"))
     entity = _items()
-    compute = shopping.new_compute if new and not only_sort else shopping.compute
+
+    def compute(pending):
+        if only_sort:                 # (the shared Einkaufsliste only gets entries added: one for two would be more)
+            return shopping.resort(pending, merge=entity != ha.EINKAUFSLISTE)
+        return (shopping.new_compute if new else shopping.compute)(pending, start=start, days=days, classify=classify, days_choice=days_choice)
     rel = shopping.Release()              # fresh things held back for a meal near now: their rows go once they are on it
     with shopping.deferred():             # taken over only once the whole list is written (Codex 3)
         new = ha.shopping_list_new(entity, lambda pending: (lambda r: rel.take(r, r.get("release", [])))(
-            compute(pending, start=start, days=days, classify=classify, days_choice=days_choice)), written=rel.written, fill=not only_sort)
+            compute(pending)), written=rel.written, fill=not only_sort)
         rel.finish()
     return {"ok": True, "entries": len(new["items"]), "days": new["days"], "left_out": new["left_out"]}
 

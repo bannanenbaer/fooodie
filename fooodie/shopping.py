@@ -9,6 +9,7 @@ import datetime as dt
 import json
 import math
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -626,6 +627,53 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
     return {"items": [e["text"] for e in is_sorted], "sections": groups, "descriptions": descriptions}
 
 
+def _words_of(text):
+    return set(re.findall(r"\w+", str(text).casefold()))
+
+
+def _one_line(lines):
+    """Entries of one product as one, if that says exactly the same (“1 Apfel”, “2 Äpfel”: “3 Äpfel”), else None: other
+    units, words of someone's own (“2 Äpfel (rote)”) or an amount the list would round are left as they are."""
+    if len({t.strip().casefold() for t in lines}) == 1 and all(x["amount"] is None for x in _entry(lines[0])):
+        return lines[0]                  # “Milch” twice
+    parts = [_entry(t) for t in lines]
+    if any(len(p) != 1 or p[0]["amount"] is None or p[0]["unit"] != parts[0][0]["unit"] for p in parts) or any(
+            _words_of(t) - _words_of(ingredients.summarize(p)[0]["text"]) for t, p in zip(lines, parts, strict=True)):
+        return None
+    text = ingredients.summarize([p[0] for p in parts])[0]["text"]
+    now, total = _entry(text), sum(p[0]["amount"] for p in parts)
+    same = len(now) == 1 and now[0]["unit"] == parts[0][0]["unit"] and now[0]["amount"] is not None
+    return text if same and abs(now[0]["amount"] - total) < 1e-6 * max(total, 1) else None
+
+
+def resort(pending, merge=True):
+    """Only sort the open entries by supermarket section; what is below its minimum or run out is added. No amount
+    changes: every entry keeps its own text, several of one product become one only where nothing is converted or
+    rounded (merge). -> like compute()"""
+    of: dict[str, list[str]] = {}        # product -> its entries
+    rest, parts = [], []
+    for t in pending:
+        found = _entry(t)
+        parts += [dict(x, present=True) for x in found]
+        if found:                        # “Salz und Pfeffer” stands where the salt is
+            of.setdefault(found[0]["name"], []).append(t)
+        else:
+            rest.append(t)               # “## Party” is no product
+    present = {x["name"] for x in parts}
+    res = _finish(parts)
+    items: list[str] = []
+    for g in res["sections"]:
+        post = []
+        for p in g["post"]:
+            lines = of.get(p["name"], [])
+            one = _one_line(lines) if merge and len(lines) > 1 else None
+            texts = [one] if one else lines if p["name"] in present else [p["text"]]
+            post += [dict(p, text=t) for t in texts]
+        g["post"], g["entries"] = post, [p["text"] for p in post]
+        items += g["entries"]
+    return dict(res, items=items + rest, days=[], left_out=[])
+
+
 def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     """Rebuild the list: entries that come from the chosen meals of the period (no choice: all of them) are computed again
     (with “for …”), entries added by hand (matching no ingredient of these recipes) stay. Meals taken over that are not
@@ -708,7 +756,7 @@ def _sums(parts):
 def _that_fits(others, gone, had):
     """Of what the other meals need (others) as much as the entries taken off (gone) held beside the share of the meals
     computed again (had: as they were taken over, so a new meal takes nobody's share): the rest was unticked when the
-    list was made. What does not fit whole is put back in part. An entry in several units (“1 kg + 2 Dosen”) sets no
+    list was made. What does not fit whole is put back in part. An entry with a “+” that is not read apart sets no
     limit. In doubt rather too much: missing things are worse."""
     mixed = {x["name"] for x in gone if " + " in x["original"]}
     entries, own, need = (_sums(p) for p in (gone, had, others))
