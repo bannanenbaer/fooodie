@@ -370,7 +370,8 @@ class Jars(unittest.TestCase):
                       ["200 g olives (from a jar in oil)", "50 ml brine from the olives"],
                       *[["1 jar olives (%s)" % note, "50 ml brine from the olives"] for note in (
                           "in oil or capers", "with garlic or peppers in oil", "green or black olives in oil", "or in oil",
-                          "or in oil with peppers", "or without peppers, in oil", "or capers; both in oil",
+                          "or in oil with peppers", "or whole and pitted, in oil", "or garlic and onions, in oil", "oder klein wie Kapern, in Öl",
+                          "or plain and no peppers, in oil", "or without peppers, in oil", "or capers; both in oil",
                           "pitted or whole olives, no brine", "mit Mandeln oder Paprika gefüllt, in Olivenöl")],
                       ["250 g Hummus (aus Olivenöl und Kichererbsen aus der Dose)", "100 ml Aquafaba"],
                       ["250 g Hummus aus Kichererbsen (aus Wasser und 1 Glas Tahin)", "100 ml Aquafaba"],
@@ -388,7 +389,9 @@ class Jars(unittest.TestCase):
                             ("1 Glas Gurken; abgetropft", "3 EL Einlegeflüssigkeit"), ("Gurken (aus dem Glas)", "2 EL Gurkenwasser"),
                             ("200 g olives (from a jar in brine)", "50 ml brine from the olives"),
                             ("200 g Oliven (aus dem Glas in Salzlake)", "3 EL Einlegeflüssigkeit"),
-                            ("1 jar pickles (or capers in oil)", "50 ml brine from the pickles"),
+                            *[("1 jar pickles (%s)" % note, "50 ml brine from the pickles") for note in (
+                                "or capers in oil", "or pitted black olives in oil", "oder entsteinte schwarze griechische Oliven in Öl",
+                                "alternativ: sun-dried black olives in oil")],
                             ("1 Dose Kichererbsen", "100 ml Kichererbsenwasser/Aquafaba"),
                             ("1 Dose Kichererbsen", "100 ml Kichererbsenwasser (Aquafaba)")):
             with self.subTest(liquid, jar=jar):
