@@ -248,6 +248,10 @@ class Dishes(unittest.TestCase):
                      "le fond de la casserole", "Mettre au fond d'une petite poêle", "Une casserole à fond épais"):
             self.assertFalse(celery.in_step(step), step)
         self.assertTrue(allergens.GROUPS["milk"].in_step("Beurrez le fond et les bords"))
+        for key, step, hit in (("sulphites", "Con 50 g pasas.", True), ("sulphites", "Lo pasas por el colador", False), ("gluten", "Servir con 2 pide", True),
+                               ("gluten", "Jedes Stück Kuchen mit Sahne servieren.", False), ("gluten", "Mit einem Stück Kuchen servieren.", True),
+                               ("milk", "Add 200 g cake flour", False), ("gluten", "Add 200 g cake flour", True)):
+            self.assertEqual(bool(allergens.GROUPS[key].in_step(step)), hit, step)
         for step in ("Mouiller avec un fond de moules.", "Déposer la farce au fond de la moule.", "Mettre le beurre au fond d'une moule.",
                      "Déposer le beurre au fond de chaque moule.", "Filtrer les fonds des moules et les ajouter à la sauce."):
             self.assertTrue(allergens.GROUPS["molluscs"].in_step(step), step)
