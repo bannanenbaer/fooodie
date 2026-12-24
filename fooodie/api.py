@@ -1079,8 +1079,8 @@ def _step_origins(before, now):
 def _step_images_follow(rid, before, now, versions):
     """Each step picture goes along with its step (they are kept by the step's number); the picture of a step that is gone
     goes. versions: recipes.step_images as before. -> (the new list, the files to write, the same files as they are now, whether
-    they must lie on the VM), each file with its bytes as stored. Unavailable while the share is away: a picture not to be
-    read now is not gone. Inside recipe_import.PICTURES, and before the database is written: nobody waits for the share."""
+    they must lie on the VM), each file with its bytes as stored. Unavailable while the picture of a step that stays
+    cannot be read: it is not gone. Inside recipe_import.PICTURES, and before the database is written: nobody waits for the share."""
     has = [o if o is not None and o < len(versions) and versions[o] else None for o in _step_origins(before, now)]
     if all(o is None or o == i for i, o in enumerate(has)):            # none moved
         return [versions[o] if o is not None else None for o in has], [], [], False
