@@ -27,10 +27,11 @@ def _file(language):
 
 
 def latest(language=None):
-    """The first numbered version in the changelog -> {version, title, items, language}; items are short Markdown
-    (only **bold** and `code`). "## Unreleased" and other headings without a version number are skipped."""
+    """The first numbered version in the changelog -> {version, title, items, groups, language}; items are short Markdown
+    (only **bold** and `code`), groups the same ones under their headings (“### …”; before the
+    first one: ""). "## Unreleased" and other headings without a version number are skipped."""
     path, used = _file(language)
-    out = {"version": None, "title": "", "items": [], "language": used}
+    out = {"version": None, "title": "", "items": [], "groups": [], "language": used}
     try:
         with open(path, encoding="utf-8") as f:
             lines = f.read().splitlines()
@@ -48,8 +49,15 @@ def latest(language=None):
             continue
         if not inside or not line.strip():
             continue
-        if line.startswith("- "):
+        if line.startswith("### "):
+            out["groups"].append({"title": line[4:].strip(), "items": []})
+        elif line.startswith("- "):
+            if not out["groups"]:
+                out["groups"].append({"title": "", "items": []})
             out["items"].append(line[2:].strip())
-        elif out["items"] and line.startswith(" "):
-            out["items"][-1] += " " + line.strip()          # continuation line of the same item
+            out["groups"][-1]["items"].append(out["items"][-1])
+        elif line.startswith(" ") and out["groups"] and out["groups"][-1]["items"]:
+            out["items"][-1] += " " + line.strip()          # continuation line of the same item (none right below a heading)
+            out["groups"][-1]["items"][-1] = out["items"][-1]
+    out["groups"] = [g for g in out["groups"] if g["items"]]
     return out

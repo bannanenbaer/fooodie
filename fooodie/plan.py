@@ -301,6 +301,10 @@ def poll_create(who, start, days, only=None):
     check_who(who)
     s = _date(start) if start else today()
     e = s + dt.timedelta(days=days_limit(days) - 1)
+    if e < today():               # nobody would see a card, but the open vote would be gone
+        raise Error(_('This period is over – there is nothing left to vote on.'))
+    if (s - today()).days > MAX_DAYS:
+        raise Error(_('Date is too far away.'))
     n = db.one("SELECT COUNT(*) n FROM suggestions WHERE date BETWEEN ? AND ?", iso(s), iso(e))["n"]
     if not n:
         raise Error(_('Nothing is planned in this period yet – add dishes first.'))
@@ -1048,8 +1052,8 @@ def allergy_entries():
         except sqlite3.Error:          # not even that readable (locked, disk): could be there – rather nothing
             stored = True
         if stored:
-            raise Error(_("Allergies cannot be read right now – nothing is planned. If this lasts, please enter them "
-                          "again.")) from e
+            raise Error(_("Allergies cannot be read right now – nothing is planned. If this lasts, put the key file back, or "
+                          "remove the entries shown as “not readable” under Allergies and enter them again.")) from e
         return []
 
 
@@ -1075,6 +1079,9 @@ def overview(start=None, days=7, who=None):
             v["stars"] = stars.get(v["recipe_id"])
             if entries:      # only yes/no – the plan does not reveal who is affected
                 v["fits_not"] = bool(preferences.hits(db.recipe(v["recipe_id"]), entries)["allergy"])
+        for c in t["courses"] if entries else ():        # a starter or a dessert, by its recipe or its name
+            recipe = db.recipe(c["recipe_id"]) if c["recipe_id"] else {"ingredients": [c["text"]]}
+            c["fits_not"] = bool(preferences.hits(recipe, entries)["allergy"])
         if who and _date(d) <= today():
             t["my_stars"] = preferences.my_at(who, d)
         if (not t["suggestions"] or t["status"] == "rejected") and d in recipe_search.running:
@@ -1087,5 +1094,6 @@ def overview(start=None, days=7, who=None):
     if unknown:
         hints.insert(0, {"days": [], "kind": "allergy",       # shown open, in the small card too
                          "text": _("Allergies cannot be checked right now – the plan may hold a dish someone must not "
-                                   "eat. If this lasts, please enter them again.")})
+                                   "eat. If this lasts, put the key file back, or remove the entries shown as “not readable” "
+                                   "under Allergies and enter them again.")})
     return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins()}

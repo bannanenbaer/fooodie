@@ -209,7 +209,7 @@ class HotDogBuns(unittest.TestCase):
     def test_one_piece_and_no_amount_are_written_well(self):
         self.assertEqual(set(items("1 Hot Dog Brötchen")), {"1 Hotdogbrötchen"})
         self.assertEqual(set(items("Hot Dog Brötchen")), {"Hotdogbrötchen"})
-        self.assertEqual(set(items("2 Pck. Hot Dog Brötchen")), {"2 Packung Hotdogbrötchen"})
+        self.assertEqual(set(items("2 Pck. Hot Dog Brötchen")), {"2 Packungen Hotdogbrötchen"})
 
     def test_other_list_languages(self):
         for language, lines, text in (("en", ("4 hot dog buns", "1 hotdog bun", "1 hot-dog bun"), "6 hot dog buns"),

@@ -200,7 +200,7 @@ class ServerNotAnswering(unittest.TestCase):
   a._mem("view", "recipes"); await due();
   refuse = null;
   answer.ok({ view: "week", sorting: "new" }); await load; await due();
-  console.log(JSON.stringify({ now: window.__fooodieRemembered, last: sent.pop() }));
+  console.log(JSON.stringify({ now: window.__fooodieRemembered, last: (({ name, value }) => ({ name, value }))(sent.pop()) }));
 })();''')
         self.assertEqual(r, {"now": {"view": "recipes", "sorting": "new"}, "last": {"name": "view", "value": "recipes"}})
 

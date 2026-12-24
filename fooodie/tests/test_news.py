@@ -59,10 +59,18 @@ class Latest(unittest.TestCase):
 
     def test_skips_unreleased_and_joins_continuation_lines(self):
         self.assertEqual(self.latest("en"), {"version": "1.2.0", "title": "big one", "language": "en",
-                                             "items": ["**New:** first continued", "second `code`"]})
+                                             "items": ["**New:** first continued", "second `code`"],
+                                             "groups": [{"title": "", "items": ["**New:** first continued", "second `code`"]}]})
 
     def test_language_file_without_title(self):
-        self.assertEqual(self.latest("de"), {"version": "1.2.0", "title": "", "language": "de", "items": ["erstes"]})
+        self.assertEqual(self.latest("de"), {"version": "1.2.0", "title": "", "language": "de", "items": ["erstes"],
+                                             "groups": [{"title": "", "items": ["erstes"]}]})
+
+    def test_headings_become_groups(self):
+        with open(os.path.join(self.d, "changelog", "fr.md"), "w", encoding="utf-8") as f:
+            f.write("## 1.2.0\n### Vide\n### Liste\n  perdu\n- un\n  suite\n- deux\n### Plan\n  seul\n- trois\n")
+        n = self.latest("fr")
+        self.assertEqual(n["groups"], [{"title": "Liste", "items": ["un suite", "deux"]}, {"title": "Plan", "items": ["trois"]}])
 
     def test_unknown_or_odd_language_falls_back_to_english(self):
         for language in ("pt", None, "", "../x", "DE"):
@@ -71,7 +79,7 @@ class Latest(unittest.TestCase):
 
     def test_missing_file(self):
         with mock.patch.object(news, "HERE", os.path.join(self.d, "nothing")):
-            self.assertEqual(news.latest("en"), {"version": None, "title": "", "items": [], "language": "en"})
+            self.assertEqual(news.latest("en"), {"version": None, "title": "", "items": [], "groups": [], "language": "en"})
 
 
 if __name__ == "__main__":

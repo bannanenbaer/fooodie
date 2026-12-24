@@ -35,9 +35,9 @@ class Providers(unittest.TestCase):
 
     def test_the_form_shows_ai_images_in_force(self):
         with mock.patch("ha.available", return_value=False), mock.patch("ha_users.people", return_value=[]):
-            with mock.patch.dict(os.environ, {"AI_IMAGES": "auto"}):        # set only in the app's environment
-                self.assertEqual(settings.form()["values"]["ai_images"], "auto")
             settings.current["ai_images"] = "off"
+            with mock.patch.dict(os.environ, {"AI_IMAGES": "auto"}):        # in the app's environment: that one, not the stored
+                self.assertEqual(settings.form()["values"]["ai_images"], "auto")
             with mock.patch.dict(os.environ, {"AI_IMAGES": ""}):            # not in the environment: the stored one
                 self.assertEqual(settings.form()["values"]["ai_images"], "off")
 

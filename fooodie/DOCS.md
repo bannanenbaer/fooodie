@@ -21,7 +21,8 @@ never go to an AI. The common allergens – the 14 EU allergens (Regulation (EU)
 Canadian lists – also match their typical ingredients in all six languages, e.g. “shellfish” → shrimp, Garnelen, moules.
 The automatic (AI) plan never picks a dish with an allergy. Anyone can still suggest such a dish by hand – it then shows
 an allergy warning in the plan, and the ingredients (or the step naming it) are highlighted in the recipe. If stored allergies cannot be read
-(e.g. the key was lost with a restore), the AI plans nothing and the plan shows a hint – enter the allergies again.
+(e.g. the key was lost with a restore), the AI plans nothing and the plan shows a hint – put the key file (`preferences.key2`) back,
+or remove the entries shown as “not readable” under “🥜 My allergies & preferences” and enter them again.
 
 > **Note:** Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made
 > products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept
@@ -94,6 +95,16 @@ Ingress and never needs an update. The Fooodie sidebar entry must be visible to 
 (`rest_command.fooodie_get` / `fooodie_post`, see the [README on GitHub](https://github.com/bannanenbaer/fooodie#dashboard-card-and-voice-assistant)):
 such a card needs an API key in `fooodie_get` (e.g. a “Read only” key) and then shows the plan; voting and planning go
 through the sidebar. The voice assistant always needs `fooodie_post`.
+
+**Cooking mode as an event:** when cooking mode opens and closes, the card sends the browser event `fooodie-cooking` on
+the page (`window`), with `detail.active` (`true`/`false`) and `detail.recipe_id` – for a script on a wall tablet that hides
+its bars or keeps its screen on meanwhile. Opened from the sidebar, Fooodie runs in a frame: there the event is sent on the
+surrounding Home Assistant page (`window.parent`), too, so a script on that page hears it – as long as both have the same
+address (origin), as with Ingress. Leaving or reloading the page closes it as well. The closing event cannot be guaranteed,
+though: a browser that is killed, crashes or discards the tab in the background sends nothing, and a script on the page is gone
+with it. A script that changes something outside the page (a kiosk app's bars, the tablet's screen setting) should therefore
+reset it whenever the page loads and, if possible, set a generous time limit on the device itself. The event is not repeated
+while cooking mode stays open.
 
 Device keys are retired: dashboard cards no longer confirm their device, the app removes all device keys of earlier
 versions when it starts, and the card deletes its stored key from the browser.

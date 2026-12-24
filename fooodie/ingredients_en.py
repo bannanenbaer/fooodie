@@ -8,6 +8,7 @@ Each English entry copies shop section, pack size, piece weight etc. from the Ge
 English key and plural, so an English recipe gives English shopping-list lines (“2 onions”, “1 can chopped tomatoes”).
 English words only match as whole words (no compound-word matching: “pineapple” is not “apple”).
 """
+import re
 
 # (German catalog key, English words – first one is the key, plural for display or None, extra attributes)
 ENTRIES = [
@@ -129,7 +130,12 @@ SYNONYMS = {"cilantro": "coriander", "courgette": "zucchini", "courgettes": "zuc
             "bouillon cubes": "stock cube", "beef bouillon cube": "stock cube", "beef bouillon cubes": "stock cube",
             "chicken bouillon cube": "stock cube", "chicken bouillon cubes": "stock cube", "beef stock cube": "stock cube",
             "beef stock cubes": "stock cube", "chicken stock cube": "stock cube", "chicken stock cubes": "stock cube",
-            "vegetable stock cube": "stock cube", "vegetable stock cubes": "stock cube", "stock cubes": "stock cube"}
+            "vegetable stock cube": "stock cube", "vegetable stock cubes": "stock cube", "stock cubes": "stock cube",
+            "loaf": "bread", "loaves": "bread"}
+
+# a loaf of something else is no bread (“1 meat loaf”, “2 nut loaves”)
+OTHER_LOAF = re.compile(r"\b(?:meat|ham|beef|pork|veal|lamb|turkey|chicken|liver|fish|salmon|tuna|spam|pâté|pate|nut|lentil|bean|chickpea|vegetable|veggie|"
+                        r"vegan|vegetarian|tofu|cheese|mushroom)[ -]loa(?:f|ves)\b", re.I)
 
 
 def plural(word):
@@ -137,6 +143,8 @@ def plural(word):
     w = word.rstrip()
     if not w or w.lower().endswith("s"):
         return w
+    if w.lower().endswith("loaf"):
+        return w[:-1] + "ves"
     if w[-1:].lower() == "y" and w[-2:-1].lower() not in "aeiou":
         return w[:-1] + "ies"
     if w.lower().endswith(("x", "ch", "sh")) or w.lower().endswith(("tomato", "potato")):

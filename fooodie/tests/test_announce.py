@@ -63,7 +63,7 @@ class Announce(unittest.TestCase):
     def test_speaker_volume_is_set_back(self):
         self.states["media_player.kitchen"] = {"state": "playing", "attributes": {"volume_level": 0.2}}
         clock = iter([0, 0, 1, 1, 100])                  # starts at once, plays once, then the time is up
-        announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=lambda s: None, clock=lambda: next(clock))
+        self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=lambda s: None, clock=lambda: next(clock)), True)
         self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak", "volume_set"])
         self.assertEqual(self.calls[0][2]["volume_level"], 0.6)
         self.assertEqual(self.calls[1][2], {"entity_id": "tts.google", "media_player_entity_id": "media_player.kitchen", "message": "Pasta"})
@@ -130,8 +130,8 @@ class Announce(unittest.TestCase):
 
     def test_a_speaker_home_assistant_cannot_reach_is_left_alone(self):
         self.states["media_player.ipad"] = {"state": "unavailable", "attributes": {"volume_level": 0.2}}
-        announce.speak("media_player.ipad", 0.6, "Pasta", "tts.google", sleep=lambda s: None)
-        announce.speak("media_player.gone", 0.6, "Pasta", "tts.google", sleep=lambda s: None)   # not there at all
+        self.assertIs(announce.speak("media_player.ipad", 0.6, "Pasta", "tts.google", sleep=lambda s: None), False)
+        self.assertIs(announce.speak("media_player.gone", 0.6, "Pasta", "tts.google", sleep=lambda s: None), False)   # not there at all
         self.assertEqual(self.calls, [])                                     # no volume set, nothing spoken
 
     def test_two_timers_on_one_speaker_queue_up(self):
@@ -157,7 +157,7 @@ class Announce(unittest.TestCase):
 
     def test_no_engine_nothing_is_said(self):
         with mock.patch("ha.call", return_value=[]):
-            announce.speak("media_player.kitchen", 0.5, "Pasta", sleep=lambda s: None)
+            self.assertIs(announce.speak("media_player.kitchen", 0.5, "Pasta", sleep=lambda s: None), False)
         self.assertEqual(self.calls, [])
 
     def test_a_speaker_without_volume_control_still_speaks(self):

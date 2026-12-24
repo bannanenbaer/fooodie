@@ -359,7 +359,7 @@ def _form():
         if k.startswith("retailer") and not retailers.offered():   # only where a retailer serves (for now Germany)
             continue
         if k == "retailers":                     # every retailer with its state (installed, signed in …)
-            found = retailers.status({x: value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
+            found = retailers.status({x: value(x) for x in ("retailers", "retailer_todo", "retailer_script")}, ask=_ha_get)
             f["classify"] = [[r["id"], r["name"]] for r in found]
             f["retailers"] = found
         if k == "shopping_list":
