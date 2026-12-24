@@ -660,10 +660,13 @@ function legacyCardConfig(c) {
   if (LEGACY_SIZES[res.size]) res.size = LEGACY_SIZES[res.size];
   return res;
 }
+// the view remembered on the server or in this browser: older cards stored German names, anything unknown is the week
+const VIEWS = { week: "week", recipes: "recipes", pantry: "pantry", woche: "week", rezepte: "recipes", vorrat: "pantry" };
+const viewName = (v) => (Object.prototype.hasOwnProperty.call(VIEWS, v) ? VIEWS[v] : "week");
 (function legacyStorage() {
   const names = { sprache: "language", tage: "days", ansicht: "view", sortierung: "sorting", kochbilder: "cook_images",
     kochquer: "cook_landscape", portionen: "servings", filter_rezepte: "filter_recipes" };
-  const values = { view: { woche: "week", liste: "list", kalender: "calendar" }, sorting: { lange: "long", oft: "often", neu: "new" } };
+  const values = { view: { woche: "week", rezepte: "recipes", vorrat: "pantry" }, sorting: { lange: "long", oft: "often", neu: "new" } };
   try {
     for (const [old, name] of Object.entries(names)) {
       const v = localStorage.getItem("essen_" + old);
@@ -825,7 +828,7 @@ class AppleFooodieCard extends HTMLElement {
     this._images = window.__fooodieImages = window.__fooodieImages || {};
     this._rcache = this._rcache || {};
     this._pending = this._pending || null;
-    if (this._view === undefined && ["week", "large"].includes(this._c.size)) this._view = this._remembered("view", "week");
+    if (this._view === undefined && ["week", "large"].includes(this._c.size)) this._view = viewName(this._remembered("view", "week"));
     if (this._rsort === undefined) this._rsort = this._remembered("sorting", "az");
     this._render();
   }
@@ -838,7 +841,9 @@ class AppleFooodieCard extends HTMLElement {
       // the TV view follows the planning round (sensor.fooodie_round) – immediately, without asking
       const st = h.states && h.states["sensor.fooodie_round"];
       const a = (st && st.attributes) || {};
-      if (a.state !== this._tvState) {
+      // the first load never waits for the sensor: it may be missing (no planning round yet, sensors switched off)
+      if (!this._tvLoaded || a.state !== this._tvState) {
+        this._tvLoaded = true;
         const newLoad = a.start !== this._start || a.days !== this._tvDays || this._tvState === undefined || (a.state || 0) > (this._tvState || 0);
         this._tvState = a.state; this._round = a; this._start = a.start || null; this._tvDays = a.days || null;
         if (newLoad) { this._ts = 0; this._load(); } else this._render();
@@ -1217,6 +1222,7 @@ class AppleFooodieCard extends HTMLElement {
           const v = localStorage.getItem("fooodie_" + n);
           if (v !== null) {
             s[n] = JSON.parse(v);
+            if (n === "view") s[n] = viewName(s[n]);
             if (n === "servings") s[n] = AppleFooodieCard.servingsKept(s[n], null, 0, 0, AppleFooodieCard.servingsOpen());    // a big old map: small enough to keep
             this._memSave(n, s[n], 0);
           }
@@ -1252,7 +1258,8 @@ class AppleFooodieCard extends HTMLElement {
       this._trLoad();                  // its texts are not loaded yet (only the shown language is): fetch them, then switch
     }
     if (s.sorting && s.sorting !== this._rsort) { this._rsort = s.sorting; fresh = true; }
-    if (s.view && this._view !== undefined && s.view !== this._view && !this._levelOpen()) { this._view = s.view; fresh = true; }
+    const view = s.view && viewName(s.view);
+    if (view && this._view !== undefined && view !== this._view && !this._levelOpen()) { this._view = view; fresh = true; }
     if (s.servings) this._servings = s.servings;
     // the design of THIS person (also chosen on another device); none yet: the default – never the value another person
     // left in this browser
@@ -2201,7 +2208,8 @@ class AppleFooodieCard extends HTMLElement {
     if (scan) header.append(scan);
     if (!this._c.direct) header.append(this._button(T("Open ›"), () => this._sidebar(), "button"));
     k.append(header);
-    const rowEl = this._el("div", "calendar");
+    const rowEl = this._el("div", "calendar" + (this._plan.days.length === 7 ? " seven" : ""));
+    rowEl.lang = FOOODIE_LANGUAGE;            // the browser hyphenates long names by the rules of this language
     const today = this._iso(new Date());
     for (const t of this._plan.days) {
       const d = new Date(t.date + "T12:00");
@@ -3297,6 +3305,23 @@ class AppleFooodieCard extends HTMLElement {
     this._cookGone = (this._cookGone || 0) + 1;      // also for a start from the plan, which has no run of its own yet
     this._cookCleanup?.();
   }
+  // for anything around the card (a wall tablet that hides its bars, another card): “fooodie-cooking” on the window when
+  // cooking mode opens and closes; also on the page around the frame Home Assistant shows Fooodie in
+  _cookSay(active, recipe_id) {
+    const all = [window];
+    try { if (window.parent && window.parent !== window && window.parent.document) all.push(window.parent); } catch (e) { /* other origin */ }
+    for (const w of all) w.dispatchEvent(new CustomEvent("fooodie-cooking", { detail: { active, recipe_id } }));
+  }
+  // cooking mode is open -> a function for its end (called twice: said once). A page that goes – Home Assistant takes the
+  // frame of the sidebar entry away, a reload – says so, too; one the browser brings back is open again.
+  _cookOpened(recipe_id) {
+    let on = false;
+    const say = (active) => { if (on !== active) { on = active; this._cookSay(active, recipe_id); } };
+    const hide = () => say(false), show = (e) => { if (e.persisted) say(true); };
+    window.addEventListener("pagehide", hide); window.addEventListener("pageshow", show);
+    say(true);
+    return () => { window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", show); say(false); };
+  }
   // from: the control that started it, taken before anything is loaded (Tab pressed while waiting does not change it)
   async _cooking_mode(r0, date, from = this.shadowRoot.activeElement) {
     this._cookCleanup?.();
@@ -3331,6 +3356,7 @@ class AppleFooodieCard extends HTMLElement {
     const previous = roots.map((w) => w.style.overflow);
     roots.forEach((w) => { w.style.overflow = "hidden"; });
     const end_date = () => {
+      closed();
       clearInterval(clock); clearInterval(syncClock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
       silence();
       if (audio) audio.close().catch(() => { /* already closed */ });
@@ -3352,6 +3378,7 @@ class AppleFooodieCard extends HTMLElement {
       if (keys && back && back.isConnected && back.getClientRects().length) back.focus({ preventScroll: true });
     };
     this._cookCleanup = end_date;
+    const closed = this._cookOpened(r.id);
     const keyBtn = (ev) => {
       const target = (ev.composedPath && ev.composedPath()[0]) || ev.target;
       if (target && /^(TEXTAREA|INPUT)$/.test(target.tagName)) return;      // do not page while typing a note
@@ -7260,6 +7287,8 @@ li.i-group:first-child { margin-top:0; }
 .bm-link { cursor:grab; }
 .bm-code { font-family: ui-monospace, Consolas, monospace; font-size:11px; }
 .calendar { display:grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap:10px; }
+@supports (container-type: inline-size) { .calendar.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); } }   /* (else it could not get narrow) */
+.calendar .kname { -webkit-hyphens:auto; hyphens:auto; overflow-wrap:anywhere; }
 .c-day { position:relative; display:flex; flex-direction:column; gap:6px; padding:8px; border-radius:18px;
   background-color: var(--ef-glass); background-image: var(--ef-sheen); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss);
   transition: transform .15s, background-color .2s; min-width:0; }
@@ -7945,6 +7974,17 @@ select option { color: var(--ef-text); background: var(--card-background-color, 
 @media (max-width: 520px) { .tool .wk, .tool .wk.round { width:36px; height:36px; } }
 /* a narrow card on a wide screen (e.g. one dashboard column): the bar follows the card's own width, as on a phone */
 .card { container-type:inline-size; }
+/* seven days: never 6 + 1. Narrow: today over the whole width, below it 3 + 3 (480 px inside is a card of about 520) */
+@container (max-width: 760px) { .calendar.seven { gap:6px; } .calendar.seven .c-day { padding:5px; border-radius:14px; } .calendar.seven .kname { font-size:12px; } }
+/* the date below the weekday, for every day alike: the pictures stay in one row, the sign on them */
+@container (min-width: 480.1px) and (max-width: 640px) {
+  .calendar.seven .c-day-head { flex-direction:column; align-items:flex-start; gap:0; } .calendar.seven .c-status { top:48px; right:8px; }
+}
+@container (max-width: 480px) {
+  .calendar.seven { grid-template-columns: repeat(3, minmax(0, 1fr)); gap:8px; }
+  .calendar.seven .c-day { padding:8px; } .calendar.seven .kname { font-size:13px; }
+  .calendar.seven .c-day:first-child { grid-column: 1 / -1; } .calendar.seven .c-day:first-child .c-image { aspect-ratio: 16/7; }
+}
 @container (max-width: 640px) { .wk span:not(.ik):not(.gsel-label) { display:none; } .wk, .wk.round { padding:0; width:38px; height:38px; justify-content:center; } }
 @container (max-width: 520px) {
   .head { align-self:stretch; } .head > .bar, .head > .head-left { width:100%; }
