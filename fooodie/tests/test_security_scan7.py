@@ -78,13 +78,13 @@ class Brands(unittest.TestCase):
         many = "mit Backin mischen. " * (brands.PRODUCT_PER_TEXT + 5)
         self.assertEqual(brands.plain(many, "de", prose=True).count("Backpulver"), brands.PRODUCT_PER_TEXT)
 
-    def test_shop_names_in_many_lines_are_quick(self):
-        ingredients._catalog_hits.cache_clear()
-        lines = [" ".join("ja! qa%d qb%d" % (i, j) for j in range(25)) for i in range(200)]
-        start = time.monotonic()
-        for line in lines:
-            brands.plain(line)
-        self.assertLess(time.monotonic() - start, 3)
+    def test_shop_names_in_a_line_cost_a_few_look_ups(self):
+        # F3: each shop name costs up to three searches of the whole catalogue. Counted, not timed: the seconds depended
+        # on what else the computer was doing
+        line = " ".join("ja! qa%d qb%d" % (j, j) for j in range(25))
+        with mock.patch.object(ingredients, "catalog_hits", wraps=ingredients.catalog_hits) as look_ups:
+            self.assertEqual(brands.plain(line), line)
+        self.assertTrue(brands.STORE_PER_LINE <= look_ups.call_count <= brands.STORE_PER_LINE * 3, look_ups.call_count)
 
 
 class StepWork(unittest.TestCase):
