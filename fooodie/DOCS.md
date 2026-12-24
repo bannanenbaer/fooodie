@@ -51,7 +51,8 @@ Cooking mode shows a timer at every step with a time in minutes or hours, in all
 lower value); for any other time use “⏱ Timer” at the top of cooking mode. It sets your
 own timers: once, “every 30 minutes, 4 times” or “daily at 18:00, 3 days” – and who gets a push when it rings (only people who may
 plan; a kiosk tablet never) – as a critical push that sounds even in silent mode, also when the announcement below is off. Timers run in Fooodie itself: closing cooking mode, another device or a restart does not stop them.
-A running timer ends only with a second tap (“Stop?”) within 5 seconds, so that a slip of the finger does not end it.
+A running timer ends only with a second tap (“Stop?”) within 5 seconds, so that a slip of the finger does not end it; one that
+repeats ends as a whole then. When it rings, one tap ends just this ringing, and its next times stay.
 A due timer rings on every open Fooodie page (red bar) until someone taps it; one nobody answers goes quiet after 12 hours.
 Browsers play sound only after a tap: tap the page once (any button) on each device that should ring.
 Settings → Reminders → “Announce kitchen timers through Home Assistant” (off by default) also announces them on speakers (each at

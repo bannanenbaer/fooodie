@@ -176,7 +176,7 @@ await chip().act(); out.asks = [chip().textContent, posts.length];
 let held = 0; chip().on.keydown({ key: "Enter", repeat: true, preventDefault() { held++; } });
 chip().on.keydown({ key: "Enter", preventDefault() { held += 10; } });
 out.held = held;
-now += 1000; const stopped = []; c._timerStop = (id) => stopped.push(id);
+now += 1000; const stopped = []; c._timerStop = (id, _key, series) => stopped.push([id, series]);
 await chip().act(); out.stopped = [stopped, !!chip()];
 console.log(JSON.stringify(out));
 """)
@@ -186,7 +186,7 @@ console.log(JSON.stringify(out));
         self.assertEqual((r["next"], r["back"]), ("", "mehr Salz"))
         self.assertEqual(r["asks"], ["⏱ 1 · Stop?", 0])
         self.assertEqual(r["held"], 1)                                  # only the repeats of a key held down
-        self.assertEqual(r["stopped"], [[3], False])
+        self.assertEqual(r["stopped"], [[[3, True]], False])
 
     def test_a_key_held_down_in_the_sheet_starts_none(self):
         r = go("""
@@ -201,8 +201,8 @@ console.log(held);
     def test_and_in_the_timer_sheet(self):
         r = go(self.CLOCK + r"""
 const { k } = cooking(); const stopped = [], seen = [];
-const list = [{ id: 3, label: "Nudeln", rest: 60 }, { id: 4, label: "Tee", rest: 0 }];
-const c = timers({ _api: async (p, body) => { if (body) stopped.push(p); return { timers: list, people: [] }; },
+const list = [{ id: 3, label: "Nudeln", rest: 60, every: 60, times: 2 }, { id: 4, label: "Tee", rest: 0, every: 60, times: 2 }];
+const c = timers({ _api: async (p, body) => { if (body) stopped.push([p, body.series]); return { timers: list, people: [] }; },
                    _timersFresh: (l) => l, _timerClock: (s) => String(s) });
 await c._f_timers({ within: k });
 const buttons = () => k.querySelector(".list").querySelectorAll("button");
@@ -213,7 +213,8 @@ await buttons()[1].act(); see();                       // rings: one tap
 console.log(JSON.stringify({ seen, stopped }));
 """)
         self.assertEqual(r["seen"], [[["Stop?", "Stop"], 0], [["Stop", "Stop"], 1], [["Stop", "Stop"], 2]])
-        self.assertEqual(r["stopped"], ["timers/3/stop", "timers/4/stop"])
+        # the running one ends as a whole, of the ringing one only this time
+        self.assertEqual(r["stopped"], [["timers/3/stop", True], ["timers/4/stop", False]])
 
     def test_a_stop_answered_late_tells_cooking_mode_which_timer_ended(self):
         r = go(r"""

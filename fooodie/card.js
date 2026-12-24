@@ -1027,14 +1027,15 @@ class AppleFooodieCard extends HTMLElement {
   // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile.
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
-  _timerStop(id, key) {
+  // series: a repeating timer ends as a whole (one that rings: only this ringing, its next time stays)
+  _timerStop(id, key, series = false) {
     const page = this._timerPage(), pending = page.stopping.get(id);
     if (pending) return pending.p;                      // already on its way (another card): that stop and what it keeps
     // as the page's bar knows it, before it is hidden: shown again at once if the stop never gets through
     const w = page.owner && page.owner._tw, known = w && w.list.find((t) => t.id === id);
     const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
     this._timerAnswered(id);
-    const go = (tries) => this._api(`timers/${id}/stop`, {}).then(() => true, () => {
+    const go = (tries) => this._api(`timers/${id}/stop`, series ? { series } : {}).then(() => true, () => {
       if (tries <= 1) return false;                     // never got through: shown again with the next list
       return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
     });
@@ -3519,7 +3520,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!drop(t)) return;
       paintTimers();
       t.stopped = true;                                 // not answered by the server yet: stopped there once its id comes
-      if (t.id) this._timerStop(t.id, t.key);
+      if (t.id) this._timerStop(t.id, t.key, !t.alarm);
     };
     // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
     // restart. This list mirrors it – counted here from the rest it reports (no clock of the server needed).
@@ -4375,10 +4376,11 @@ class AppleFooodieCard extends HTMLElement {
       for (const t of shown) {
         const z = this._el("div", "line"); const text = this._el("div", "text", line(t)); text.dataset.id = t.id;
         z.append(text, sure.held(this._button(T("Stop"), async () => {
-          if (t.rest - (Date.now() - listAt) / 1000 > 0 && !sure.tap(String(t.id))) return;   // still running: asked first
-          // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
+          const runs = t.rest - (Date.now() - listAt) / 1000 > 0;
+          if (runs && !sure.tap(String(t.id))) return;   // still running: asked first
+          // … then a repeating timer ends as a whole. One that rings: one tap, and only this ringing – its next time stays
           const askedStop = Date.now();
-          const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
+          const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: runs && !!t.every }), false);
           if (!r) return;
           for (const id of new Set([t.id, ...(r.stopped || [])])) this._timerAnswered(id);   // every time this stop ended: a late list cannot bring one back
           if (this._tw && this._tw.at <= askedStop) {     // the bar: what the server no longer has stops ringing at once
