@@ -59,7 +59,7 @@ def fold(t):
 _AND = r"(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)"
 _HANGING = re.compile(r"(?:^|[^a-zäöüß])(?:(erd)|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer))"
                       r"[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND + r"|[a-zäöüß]{2,15}[-‐‑–]){0,12}"
-                      r"(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:(n[uü](?:ss|ß)(?:en?)?(?:kerne?n?)?)|milch)(?![a-zäöüß]))", re.IGNORECASE)
+                      r"(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:(n[uü](?:ss|ß)[a-zäöüß]{0,12})|milch)(?![a-zäöüß]))", re.IGNORECASE)
 
 
 def _written_out(text):

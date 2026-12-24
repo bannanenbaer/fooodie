@@ -5775,7 +5775,7 @@ const fooodieFold = (t) => String(t || "").replace(FOOODIE_INVISIBLE, "").toLowe
   .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const FOOODIE_INVISIBLE = /[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g;      // allergens.INVISIBLE
 // a text as it is meant: without invisible characters, hanging words completed as parts of their own (“Erd- und Walnüsse”) – allergens._written_out
-const FOOODIE_HANGING = /(?:^|[^a-zäöüß])(?:(erd)|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer))[-‐‑–](?=\s?(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)(?:\s|(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)|[a-zäöüß]{2,15}[-‐‑–]){0,12}(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:(n[uü](?:ss|ß)(?:en?)?(?:kerne?n?)?)|milch)(?![a-zäöüß]))/gi;
+const FOOODIE_HANGING = /(?:^|[^a-zäöüß])(?:(erd)|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer))[-‐‑–](?=\s?(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)(?:\s|(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)|[a-zäöüß]{2,15}[-‐‑–]){0,12}(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:(n[uü](?:ss|ß)[a-zäöüß]{0,12})|milch)(?![a-zäöüß]))/gi;
 const fooodieWritten = (text) => {
   let t = String(text || "").normalize("NFC");
   const seen = t.replace(FOOODIE_INVISIBLE, "");

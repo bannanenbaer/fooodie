@@ -34,7 +34,9 @@ LINES = (("milk", "For the rice: milk and sugar"), ("milk", "coconut - cream"), 
          ("eggs", "1\u200bEi"), ("eggs", "1\u2060Ei"), ("eggs", "1\ufeffEi"), ("eggs", "1\u200dEi"), ("peanuts", "\ufeffErd\u2060nüsse"),
          ("peanuts", "100 g Erd- und Walnüsse, gehackt"), ("peanuts", "Erd-, Hasel- und Walnüsse"), ("peanuts", "Erd-/Haselnüsse"),
          ("peanuts", "Erd- u\u0308nd Walnüsse, Erd- oder Walnuss"), ("milk", "200 ml Kuh- oder Hafermilch"),
-         ("peanuts", "Erd\u2011 und Walnüsse"), ("peanuts", "Erd\u2013 und Walnüsse"), ("peanuts", "Erd- und Walnuß"), ("peanuts", "Erd- u. Walnusskerne"),
+         ("peanuts", "Erd\u2011 und Walnüsse"), ("peanuts", "Erd\u2013 und Walnüsse"), ("peanuts", "Erd- und Walnuß"),
+         ("peanuts", "Erd- u. Walnusskerne"), ("peanuts", "Erd- und Haselnussmus"),
+         ("peanuts", "Erd- oder Walnussöl"),
          ("milk", "Ziegen-, Schaf- oder Mandelmilch"))
 # compounds, not hanging words: every allergen in them is still found
 COMPOUNDS = (("eggs fish crustaceans soy shellfish peanuts", "2 EL Pad-Thai-Erdnuss-Sauce"), ("gluten soy peanuts", "Soy-Sauce-Erdnuss-Dip"),
