@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.5 – la aplicación vuelve a arrancar tras la actualización
+
+- **Corregido: tras actualizar a 0.9.3.4 la aplicación no arrancaba** con más de unas pocas docenas de recetas y se reiniciaba una y otra vez. La protección de la aplicación (AppArmor) negaba a la base de datos un archivo temporal que necesita para reconstruir las recetas.
+- **No se perdió ningún dato.** La reconstrucción fallida se deshizo por completo cada vez. Si te afecta, actualiza simplemente a 0.9.3.5: recetas, imágenes, plan, votos y estrellas siguen ahí. Si la aplicación no arranca sola tras la actualización, pulsa «Iniciar». No desinstales la aplicación.
+- **A partir de ahora se comprueba antes de cada versión:** la actualización con una base de datos llena y la protección real.
+- Todo lo nuevo desde 0.9.3.3 está en el apartado 0.9.3.4.
+
 ## 0.9.3.4 – una lista de la compra que respeta tus cambios, más avisos de alergias, ajustes más ordenados
 
 ### Antes de actualizar

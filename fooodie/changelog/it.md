@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.3.5 – l'app si avvia di nuovo dopo l'aggiornamento
+
+- **Corretto: dopo l'aggiornamento a 0.9.3.4 l'app non si avviava** già con qualche decina di ricette e si riavviava di continuo. La protezione dell'app (AppArmor) negava al database un file temporaneo che gli serve per ricostruire le ricette.
+- **Nessun dato è andato perso.** La ricostruzione fallita è stata annullata completamente ogni volta. Se ti riguarda, aggiorna semplicemente a 0.9.3.5: ricette, immagini, piano, voti e stelle ci sono ancora. Se dopo l'aggiornamento l'app non si avvia da sola, premi «Avvia». Non disinstallare l'app.
+- **D'ora in poi verificato prima di ogni versione:** l'aggiornamento con un database pieno e la protezione reale.
+- Tutte le novità dalla 0.9.3.3 sono elencate sotto 0.9.3.4.
+
 ## 0.9.3.4 – una lista della spesa che rispetta le tue modifiche, più avvisi sulle allergie, impostazioni più ordinate
 
 ### Prima dell'aggiornamento

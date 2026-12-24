@@ -240,6 +240,10 @@ def _recipe_ids(c):
         names = ", ".join('"%s"' % r[1] for r in columns)
         c.execute("CREATE TABLE recipes_new (%s)" % ", ".join(parts))
         c.execute("INSERT INTO recipes_new (%s) SELECT %s FROM recipes" % (names, names))
+        # the old table goes only once the new one holds every row; any error up to the end brings it back (_migrate_once)
+        old, new = (c.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in ("recipes", "recipes_new"))
+        if old != new:
+            raise sqlite3.DatabaseError("%d of %d recipes copied" % (new, old))
         c.execute("DROP TABLE recipes")
         # legacy: a view or trigger naming recipes is not checked (and fails) while that table is briefly missing
         c.execute("PRAGMA legacy_alter_table = ON")

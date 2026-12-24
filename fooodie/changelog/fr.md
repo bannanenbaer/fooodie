@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.5 – l'application redémarre après la mise à jour
+
+- **Corrigé : après la mise à jour vers 0.9.3.4, l'application ne démarrait plus** dès quelques dizaines de recettes et redémarrait sans cesse. La protection de l'application (AppArmor) refusait à la base de données un fichier temporaire dont elle a besoin pour reconstruire les recettes.
+- **Aucune donnée n'a été perdue.** La reconstruction échouée a été entièrement annulée à chaque fois. Si tu es concerné, passe simplement à 0.9.3.5 : recettes, images, plan, votes et étoiles sont toujours là. Si l'application ne démarre pas d'elle-même après la mise à jour, appuie sur « Démarrer ». Ne désinstalle pas l'application.
+- **Désormais vérifié avant chaque version :** la mise à jour avec une base de données remplie et la vraie protection.
+- Toutes les nouveautés depuis 0.9.3.3 se trouvent sous 0.9.3.4.
+
 ## 0.9.3.4 – une liste de courses qui respecte tes changements, plus d'alertes d'allergie, des réglages mieux rangés
 
 ### Avant la mise à jour
