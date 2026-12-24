@@ -191,7 +191,8 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     adds_up = _kept(entity, "list_written").get("adds_up")               # (None: not known yet)
 
     def seen_adding():
-        return write.adds_up or (False if write.beside() else adds_up)
+        # (merging shows nothing on a list known to add up: its adds may just have got lost)
+        return write.adds_up or (False if write.beside() or (write.merges and adds_up is None) else adds_up)
 
     def left_by(entries):
         """What earlier writes left over with what this one would (one left over already keeps what was to become of it)."""
@@ -824,8 +825,8 @@ class _Write:
         return self.named[text]
 
     def beside(self):
-        """Whether the list put a new entry next to an old one of the same product, or into one of the same text: it does not add up."""
-        return self.merges or any(self._name(self.before[b]) == self._name(self.holds[u]) for b in self.before for u in self.ours if b not in self.holds)
+        """Whether the list put a new entry next to an old one of the same product: it does not add up."""
+        return any(self._name(self.before[b]) == self._name(self.holds[u]) for b in self.before for u in self.ours if b not in self.holds)
 
     def undone(self):
         """What there would be to do to take back what is on the list so far, for _left_over."""

@@ -165,6 +165,14 @@ class Interrupted(Writing):
             self.write(Todo(text, merges=True), [text])
             self.assertIsNone(ha._kept("todo.e", "list_written")["adds_up"])
 
+    def test_a_list_known_to_add_up_stays_so_when_adds_get_lost(self):
+        todo = Todo("8 Eier", sums=True)
+        self.fill(todo, meal=False)
+        self.assertIs(ha._kept("todo.e", "list_written")["adds_up"], True)
+        lost = Todo("8 Eier", sums=True).always("add_item", "ignore")
+        self.fill(lost, meal=False)
+        self.assertIs(ha._kept("todo.e", "list_written")["adds_up"], True)
+
     def test_the_second_add_is_refused(self):
         """On a list that adds up an entry is put on twice to find that out: the second one refused, the sum is not taken
         for what was there."""
