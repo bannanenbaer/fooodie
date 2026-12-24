@@ -106,6 +106,8 @@ class NamedOnlyInAStep(unittest.TestCase):
                            ("200 g Reis", "200 g Basmatireis"), ("1 EL Stärke", "1 EL Speisestärke"), ("1 TL Paprika", "1 TL Paprikapulver"),
                            ("Mit 200 g Tomaten und Zwiebeln", "400 g Tomaten")):
             self.assertFalse(recipe_text._unlisted([step], [line]), step)
+        for step, line in (("Mit 200 g Erdbeeren mischen", "200 g Erbsen"), ("2 EL Schnittlauch", "1 Bund Petersilie"), ("100 ml Saft", "100 ml Weißwein")):
+            self.assertTrue(recipe_text._unlisted([step], [line]), step)
 
 
 if __name__ == "__main__":

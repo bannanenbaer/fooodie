@@ -2757,6 +2757,7 @@ class AppleFooodieCard extends HTMLElement {
       if (g.recipe_id) n.addEventListener("click", () => this._show("recipe", { id: g.recipe_id }));
       z.append(n);
       if (this._may) { const x = this._button("✕", () => this._run(() => this._api("course/away", { id: g.id }))); x.className = "g-away"; x.title = T("Remove"); z.append(x); }
+      if (g.fits_not) n.append(this._fitsNot());
       m.append(z);
     }
     if (this._may) {

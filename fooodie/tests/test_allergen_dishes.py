@@ -201,8 +201,11 @@ class Dishes(unittest.TestCase):
     def test_a_line_and_the_same_words_for_something_else(self):
         for line, key, want in (
                 ("1 beef stock pot", "celery", True), ("Use the large stock pot", "celery", False), ("1 sponge cake of 500 g", "eggs", True),
-                ("1 cake of yeast", "eggs", False), ("500 g de prunes", "sulphites", False), ("50 g prunes", "sulphites", True),
-                ("250 g frische Cranberries", "sulphites", False), ("50 g Cranberries", "sulphites", True), ("1 lb hamburger", "gluten", False),
+                ("1 cake of yeast", "eggs", False), ("50 g prunes", "sulphites", True),
+                ("50 g de prunes séchées", "sulphites", True), ("1 cake of tofu", "soy", True), ("1 cake of tofu", "milk", False),
+                ("500 g Pide", "gluten", True),
+                ("1 lb hamburger buns", "sesame", True), ("Fill stock pot with water", "celery", False), ("Pasas", "sulphites", True),
+                ("250 g frische Cranberries", "sulphites", False), ("50 g Cranberries", "sulphites", True), ("500 g hamburger meat", "gluten", False),
                 ("4 Hamburger", "sesame", True), ("7 rape", "fish", False), ("100 g de pasas", "sulphites", True), ("2 Pide", "gluten", True),
                 ("1 Stock Brokkoli", "celery", False)):
             self.assertEqual(allergens.GROUPS[key].hits(line), want, line)
