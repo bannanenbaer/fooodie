@@ -185,7 +185,8 @@ class Prompts(Data):
         self.assertEqual(got, {"quibbelkram": "Getränke"})
 
     def test_a_section_is_asked_again_some_day(self):
-        db.run("INSERT INTO section_memory VALUES ('quibbelkram','Getränke',?)", time.time() - 100 * 86400)
+        db.run("INSERT INTO section_memory VALUES ('quibbelkram','Getränke')")
+        db.run("INSERT INTO section_asked VALUES ('quibbelkram',?)", time.time() - 100 * 86400)
         with mock.patch("builtins.print"):
             self.assertEqual(shopping.sections_learn(["quibbelkram"]), {"quibbelkram": "Getränke"})     # no AI: as it was
             with mock.patch.object(ai, "question_json", return_value=({"quibbelkram": "Tiefkühl"}, "test")) as ask:
@@ -196,10 +197,9 @@ class Prompts(Data):
     def test_sections_from_before_count_from_now(self):
         c = sqlite3.connect(":memory:")
         c.executescript(db.SCHEMA)
-        c.executescript("DROP TABLE section_memory; CREATE TABLE section_memory (name TEXT PRIMARY KEY, section TEXT);"
-                        "INSERT INTO section_memory VALUES ('skyr','Kühlregal')")
+        c.execute("INSERT INTO section_memory VALUES ('skyr','Kühlregal')")          # as an older version writes it, also after an update
         db._upgrade(c)
-        self.assertGreater(c.execute("SELECT ts FROM section_memory").fetchone()[0], time.time() - 60)
+        self.assertGreater(c.execute("SELECT ts FROM section_asked WHERE name='skyr'").fetchone()[0], time.time() - 60)
 
     def test_entries_the_app_wrote_are_not_rewritten_together(self):
         # F87: one recipe's line on the list beside those of others
@@ -254,17 +254,22 @@ class Pantry(Data):
         self.assertEqual(len(scanner.detect("4006381333931")["text"]), 120)
 
     def test_look_ups_at_the_same_time(self):
-        # F66: one person holds one of two
-        c, inner = api.Caller(A, "u1"), []
+        # F66: one person holds one of two – what is known already needs none
+        c, inner, known = api.Caller(A, "u1"), [], "4006381333948"
+        db.run("INSERT INTO products (ean, name) VALUES (?,'Milch')", known)
 
-        def product(ean):
+        def look(who, ean):
+            return api.handle(who, "GET", "/product/" + ean, {}, {})[0]
+
+        def ask(*_a, **_k):
             if not inner:
-                inner.append(api.handle(c, "GET", "/product/4006381333931", {}, {})[0])
-                inner.append(api.handle(api.Caller(B, "u2"), "GET", "/product/4006381333931", {}, {})[0])
-            return {"ean": ean}
-        with mock.patch.object(pantry, "product", product), mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}):
-            self.assertEqual(api.handle(c, "GET", "/product/4006381333931", {}, {})[0], 200)
-        self.assertEqual(inner, [503, 200])
+                inner.append(look(c, "4006381333931"))
+                inner.append(look(c, known))
+                inner.append(look(api.Caller(B, "u2"), "4006381333931"))
+            raise OSError()
+        with mock.patch("urllib.request.urlopen", ask), mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}):
+            self.assertEqual(look(c, "4006381333931"), 200)
+        self.assertEqual(inner, [503, 200, 200])
 
 
 class Printing(Data):
@@ -365,22 +370,39 @@ class Bodies(Base):
         big, seen = json.dumps({"x": "a" * (5 * 1024 * 1024)}).encode(), []
 
         def handle(*_a, **_k):
-            seen.append((self.server._LARGE.acquire(A), self.server._LARGE.acquire(B)))
+            seen.append([self.server._LARGE.acquire(who) for who in (A, A, B, B)])      # two of three for one person
+            self.server._LARGE.release(A)
             self.server._LARGE.release(B)
             return 200, {}
         with mock.patch.object(self.server.api, "handle", handle):
             for _ in range(2):
                 self.assertEqual(self.as_key(new_key(A, "full"), "/api/import", raw=big)[0], 200)
-        self.assertEqual(seen, [(False, True)] * 2)
+        self.assertEqual(seen, [[True, False, True, False]] * 2)
+        self.assertEqual(self.server._LARGE._held, {})
+
+    def test_a_phone_that_lost_its_connection_holds_no_slot(self):
+        # nothing arrives any more, and nothing says so: the slot was held for the whole BODY_TIME
+        with mock.patch.object(self.server, "BODY_IDLE", 0.3):
+            s = socket.create_connection((LOCAL, self.srv.server_address[1]), timeout=60)
+            self.addCleanup(s.close)
+            start = time.monotonic()
+            s.sendall(b"POST /api/import HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nX-Api-Key: "
+                      + new_key(A, "full").encode() + b"\r\nContent-Length: 9000000\r\n\r\n{")
+            self.assertIn(b"408", s.recv(200))
+            self.assertLess(time.monotonic() - start, 30)
+            while self.server._LARGE._held and time.monotonic() - start < 30:
+                time.sleep(0.01)
         self.assertEqual(self.server._LARGE._held, {})
 
     def test_sidebar_bodies(self):
         # F79: any Home Assistant user could have 200 bodies of 4 MB in memory
         body = {"x": "a" * (self.server.SMALL_BODY + 1)}
-        self.assertEqual(self.ingress(OUTSIDER, "/api/vote", body, admin=False)[0], 413)          # may only view
+        # refused unread: only announced, as a body still being sent then may cost the client the answer
+        announced = {"headers": {"Content-Length": str(self.server.SMALL_BODY + 1)}}
+        self.assertEqual(self.ingress(OUTSIDER, "/api/vote", {"x": 1}, admin=False, **announced)[0], 413)          # may only view
         self.assertEqual(self.ingress(A, "/api/vote", body)[0], 400)                             # read, and no vote
         with mock.patch.object(self.server, "_MEDIUM", runtime.Slots(12, 0)):
-            self.assertEqual(self.ingress(A, "/api/vote", body)[0], 503)
+            self.assertEqual(self.ingress(A, "/api/vote", {"x": 1}, **announced)[0], 503)
             self.assertEqual(self.ingress(A, "/api/vote", {"x": 1})[0], 400)                     # a small one needs none
         with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}), \
                 mock.patch.object(self.server.Handler, "_body") as read:
@@ -451,6 +473,32 @@ class HomeAssistantCore(Base):
             while (srv._per_address or srv._closed_early) and time.monotonic() < end:
                 time.sleep(0.01)
         self.assertEqual((srv._per_address, srv._waiting, srv._closed_early), ({}, {}, set()))
+
+    def test_a_request_cut_at_the_last_moment_is_not_run(self):
+        # complete, but closed for another connection before it was taken up: nobody would see its answer
+        srv, handler = self.server_of_its_own(), self.server.Handler
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+
+        def cut_around(name, before):
+            real = getattr(handler, name)
+
+            def run(self, *a):
+                res = None if before else real(self, *a)
+                with srv._count:
+                    srv._make_room()
+                return real(self, *a) if before else res
+            return mock.patch.object(handler, name, run)
+        post = b"POST /api/vote HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\n\r\n{}"
+        for name, before, request in (("do_GET", True, b"GET /api/plan HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"), ("_body", False, post)):
+            with self.subTest(name), mock.patch.object(self.server, "HA_CORE", LOCAL), cut_around(name, before), \
+                    mock.patch.object(self.server.api, "handle", return_value=(200, {})) as handle:
+                s = self.connect(srv, request)
+                self.assertEqual(s.recv(100), b"")
+                end = time.monotonic() + 20
+                while (srv._per_address or srv._closed_early) and time.monotonic() < end:
+                    time.sleep(0.01)
+                handle.assert_not_called()
 
     def test_closed_before_it_waited(self):
         srv, s = self.server_of_its_own(), mock.Mock()

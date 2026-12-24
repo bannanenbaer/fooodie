@@ -92,7 +92,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SUPERVISOR = "172.30.32.2"       # Ingress requests come from here, with the logged-in HA user in the header
 HA_CORE = "172.30.32.1"          # HA itself (rest_command of dashboard cards, automations) – other apps in the 172.30.x network are not
 # who holds what in memory at the same time; the first two until the request is answered, as its data stays until then
-_LARGE = runtime.Slots(2, 1)          # large uploads: at most two, one per person (scan 2026-12-24 F3)
+_LARGE = runtime.Slots(3, 2)          # large uploads: at most three, two of them of one person (scan 2026-12-24 F3)
 _MEDIUM = runtime.Slots(12, 3)        # bodies above SMALL_BODY of known callers, a few per person (F79)
 _ANONYMOUS = runtime.Slots(8, 4)      # bodies of callers without key while they are read, not all for one address (F22, F27)
 SMALL_BODY = 256 * 1024          # a body up to this size needs no slot – and is all that someone who may only view can send
@@ -363,6 +363,7 @@ PER_ADDRESS = 20                  # open connections of one address (the sidebar
 #                                   are kept free for Home Assistant Core besides (F63)
 SUPERVISOR_RESERVE = 20           # slots only the sidebar (Supervisor) may take
 KEYLESS_TIME = 20                 # … and for one of a caller without a key (F27)
+BODY_IDLE = 20                    # … in which nothing at all may arrive: a phone that lost its connection holds no slot
 BODY_TIME = 120                   # seconds for a whole body: a client sending one byte at a time loses its slot (F14)
 HEADER_BYTES = 64 * 1024          # request line and headers in all (the parser alone keeps 100 lines of 64 KB, F30)
 JSON_ITEMS = 200_000              # commas, brackets and braces of one JSON body (F7)
@@ -416,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
     def _body(self, n, known=True):
         """n bytes of the body within BODY_TIME (not known: KEYLESS_TIME) in all (each read waits at most what is left): a
         client that sends a byte now and then no longer keeps an upload slot for ever (F14). Too slow: what came so far –
-        the caller sees it is short and closes the connection."""
+        the caller sees it is short and closes the connection. So does a client that sends nothing for BODY_IDLE."""
         end = time.monotonic() + (BODY_TIME if known else min(BODY_TIME, KEYLESS_TIME))
         parts, got = [], 0
         try:
@@ -424,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
                 left = end - time.monotonic()
                 if left <= 0:
                     break
-                self.connection.settimeout(min(self.timeout, left))
+                self.connection.settimeout(min(self.timeout, BODY_IDLE, left))
                 chunk = self.rfile.read1(min(n - got, 256 * 1024))
                 if not chunk:
                     break
@@ -464,6 +465,12 @@ class Handler(BaseHTTPRequestHandler):
         waits = getattr(self.server, "waits", None) if self._ip() == HA_CORE else None
         if waits:
             waits(self.connection, self._cut if on else None)
+
+    def _cut_off(self):
+        """Waits for its client no more -> whether it was closed for another one before that: then nothing of it is run."""
+        self._waits(False)
+        self.close_connection = self.close_connection or self._late
+        return self._late
 
     def _cut(self):
         self._late = True                            # set first: the parser may still hand on what it read so far
@@ -606,7 +613,8 @@ class Handler(BaseHTTPRequestHandler):
     def _go(self, method):
         """One request; the slot its body holds is free again once it is answered."""
         self._slot = None
-        self._waits(False)                 # the request is there: answered whatever comes meanwhile
+        if self._cut_off():                # the request is there: answered whatever comes meanwhile
+            return
         try:
             self._answer(method)
         finally:
@@ -707,7 +715,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._continue()                  # every check passed: now the client may send its body
                     self._waits(not known)            # (a slow body without a key gives way to a new connection, F44)
                     body = self._body(n, known)
-                    self._waits(False)
+                    if self._cut_off():
+                        return
                     # read in full: the connection may serve the next request (not with a chunked body besides, and
                     # not after a broken header line – a framing header behind it was never seen)
                     self._unread = len(body) != n or self.headers.get_all("Transfer-Encoding") is not None \

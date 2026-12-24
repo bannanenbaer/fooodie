@@ -2303,7 +2303,7 @@ def route(c, method, p, q, d, own=None):
         return {"unknown": scanner.unknown()}
     m = re.match(r"^/product/(\d+)$", p)
     if m:
-        return _in_turn(_LOOK_UPS, lambda: pantry.product(m.group(1)), _asking(c))
+        return pantry.product(m.group(1), turn=lambda ask: _in_turn(_LOOK_UPS, ask, _asking(c)))
     if p == "/stock":
         if method == "POST":
             plan.check_who(who)

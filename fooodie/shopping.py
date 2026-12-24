@@ -48,9 +48,8 @@ def _askable(name):
 def sections_learn(names):
     """Assign unknown ingredients to a section: rules first (instantly), then the AI once (urgent: Gemini via HA first).
     What the AI says is remembered. “Sonstiges” (other) is only remembered if no rule matches either."""
-    rows = db.rows("SELECT * FROM section_memory")
-    remembered = {r["name"]: r["section"] for r in rows}
-    fresh = {r["name"] for r in rows if (r["ts"] or 0) > time.time() - SECTION_DAYS * 86400}
+    remembered = {r["name"]: r["section"] for r in db.rows("SELECT * FROM section_memory")}
+    fresh = {r["name"] for r in db.rows("SELECT name FROM section_asked WHERE ts>?", time.time() - SECTION_DAYS * 86400)}
     pending = sorted({n for n in (str(n)[:80] for n in names) if not ingredients.entry(n) and n not in fresh
                       and not ingredients.section_rule(n) and _askable(n)})[:150]
     if pending:
@@ -65,7 +64,9 @@ def sections_learn(names):
             for n in pending:
                 a = _section_name(small.get(n))
                 if a:
-                    db.run("INSERT OR REPLACE INTO section_memory (name, section, ts) VALUES (?,?,?)", n, a, time.time())
+                    with db.transaction():
+                        db.run("INSERT OR REPLACE INTO section_memory VALUES (?,?)", n, a)
+                        db.run("INSERT OR REPLACE INTO section_asked VALUES (?,?)", n, time.time())
                     remembered[n] = a
             print(_('Sections via AI (%s): %d of %d') % (source, sum(1 for n in pending if n in remembered), len(pending)), flush=True)
         except (RuntimeError, AttributeError) as e:     # no AI / no JSON object: “Sonstiges” (not remembered, asked again next time)

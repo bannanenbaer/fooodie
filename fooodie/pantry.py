@@ -159,8 +159,9 @@ def _amount_off(text):
     return {"kg": (number * 1000, "g"), "g": (number, "g"), "l": (number * 1000, "ml"), "cl": (number * 10, "ml"), "ml": (number, "ml")}[e]
 
 
-def product(ean):
-    """Known product or suggestion from Open Food Facts. -> dict with name, ingredient, amount, unit, shelf_life_days."""
+def product(ean, turn=None):
+    """Known product or suggestion from Open Food Facts. -> dict with name, ingredient, amount, unit, shelf_life_days.
+    turn(ask): asks Open Food Facts when there is a slot for it (F66) – a product known already needs none."""
     ean = re.sub(r"\D", "", str(ean or ""))
     if not 8 <= len(ean) <= EAN_MAX:
         raise plan.Error(_('Not a valid barcode.'))
@@ -169,10 +170,13 @@ def product(ean):
         p["known"] = True
         return p
     name, brand, amount, unit, source = "", "", 1.0, "stk", None
-    try:
+
+    def ask():
         req = urllib.request.Request(OFF % ean, headers={"User-Agent": _('fooodie/1.3 (Home Assistant app)')})
         with urllib.request.urlopen(req, timeout=12) as r:
-            raw = r.read(ANSWER_MAX + 1)
+            return r.read(ANSWER_MAX + 1)
+    try:
+        raw = turn(ask) if turn else ask()
         d = json.loads(raw.decode()) if len(raw) <= ANSWER_MAX else None
         if isinstance(d, dict) and d.get("status") == 1:
             # anyone can edit Open Food Facts: a field may come as a number or a list – taken as text, never a 500
