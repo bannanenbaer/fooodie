@@ -95,5 +95,10 @@ Ingress and never needs an update. The Fooodie sidebar entry must be visible to 
 such a card needs an API key in `fooodie_get` (e.g. a “Read only” key) and then shows the plan; voting and planning go
 through the sidebar. The voice assistant always needs `fooodie_post`.
 
+**Cooking mode as an event:** when cooking mode opens and closes, the card sends the browser event `fooodie-cooking` on
+the page (`window`), with `detail.active` (`true`/`false`) and `detail.recipe_id` – for a script on a wall tablet that hides
+its bars or keeps its screen on meanwhile. Leaving or reloading the page closes it as well; only a browser that is killed or
+crashes sends nothing.
+
 Device keys are retired: dashboard cards no longer confirm their device, the app removes all device keys of earlier
 versions when it starts, and the card deletes its stored key from the browser.
