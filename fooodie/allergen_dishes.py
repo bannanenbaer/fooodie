@@ -162,13 +162,14 @@ DISHES = (
     ("gluten eggs", "=schnitzel|=schnitzels|backhendl|backhahnchen|backfisch|=breading"),
     ("gluten sesame", "=burger|=burgers|cheeseburger|hamburger|veggieburger"),
     ("gluten milk", "=doner|donerkebab|kouign amann|apple crumble|fruit crumble|crumble topping"),
-    ("gluten", "donerfleisch|=durum|lahmacun|=pide|=pides|pidebrot|stuffing mix"),
+    ("gluten", "donerfleisch|=durum|lahmacun|=pide|=1 pide|=2 pide|=pides|pidebrot|stuffing mix"),
     ("eggs mustard", "burgersauce|burgersosse|burger sauce|burger sosse|hamburgersaus|kartoffelsalat|potato salad|salade de pommes de terre"
                      "|ensalada de patata|insalata di patate|aardappelsalade"),
     ("mustard", "piccalilli|hot sauce|wasabi|krautsalat|=slaw|koolsalade"),
     ("sulphites", "krautsalat|coleslaw|=slaw|koolsalade|=cranberries|=cranberrys|dried cranberr|getrocknete cranberr|gedroogde cranberr|cranberry secchi"
                   "|horseradish|meerrettich|=kren|raifort|rabano picante|=rafano|mierikswortel"
-                  "|backpflaume|dorrpflaume|=prunes|pruneaux|ciruela pasa|ciruelas pasas|prugne secche|uvas pasas|uva pasa|=pasas|uvetta|uva passa"
+                  "|backpflaume|dorrpflaume|=prunes|pruneaux|ciruela pasa|ciruelas pasas|prugne secche|uvas pasas|uva pasa"
+                  "|=pasas|=g pasas|=de pasas|uvetta|uva passa"
                   "|rozijn|=krenten|korinthen|=currants|fruits secs|orejones|abricots secs|albicocche secche|gedroogde abriko|softaprikose"
                   "|getrocknete mango|dried mango|getrocknete feige|dried fig"),
     ("nuts peanuts sulphites", "studentenfutter|trail mix"),
@@ -211,6 +212,7 @@ NOT_THE_DISH = {
         "padella per crepes", "molde para flan", "molde para bizcocho", "quichevorm", "pannenkoekenpan", "poffertjespan", "koekjessteker",
         "sushimatte", "sushimat", "paellapan", "paella pan", "paellapfanne", "paellera", "pizza oven", "pizzaofen", "pizzaschaufel", "pizzasteen",
         "pizza peel", "pizza wheel",
+        "jedes stuck kuchen", "pro stuck kuchen",
         "cake pan", "cake tin", "cake ring", "cake stand", "cake rack", "cake board", "cake tester", "cake mould", "cake mold", "cake form",
         "cakevorm", "kuchen form", "sandwich bag", "ice cream scoop", "ice cream maker", "ice cream machine"),
     "spices and sauces for a dish": (
@@ -244,8 +246,9 @@ _NO_SAUSAGE: dict[str, tuple[str, ...]] = {
 _MINCE: dict[str, tuple[str, ...]] = {"minced beef, no bun": (
     "hamburger meat", "burger meat", "hamburger hack", "burger hack", "ground hamburger")}
 _TOFU: dict[str, tuple[str, ...]] = {"a cake of tofu is a block (soy all the same)": ("cake of tofu", "cakes of tofu", "cake of tempeh")}
+_CAKE_FLOUR: dict[str, tuple[str, ...]] = {"flour for cakes is wheat only": ("cake flour",)}
 NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
-    "milk": {**_BABA, **_TOFU, "dough, flour and sheets for a dish": (
+    "milk": {**_BABA, **_TOFU, **_CAKE_FLOUR, "dough, flour and sheets for a dish": (
         "pizzateig", "pizzaboden", "pizzamehl", "pizza dough", "pizza base", "pizza flour", "pate a pizza", "masa de pizza", "masa para pizza",
         "impasto per pizza", "pizzadeeg", "pizzabodem", "pizzastufe", "lasagneplatte", "lasagneblatter", "lasagne sheet", "lasagna sheet",
         "lasagnebladen", "lasagnenudel", "feuilles de lasagne", "placas de lasana", "cannelloni rohre", "cannelloni rohrchen", "cannellonirohre",
@@ -271,7 +274,7 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
         "vegane currypaste", "vegane curry paste", "vegane thai curry paste", "vegane thai currypaste", "vegane rote currypaste", "vegane rote curry paste",
         "vegane grune currypaste", "vegane gelbe currypaste", "vegan curry paste", "vegan thai curry paste", "vegan red curry paste", "vegan green curry paste",
         "pate de curry vegane", "pate de curry vegan", "pasta de curry vegana", "pasta di curry vegana", "vegan currypasta", "vegan rode currypasta")},
-    "eggs": {**_BABA, **_TOFU, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
+    "eggs": {**_BABA, **_TOFU, **_CAKE_FLOUR, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
 }
 
 
