@@ -81,15 +81,18 @@ def lead(steps, ingredient_lines=()):
     texts += [(i, str(s)) for i, s in enumerate(steps or [])]
     best, shortest = None, 0
     for i, text in texts:
-        what, before = None, False
+        what, before, timed = None, False, False
         for s in _SENTENCE.split(text):
             here = next((w for w, p in _WHAT if p.search(s)), None)
             # a time counts in the sentence naming the preparation, or in the next one if it only says how long to wait
             # (“Das Fleisch in der Marinade einlegen. 3 bis 5 Tage warten.” – not “Den Braten 3 Tage vorher kaufen.”)
             if here or (before and _WAIT.search(s)):
-                what = what or here              # the first one named: “Marinade darüber … 3 bis 5 Tage in den Kühlschrank”
+                # the first one named: “Marinade darüber … 3 bis 5 Tage in den Kühlschrank” – until it has its time: “Das
+                # Fleisch 1 Tag marinieren. Die Bohnen 3 Tage einweichen.” are two
+                what = (here or what) if timed else (what or here)
                 days = _sentence_lead(s)
                 if days:
+                    timed = True
                     shortest = max(shortest, days[0])
                     if best is None or days[1] > best["max"]:
                         best = {"min": days[0], "max": days[1], "what": what, "step": i}

@@ -9,6 +9,7 @@ import json
 import os
 import runpy
 import struct
+import signal
 import sys
 import tempfile
 import types
@@ -223,6 +224,7 @@ class PrintRun(unittest.TestCase):
              mock.patch.object(sys, "stdin", io.StringIO(stdin)), mock.patch.object(sys, "stdout", out), \
              playwright_module(), mock.patch("signal.signal") as sig:            # not in this test process
             runpy.run_path(os.path.join(HERE, "print_run.py"))
+        self.assertEqual(sig.call_args[0][0], signal.SIGTERM)          # what the time limit sends
         self.assertRaises(SystemExit, sig.call_args[0][1], 15, None)       # took too long: ends like an error, browser closed
         return json.loads(out.getvalue())
 

@@ -266,7 +266,7 @@ def _pdf_text_pure(path):
     try:
         images = _pdf_images_pure(reader, folder, Image)          # the same reader: the file is parsed once
     finally:
-        if images is None:
+        if not images:                     # failed, or a scan without a picture: nobody else would delete it
             shutil.rmtree(folder, ignore_errors=True)
     return "", images
 

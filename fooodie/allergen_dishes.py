@@ -153,6 +153,47 @@ DISHES = (
     ("fish crustaceans molluscs", "bouillabaisse"),
     ("crustaceans molluscs", "paella"),
     ("fish soy", "sushi"),
+    # 2026-12-24, gaps found in recipes and in reviews. The bare name of a dish counts as a whole word only: “Küchenmaschine” folds to
+    # “kuchenmaschine”, “tarta” begins “tartar”
+    ("gluten eggs milk", "=kuchen|=cake|=cakes|=gateau|=gateaux|=torta|=tarta|=tartas|=pastel|=pasteles|kuchenteig|kuchenboden|kuchenstuck"
+                         "|obstkuchen|pflaumenkuchen|zwetschgenkuchen|kirschkuchen|nusskuchen|mohnkuchen|blechkuchen|hefekuchen|butterkuchen"
+                         "|=borek|=boreks|=burek|=mit kuchen|=with cake|=with cakes"
+                         "|=g cake|=g kuchen|=stuck kuchen|=slice of cake|=slices of cake|=gekauften kuchen"),
+    ("gluten eggs", "=schnitzel|=schnitzels|backhendl|backhahnchen|backfisch|=breading"),
+    ("gluten sesame", "=burger|=burgers|cheeseburger|hamburger|veggieburger"),
+    ("gluten milk", "=doner|donerkebab|kouign amann|apple crumble|fruit crumble|crumble topping"),
+    ("gluten", "donerfleisch|=durum|lahmacun|=pide|=pides|pidebrot|stuffing mix"),
+    ("eggs mustard", "burgersauce|burgersosse|burger sauce|burger sosse|hamburgersaus|kartoffelsalat|potato salad|salade de pommes de terre"
+                     "|ensalada de patata|insalata di patate|aardappelsalade"),
+    ("mustard", "piccalilli|hot sauce|wasabi|krautsalat|=slaw|koolsalade"),
+    ("sulphites", "krautsalat|coleslaw|=slaw|koolsalade|=cranberries|=cranberrys|dried cranberr|getrocknete cranberr|gedroogde cranberr|cranberry secchi"
+                  "|horseradish|meerrettich|=kren|raifort|rabano picante|=rafano|mierikswortel"
+                  "|backpflaume|dorrpflaume|=prunes|pruneaux|ciruela pasa|ciruelas pasas|prugne secche|uvas pasas|uva pasa|=pasas|uvetta|uva passa"
+                  "|rozijn|=krenten|korinthen|=currants|fruits secs|orejones|abricots secs|albicocche secche|gedroogde abriko|softaprikose"
+                  "|getrocknete mango|dried mango|getrocknete feige|dried fig"),
+    ("nuts peanuts sulphites", "studentenfutter|trail mix"),
+    ("nuts sesame", "dukkah"),
+    ("gluten nuts", "ajo blanco|ajoblanco"),
+    ("milk nuts", "=korma"),
+    ("milk", "aligot|labneh|=labne|ayran|=lassi|petit suisse|petits suisses|chantilly|butter chicken|tikka masala"),
+    ("gluten eggs milk nuts", "cassata"),
+    ("eggs", "advocaat"),
+    ("soy", "=sprossen|sojasprossen|mungsprossen|mungobohnensprossen|bean sprout|beansprout|=tauge"),
+    ("fish milk", "brandade"),
+    ("fish", "ceviche|poke bowl|pokebowl|tarama|=roe|fischrogen|=rogen|skate wing|=rape cocido|=rape cortado|=rape pelado|=rape negro"
+             "|=rape troceado|=rape a la|=rape asado"),
+    ("fish crustaceans molluscs", "zarzuela"),
+    ("fish crustaceans", "kimchi|laksa|tom yum|tom yam|tom kha"),
+    ("crustaceans", "=bisque|=bisques"),
+    ("crustaceans molluscs", "seafood|shellfish|schalentier|meeresfrucht|marisco|fruits de mer|frutti di mare|zeevrucht"),
+    ("fish crustaceans eggs peanuts soy", "pad thai"),
+    ("eggs peanuts", "gado gado"),
+    ("peanuts", "=mafe"),
+    # stock by its bare name. “caldo” is Italian for hot and “fondo” a bottom, “jus” is French for juice: there with a word beside them
+    ("celery", "=stock|=stocks|=broths|=caldos|=l caldo|=ml caldo|=de caldo|=el caldo|=con caldo|=caldo de|=caldo casero|=caldo caliente|=caldo suave"
+               "|=l fondo|=ml fondo|fondo di pesce|fondo di pollo|fondo de marisco|=fumet|=fumets"),
+    ("gluten celery", "=die jus|=der jus|bratenjus|rotweinjus|portweinjus|schweinejus|huhnerjus|geflugeljus|rosmarinjus|krauterjus|kippenjus"),
+    ("celery mustard", "=nurnberger|=thuringer|embutido|insaccat|charcuterie|vleeswaren|=aufschnitt|cold cuts|affettat|=fiambre|=fiambres"),
 )
 
 NOT_THE_DISH = {
@@ -170,7 +211,8 @@ NOT_THE_DISH = {
         "padella per crepes", "molde para flan", "molde para bizcocho", "quichevorm", "pannenkoekenpan", "poffertjespan", "koekjessteker",
         "sushimatte", "sushimat", "paellapan", "paella pan", "paellapfanne", "paellera", "pizza oven", "pizzaofen", "pizzaschaufel", "pizzasteen",
         "pizza peel", "pizza wheel",
-        "sandwich bag", "ice cream scoop", "ice cream maker", "ice cream machine"),
+        "cake pan", "cake tin", "cake ring", "cake stand", "cake rack", "cake board", "cake tester", "cake mould", "cake mold", "cake form",
+        "cakevorm", "kuchen form", "sandwich bag", "ice cream scoop", "ice cream maker", "ice cream machine"),
     "spices and sauces for a dish": (
         "lebkuchengewurz", "spekulatiusgewurz", "pfefferkuchengewurz", "gingerbread spice", "pumpkin pie spice", "apple pie spice", "speculaaskruiden",
         "koekkruiden", "pizzagewurz", "pizzakruiden", "pizzasauce", "pizzasosse", "pizza sauce", "pizzatomaten", "waldorfsalz"),
@@ -181,6 +223,8 @@ NOT_THE_DISH = {
     "other meanings": (
         "wafer thin", "ciboulette", "semi tosti", "pudina", "nugget of", "pies de cerdo", "pie de cordero", "al pie", "trifle more", "chou roux",
         "choux roux", "cheveux roux", "recept printen", "papier gaufre"),
+    "a cake of rice or soap, a colour, a slice of an apple": ("rice cake", "apfel schnitzel", "cake of soap", "cake of rice", "cake of yeast",
+                                                         "pastel colour", "pastel color", "pastel de jabon"),
     "a boil, not a stock": ("gros bouillon", "petit bouillon", "premier bouillon"),
 }
 
@@ -191,30 +235,50 @@ _NO_SAUSAGE: dict[str, tuple[str, ...]] = {
     "Viennese dishes, flour and coffee, a cake, a green sauce, sweets of chocolate and marjoram are no sausage; the worst": (
         "wiener schnitzel", "schnitzel wiener art", "wiener art", "wiener backhendl", "wiener griessler", "wiener kaffee",
         "wiener kalbsschnitzel", "wiener gulasch", "wiener apfelstrudel", "wiener boden", "frankfurter sosse",
-        "frankfurter kranz", "frankfurter grune sosse", "salame al cioccolato",
+        "frankfurter kranz", "frankfurter grune sosse", "nurnberger lebkuchen", "nurnberger elisenlebkuchen", "thuringer kloss", "thuringer klosse",
+        "thuringer rostkuchen", "salame al cioccolato",
         "salame di cioccolato", "saucisson au chocolat", "salchichon de chocolate", "wurstkraut", "the worst", "at worst", "worst case"),
     "curry leaves are the leaves of a tree": (
         "curry leaf", "curry leaves", "curryblatt", "curryblatter", "feuille de curry", "feuilles de curry", "hoja de curry", "hojas de curry",
         "foglie di curry", "kerrieblad", "kerrieblaadjes")}
+_MINCE: dict[str, tuple[str, ...]] = {"minced beef, no bun": (
+    "hamburger meat", "burger meat", "hamburger hack", "burger hack", "ground hamburger")}
+_TOFU: dict[str, tuple[str, ...]] = {"a cake of tofu is a block (soy all the same)": ("cake of tofu", "cakes of tofu", "cake of tempeh")}
 NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
-    "gluten": _BABA,
-    "milk": {**_BABA, "dough, flour and sheets for a dish": (
+    "milk": {**_BABA, **_TOFU, "dough, flour and sheets for a dish": (
         "pizzateig", "pizzaboden", "pizzamehl", "pizza dough", "pizza base", "pizza flour", "pate a pizza", "masa de pizza", "masa para pizza",
         "impasto per pizza", "pizzadeeg", "pizzabodem", "pizzastufe", "lasagneplatte", "lasagneblatter", "lasagne sheet", "lasagna sheet",
         "lasagnebladen", "lasagnenudel", "feuilles de lasagne", "placas de lasana", "cannelloni rohre", "cannelloni rohrchen", "cannellonirohre",
         "cannellonirohrchen")},
-    "celery": {**_NO_SAUSAGE, "fondue and fondant are no stock": ("*fondue*", "*fondant*"),
+    "celery": {**_NO_SAUSAGE, "a pot, and what is at hand": (
+        "the stock pot", "a stock pot", "your stock pot", "large stock pot", "big stock pot", "heavy stock pot",
+        "deep stock pot", "fill stock pot", "stock up", "keep in stock", "some in stock", "have in stock", "always in stock",
+        "out of stock", "rolling stock", "stock brokkoli"),
+               "fondue and fondant are no stock": ("*fondue*", "*fondant*"),
                "French fond is a bottom or a pastry case, too (in a step: allergens.NOT_FOOD)": (
                    "fond d eau", "fond d huile", "fond de tarte", "fonds de tarte",
                    "fond de tartelette", "fonds de tartelette", "fond de pate", "fonds de pate", "fond de biscuit", "fond precuit",
                    "fond d artichaut", "fonds d artichaut", "fond of")},
     "mustard": {**_NO_SAUSAGE, "to pickle is a verb": ("pickle the", "to pickle", "pickle overnight")},
+    "gluten": {**_BABA, **_MINCE, **_TOFU},
+    "sesame": _MINCE,
+    "sulphites": {"fresh currants are berries": ("red currant", "black currant", "white currant", "redcurrant", "blackcurrant"),
+                  "fresh cranberries are not dried": (
+                      "fresh cranberries", "frozen cranberries", "frische cranberries", "frische cranberrys", "frischen cranberries")},
+    "soy": {"sprouts of other plants": ("alfalfa sprossen", "kresse sprossen", "brokkoli sprossen", "radieschen sprossen")},
+    "fish": {"the meat of a roe deer": ("roe deer", "roe venison")},
     "crustaceans": {"a vegan curry paste has no shrimps": (
         "vegane currypaste", "vegane curry paste", "vegane thai curry paste", "vegane thai currypaste", "vegane rote currypaste", "vegane rote curry paste",
         "vegane grune currypaste", "vegane gelbe currypaste", "vegan curry paste", "vegan thai curry paste", "vegan red curry paste", "vegan green curry paste",
         "pate de curry vegane", "pate de curry vegan", "pasta de curry vegana", "pasta di curry vegana", "vegan currypasta", "vegan rode currypasta")},
-    "eggs": {**_BABA, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
+    "eggs": {**_BABA, **_TOFU, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
 }
+
+
+# the bare name of a dish, in the ingredients only: in a step it is what the recipe makes (“Kuchen auskühlen lassen”, “Form 4 burgers”)
+LINES_ONLY = frozenset((
+    "kuchen", "cake", "cakes", "gateau", "gateaux", "torta", "tarta", "tartas", "pastel", "pasteles", "schnitzel", "schnitzels", "burger", "burgers",
+    "hamburger", "hot sauce", "pide", "pasas"))
 
 
 def _by_group():

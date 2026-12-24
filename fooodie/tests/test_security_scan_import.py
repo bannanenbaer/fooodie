@@ -69,6 +69,7 @@ class Deadlines(unittest.TestCase):
         with mock.patch.object(net, "resolve", return_value=["2001:db8::1", "93.184.215.14"]), \
                 mock.patch.object(net, "_FixedHTTPS") as c, mock.patch.object(net.threading, "Timer"):
             c.return_value.getresponse.return_value.read1.return_value = b""
+            c.return_value.getresponse.return_value.length = 0
             c.return_value.getresponse.return_value.status = 200
             net.request("https://a.example/")
         self.assertEqual(c.call_args[0][1], ["2001:db8::1", "93.184.215.14"])   # every checked address goes along

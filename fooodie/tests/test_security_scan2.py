@@ -241,6 +241,7 @@ class NetGuard(unittest.TestCase):
             with self.subTest(url), mock.patch.object(net, "resolve", return_value=["93.184.215.14"]), \
                     mock.patch.object(net, "_FixedHTTPS") as c, mock.patch.object(net.threading, "Timer"):
                 c.return_value.getresponse.return_value.read1.return_value = b""
+                c.return_value.getresponse.return_value.length = 0
                 c.return_value.getresponse.return_value.status = 200
                 net.request(url)
             self.assertEqual(c.return_value.request.call_args[0][1], target)

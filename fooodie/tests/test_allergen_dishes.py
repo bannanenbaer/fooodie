@@ -84,6 +84,33 @@ USUAL = {
     "gluten sulphites": "gazpacho",
     "sesame": "Baba Ganoush; Hummus; Tahini",
 }
+# gaps found on 2026-12-24
+GAPS = {
+    "milk eggs gluten": "Kuchen; 1 Kuchenboden; Pflaumenkuchen / 200 g cake / gâteau / tarta; pastel de chocolate / torta / Börek",
+    "eggs gluten": "4 Schnitzel; Backhendl; Backfisch / breading",
+    "sesame gluten": "Burger; Cheeseburger / 4 burgers",
+    "milk gluten": "Döner / kouign-amann / apple crumble",
+    "celery": (
+        "500 ml Gemüsebrühe; Brühe; Hühnerbrühe; 1 Brühwürfel; Suppengrün; Bolognesesoße / vegetable stock; 1 stock cube; chicken broth / "
+        "bouillon de légumes; 1 cube de bouillon / caldo de verduras; 1 pastilla de caldo / brodo vegetale; brodo di pollo; fond de veau / "
+        "groentebouillon; 1 bouillonblokje; 200 ml stock; seafood stock / 1 l caldo; caldo casero; caldo de huesos; 200 ml fondo / fondo di pesce / fumet"),
+    "celery gluten": "Rotweinjus / die Jus",
+    "mustard celery": "Nürnberger; 6 Nürnberger Rostbratwürstchen; Thüringer; Aufschnitt / cold cuts / charcuterie / embutidos / insaccati / vleeswaren",
+    "mustard": "Honey Hot Sauce; piccalilli; Wasabi",
+    "mustard sulphites eggs": "coleslaw",
+    "sulphites mustard": "Krautsalat",
+    "sulphites": "getrocknete Cranberries; Meerrettich; Backpflaumen; Korinthen / horseradish; prunes; currants / pruneaux; raifort / uvas pasas; "
+                 "orejones / uvetta / rozijnen; mierikswortel",
+    "mustard eggs": "Kartoffelsalat; Burgersauce / potato salad / ensalada de patatas",
+    "nuts peanuts sulphites": "Studentenfutter / trail mix",
+    "nuts sesame": "Dukkah", "gluten nuts eggs milk": "cassata", "nuts gluten": "ajo blanco", "nuts milk": "korma",
+    "milk": "Aligot; Labneh; Ayran; Lassi / butter chicken / crème chantilly; petits-suisses / budino; vla; hagelslag; Tzatziki; Zaziki; Raita; "
+            "Karamellsoße; Raclette; Kartoffelgratin / toffee / gratin dauphinois; tartiflette / rijstepap met melk",
+    "soy": "Sprossen; Mungsprossen / bean sprouts / taugé",
+    "fish milk": "brandade", "fish crustaceans": "Kimchi; Laksa; Tom Yum", "crustaceans fish molluscs": "zarzuela de pescado",
+    "crustaceans molluscs": "seafood; Meeresfrüchte; mariscos / shellfish / fruits de mer; frutti di mare / zeevruchten",
+    "peanuts fish": "Pad Thai",
+}
 # only the name of a dish in it: tools, spices, cooking words
 HARMLESS = (
     "Mit der Spätzlepresse ins Wasser drücken.; Das Waffeleisen fetten.; In eine Quicheform geben.; Die Muffinform fetten.; Küchenmaschine; "
@@ -94,6 +121,7 @@ HARMLESS = (
     "Reiswaffeln; 200 g Sushireis; Paellareis; Muffinbleche; Crêpeplatte; rijstwafels / wafer-thin slices; 1 botte de ciboulette; "
     "Ciseler la ciboulette.; semi tosti; pudina leaves; Sushi-Reis; "
     "a nugget of ginger; a trifle more / pies de cerdo; arroz para paella / riso per sushi / Recept printen.; "
+    "red currants; blackcurrants; rice cakes; roe deer; al fondo; Apfel-Schnitzel; Brokkoli-Sprossen / "
     "agua caliente / forno caldo / Vet de muffinvorm in.; koekkruiden")
 
 
@@ -139,7 +167,8 @@ LOOK_ALIKES = {
     "milk soy": "Zuckerguss; Zuckerglasur; Puderzuckerglasur; Zitronenglasur; Glasur / sugar icing; "
                 "ham glaze / glaçage au sucre / glaseado de azúcar / glassa di zucchero / "
                 "suikerglazuur",
-    "celery mustard": "Wiener Schnitzel; Wiener Grießler; Frankfurter Kranz; Wurstkraut; würzt; Peperoni; Curryblätter; Salamander / curry leaves; "
+    "celery mustard": "Nürnberger Lebkuchen; Thüringer Klöße; keep some in stock; "
+                      "Wiener Schnitzel; Wiener Grießler; Frankfurter Kranz; Wurstkraut; würzt; Peperoni; Curryblätter; Salamander / curry leaves; "
                       "peperoncini / feuilles de curry / "
                       "hojas de curry / peperoni rossi / kerrieblaadjes; patate; boter / salame al cioccolato",
     "crustaceans shellfish": "3 EL rote vegane Thai-Curry -Paste; vegane Currypaste; Currypulver; Tomatenpaste / vegan curry paste; tomato paste",
@@ -155,10 +184,12 @@ def parts(text):
 
 class Dishes(unittest.TestCase):
     def test_every_usual_allergen_of_a_dish_counts(self):
-        missing = [(line, key, how) for keys, text in USUAL.items() for line in parts(text) for key in keys.split()
+        missing = [(line, key, how) for keys, text in (*USUAL.items(), *GAPS.items())
+                   for line in parts(text) for key in keys.split()
                    for how, found in (("line", allergens.GROUPS[key].hits(line)), ("step", allergens.GROUPS[key].in_step("Dazu %s servieren." % line)))
                    if not found]
-        self.assertEqual(missing, [])
+        # (the bare name of a dish is in a step what the recipe makes)
+        self.assertEqual([x for x in missing if x[2] == "line" or not allergens.fold(x[0]).endswith((*allergen_dishes.LINES_ONLY, "pastel de chocolate"))], [])
 
     def test_every_word_of_the_table_is_found(self):
         # none is hidden by an exclusion of its group, and each is folded
@@ -166,6 +197,18 @@ class Dishes(unittest.TestCase):
             for word in words.replace("=", "").split("|"):
                 self.assertEqual(allergens.fold(word), word)
                 self.assertEqual([k for k in keys.split() if not allergens.GROUPS[k].hits(word)], [], word)
+
+    def test_a_line_and_the_same_words_for_something_else(self):
+        for line, key, want in (
+                ("1 beef stock pot", "celery", True), ("Use the large stock pot", "celery", False), ("1 sponge cake of 500 g", "eggs", True),
+                ("1 cake of yeast", "eggs", False), ("50 g prunes", "sulphites", True),
+                ("50 g de prunes séchées", "sulphites", True), ("1 cake of tofu", "soy", True), ("1 cake of tofu", "milk", False),
+                ("500 g Pide", "gluten", True),
+                ("1 lb hamburger buns", "sesame", True), ("Fill stock pot with water", "celery", False), ("Pasas", "sulphites", True),
+                ("250 g frische Cranberries", "sulphites", False), ("50 g Cranberries", "sulphites", True), ("500 g hamburger meat", "gluten", False),
+                ("4 Hamburger", "sesame", True), ("7 rape", "fish", False), ("100 g de pasas", "sulphites", True), ("2 Pide", "gluten", True),
+                ("1 Stock Brokkoli", "celery", False)):
+            self.assertEqual(allergens.GROUPS[key].hits(line), want, line)
 
     def test_tools_and_spices_do_not_count(self):
         found = [(line, k) for line in parts(HARMLESS) for k, g in allergens.GROUPS.items() if g.in_step(line)]

@@ -34,6 +34,12 @@ class Check(unittest.TestCase):
             picture_order.check(text, r)
         return str(e.exception)
 
+    def test_a_dish_in_broth_shows_no_meat(self):
+        def meat(title):
+            return any(picture_order._animals({"title": title, "ingredients": ["200 g Nudeln"]}))
+        self.assertEqual([meat(t) for t in ("Nudeln in Rinderbrühe", "Tortellini in brodo di manzo", "Noodles in a beef broth",
+                                            "Hühnerbrühe mit Nudeln", "Rind in Rinderbrühe")], [False, False, False, True, True])
+
     def test_good_ones(self):
         self.assertEqual(picture_order.check(' "' + GOOD[:-1].replace(" with", "\n with") + '" ', SOUP), GOOD)
         for text, title, *lines in (

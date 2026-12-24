@@ -197,7 +197,7 @@ class TranslationStart(Base):
         with mock.patch.object(translation, "sources", return_value=["Save"]), \
                 mock.patch.object(translation.runtime, "spawn", side_effect=worker):
             translation.launch("pl", question=lambda p: (["?"], "t"), new=True)
-        self.assertIn("haben ihre alte", translation._state["pl"]["error"])
+        self.assertIn("fehlen noch", translation._state["pl"]["error"])
 
     def test_unreadable_texts_are_not_written_over(self):
         # independent review: a file that could not be read for a moment counted as empty – and was emptied

@@ -124,6 +124,7 @@ _NOT = re.compile(r"\b(?:kein\w*|ohne|(?:an)?statt|without|instead of|not?|sans|
                   r".*?(?=[,;]|\b(?:mit|aber|with|but|mais|avec|pero|con|ma|maar|met)\b|$)", re.I)
 _FOR_BROTH = re.compile(r"(?<![\w-])(?:(?:chicken|beef|veal|turkey|duck|lamb|pork|ham|fish|seafood|shrimp|lobster|bone|vegetable)[ /-]+(?:(?:or|and)[ -]+)?)*"
                         r"[\w-]*(?:brühe|fond|bouillon|broth|stock|brodo|caldo)\b(?: de \w+| di \w+)?", re.I)
+_IN_BROTH = re.compile(r"(?<=\w )(?:in|en|dans)[ ]+(?:(?:der|einer|klarer|kräftiger|a|the|un|una|een)[ ]+)?" + _FOR_BROTH.pattern, re.I)
 _WITHOUT_MEAT = re.compile(r"\b(?:vegan|vegetarian|veggie|plant-based|meat-?free|meatless|soy|tofu|mock)[ -]+(?:(?!(?:and|or|with|plus|in)\b)\w+[ -]+)?$", re.I)
 
 
@@ -137,12 +138,12 @@ def _animals(r):
     title = str(r.get("title") or "")
     if dish_picture.meat_free(title):
         return [False] * len(_ANIMALS)
-    title = _NOT.sub("", title)
+    title = _IN_BROTH.sub(" ", _NOT.sub("", title))
     if dish_picture.vegetarian_mince(r):
         title = re.sub(r"\w*hack\w*|\bmince\b", " ", title, flags=re.I)
     lines = [title, *(z for z in dish_picture.lines(r) if not dish_picture.without_meat(z))]
     text = " \n ".join([title, *(_NOT.sub("", _ONLY_THE_NAME.sub(" ", _FOR_BROTH.sub(" ", z))) for z in lines[1:])])
-    # (the broth in the title counts: “Hühnerbrühe mit Nudeln” is a chicken soup)
+    # (the broth in the title counts: “Hühnerbrühe mit Nudeln” is a chicken soup – not what something lies in: “Nudeln in Rinderbrühe”)
     return [bool(words.search(text)) or (group is not None and any(map(allergens.PLAIN[group].hits, text.split("\n"))))
             for _en, words, group in _ANIMALS]
 

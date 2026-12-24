@@ -177,13 +177,14 @@ class El { constructor(o) { Object.assign(this, { kids: [], on: {}, value: "" },
 const kinds = { openai: ["OpenAI", false, true, "gpt", ""], gemini: ["Gemini", false, true, "flash", ""],
   compatible: ["Compatible", true, false, "", "http://x/v1"] };
 let sent;
-const list = (start) => {
+const list = (start, saved = {}) => {
   const c = card({ _el: (tag, cls, text) => new El({ tag, cls, text }), _gselect: () => new El({ tag: "select" }),
     _button: (text, tap) => new El({ tag: "button", text, tap }) });
-  const box = c._providersList({ key: "p", kinds }, start, (k, v) => { sent = v; });
+  const box = c._providersList({ key: "p", kinds }, start, Object.assign((k, v) => { sent = v; }, saved));
   const find = (f) => box.all().filter(f);
   const set = (el, v) => { el.value = v; el.on.change(); };
-  return { key: (v, i = 0) => set(find((e) => e.type === "password")[i], v), keyHint: () => find((e) => e.type === "password")[0].placeholder,
+  return { key: (v, i = 0) => set(find((e) => e.type === "password")[i], v), keyValue: () => find((e) => e.type === "password")[0].value || "",
+    keyHint: () => find((e) => e.type === "password")[0].placeholder,
     kind: (v, i = 0) => set(find((e) => e.tag === "select")[i], v), tap: (t, i = 0) => find((e) => e.text === t)[i].tap(),
     url: (v) => set(find((e) => e.tag === "input" && String(e.placeholder).startsWith("Address"))[0], v) };
 };
@@ -208,6 +209,17 @@ l = list(comp()); l.url("https://a.example/v2"); out.path = [short(), l.keyHint(
 l.url("http://b.example/v1"); out.server = [short(), l.keyHint()];
 l = list(comp()); l.key("typed"); l.url("http://b.example/v1"); out.typed = short();
 l = list(comp()); l.key("typed"); l = list(sent); l.url("http://b.example/v1"); out.typedBefore = short();
+// the save went through: drawn again the field says “stored”, no dots to type on to; emptied while under way: still stored
+const saved = { through: {}, sent: {} };
+l = list(stored.slice(0, 1), saved); l.key("sk-new"); saved.through.p = saved.sent.p = JSON.parse(JSON.stringify(sent));
+l.tap("＋ Add provider"); out.settled = [l.keyValue(), l.keyHint()];
+// … but a newer save without it is on its way: the server does not hold this key for long, it stays here
+const newer = { through: {}, sent: {} };
+l = list(stored.slice(0, 1), newer); l.key("sk-new"); newer.through.p = JSON.parse(JSON.stringify(sent));
+newer.sent.p = newer.through.p.map((x) => ({ ...x, key: "" })); l.tap("＋ Add provider"); out.onItsWay = l.keyValue();
+const way = { through: {}, sent: {} };
+l = list([{ id: "n", kind: "openai", model: "m", is_set: false }], way); l.key("sk-1"); way.sent.p = JSON.parse(JSON.stringify(sent));
+l.key(""); l.tap("＋ Add provider"); out.emptiedOnTheWay = l.keyHint();
 console.log(JSON.stringify(out));
 """
 
@@ -227,6 +239,9 @@ class ProviderList(unittest.TestCase):
         self.assertEqual(r["server"], [["compatible|http://b.example/v1||false"], "API key (if needed)"])
         self.assertEqual(r["typed"], ["compatible|http://b.example/v1|typed|true"])
         self.assertEqual(r["typedBefore"], ["compatible|http://b.example/v1||false"])
+        self.assertEqual(r["onItsWay"], "sk-new")
+        self.assertEqual(r["settled"], ["", "•••••• stored – type to replace"])
+        self.assertEqual(r["emptiedOnTheWay"], "•••••• stored – type to replace")
 
 
 class StoredKey(unittest.TestCase):

@@ -291,11 +291,14 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
         c.request(method, (u.path or "/") + ("?" + u.query if u.query or empty_query else ""), body=data,
                   headers={"User-Agent": UA, "Accept": "*/*", **(header or {})})
         r = c.getresponse()
-        parts, size = [], 0
+        parts: list[bytes] = []
+        size = 0
         while True:
             if time.monotonic() > end:
                 raise TimeoutError("request took too long")
             b = r.read1(min(65536, max_bytes + 1 - size))     # read1: what is there, not wait for the full block
+            if not b and getattr(r, "length", None):         # cut off before the length it had announced: half a page or picture
+                raise http.client.IncompleteRead(b"".join(parts), r.length)
             if not b:
                 break
             parts.append(b)
@@ -333,7 +336,7 @@ def fetch(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, redirects=5,
                 raise urllib.error.HTTPError(url, status, "redirect without location", email.message.Message(), None)
             url = urllib.parse.urljoin(url, k["location"])
             continue
-        if status >= 400:
+        if not 200 <= status < 300:              # (300 “multiple choices” is no page either)
             raise urllib.error.HTTPError(url, status, "HTTP %d" % status, email.message.Message(), None)
         return content, k.get("content-type") or "", url
     raise urllib.error.HTTPError(url, 310, "too many redirects", email.message.Message(), None)

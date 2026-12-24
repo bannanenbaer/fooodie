@@ -82,21 +82,23 @@ for (const status of [403, 500]) {
   for (const k of Object.keys(store)) delete store[k];
   window.__fooodieRefused = {};                // the page forgets too (a new page)
   const src = "fooodie_snapshot:Anna:src:";
-  localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: "[]" }));
+  const before = JSON.stringify({ at: Date.now(), began: 1, state: JSON.stringify([{ days: ["old"] }, {}, { items: [1] }]) });
+  localStorage.setItem(src + "days", before);
   const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
     _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
     _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
     _api: async (p) => { if (p === "stock") throw Object.assign(new Error("no"), { status }); return p === "status" ? {} : { days: [] }; } });
   await c._load();
-  out.push({ status, kept: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src), error: c._error,
+  const saved = localStorage.getItem(src + "days"), [days, , pantry] = JSON.parse(JSON.parse(saved).state);
+  out.push({ status, kept: saved === before ? "as before" : [days.days, pantry], refused: !!localStorage.getItem("fooodie_refused:" + src), error: c._error,
              plan: !!(c._plan && c._plan.days), pantry: c._pantry });
 }
 console.log(JSON.stringify(out));
 """)
         # not allowed for this device (“listed users only”, not confirmed yet): the plan is shown, without pantry, and saved
-        self.assertEqual(r[0], {"status": 403, "kept": True, "refused": False, "error": None, "plan": True, "pantry": None})
+        self.assertEqual(r[0], {"status": 403, "kept": [[], None], "refused": False, "error": None, "plan": True, "pantry": None})
         # pantry away a moment: the plan is shown, the saved copy kept as it was (this load is incomplete)
-        self.assertEqual(r[1], {"status": 500, "kept": True, "refused": False, "error": None, "plan": True, "pantry": None})
+        self.assertEqual(r[1], {"status": 500, "kept": "as before", "refused": False, "error": None, "plan": True, "pantry": None})
 
     def test_a_language_changed_while_loading_saves_nothing(self):
         r = run(r"""
