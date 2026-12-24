@@ -4,11 +4,13 @@
 
 """Writing the shopping list is cut off – the app or Home Assistant restarts, the disk is full: whatever the moment, the next
 write ends with the amounts one uninterrupted write gives. Nothing counts twice, nothing is lost."""
+import contextlib
 import sqlite3
 from unittest import mock
 
 import db
 import ha
+import plan
 import shopping
 from tests.test_shopping_list_write import Todo, Writing
 
@@ -153,6 +155,47 @@ class Interrupted(Writing):
         todo.rename("8 Eier", "16 Eier")
         self.fill(todo, meal=False)
         self.assertEqual(todo.names(), ["16 Eier", "1 Brot"])
+
+    def test_a_list_that_merges_is_known_not_to_add_up(self):
+        todo = Todo(*OLD, merges=True)
+        self.fill(todo, meal=False)
+        self.assertIs(ha._kept("todo.e", "list_written")["adds_up"], False)
+        for text in ("Brot", "Tee"):                   # without an amount merging says nothing about adding up
+            db.reconnect(":memory:")
+            self.write(Todo(text, merges=True), [text])
+            self.assertIsNone(ha._kept("todo.e", "list_written")["adds_up"])
+
+    def test_the_second_add_is_refused(self):
+        """On a list that adds up an entry is put on twice to find that out: the second one refused, the sum is not taken
+        for what was there."""
+        for service, n in (("add_item", 2), ("add_item", 3), ("add_item", 4)):
+            db.reconnect(":memory:")
+            shopping._unstored.clear()
+            todo = Todo(*OLD, sums=True).on(service, n, "refuse")
+            with contextlib.suppress(plan.Unavailable, RuntimeError):
+                self.fill(todo)
+            self.fill(todo, meal=not db.one("SELECT 1 FROM remembered WHERE name='meal'"))
+            self.assertEqual(amounts(todo.names()), DONE, n)
+
+    def test_ticked_off_and_the_other_one_cannot_be_taken_off(self):
+        for failing in ("refuse", "ignore"):
+            db.reconnect(":memory:")
+            todo = Todo("8 Eier", "1 Brot").on("add_item", 2, lambda t: t.tick("8 Eier")).always("remove_item", failing)
+            self.fill(todo, meal=False)
+            self.assertIn("8 Eier", todo.names())
+            todo.wrong.clear()
+            with mock.patch.object(ha, "call_service", todo):
+                ha.tidy("todo.e")
+            self.assertEqual(todo.names(), ["1 Brot"], failing)
+            # the same when the write fails as well
+            db.reconnect(":memory:")
+            todo = Todo("8 Eier", "1 Brot").on("add_item", 2, lambda t: t.tick("8 Eier") or "refuse").always("remove_item", failing)
+            with self.assertRaises(RuntimeError):
+                self.fill(todo, meal=False)
+            todo.wrong.clear()
+            with mock.patch.object(ha, "call_service", todo):
+                ha.tidy("todo.e")
+            self.assertEqual(todo.names(), ["1 Brot"], failing)
 
     def test_another_list_in_between(self):
         todo = self.cut("remove_item", 1, False, {})
