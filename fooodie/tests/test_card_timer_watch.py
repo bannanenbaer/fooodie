@@ -92,6 +92,19 @@ a._twWanted = false; a._timersUnwatch();
 """)
         self.assertEqual(r, {"watching": True, "list": [[3, "Brot", True]], "calls": 5})
 
+    def test_the_bar_ends_a_series_or_only_the_ringing(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+const sent = [];
+const a = make(async (p, body) => { if (body) { sent.push([p, body]); return { timers: [], stopped: body.series ? [2, 3] : [4] }; } return { timers: [] }; });
+await a._timerStop(3, "1|0", true);                     // a running one: all of it
+const left = a._timersFresh([{ id: 2 }, { id: 3 }, { id: 5 }]).map((t) => t.id);
+await a._timerStop(4, "1|0");                           // one that rings: only this ringing
+console.log(JSON.stringify({ sent, left }));
+""")
+        self.assertEqual(r["sent"], [["timers/3/stop", {"series": True}], ["timers/4/stop", {}]])
+        self.assertEqual(r["left"], [5])                                # an older list cannot bring the earlier ringing back
+
     def test_a_stop_that_never_gets_through_shows_the_timer_again_in_the_watching_card(self):
         r = go(r"""
 window.__fooodieTimerPages = {};

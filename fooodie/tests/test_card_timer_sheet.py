@@ -155,13 +155,14 @@ globalThis.addEventListener = globalThis.removeEventListener = () => {};
 globalThis.getComputedStyle = () => ({ flexDirection: "column" });
 const level = el("div", "level"); top.append(level); const posts = [];
 const list = () => ({ timers: [{ id: 3, recipe_id: 7, step: 0, label: "Dal", rest: Math.round((1e12 + 600e3 - real) / 1000), seconds: 600 }] });
-let real = 1e12;                                           // the time on the server
+let real = 1e12, asked = 0;                                           // the time on the server
 const recipe = { id: 7, title: "Dal", ingredients: [], steps: ["Rühren.", "Kochen."] };
 const c = timers({ _rcache: {}, _awakeOn() {}, _awakeOff() {}, _cookOpened: () => () => {}, _swipeLater() {}, _factor: () => 1, _remembered: (n, d) => d,
   _to() {}, _portionsChoice: () => el("span"), _stepTips: () => [], _scaleText: (x) => x, _timersFresh: (l) => l, _sheetInert() {},
   _recipeSteps: (x) => ({ steps: x.steps, origin: [0, 1], mapping: [], components: [], tips: [] }),
   _notes: (x, step, after, field) => { const w = el("div", "notes"); w.append(field || el("textarea")); return w; },
-  _api: async (p, body) => { if (body && p.startsWith("timers")) posts.push(p); return p === "timers" ? list() : p.startsWith("recipe") ? recipe : {}; } });
+  _api: async (p, body) => { if (body && p.startsWith("timers")) posts.push(p); if (p === "timers") asked++;
+    return p === "timers" ? list() : p.startsWith("recipe") ? recipe : {}; } });
 c.shadowRoot.querySelector = (s) => top.querySelector(s);
 const settle = () => new Promise((ok) => setImmediate(ok)); const beats = [];
 globalThis.setInterval = (f) => beats.push(f); const beat = async () => { for (const f of [...beats]) f(); await settle(); };
@@ -176,8 +177,10 @@ await chip().act(); out.asks = [chip().textContent, posts.length];
 let held = 0; chip().on.keydown({ key: "Enter", repeat: true, preventDefault() { held++; } });
 chip().on.keydown({ key: "Enter", preventDefault() { held += 10; } });
 out.held = held;
-now += 1000; const stopped = []; c._timerStop = (id, _key, series) => stopped.push([id, series]);
-await chip().act(); out.stopped = [stopped, !!chip()];
+now += 1000; const stopped = []; c._timerStop = async (id, _key, series) => { stopped.push([id, series]); };
+const before = asked; await chip().act(); await settle(); out.stopped = [stopped, asked - before];
+real = now + 600e3; await beat(); await beat(); await beat(); await beat(); await beat();
+await chip().act(); out.rung = stopped.at(-1);             // rings: one tap, only this ringing
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(r["start"], "⏱ 1 · 10:00")
@@ -186,7 +189,8 @@ console.log(JSON.stringify(out));
         self.assertEqual((r["next"], r["back"]), ("", "mehr Salz"))
         self.assertEqual(r["asks"], ["⏱ 1 · Stop?", 0])
         self.assertEqual(r["held"], 1)                                  # only the repeats of a key held down
-        self.assertEqual(r["stopped"], [[[3, True]], False])
+        self.assertEqual(r["stopped"], [[[3, True], [3, False]], 1])    # the whole of it, and the list is asked for at once
+        self.assertEqual(r["rung"], [3, False])
 
     def test_a_key_held_down_in_the_sheet_starts_none(self):
         r = go("""

@@ -1035,7 +1035,10 @@ class AppleFooodieCard extends HTMLElement {
     const w = page.owner && page.owner._tw, known = w && w.list.find((t) => t.id === id);
     const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
     this._timerAnswered(id);
-    const go = (tries) => this._api(`timers/${id}/stop`, series ? { series } : {}).then(() => true, () => {
+    const go = (tries) => this._api(`timers/${id}/stop`, series ? { series } : {}).then((r) => {
+      for (const x of (r && r.stopped) || []) this._timerAnswered(x);   // a series: an earlier time of it that still rings, too
+      return true;
+    }, () => {
       if (tries <= 1) return false;                     // never got through: shown again with the next list
       return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
     });
@@ -3520,7 +3523,8 @@ class AppleFooodieCard extends HTMLElement {
       if (!drop(t)) return;
       paintTimers();
       t.stopped = true;                                 // not answered by the server yet: stopped there once its id comes
-      if (t.id) this._timerStop(t.id, t.key, !t.alarm);
+      const all = !t.alarm;                             // a running one: with it goes an earlier time that still rings
+      if (t.id) this._timerStop(t.id, t.key, all).then(() => { if (all) sync(); });
     };
     // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
     // restart. This list mirrors it – counted here from the rest it reports (no clock of the server needed).
@@ -4349,7 +4353,7 @@ class AppleFooodieCard extends HTMLElement {
       f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
     }
     f.append(go);
-    // running timers (drawn again from the server every 5 s): stopping a repeating timer here ends it as a whole
+    // running timers (drawn again from the server every 5 s): a repeating timer that runs ends as a whole here
     const head = this._el("h4", null, T("Running timers"));
     const list = this._el("div", "list");
     f.append(head, list);
