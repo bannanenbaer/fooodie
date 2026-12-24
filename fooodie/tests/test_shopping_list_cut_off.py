@@ -429,10 +429,11 @@ class Interrupted(Writing):
         for fill in (True, False):
             for own in (["Milch (laktosefrei)", "Butter (weich)"], []):
                 db.reconnect(":memory:")
+                pantry.setup()
                 db.run("INSERT INTO pantry (name,used_up) VALUES ('milch',1)")
+                db.run("INSERT INTO min_stock VALUES ('butter',250,'g')")
                 todo = Todo("1 Brot", *own)
-                with mock.patch.object(ha, "call_service", todo), shopping.deferred(), \
-                        mock.patch.object(pantry, "low", return_value=[{"ingredient": "butter", "missing": 250, "unit": "g"}]):
+                with mock.patch.object(ha, "call_service", todo), shopping.deferred():
                     ha.shopping_list_new("todo.e", lambda p, fill=fill: shopping.compute(p, days=0) if fill else shopping.resort(p),
                                          fill=fill, sorting=not fill)
                 with self.subTest(fill=fill, own=own):
