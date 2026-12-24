@@ -100,8 +100,9 @@ def reachable(entity):
 
 def _turned(ours, heard, now):
     """Did someone turn the speaker while it spoke (then theirs stays)? In doubt no – it must not stay loud: its volume has
-    to differ from ours and from what it reported when it began (a speaker may round, or report late)."""
-    return heard is not None and now is not None and abs(now - ours) > 0.05 and abs(now - heard) > 0.02
+    to differ from ours and from what it reported when it began (a speaker may round, or report late: one that did not
+    report about ours by then says nothing)."""
+    return heard is not None and now is not None and abs(heard - ours) < 0.101 and abs(now - ours) > 0.051 and abs(now - heard) > 0.02
 
 
 def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monotonic):

@@ -521,6 +521,7 @@
  "Allergies cannot be read right now – nothing is planned. If this lasts, please enter them again.": "Allergien können gerade nicht gelesen werden – es wird nichts geplant. Bleibt das so, bitte die Allergien neu eintragen.",
  "Allergies cannot be checked right now – the plan may hold a dish someone must not eat. If this lasts, please enter them again.": "Allergien können gerade nicht geprüft werden – der Plan kann ein Gericht enthalten, das jemand nicht essen darf. Bleibt das so, bitte die Allergien neu eintragen.",
  "%d texts are still missing": "%d Texte fehlen noch",
+ "The step pictures cannot be read right now (%s) – nothing was changed, please try again later.": "Die Schrittbilder sind gerade nicht lesbar (%s) – es wurde nichts geändert, bitte später noch einmal versuchen.",
  "This period is over – there is nothing left to vote on.": "Dieser Zeitraum ist vorbei – da gibt es nichts mehr abzustimmen.",
  "%d texts kept their old translation": "%d Texte haben ihre alte Übersetzung behalten",
  "Too many requests at once – please try again in a moment.": "Zu viele Anfragen gleichzeitig – bitte gleich noch einmal versuchen.",

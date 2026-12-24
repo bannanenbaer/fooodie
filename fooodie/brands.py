@@ -131,9 +131,13 @@ def canonical(text):
 
 def products(text):
     """The plain names, in every language, of a product brand in a text (“Nutella” -> “Nuss-Nougat-Creme”, “hazelnut spread”
-    …): what stands in a recipe instead of it – someone who avoids the brand by its name means that. [] without one."""
-    m = _PRODUCT.search(str(text or ""))
-    return list(next(v for p, v in _PRODUCT_NAMES if p.fullmatch(m.group(0)))) if m else []
+    …): what stands in a recipe instead of it – someone who avoids the brand by its name means that. [] without one.
+    The brand alone will do where only brand and product together are known (“Maggi”), and a hyphen between them."""
+    text = str(text or "")
+    if m := _PRODUCT.search(text):
+        return list(next(v for p, v in _PRODUCT_NAMES if p.fullmatch(m.group(0))))
+    alone = " ".join(re.sub(r"[-®™]", " ", text).casefold().split())
+    return next((list(v) for k, v in PRODUCT.items() if alone and (k.casefold() + " ").startswith(alone + " ")), [])
 
 
 def plain(text, language="de", prose=False, keep=frozenset()):

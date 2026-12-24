@@ -531,10 +531,10 @@ def my_at(who, date):
 
 # ---------------------------------------------------------------- preferences (encrypted)
 def _norm(t):
-    t = (t or "").lower().strip()
+    t = unicodedata.normalize("NFC", t or "").lower().strip()
     for a, b in (("ä", "a"), ("ö", "o"), ("ü", "u"), ("ß", "ss")):
         t = t.replace(a, b)
-    return re.sub(r"[^a-z0-9 ]", "", t)
+    return re.sub(r" {2,}", " ", re.sub(r"[^a-z0-9 ]", "", t)).strip()        # (“Creme - fraiche” is “Creme fraiche”)
 
 
 def _stem(t):
