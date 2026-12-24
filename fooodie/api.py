@@ -1078,26 +1078,32 @@ def _step_origins(before, now):
 
 def _step_images_follow(rid, before, now, versions):
     """Each step picture goes along with its step (they are kept by the step's number); the picture of a step that is gone
-    goes. versions: recipes.step_images as before. -> (the new list, the files to write, the same files as they are now), each
-    file with its bytes as stored. Unavailable while the share is away: a picture not to be read now is not gone. Inside
-    recipe_import.PICTURES, and before the database is written: nobody waits for the share."""
+    goes. versions: recipes.step_images as before. -> (the new list, the files to write, the same files as they are now, whether
+    they must lie on the VM), each file with its bytes as stored. Unavailable while the share is away: a picture not to be
+    read now is not gone. Inside recipe_import.PICTURES, and before the database is written: nobody waits for the share."""
     has = [o if o is not None and o < len(versions) and versions[o] else None for o in _step_origins(before, now)]
     if all(o is None or o == i for i, o in enumerate(has)):            # none moved
-        return [versions[o] if o is not None else None for o in has], [], []
+        return [versions[o] if o is not None else None for o in has], [], [], False
     name = ("%d_s%%d.jpg" % rid).__mod__
-    try:
-        data = {i: recipe_import.picture_data(name(i)) for i, v in enumerate(versions) if v}
-        lost = [o for o in has if o is not None and data[o] is None]
-        if lost and (runtime.get("FOOODIE_NAS") or "").strip():
-            # perhaps just the place of a share that is away, whatever lies in it (as in pictures_take). A picture lost for
-            # good keeps nobody from editing: without its step it goes, and the step can be added again
-            raise OSError("no picture of step %d on the NAS" % (lost[0] + 1))
-    except OSError as e:
-        raise plan.Unavailable(_("The step pictures cannot be read right now (%s) – nothing was changed, please try again later.") % e) from e
+    data: dict[int, bytes | None] = {}
+    for i in (i for i, v in enumerate(versions) if v):
+        data[i] = None
+        try:
+            data[i] = recipe_import.picture_data(name(i))
+        except OSError as e:
+            if i in has:                  # (one whose step is gone is not needed)
+                raise plan.Unavailable(_("The step pictures cannot be read right now (%s) – nothing was changed, please try again later.")
+                                       % e) from e
+    lost = [o for o in has if o is not None and data[o] is None]
+    nas = bool((runtime.get("FOOODIE_NAS") or "").strip())
+    if lost and nas:                      # perhaps just the place of a share that is away, whatever lies in it (as in pictures_take)
+        raise plan.Unavailable(_("The picture of step %d was not found – nothing was changed. Is the network folder connected? If the picture "
+                                 "is gone for good, remove that step, save, and add it again.") % (lost[0] + 1))
     moved = [(i, data[o]) for i, o in enumerate(has) if o is not None and data[o]]
     v = max(int(time.time()) % 100000, 1 + max(x or 0 for x in versions))        # a new address, also within one second
     follows = [v if any(i == at for at, _d in moved) else None for i in range(len(now))]
-    return follows, [(name(i), d) for i, d in moved], [(name(i), data[i]) for i, _d in moved if data.get(i)]
+    return follows, [(name(i), d) for i, d in moved], [(name(i), data[i]) for i, _d in moved if data.get(i)], \
+        nas and None in data.values()     # the share may still have an old one under that number: the VM is looked at first
 
 
 def _imports_busy():
@@ -1979,13 +1985,14 @@ def route(c, method, p, q, d, own=None):
             with recipe_import.PICTURES:
                 before = db.recipe(rid) or r       # (read again: edited by someone else meanwhile, its pictures moved)
                 images = before.get("step_images") or []
-                versions, files, old_files = images, [], []
+                versions, files, old_files, here, stored_files = images, [], [], False, False
                 if "steps" in d and any(images):
-                    versions, files, old_files = _step_images_follow(
+                    versions, files, old_files, here = _step_images_follow(
                         rid, before["steps"], db.text_list(r["steps"], 150, ingredients.STEP_MAX), images)
                 try:
                     if files:
-                        recipe_import.store_together(files)
+                        recipe_import.store_together(files, here)
+                        stored_files = True
                     with db.transaction():     # as one: an undo in between would take the headings just written away
                         stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
                         for k in ("ingredients", "steps"):
@@ -2001,9 +2008,9 @@ def route(c, method, p, q, d, own=None):
                             db.run("UPDATE recipes SET ingredients_before=NULL WHERE id=?", rid)
                             saved["headings_undo"] = False
                 except BaseException:            # not saved, whatever it was: the pictures as before, too
-                    if old_files:
+                    if stored_files:
                         with runtime.keep_going():
-                            recipe_import.store_together(old_files)
+                            recipe_import.store_back(files, old_files, here)
                     raise
             try:
                 return _recipe_shown(saved, safe)

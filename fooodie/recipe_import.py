@@ -396,9 +396,11 @@ def _store(name, data):
     store_together([(name, data)])
 
 
-def store_together(files):
-    """Store these picture files (name, bytes), all or none."""
-    target = write_folder()
+def store_together(files, here=False):
+    """Store these picture files (name, bytes), all or none. here: on the VM in any case (it is looked at first)."""
+    if here:
+        make_folder(IMAGES)
+    target = IMAGES if here else write_folder()
     with PICTURES:
         folder = target_folder(target)
         try:
@@ -417,6 +419,18 @@ def store_together(files):
 # held while picture files are written, moved to the share or renamed – and with it what is stored about them (whether a
 # recipe takes a picture over, its version): one of them in between would remove the only copy (Copilot on #204)
 PICTURES = threading.RLock()
+
+
+def store_back(files, old, here=False):
+    """After store_together(files, here): the files as they were (old: those that could be read) – a new one where none was
+    goes. here: only on the VM; what the share has under that name could just not be read."""
+    were = {name for name, _data in old}
+    for d in distinct_folders([IMAGES] if here else [nas_images(), IMAGES]):
+        for name, _data in files:
+            if name not in were:
+                _remove_in(d, name)
+    if old:
+        store_together(old, here)
 
 
 def picture_data(name):

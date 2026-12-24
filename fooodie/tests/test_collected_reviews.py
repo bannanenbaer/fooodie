@@ -141,11 +141,38 @@ class StepPictures(Base):
         before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}):
             status, answer = api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Neu.", "Eins.", "Zwei.", "Drei."]})
-            self.assertEqual((status, "step 1 " in answer["error"]), (503, True))
+            self.assertEqual((status, "Schritt 1 " in answer["error"]), (503, True))
             self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid), before)
             self.assertEqual(self.edit(steps=["Eins, anders.", "Zwei.", "Drei."]), [True, False, True])          # none moves
             self.assertEqual(self.edit(steps=["Zwei.", "Drei."]), [False, True])                 # lost for good: without its step it goes
             self.assertEqual(self.colour(1), "blue")
+
+    def test_a_step_that_goes_while_its_picture_is_away(self):
+        """Its old picture may still be on the share under the number another step gets: that one lies on the VM, looked at first."""
+        for place in (False, True):                          # no picture folder at all, and the empty place of a share that is away
+            with self.subTest(place=place):
+                share = tempfile.mkdtemp()
+                self.addCleanup(shutil.rmtree, share, True)
+                there = os.path.join(share, "images")
+                if place:
+                    os.mkdir(there)
+                rid = self.rid = self.recipe(steps=["Eins.", "Zwei."])
+                first, second = ("%d_s%d.jpg" % (rid, i) for i in (0, 1))
+                db.run("UPDATE recipes SET step_images='[7, 8]' WHERE id=?", rid)
+                recipe_import.write_safely(os.path.join(self.images, second), jpg("blue"))
+                before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", rid)
+                with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}), mock.patch.object(recipe_import, "nas_needed", return_value=True):
+                    with mock.patch.object(db, "save_recipe", side_effect=OSError("disk full")), mock.patch("traceback.print_exc"):
+                        self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % rid, {}, {"steps": ["Zwei."]})[0], 500)
+                    self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", rid), before)
+                    self.assertFalse(os.path.exists(os.path.join(self.images, first)))      # not left as the first step's picture
+                    self.assertEqual(self.colour(1), "blue")
+                    self.assertEqual(self.edit(steps=["Zwei."]), [True])
+                    os.makedirs(there, exist_ok=True)                                       # the share is back, with its old one
+                    with open(os.path.join(there, first), "wb") as f:
+                        f.write(jpg("red"))
+                    self.assertEqual(recipe_import.image_find(first), os.path.join(self.images, first))
+                self.assertEqual(self.colour(0), "blue")
 
     def test_a_missing_picture_without_a_nas(self):
         os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
