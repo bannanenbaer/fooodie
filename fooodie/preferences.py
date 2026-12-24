@@ -749,7 +749,8 @@ def hits(recipe, entries=None):
     steps = [str(s) for s in recipe.get("steps") or []]
     texts, step_texts = _recipe_texts(recipe), [t for s in steps for t in _step_texts(s)]
     for who, kind, m in (entries if entries is not None else planning_entries()):
-        if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
+        # (a heading names what is made, like a step: “Für den Kuchen”)
+        if any(m.in_step(z) if ingredients.is_heading(z) else m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
             res[kind].add(who)
         elif kind == "allergy" and (any(m.in_step(s) for s in steps) if isinstance(m, allergens.Group) else
                                     any(allergens.word_in_step(m, t, getattr(m, "full", "")) for t in step_texts)):

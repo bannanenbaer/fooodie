@@ -157,16 +157,17 @@ DISHES = (
     # “kuchenmaschine”, “tarta” begins “tartar”
     ("gluten eggs milk", "=kuchen|=cake|=cakes|=gateau|=gateaux|=torta|=tarta|=tartas|=pastel|=pasteles|kuchenteig|kuchenboden|kuchenstuck"
                          "|obstkuchen|pflaumenkuchen|zwetschgenkuchen|kirschkuchen|nusskuchen|mohnkuchen|blechkuchen|hefekuchen|butterkuchen"
-                         "|=borek|=boreks|=burek"),
+                         "|=borek|=boreks|=burek|=mit kuchen|=with cake|=with cakes"),
     ("gluten eggs", "=schnitzel|=schnitzels|backhendl|backhahnchen|backfisch|=breading"),
     ("gluten sesame", "=burger|=burgers|cheeseburger|hamburger|veggieburger"),
     ("gluten milk", "=doner|donerkebab|kouign amann|apple crumble|fruit crumble|crumble topping"),
-    ("gluten", "donerfleisch|=durum|lahmacun|=pide|=pides|stuffing mix"),
+    ("gluten", "donerfleisch|=durum|lahmacun|=1 pide|=2 pide|=pides|pidebrot|stuffing mix"),
     ("eggs mustard", "burgersauce|burgersosse|burger sauce|burger sosse|hamburgersaus|kartoffelsalat|potato salad|salade de pommes de terre"
                      "|ensalada de patata|insalata di patate|aardappelsalade"),
     ("mustard", "piccalilli|hot sauce|wasabi|krautsalat|=slaw|koolsalade"),
-    ("sulphites", "krautsalat|coleslaw|=slaw|koolsalade|cranberr|horseradish|meerrettich|=kren|raifort|rabano picante|=rafano|mierikswortel"
-                  "|backpflaume|dorrpflaume|=prunes|pruneaux|ciruela pasa|ciruelas pasas|prugne secche|uvas pasas|uva pasa|=pasas|uvetta|uva passa"
+    ("sulphites", "krautsalat|coleslaw|=slaw|koolsalade|=cranberries|=cranberrys|dried cranberr|getrocknete cranberr"
+                  "|horseradish|meerrettich|=kren|raifort|rabano picante|=rafano|mierikswortel"
+                  "|backpflaume|dorrpflaume|=prunes|pruneaux|ciruela pasa|ciruelas pasas|prugne secche|uvas pasas|uva pasa|=g pasas|=de pasas|uvetta|uva passa"
                   "|rozijn|=krenten|korinthen|=currants|fruits secs|orejones|abricots secs|albicocche secche|gedroogde abriko|softaprikose"
                   "|getrocknete mango|dried mango|getrocknete feige|dried fig"),
     ("nuts peanuts sulphites", "studentenfutter|trail mix"),
@@ -179,7 +180,7 @@ DISHES = (
     ("soy", "=sprossen|sojasprossen|mungsprossen|mungobohnensprossen|bean sprout|beansprout|=tauge"),
     ("fish milk", "brandade"),
     ("fish", "ceviche|poke bowl|pokebowl|tarama|=roe|fischrogen|=rogen|skate wing|=rape cocido|=rape cortado|=rape pelado|=rape negro"
-             "|=rape troceado|=rape a la|=rape asado|=7 rape|=9 rape|=10 rape"),
+             "|=rape troceado|=rape a la|=rape asado"),
     ("fish crustaceans molluscs", "zarzuela"),
     ("fish crustaceans", "kimchi|laksa|tom yum|tom yam|tom kha"),
     ("crustaceans", "=bisque|=bisques"),
@@ -221,7 +222,8 @@ NOT_THE_DISH = {
     "other meanings": (
         "wafer thin", "ciboulette", "semi tosti", "pudina", "nugget of", "pies de cerdo", "pie de cordero", "al pie", "trifle more", "chou roux",
         "choux roux", "cheveux roux", "recept printen", "papier gaufre"),
-    "a cake of rice or soap, a colour, a slice of an apple": ("rice cake", "apfel schnitzel", "cake of", "pastel colour", "pastel color", "pastel de jabon"),
+    "a cake of rice or soap, a colour, a slice of an apple": ("rice cake", "apfel schnitzel", "cake of soap", "cake of rice", "cake of yeast", "cake of tofu",
+                                                         "cake of tempeh", "pastel colour", "pastel color", "pastel de jabon"),
     "a boil, not a stock": ("gros bouillon", "petit bouillon", "premier bouillon"),
 }
 
@@ -238,21 +240,29 @@ _NO_SAUSAGE: dict[str, tuple[str, ...]] = {
     "curry leaves are the leaves of a tree": (
         "curry leaf", "curry leaves", "curryblatt", "curryblatter", "feuille de curry", "feuilles de curry", "hoja de curry", "hojas de curry",
         "foglie di curry", "kerrieblad", "kerrieblaadjes")}
+_MINCE: dict[str, tuple[str, ...]] = {"minced beef, no bun": (
+    "hamburger meat", "burger meat", "hamburger hack", "burger hack", "ground hamburger", "lb hamburger", "lbs hamburger", "pound hamburger",
+    "pounds hamburger")}
 NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
     "milk": {**_BABA, "dough, flour and sheets for a dish": (
         "pizzateig", "pizzaboden", "pizzamehl", "pizza dough", "pizza base", "pizza flour", "pate a pizza", "masa de pizza", "masa para pizza",
         "impasto per pizza", "pizzadeeg", "pizzabodem", "pizzastufe", "lasagneplatte", "lasagneblatter", "lasagne sheet", "lasagna sheet",
         "lasagnebladen", "lasagnenudel", "feuilles de lasagne", "placas de lasana", "cannelloni rohre", "cannelloni rohrchen", "cannellonirohre",
         "cannellonirohrchen")},
-    "celery": {**_NO_SAUSAGE, "a pot, and what is at hand": ("stock pot", "stock up", "in stock", "out of stock", "rolling stock"),
+    "celery": {**_NO_SAUSAGE, "a pot, and what is at hand": (
+        "the stock pot", "a stock pot", "large stock pot", "big stock pot", "stock up", "keep in stock", "some in stock", "have in stock", "always in stock",
+        "out of stock", "rolling stock", "stock brokkoli"),
                "fondue and fondant are no stock": ("*fondue*", "*fondant*"),
                "French fond is a bottom or a pastry case, too (in a step: allergens.NOT_FOOD)": (
                    "fond d eau", "fond d huile", "fond de tarte", "fonds de tarte",
                    "fond de tartelette", "fonds de tartelette", "fond de pate", "fonds de pate", "fond de biscuit", "fond precuit",
                    "fond d artichaut", "fonds d artichaut", "fond of")},
     "mustard": {**_NO_SAUSAGE, "to pickle is a verb": ("pickle the", "to pickle", "pickle overnight")},
-    "gluten": _BABA,
-    "sulphites": {"fresh currants are berries": ("red currant", "black currant", "white currant", "redcurrant", "blackcurrant", "cranberry bean")},
+    "gluten": {**_BABA, **_MINCE},
+    "sesame": _MINCE,
+    "sulphites": {"fresh currants are berries": ("red currant", "black currant", "white currant", "redcurrant", "blackcurrant"),
+                  "fresh plums (French) and fresh cranberries are not dried": (
+                      "de prunes", "des prunes", "fresh cranberries", "frische cranberries", "frische cranberrys", "frischen cranberries")},
     "soy": {"sprouts of other plants": ("alfalfa sprossen", "kresse sprossen", "brokkoli sprossen", "radieschen sprossen")},
     "fish": {"the meat of a roe deer": ("roe deer", "roe venison")},
     "crustaceans": {"a vegan curry paste has no shrimps": (
@@ -261,6 +271,12 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
         "pate de curry vegane", "pate de curry vegan", "pasta de curry vegana", "pasta di curry vegana", "vegan currypasta", "vegan rode currypasta")},
     "eggs": {**_BABA, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
 }
+
+
+# the bare name of a dish, in the ingredients only: in a step it is what the recipe makes (“Kuchen auskühlen lassen”, “Form 4 burgers”)
+LINES_ONLY = frozenset((
+    "kuchen", "cake", "cakes", "gateau", "gateaux", "torta", "tarta", "tartas", "pastel", "pasteles", "schnitzel", "schnitzels", "burger", "burgers",
+    "hamburger", "hot sauce"))
 
 
 def _by_group():

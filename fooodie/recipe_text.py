@@ -36,7 +36,8 @@ _UNITS = (r"g|gr|gramm|grams?|kg|mg|ml|cl|dl|l|liter|litres?|EL|TL|Esslöffel|Te
           r"Becher|tbsp|tsp|tablespoons?|teaspoons?|cups?|oz|ounces?|lbs?|pinch|pieces?|cucharadas?|cucharaditas?|cuillères?|cucchia(?:io|i|ini|ino)|"
           r"eetlepels?|theelepels?")
 _AMOUNT_ONLY = re.compile(r"^(?:ca\.?[ \t]*)?[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛.,/ –-]{0,20}(?:" + _UNITS + r")?\.?$", re.I)     # “200 g”, “1/2” – not “2 Eier”
-_MEASURED = re.compile(r"(?<![\w,.])[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛.,/–-]{0,8}[ \t]?(?:" + _UNITS + r")\.?[ \t]+([^\W\d_]{3,40})", re.I)
+_MEASURED = re.compile(r"(?<![\w,.])[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛.,/–-]{0,8}[ \t]?(?:" + _UNITS + r")\.?[ \t]+([^\W\d_]{3,40}(?:[ \t]+[^\W\d_]{3,40})?)", re.I)
+_WATER = {"wasser", "water", "eau", "acqua", "agua"}
 _MEASURE = re.compile(r"^(?:" + _UNITS + r")\.?$", re.I)
 _PREPARED = re.compile(r"^(?:in|fein|grob|klein|gut|leicht|finely|roughly|cut|en|à|a|al|in)\b", re.I)
 _LISTED = re.compile(r"^[ \t]*(?:ca\.?[ \t]*)?(?:\d|[½¼¾⅓⅔⅛])[\d½¼¾⅓⅔⅛.,/–-]{0,12}[ \t]*[^\W\d_]")
@@ -214,10 +215,13 @@ def _unlisted(steps, listed):
         return True
     # any other food with an amount in the middle of a step (“Dann 200 g Erdbeeren unterheben”); water is on no list. What belongs to an
     # allergen group has been looked at above, whatever its language (“Add 200 g flour” with Mehl listed)
-    known = {hit[0] for hit in map(ingredients.catalog_hits, " ".join(listed).lower().split()) if hit} | {"wasser"}
+    known = {hit[:2] for hit in map(ingredients.catalog_hits, " ".join(listed).lower().split()) if hit}
     foods = {m.group(1).lower() for s in steps for m in _MEASURED.finditer(s)}
-    hits = [ingredients.catalog_hits(f) for f in foods if not any(g.hits(f) for g in allergens.PLAIN.values())]
-    return any(h and h[0] not in known for h in hits)
+    # the word behind the amount, or the one behind that (“200 g frische Erdbeeren”, not “200 g Mehl und Butter”)
+    hits = [ingredients.catalog_hits(f.split()[0]) or ingredients.catalog_hits(f) for f in foods
+            if not any(g.hits(f) for g in allergens.PLAIN.values())]
+    # (a kind of it is the same: “Tomaten” with Kirschtomaten listed, “Zitronensaft” with a Zitrone)
+    return any(h and h[0] not in _WATER and not any(h[1] == key or h[0] in name or name in h[0] for name, key in known) for h in hits)
 
 
 def _steps(lines):

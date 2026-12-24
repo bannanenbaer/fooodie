@@ -64,13 +64,13 @@ def step_parts(text):
 # food's name (“halbieren”, “Toast the spices”). Only the harmless phrase goes, never the bare name of a food: “une noix de
 # beurre” keeps the butter, “el rape” stays monkfish. “pan” is a pan next to English or Dutch words, else it may be bread.
 _FOR = ("(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))")      # moule à …
-NOT_FOOD = " (?:" + "|".join((
+NOT_FOOD = "(?:^ toast (?:lightly|gently|briefly)(?= (?:$|in (?:a|the) |for [0-9]|until ))| (?:" + "|".join((
     "(?:nudel|teig|well)holz|(?:back|kuchen|brot|butter|butterbrot|pergament|bak)papier|[a-z]+(?:schaber|messer|reibe|sieb|pinsel|gross(?:e[nrs]?)?|formig(?:e[nrs]?)?|weich(?:e[nrs]?)?|zacht)",
     "(?:wein|bier)glas|eierbecher|milchtopf|muschelform|nutcracker|(?:bread|butter) knife|cheese grater|cheesecloth|(?:wine|beer) glass",
     "tee ei|egg timer|pastry (?:brush|cutter|blender|bag)|(?:walnut|hazelnut|almond|chestnut|peanut|nut|egg) sized",
     "size of (?:a|an) (?:walnut|hazelnut|almond|chestnut|peanut|nut|egg)",
     "dough hook|fish out the|(?:ab|heraus|raus)fischen|perch the|(?:some|enough|leave|more|little|make) room|room temperature|toast (?:the|them|it)",
-    "toast (?:lightly|gently|briefly)(?= (?:$|in (?:a|the) |for [0-9]|until ))",
+    "(?:and|then) toast (?:lightly|gently|briefly)(?= (?:$|in (?:a|the) |for [0-9]|until ))",
     "[a-z]*(?:halbier|probier|schwenk)[a-z]*|(?:zer|ein|ab|auf|aus)?reiss(?:en|t)|(?:um)?kreis(?:e[ns]?|formig[a-z]*)?|preis(?:e[ns]?)?"
     "|zerbrosel[a-z]*|zu schnecken",
     "creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|cremeu(?:x|ses?)|soyeu(?:x|ses?)",
@@ -81,11 +81,8 @@ NOT_FOOD = " (?:" + "|".join((
     "une noix de(?! (?:coco|cajou|pecan|macadamia|grenoble|bresil) )|(?:taille|grosseur) d une (?:noix|noisette|amande)",
     "una nuez de(?! (?:macadamia|brasil|castilla|california|pecan) )|(?:tamano|medida) de una (?:nuez|avellana|almendra)",
     "una noce di(?! (?:cocco|pecan|macadamia) )|(?:grand[ei] come|grandezza di|dimension[ei] di) una (?:noce|nocciola|mandorla)",
-    # with its article the dish that was just made, not one that is added (“Den Kuchen auskühlen lassen” in a recipe without flour)
-    "(?:de[rnms]|die) (?:fertigen |gebackenen |heissen |warmen |abgekuhlten |ausgekuhlten )?(?:kuchens?|schnitzeln?|burgers?|burgern)",
-    "(?:the|each|your) (?:finished |baked |cooled |hot |warm |cold )?(?:cakes?|burgers?|schnitzels?)",
-    "(?:le|les|chaque) (?:gateaux?|burgers?)|(?:la|las) (?:torta|tartas?)|(?:el|los) pastel(?:es)?|de (?:taart|cake|burgers?)",
-    "(?:met|op|over) (?:een|de) (?:fijne |grove )?kaasrasp",
+    "de taart(?= (?:afkoelen|rusten|uit de (?:oven|vorm)) )",
+    "raspe?n? met (?:een|de) (?:fijne |grove )?kaasrasp",             # (“bestrooi met de kaasrasp” is the grated cheese)
     "grootte van een (?:walnoot|hazelnoot|amandel|ei)",
     "(?:este|esten|quede|queden|vea|vean|bien|ligeramente|superficie|masa|cebollas?|verduras?|patatas?) (?:dorad|cuajad)[ao]s?",
     "(?:hacer|haz|formar|obtener) una pasta|una pasta (?:homogenea|fina|suave|espesa)|al sole",
@@ -105,7 +102,7 @@ NOT_FOOD = " (?:" + "|".join((
     "(?:re)?(?:couvr|garn|napp|fonc)(?:ir|ez|issez|er) (?:le|les) fonds?(?= (?:$|et (?:les|le|la|ses) (?:bords?|parois?) ))",
     "a fond(?= (?:$|(?:et|avec|puis|pour|pendant|epais|amovible) ))",
     "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
-)) + ")(?= )"
+)) + "))(?= )"
 _not_food = re.compile(NOT_FOOD)
 POTS = re.compile("töpfen", re.IGNORECASE)      # pots; folded they read like Topfen, the curd cheese (the same in card.js)
 # the food, not the verb (“heat the warm wrap”; the same in card.js)
@@ -179,7 +176,10 @@ class Group:
         self.compile()
 
     def compile(self):
-        self._hit = re.compile("|".join([*map(re.escape, self.words), *(" %s " % re.escape(w) for w in self.whole)]))
+        self.lines = sorted(dishes.LINES_ONLY.intersection(self.words + self.whole).difference(*self.named))
+        self._hit, self._hit_step = (
+            re.compile("|".join([*(re.escape(w) for w in self.words if w not in out), *(" %s " % re.escape(w) for w in self.whole if w not in out)]))
+            for out in ((), self.lines))
 
     def plain(self):
         """The group by the names of the allergen alone, without the dishes: is it said that peanuts are in it? “Form the dumplings”
@@ -196,20 +196,20 @@ class Group:
 
     def in_step(self, text):
         """hits() for a step of the method: running text, where tools and shapes carry the names of food, too."""
-        return any(map(self._found, _step_parts(str(text or ""))))
+        return any(self._found(p, self._hit_step) for p in _step_parts(str(text or "")))
 
     def _part(self, text):
-        return self._found(" %s " % fold(text))
+        return self._found(" %s " % fold(text), self._hit)
 
-    def _found(self, t):
+    def _found(self, t, hit):
         if self._skip:
             t = self._skip.sub(" ", t)
-        return bool(self._hit.search(t))
+        return bool(hit.search(t))
 
     def spec(self):
         """The terms for the card (folded, plain data)."""
         return {"words": self.words, "whole": self.whole, "skip": self.skip, "suffix": self.suffix, "inner": self.inner,
-                "tools": NOT_FOOD}
+                "tools": NOT_FOOD, "lines": self.lines}
 
 
 GROUPS = {g.key: g for g in (

@@ -2,8 +2,14 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The week plan says at the top of a day that its dish is not for everyone, and marks my own allergies among the ingredients."""
+import os
 import unittest
+from unittest import mock
 
+import allergens
+import db
+import plan
+import preferences
 import recipe_text
 from tests.test_card_startup import NODE, run
 
@@ -11,7 +17,7 @@ DAY = r"""
 (async () => {
   const out = {};
   const node = () => ({ children: [], dataset: {}, classList: { add() {} }, append(...x) { this.children.push(...x); },
-    replaceChildren(...x) { this.children = x; }, addEventListener() {} });
+    replaceChildren(...x) { this.children = x; }, addEventListener() {}, setAttribute() {} });
   for (const bad of [true, false]) {
     const c = card({ _plan: { voters: [], admins: [], days: [], hints: [] }, _c: { direct: true }, _wide: true, _el: node });
     const said = [];
@@ -23,9 +29,11 @@ DAY = r"""
     c._zMark = (li, z) => { mark(li, z); marked.push([z, c._myHits(z)]); };
     const g = { id: 1, recipe_id: 7, title: "Bowl", fits_not: bad, votes: [], for_it: [], must: [], against: [] };
     const t = { date: "2026-12-24", status: "listed", winner: 1, suggestions: [g], courses: [], missing: [] };
-    c._day(t, false); const day = said.length;
+    c._hero(t, false); const hero = said.length; c._day(t, false); const day = said.length - hero;
     c._detailColumn(t); await new Promise((r) => setTimeout(r, 0));
-    out[bad] = [day, said.length, marked];
+    out[bad] = [hero, day, said.length, marked];
+    // a dessert counts, too, also on a day without a dish
+    out[bad].push(c._dayWarning({ courses: [{ fits_not: bad }] }, null).length, c._dayWarning({ courses: [{ fits_not: false }] }, g, true).length);
   }
   console.log(JSON.stringify(out));
 })();
@@ -36,7 +44,54 @@ DAY = r"""
 class Plan(unittest.TestCase):
     def test_the_top_of_the_day_and_the_ingredients(self):
         marked = [["Für den Salat:", None], ["2 Kiwis", "allergy"], ["1 Apfel", None]]
-        self.assertEqual(run(DAY), {"true": [1, 2, marked], "false": [0, 0, marked]})
+        self.assertEqual(run(DAY), {"true": [1, 1, 3, marked, 1, 1], "false": [0, 0, 0, marked, 0, 0]})
+
+
+MORE = r"""
+(async () => {
+  const node = (tag, cls, text) => ({ text, children: [], dataset: {}, classList: { add() {} }, append(...x) { this.children.push(...x); },
+    replaceChildren(...x) { this.children = x; }, addEventListener() {} });
+  const out = [];
+  for (const last of ["2 Kiwis", "1 Birne"]) {
+    const c = card({ _plan: { voters: [], admins: [], days: [], hints: [] }, _c: { direct: true }, _wide: true, _el: node });
+    c._imageBox = c._avatars = c._badge = c._details = c._cookedButton = c._button = () => node(); c._dayName = () => ["", ""];
+    c._vl = [{ kind: "allergy", value: "Kiwi" }];
+    c._rcache = { 7: { id: 7, title: "Bowl", ingredients: [...Array(14).fill("1 Apfel"), last], steps: [] } };
+    const g = { id: 1, recipe_id: 7, title: "Bowl", votes: [], for_it: [], must: [], against: [] };
+    const d = c._detailColumn({ date: "2026-12-24", status: "listed", winner: 1, suggestions: [g], courses: [], missing: [] });
+    await new Promise((r) => setTimeout(r, 0));
+    const all = (n) => [n.text, ...(n.children || []).flatMap(all)];
+    out.push(all(d).filter((x) => String(x).includes("your allergy")).length);
+  }
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
+@unittest.skipUnless(NODE, "node is missing")
+class More(unittest.TestCase):
+    def test_an_allergy_among_the_ingredients_not_shown(self):
+        self.assertEqual(run(MORE), [1, 0])
+
+
+class Courses(unittest.TestCase):
+    def test_a_starter_or_a_dessert_is_looked_at_too(self):
+        db.reconnect(":memory:")
+        a = os.environ["FOOODIE_VOTERS"].split(",")[0]
+        rid = db.save_recipe({"title": "Rührei", "servings": 2, "ingredients": ["2 Eier"], "steps": ["Braten."]})
+        plan.course_add(plan.iso(plan.today()), "starter", a, text="Apfelmus")
+        plan.course_add(plan.iso(plan.today()), "side", a, recipe_id=rid)
+        plan.course_add(plan.iso(plan.today()), "dessert", a, text="Eierlikör")
+        with mock.patch("preferences.planning_entries", return_value=[(a, "allergy", allergens.GROUPS["eggs"])]):
+            day = plan.overview(days=1, who=a)["days"][0]
+        self.assertEqual([(c["kind"], c["fits_not"]) for c in day["courses"]], [("starter", False), ("side", True), ("dessert", True)])
+
+
+class Heading(unittest.TestCase):
+    def test_a_heading_names_what_is_made(self):
+        entries = [("Anna", "allergy", allergens.GROUPS["eggs"]), ("Ben", "allergy", allergens.GROUPS["peanuts"])]
+        for line, who in (("## Für den Kuchen", set()), ("1 Kuchen", {"Anna"}), ("## Für die Erdnusssoße", {"Ben"})):
+            self.assertEqual(preferences.hits({"ingredients": [line, "200 g Reismehl"]}, entries)["allergy"], who, line)
 
 
 class NamedOnlyInAStep(unittest.TestCase):
@@ -44,8 +99,13 @@ class NamedOnlyInAStep(unittest.TestCase):
         listed = ["500 g Mehl", "2 EL Zucker", "1 l Wasser"]
         for step, missing in (("Dann 200 g Erdbeeren unterheben.", True), ("Dann 200 g Mehl unterheben.", False),
                               ("1 EL Zucker und 100 ml Kochwasser dazu.", False), ("In 2 cm Stücke schneiden.", False),
-                              ("Auf 180 g Gewicht bringen.", False), ("Mit Erdbeeren servieren.", False)):
+                              ("Auf 180 g Gewicht bringen.", False), ("Mit Erdbeeren servieren.", False), ("200 g frische Erdbeeren unterheben.", True),
+                              ("Add 2 cups water.", False), ("Ajouter 50 cl eau.", False), ("Voeg 500 ml water toe.", False)):
             self.assertEqual(recipe_text._unlisted(["Alles verrühren.", step], listed), missing, step)
+        for step, line in (("Mit 2 EL Zitronensaft", "1 Zitrone"), ("Mit 200 g Tomaten", "400 g Kirschtomaten"), ("500 ml Brühe dazu", "500 ml Gemüsebrühe"),
+                           ("200 g Reis", "200 g Basmatireis"), ("1 EL Stärke", "1 EL Speisestärke"), ("1 TL Paprika", "1 TL Paprikapulver"),
+                           ("Mit 200 g Tomaten und Zwiebeln", "400 g Tomaten")):
+            self.assertFalse(recipe_text._unlisted([step], [line]), step)
 
 
 if __name__ == "__main__":

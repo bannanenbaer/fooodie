@@ -2179,7 +2179,7 @@ class AppleFooodieCard extends HTMLElement {
       const abbr = this._el("div", "c-day-head");
       abbr.append(this._el("b", null, t.date === today ? T("Today") : d.toLocaleDateString(fooodieLocale(), { weekday: "long" })), this._el("span", null, d.toLocaleDateString(fooodieLocale(), { day: "numeric", month: "numeric" })));
       z.append(abbr, g ? this._imageBox(g, "c-image", true) : this._el("div", "c-image empty-image", "–"));
-      z.append(this._el("div", "kname", g ? g.title : t.searches ? T("🔎 searching") : T("still free")));
+      z.append(this._el("div", "kname", g ? g.title : t.searches ? T("🔎 searching") : T("still free")), ...this._dayWarning(t, g));
       const n = t.suggestions.length;
       const st = { fixed: T("📌 fixed"), majority: T("✓ decided"), most: T("✓ decided"), drawn: T("🎲 drawn"), pending: T("⏳ open") }[t.status] || (n > 1 ? T`${n} suggestions` : "");
       if (st) z.append(this._el("div", "tvstatus", st));
@@ -2245,7 +2245,7 @@ class AppleFooodieCard extends HTMLElement {
       z.append(head_line);
       z.append(g ? this._imageBox(g, "c-image") : this._el("div", "c-image empty-image", "–"));
       const chars = { fixed: "📌", majority: "✓", most: "✓", drawn: "🎲", pending: "⏳", listed: "" }[t.status] || "";
-      z.append(this._el("div", "kname", g ? g.title : T("still free")));
+      z.append(this._el("div", "kname", g ? g.title : T("still free")), ...this._dayWarning(t, g, true));
       if (chars) z.append(this._el("div", "c-status", chars));
       z.addEventListener("click", () => {
         if (g && g.recipe_id) return this._show("recipe", { id: g.recipe_id });
@@ -2482,12 +2482,13 @@ class AppleFooodieCard extends HTMLElement {
     about.append(line);
     if (g) {
       about.append(this._el("div", "hero-name", g.title));
+      about.append(...this._dayWarning(t, g));
       const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
       about.append(bottom);
     } else if ((t.courses || []).length && !t.suggestions.length) {
-      about.append(this._el("div", "hero-name", this._courseLine(t)));     // courses only: shown, a tap opens the day
+      about.append(this._el("div", "hero-name", this._courseLine(t)), ...this._dayWarning(t, g));     // courses only: shown, a tap opens the day
     } else {
       about.append(this._el("div", "hero-name", t.searches ? T("🔎 Searching for a recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
       if (this._may) about.append(this._el("div", "hero-meta", T("Tap to suggest something")));
@@ -2515,7 +2516,7 @@ class AppleFooodieCard extends HTMLElement {
       z.append(this._imageBox(g));
       const tx = this._el("div", "text");
       tx.append(this._el("div", "name", g.title));
-      if (g.fits_not) tx.append(this._fitsNot());
+      tx.append(...this._dayWarning(t, g));
       if ((t.courses || []).length) tx.append(this._el("div", "menu-row", this._courseLine(t)));
       const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
@@ -2527,7 +2528,7 @@ class AppleFooodieCard extends HTMLElement {
     } else if ((t.courses || []).length && !t.suggestions.length) {
       // courses only (a starter, sides, a dessert): shown, and a tap opens the day
       const tx = this._el("div", "text");
-      tx.append(this._el("div", "menu-row", this._courseLine(t)));
+      tx.append(this._el("div", "menu-row", this._courseLine(t)), ...this._dayWarning(t, g));
       z.append(tx, this._el("div", "arrow", this._wide ? "›" : pending ? "⌃" : "⌄"));
     } else {
       const tx = this._el("div", "text");
@@ -2607,7 +2608,7 @@ class AppleFooodieCard extends HTMLElement {
     if (g) {
       d.append(this._imageBox(g, "detail-image", true));
       d.append(this._el("div", "detail-name", g.title));
-      if (g.fits_not) d.append(this._fitsNot());
+      d.append(...this._dayWarning(t, g));
       const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
@@ -2622,7 +2623,10 @@ class AppleFooodieCard extends HTMLElement {
         ingr.replaceChildren(this._el("h4", null, T("Ingredients") + (r.servings ? T` (${r.servings} servings)` : "")));
         const ul = this._el("ul"); for (const z of r.ingredients.slice(0, 14)) ul.append(this._zLi(z, 1)); ingr.append(ul);
         this._myPreferences().then(() => [...ul.children].forEach((li, j) => this._zMark(li, r.ingredients[j])));
-        if (r.ingredients.length > 14) ingr.append(this._el("div", "small", T`… and ${r.ingredients.length - 14} more`));
+        if (r.ingredients.length > 14) {
+          const more = this._el("div", "small", T`… and ${r.ingredients.length - 14} more`); ingr.append(more);
+          this._myPreferences().then(() => { if (r.ingredients.slice(14).some((z) => !this._about(z) && this._myHits(z) === "allergy")) more.append(this._el("span", "brand", T(" ⚠ your allergy"))); });
+        }
         const abbr = this._el("div", "row");
         abbr.append(this._button(T("View full recipe"), () => this._show("recipe", { id: g.recipe_id }), "button"));
         if ((r.steps || []).length) abbr.append(this._button(T("👩‍🍳 Cooking mode"), () => this._cooking_mode(r, t.date), "button blue"));
@@ -2631,7 +2635,7 @@ class AppleFooodieCard extends HTMLElement {
       if (g.activity) ingr.replaceChildren(this._el("div", "none-yet", T("No cooking on this day – nothing to buy.")));
       else if (this._rcache[g.recipe_id]) render_view(this._rcache[g.recipe_id]);
       else this._api(`recipe/${g.recipe_id}`).then((r) => { this._rcache[g.recipe_id] = r; render_view(r); }).catch(() => {});
-    } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)));
+    } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)), ...this._dayWarning(t, g));
     else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")));
     // nothing to vote on: no heading for it (the menu and the buttons follow)
     if (t.suggestions.length) d.append(this._el("h4", null, t.suggestions.length > 1 ? T("Suggestions and votes") : T("Vote")));
@@ -2639,6 +2643,13 @@ class AppleFooodieCard extends HTMLElement {
     return d;
   }
 
+  // the warning at the top of a day: its dish or one of its courses is not for everyone; short: only the sign, for a narrow column
+  _dayWarning(t, g, short) {
+    if (!(g && g.fits_not) && !(t.courses || []).some((x) => x.fits_not)) return [];
+    const w = this._fitsNot();
+    if (short) { w.title = w.textContent; w.setAttribute("role", "img"); w.setAttribute("aria-label", w.textContent); w.textContent = "⚠"; }
+    return [w];
+  }
   _fitsNot() { return this._el("div", "warning", T("⚠ not suitable for everyone (allergy)")); }
 
   _details(t, embedded) {
@@ -5776,6 +5787,9 @@ const fooodieAllergenHit = (v, text, step = false) => {
     const m = v.match;
     v._re = { skip: fooodieSkip(m, esc),
       hit: new RegExp([...m.words.map(esc), ...m.whole.map((w) => " " + esc(w) + " ")].join("|")) };
+    // the bare name of a dish counts in the ingredients only (allergen_dishes.LINES_ONLY)
+    const here = (w) => !(m.lines || []).includes(w);
+    v._re.step = new RegExp([...m.words.filter(here).map(esc), ...m.whole.filter(here).map((w) => " " + esc(w) + " ")].join("|"));
   }
   const tools = step && v.match.tools ? new RegExp(v.match.tools, "g") : null;
   // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”
@@ -5785,7 +5799,7 @@ const fooodieAllergenHit = (v, text, step = false) => {
     if (step) t = fooodieStepFood(t);
     if (tools) t = t.replace(tools, " ");
     if (v._re.skip) t = t.replace(v._re.skip, " ");
-    return v._re.hit.test(t);
+    return (step ? v._re.step : v._re.hit).test(t);
   });
 };
 AppleFooodieCard.prototype._f_welcome = async function () {

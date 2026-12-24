@@ -1079,6 +1079,9 @@ def overview(start=None, days=7, who=None):
             v["stars"] = stars.get(v["recipe_id"])
             if entries:      # only yes/no – the plan does not reveal who is affected
                 v["fits_not"] = bool(preferences.hits(db.recipe(v["recipe_id"]), entries)["allergy"])
+        for c in t["courses"] if entries else ():        # a starter or a dessert, by its recipe or its name
+            recipe = db.recipe(c["recipe_id"]) if c["recipe_id"] else {"ingredients": [c["text"]]}
+            c["fits_not"] = bool(preferences.hits(recipe, entries)["allergy"])
         if who and _date(d) <= today():
             t["my_stars"] = preferences.my_at(who, d)
         if (not t["suggestions"] or t["status"] == "rejected") and d in recipe_search.running:
