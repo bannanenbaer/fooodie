@@ -54,7 +54,8 @@ plan; a kiosk tablet never) – as a critical push that sounds even in silent mo
 A due timer rings on every open Fooodie page (red bar) until someone taps it; one nobody answers goes quiet after 12 hours.
 Browsers play sound only after a tap: tap the page once (any button) on each device that should ring.
 Settings → Reminders → “Announce kitchen timers through Home Assistant” (off by default) also announces them on speakers (each at
-its own volume, set back afterwards) and as a critical push. On iPhone/iPad allow critical alerts once for the Home Assistant app.
+its own volume, set back afterwards) and as a critical push (for a timer set by someone
+who may only view, such as a kitchen tablet, it names the dish of the recipe step or just “Kitchen timer”). On iPhone/iPad allow critical alerts once for the Home Assistant app.
 A daily timer repeats every 24 hours: across a change to or from summer time it rings one hour early or late.
 
 ## Recipes in another language
@@ -85,6 +86,11 @@ the program the smallest right it needs (“Read only” where it only reads) an
 ## API keys
 Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 stop working and are marked “invalid since
 0.8.0, please create again”: create new ones under ⚙ Settings → Tools → API keys and delete the old entries.
+
+**A key in a `rest_command` is shared with everyone:** every user of Home Assistant can call a `rest_command` with any path
+and data, also people who may only view in Fooodie or are not listed there, and then has the rights of the key. Never put a
+“Full” key there. A “Read only” key in `fooodie_get` shows the family's plan, recipes and pantry to all of them, even with
+“Only the people listed” switched on; “Shopping only” lets them fill the list and scan barcodes.
 
 ## Dashboard card
 The same component works as a dashboard card (`type: custom:fooodie-card`). It talks to the app through Home Assistant's

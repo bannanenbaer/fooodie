@@ -7,7 +7,8 @@ name: Images
 # Builds the app image for amd64 and aarch64 and publishes it to the GitHub Container Registry
 # (ghcr.io/<owner>/<arch>-fooodie:<version>). Home Assistant then downloads the ready image
 # instead of building it on the user's machine (config.yaml → image).
-# Pull requests only build (no push), so a broken Dockerfile shows up before the merge.
+# Pull requests only build (no push, in a job of their own with read-only rights), so a broken Dockerfile shows up
+# before the merge.
 # Needs no secrets: GITHUB_TOKEN pushes the image, Cosign signs it keyless via GitHub's OIDC token, and an SLSA build
 # provenance attestation is stored next to it (actions/attest-build-provenance).
 
@@ -71,9 +72,45 @@ jobs:
           architectures: ${{ env.ARCHITECTURES }}
           image-name: ${{ env.IMAGE_NAME }}
 
+  # Pull requests (and runs from another branch): only build. The job token can read the code and nothing else – a pull
+  # request of Dependabot runs the new version of an action before anybody has looked at it.
   build:
     name: Build ${{ matrix.arch }} image
     needs: init
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read   # check out the code
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.init.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build image
+        uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
+        with:
+          arch: ${{ matrix.arch }}
+          context: fooodie
+          container-registry-password: ${{ secrets.GITHUB_TOKEN }}
+          image: ${{ matrix.image }}
+          build-args: |
+            SOURCE_DATE_EPOCH=${{ needs.init.outputs.source_date_epoch }}
+          image-tags: |
+            ${{ needs.init.outputs.version }}
+            latest
+          labels: |
+            io.hass.type=app
+            io.hass.name=Fooodie
+          push: "false"
+          cosign: "false"
+          version: ${{ needs.init.outputs.version }}
+
+  # On main only: the one job that may push, sign and attest an image
+  publish:
+    name: Publish ${{ matrix.arch }} image
+    needs: init
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read   # check out the code

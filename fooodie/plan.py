@@ -96,6 +96,7 @@ def check_admin(who):
 
 
 SIDES_MAX = 5           # side dishes per day
+SUGGESTIONS_MAX = 20    # suggestions per day: every plan view reads and checks them all (F49)
 
 
 def days_limit(days, default=7):
@@ -148,12 +149,18 @@ def _suggest_rows(date, recipe_id, who, source, plan_id, note, ballot):
     if not db.one("SELECT id FROM recipes WHERE id=? AND status<>'preview'", recipe_id):
         raise Error(_('Recipe %s does not exist.') % recipe_id)
     old = db.one("SELECT * FROM suggestions WHERE date=? AND recipe_id=?", date, recipe_id)
+    if not old and source != "ai" and _full(date):       # (the AI plan leaves full days out before it chooses)
+        raise Error(_("At most %d suggestions per day – delete one first.") % SUGGESTIONS_MAX)
     vid = old["id"] if old else db.run(
         "INSERT INTO suggestions (date, recipe_id, author, ts, source, plan_id, note) VALUES (?,?,?,?,?,?,?)",
         date, recipe_id, who, time.time(), source, plan_id, note)
     if ballot and who in voters():
         _vote_rows(vid, date, who, "yes")
     return vid, old
+
+
+def _full(date):
+    return db.one("SELECT COUNT(*) n FROM suggestions WHERE date=?", date)["n"] >= SUGGESTIONS_MAX
 
 
 def vote(vid, who, value):
@@ -209,16 +216,18 @@ def move(author, after, who):
     author, after = iso(date_near(author)), iso(date_near(after))     # only real, canonical dates (2027-W50-5 hides dishes)
     if author == after:
         return
-    if not is_admin(who):
-        if _date(after) < today() or _date(author) < today():
-            raise Error(_("Past days cannot be moved."))
-        if day(author)["status"] == "fixed" or day(after)["status"] == "fixed":
+    admin = is_admin(who)
+    if not admin and (_date(after) < today() or _date(author) < today()):
+        raise Error(_("Past days cannot be moved."))
+    # as one: the fresh-things job in between would see a dish without its held rows – and an admin's fix in between is
+    # seen (F71); the language first, never looked up under the lock
+    with i18n.temporarily(i18n.language()), db.transaction():
+        if not admin and db.one("SELECT 1 FROM suggestions WHERE date IN (?,?) AND fixed IS NOT NULL AND fixed<>''", author, after):
             raise Error(_("A day fixed by an admin can only be moved by an admin."))
-    a = [r["id"] for r in db.rows("SELECT id FROM suggestions WHERE date=?", author)]
-    b = [r["id"] for r in db.rows("SELECT id FROM suggestions WHERE date=?", after)]
-    if not a:
-        raise Error(_('Nothing is planned on this day.'))
-    with db.transaction():          # as one: the fresh-things job in between would see a dish without its held rows
+        a = [r["id"] for r in db.rows("SELECT id FROM suggestions WHERE date=?", author)]
+        b = [r["id"] for r in db.rows("SELECT id FROM suggestions WHERE date=?", after)]
+        if not a:
+            raise Error(_('Nothing is planned on this day.'))
         for i in a:
             db.run("UPDATE suggestions SET date=? WHERE id=?", after, i)
         for i in b:
@@ -251,12 +260,13 @@ def move(author, after, who):
 def fix(vid, who, fixed=True):
     """Admin: the dish is fixed for the day – no matter how people voted. fixed=False releases it again."""
     check_admin(who)
-    v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
-    if not v:
-        raise Error(_('Suggestion does not exist.'))
-    db.run("UPDATE suggestions SET fixed=NULL WHERE date=?", v["date"])
-    if fixed:
-        db.run("UPDATE suggestions SET fixed=? WHERE id=?", who, vid)
+    with i18n.temporarily(i18n.language()), db.transaction():       # as one: not moved to another day in between
+        v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
+        if not v:
+            raise Error(_('Suggestion does not exist.'))
+        db.run("UPDATE suggestions SET fixed=NULL WHERE date=?", v["date"])
+        if fixed:
+            db.run("UPDATE suggestions SET fixed=? WHERE id=?", who, vid)
     return day(v["date"])
 
 
@@ -284,14 +294,17 @@ def day_empty(date, who):
 def for_all_approve(pid, who):
     """Admin: a plan made by hand counts as approved by everyone; its dishes are fixed (also against other suggestions)."""
     check_admin(who)
-    p = plan_info(pid)
-    if not p:
-        raise Error(_('Plan does not exist.'))
-    for w in voters():
-        db.run("INSERT OR IGNORE INTO approvals VALUES (?,?,?)", pid, w, time.time())
-    for t in p["days"]:
-        db.run("UPDATE suggestions SET fixed=NULL WHERE date=?", t["date"])
-        db.run("UPDATE suggestions SET fixed=? WHERE id=?", who, t["suggestion_id"])
+    # read and fixed as one: days swapped by someone else in between would lose a mark set a moment before (F71)
+    with i18n.temporarily(i18n.language()), db.transaction():
+        p = plan_info(pid)
+        if not p:
+            raise Error(_('Plan does not exist.'))
+        for w in voters():
+            db.run("INSERT OR IGNORE INTO approvals VALUES (?,?,?)", pid, w, time.time())
+        for t in p["days"]:
+            db.run("UPDATE suggestions SET fixed=NULL WHERE date=?", t["date"])
+        for t in p["days"]:
+            db.run("UPDATE suggestions SET fixed=? WHERE id=?", who, t["suggestion_id"])
     return plan_info(pid)
 
 
@@ -844,6 +857,10 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     # free: without a suggestion – or all suggestions were rejected (then a replacement comes)
     replace = set(replace or ())
     empty = [d for d in data if d in replace or not db.one("SELECT 1 FROM suggestions WHERE date=?", d) or day(d)["status"] == "rejected"]
+    full = [d for d in empty if _full(d)]
+    empty = [d for d in empty if d not in full]
+    if full and not empty:
+        raise Error(_("At most %d suggestions per day – delete one first.") % SUGGESTIONS_MAX)
     if not empty:
         raise Error(_('All days already have suggestions.'))
     for d in empty:
@@ -883,12 +900,19 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     choice: dict[str, int | None] = {}
     hints: list[dict[str, Any]] = []
 
+    def class_of(rid):
+        """Looked up once per plan: a planned side dish or activity is not among the recipes to choose from, and the
+        search asks for it at every step (F16)."""
+        if rid not in eo:
+            eo[rid] = classification(db.recipe(rid))
+        return eo[rid]
+
     def neighbour(d, delta):
         n = iso(_date(d) + dt.timedelta(days=delta))
         rid = choice.get(n) or fixed.get(n)
         if not rid:
             return None
-        return eo.get(rid) or classification(db.recipe(rid))
+        return class_of(rid)
 
     def points(r):
         p = rnd.random() * 2 + min(popular.get(r["id"], 0), 6) * 0.5 + 4 * len(uses.get(r["id"], []))
@@ -920,7 +944,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         for i in range(7):
             x = iso(mo + dt.timedelta(days=i))
             rid = choice.get(x) or fixed.get(x)
-            if rid and (eo.get(rid) or classification(db.recipe(rid)))["meat"] == "meat":
+            if rid and class_of(rid)["meat"] == "meat":
                 n += 1
         return n
 
@@ -1068,6 +1092,12 @@ def overview(start=None, days=7, who=None):
     except Error:                                 # allergies that cannot be read: a general hint (no names – Codex 1)
         entries, unknown = [], True
     stars = preferences.sections()
+    checked: dict[int, bool] = {}                 # each recipe once, on however many days it stands
+
+    def fits_not(rid):
+        if rid not in checked:
+            checked[rid] = bool(preferences.hits(db.recipe(rid), entries)["allergy"])
+        return checked[rid]
     res = []
     for i in range(days):
         d = iso(start + dt.timedelta(days=i))
@@ -1078,7 +1108,7 @@ def overview(start=None, days=7, who=None):
         for v in t["suggestions"]:
             v["stars"] = stars.get(v["recipe_id"])
             if entries:      # only yes/no – the plan does not reveal who is affected
-                v["fits_not"] = bool(preferences.hits(db.recipe(v["recipe_id"]), entries)["allergy"])
+                v["fits_not"] = fits_not(v["recipe_id"])
         for c in t["courses"] if entries else ():        # a starter or a dessert, by its recipe or its name
             recipe = db.recipe(c["recipe_id"]) if c["recipe_id"] else {"ingredients": [c["text"]]}
             c["fits_not"] = bool(preferences.hits(recipe, entries)["allergy"])

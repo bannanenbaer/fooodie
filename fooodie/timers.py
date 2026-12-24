@@ -18,6 +18,7 @@ import runtime
 from i18n import _
 
 MAX_RUNNING = 30                    # more open timers than any kitchen needs: a runaway client cannot fill the table
+MAX_PER_MINUTE = 30                 # one person starts no more in a minute (each one is announced when it rings)
 MAX_SECONDS = 7 * 24 * 3600         # a week (marinating, curing)
 LATE = 60                           # rung more than a minute after its end: it ran out while Fooodie was down
 RING_AT_MOST = 12 * 3600            # a timer nobody answers is quiet after half a day
@@ -43,6 +44,12 @@ def _shown(r, now):
             "seconds": r["seconds"], "rest": round(rest, 1), "ringing": r["rang"] is not None or rest <= 0,
             "late": r["rang"] is not None and r["rang"] - r["end_ts"] > LATE,
             "every": r.get("every"), "times": r.get("times") or 0, "remind": [w for w in (r.get("remind") or "").split("\n") if w]}
+
+
+def answered(tid):
+    """Was this timer answered meanwhile (its announcement still waiting)? One that is not stored (“Try”) was not."""
+    r = db.one("SELECT stopped FROM timers WHERE id=?", tid)
+    return bool(r) and r["stopped"] is not None
 
 
 def running(now=None):
@@ -106,6 +113,9 @@ def start(who, seconds, label="", recipe_id=None, step=None, every=None, times=N
                 return _shown(same, now)
         if db.one("SELECT COUNT(*) n FROM timers WHERE stopped IS NULL")["n"] >= MAX_RUNNING:
             raise plan.Error(_('Too many timers at once – answer some first.'))
+        # stopped at once and started again in a loop: each would be spoken (F50); the next times of a series do not count
+        if db.one("SELECT COUNT(*) n FROM timers WHERE who=? AND series IS NULL AND created>?", who, now - 60)["n"] >= MAX_PER_MINUTE:
+            raise plan.Error(_("Too many requests at once – please try again in a moment."))
         tid = db.run("INSERT INTO timers (label, recipe_id, step, who, seconds, end_ts, created, every, times, remind) "
                      "VALUES (?,?,?,?,?,?,?,?,?,?)", str(label or "")[:120], recipe_id, step, who, seconds, now + seconds, now,
                      every, times if every else None, remind)

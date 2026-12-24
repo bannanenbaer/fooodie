@@ -32,6 +32,7 @@ import runtime
 AUTOMATION = "fooodie_voice_assistant"
 HOUSEHOLD = plan.HOUSEHOLD
 COOK_APPLIES = 6 * 3600
+OWN_SESSIONS = 5                 # voice cooking sessions of one person at the same time
 _cook: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
 _state = {"running": False, "message": "", "languages": []}
@@ -280,8 +281,11 @@ def _ui_key(who):
 
 
 def _voice_sessions(recipe_id, who):
+    """The voice sessions a page or a voice of this person moves along: their own, and those of the household (a speaker
+    that knows nobody) only for someone who may plan – a person who may only view drives nobody else's (F73)."""
+    household = not who or plan.access(who) == "full"
     return [(key, value) for key, value in _cook.items() if not key.startswith("ui:") and
-            value.get("recipe_id") == recipe_id and (not who or not value.get("who") or value.get("who") == who)]
+            value.get("recipe_id") == recipe_id and (not who or value.get("who") == who or household and not value.get("who"))]
 
 
 def ui_cooking(who, data):
@@ -322,7 +326,13 @@ def cook(device, dish, day, code, person=None, only_own=False):
             _cook.pop(k, None)                     # old sessions of devices that never came back
         if only_own and device in _cook and _cook[device].get("who") != person:
             raise Error(_("You can only look things up in Fooodie, not change them."))
+        own = sorted((k for k, v in _cook.items() if person and v.get("who") == person and k != device
+                      and not k.startswith("ui:")), key=lambda k: _cook[k]["ts"])
+        for k in own[:max(0, len(own) - OWN_SESSIONS + 1)]:       # one person cooks on a few devices: the oldest goes
+            _cook.pop(k)
         while len(_cook) >= 50:                   # a household has a few speakers, not thousands
+            if only_own:                          # who may only view never pushes out somebody else's session (F55)
+                raise Error(_("Too many requests at once – please try again in a moment."))
             _cook.pop(min(_cook, key=lambda k: _cook[k]["ts"]), None)
         _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
     _cooking_event("start", r["id"], 0, person)
@@ -485,13 +495,15 @@ def _said_in(run, d):
 
 def who_speaks(d):
     """-> ("household", None) speaker | ("person", name) may plan | ("read", name) query only | ("no", None) no access
-    or no real run of the voice automation (e.g. rest_command called by hand)."""
+    or no real run of the voice automation (e.g. rest_command called by hand). The speaker (device) is the one of the
+    run, whatever the request says: a run is never used on another one's cooking session (F92)."""
     run = None
     with runtime.keep_going():
         import ha_users
         run = ha_users.run(AUTOMATION, d.get("run"))
     if run is None or not _said_in(run, d):
         return "no", None
+    d["device"] = run.get("device", d.get("device"))
     if not run.get("user_id"):
         return "household", None
     import ha_users
@@ -539,13 +551,14 @@ def answer(d, fill, speaker=None, changed=None):
     # spoken slots are short: capped like recipe titles (200), so no request makes the fuzzy search slow (F3)
     # (the dish gets room for a day at its end first, “… on Friday”, and is cut to SLOT_MAX once that is taken off)
     day, dish = str(d.get("day") or "").strip()[:SLOT_MAX], str(d.get("dish") or "").strip()[:SLOT_MAX + 60]
-    device = str(d.get("device") or "-")[:80]
     try:
         if a not in S.INTENTS:
             raise Error(_("Fooodie can't do that yet."))
         kind, name = speaker or who_speaks(d)
         if kind == "no":
             raise Error(_("Fooodie only answers its voice assistant – and only people who may use Fooodie."))
+        # a key of its own kind: a device that calls itself “ui:<name>” is not that person's cooking page (F54)
+        device = "dev:" + str(d.get("device") or "-")[:80]
         # the sentence is taken apart only after the voice run is checked (F202): an unverified request parses nothing
         if dish and not day:                     # “I vote for lasagne on Friday” -> dish + day
             day, dish = _day_from_dish(dish, code)
@@ -666,9 +679,8 @@ def _sentences(a):
     given = given if isinstance(given, dict) else {}
     for k in S.INTENTS:
         templates = S.SENTENCES["en"][k]
-        space = set().union(*[set(S.PLACEHOLDER.findall(v)) for v in templates])
         items = [x.strip() for x in given.get(k) or [] if isinstance(x, str)]
-        items = [x for x in items if not S.check_sentence(x) and set(S.PLACEHOLDER.findall(x)) <= space]
+        items = [x for x in items if any(not S.check_sentence(x, v) for v in templates)]       # the slots of one template
         if items:
             good[k] = items[:8]
     if len(good) < len(S.INTENTS) * 2 // 3:

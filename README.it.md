@@ -189,6 +189,13 @@ rest_command:
 
 La chiave va solo nell'intestazione `X-Api-Key`, mai nell'indirizzo (`?key=…`) né in `data`.
 
+> **Chi può usare una chiave del genere:** ogni utente di Home Assistant può chiamare un `rest_command` con qualsiasi percorso
+> e dati, anche chi in Fooodie può solo guardare o non è elencato. Una chiave al suo interno dà a tutti i suoi diritti. Quindi
+> non mettere mai una chiave **«Completo»** in un `rest_command`. Con **«Solo spesa»** possono riempire la lista e scansionare
+> codici a barre; per permettere meno, scrivi l'indirizzo per intero (`…/api/shopping/fill`) invece di `{{ path }}`. Una chiave
+> **«Sola lettura»** in `fooodie_get` mostra loro il piano, le ricette e la dispensa della famiglia, anche con «Solo le persone
+> indicate» attivo: non metterla se usi questa impostazione.
+
 ### Chiavi del dispositivo (eliminate)
 Fino alla 0.9.2.8 le schede della dashboard confermavano il proprio dispositivo e ricevevano una chiave del dispositivo
 («Dispositivo: iPad (App)» in ⚙ Impostazioni → Chiavi API). Dalla 0.9.2.10 le schede parlano con Fooodie tramite

@@ -190,6 +190,13 @@ rest_command:
 
 Der Schlüssel gehört nur in den Header `X-Api-Key` – nie in die Adresse (`?key=…`) oder in `data`.
 
+> **Wer so einen Schlüssel nutzen kann:** Jeder Benutzer von Home Assistant kann einen `rest_command` mit beliebigem Pfad
+> und beliebigen Daten aufrufen, auch wer in Fooodie nur ansehen darf oder dort nicht eingetragen ist. Ein Schlüssel darin
+> gibt allen seine Rechte. Trage deshalb nie einen Schlüssel **„Voll“** in einen `rest_command` ein. Mit **„Nur Einkauf“**
+> können sie die Liste füllen und Strichcodes scannen; wer weniger erlauben will, schreibt die Adresse aus
+> (`…/api/shopping/fill`) statt `{{ path }}`. Ein Schlüssel **„Nur lesen“** in `fooodie_get` zeigt ihnen Plan, Rezepte und
+> Vorrat der Familie, auch wenn „Nur die eingetragenen Personen“ an ist: Lass ihn weg, wenn du diese Einstellung nutzt.
+
 ### Geräteschlüssel (abgeschafft)
 Bis 0.9.2.8 haben Dashboard-Karten ihr Gerät bestätigt und einen Geräteschlüssel bekommen („Gerät: iPad (App)“ unter
 ⚙ Einstellungen → API-Schlüssel). Seit 0.9.2.10 sprechen die Karten über Ingress mit Fooodie, als angemeldeter

@@ -374,9 +374,9 @@ class Providers(unittest.TestCase):
         self.assertIn("response_format", seen[-2][1])
 
     def test_post_errors_and_images(self):
-        with mock.patch("urllib.request.urlopen", side_effect=http_error(401, b"bad key")):
+        with mock.patch("urllib.request.OpenerDirector.open", side_effect=http_error(401, b"bad key")):
             self.assertRaisesRegex(RuntimeError, "401 bad key", providers._post, "https://x", {})
-        with mock.patch("urllib.request.urlopen", return_value=Answer({"a": 1})):
+        with mock.patch("urllib.request.OpenerDirector.open", return_value=Answer({"a": 1})):
             self.assertEqual(providers._post("https://x", {}), {"a": 1})
         png = base64.b64encode(b"png").decode()
         with mock.patch.object(providers, "_post", return_value={"data": [{"b64_json": png}]}):
@@ -386,9 +386,9 @@ class Providers(unittest.TestCase):
         with mock.patch.object(providers, "_post", return_value={"candidates": [{"content": {"parts": [{"text": "x"}]}}]}):
             self.assertRaises(RuntimeError, providers.image, {"kind": "gemini", "key": "k"}, "t")
         self.assertRaises(RuntimeError, providers.image, {"kind": "claude"}, "t")
-        with mock.patch("urllib.request.urlopen", return_value=Answer({"models": [{"name": "gemma3"}]})):
+        with mock.patch("urllib.request.OpenerDirector.open", return_value=Answer({"models": [{"name": "gemma3"}]})):
             self.assertEqual(providers.models("http://o/"), ["gemma3"])
-        with mock.patch("urllib.request.urlopen", side_effect=OSError()):
+        with mock.patch("urllib.request.OpenerDirector.open", side_effect=OSError()):
             self.assertEqual(providers.models("http://o"), [])
 
 

@@ -211,7 +211,7 @@ class VoiceRuns(Base):
                        "r3": {"context": {"id": "ctx-3"}, "trace": {"trigger/0": [         # automation.trigger by hand
                            {"changed_variables": {"trigger": {"platform": None}}}]}},
                        "r4": {"context": {"id": "ctx-4"}, "trace": {"trigger/0": [         # a satellite: nobody logged in
-                           {"changed_variables": {"trigger": {"platform": "conversation", "id": "week",
+                           {"changed_variables": {"trigger": {"platform": "conversation", "id": "week", "satellite_id": "assist_satellite.kitchen",
                                                               "user_input": {"context": {}}}}}]}}}}
 
     def test_run_is_found_with_its_speaker(self):
@@ -222,11 +222,11 @@ class VoiceRuns(Base):
             self.assertIsNone(ha_users.run("auto1", "ctx-2"))          # started days ago: too old (F8)
         h = self.ha(ha_script(traces=self.TRACES), greeting=[frame({"type": "auth_required"})])
         with mock.patch.object(ha_users, "URL", h.url), mock.patch.object(ha_users, "_run_fresh", return_value=True):
-            self.assertEqual(ha_users.run("auto1", "ctx-2"), {"user_id": "u1", "intent": "meal", "slots": {"day": "heute"}})
+            self.assertEqual(ha_users.run("auto1", "ctx-2"), {"user_id": "u1", "intent": "meal", "slots": {"day": "heute"}, "device": ""})
             self.assertIsNone(ha_users.run("auto1", "ctx-2"))          # a run counts only once (F8)
             self.assertIsNone(ha_users.run("auto1", "ctx-1"))          # no trigger step: nothing was said
             self.assertIsNone(ha_users.run("auto1", "ctx-3"))          # started by hand: nobody spoke (F4, F23)
-            self.assertEqual(ha_users.run("auto1", "ctx-4"), {"user_id": None, "intent": "week", "slots": {}})
+            self.assertEqual(ha_users.run("auto1", "ctx-4"), {"user_id": None, "intent": "week", "slots": {}, "device": "assist_satellite.kitchen"})
             self.assertIsNone(ha_users.run("auto1", "ctx-unknown"))
         ha_users._used_runs.clear()
         self.assertIsNone(ha_users.run("auto1", ""))

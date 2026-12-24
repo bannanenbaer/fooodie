@@ -345,6 +345,7 @@ def recipe(rid, full=True):
     import brands                 # brand names out, in the recipe's own language (also recipes saved before 0.9.3.2)
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:
+        r["source"] = source_plain(r["source"])       # stored by an older version
         for own in ("groups_tried", "picture_order", "picture_removed"):
             r.pop(own, None)
         r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))
@@ -394,9 +395,20 @@ def _number(x):
         return None
 
 
+_SCHEME = re.compile(r"(?:javascript|vbscript):|data:(?:[\w.+-]+/|[;,])|(?!https?:)[a-z][a-z0-9+.-]*:/|blob:", re.I)
+
+
+def source_plain(text):
+    """The source of a recipe as it may be stored and handed out: a web address or plain words (“Grandma's cookbook”,
+    “Mum: baking book”) – never another kind of address (javascript: …), which would run in the page as a link (F9).
+    Browsers skip control characters and spaces in front and line breaks inside, so they do not count here either."""
+    text = str(text or "").strip()[:1000]
+    return None if not text or _SCHEME.match(re.sub(r"[\x00-\x20]", "", text)) else text
+
+
 def save_recipe(d, rid=None):
     import ingredients as _z      # headings in one form (“Für die Soße:” -> “## Für die Soße”)
-    fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": (str(d["source"])[:1000] if d.get("source") else None),
+    fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": source_plain(d.get("source")),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
                   "ingredients": json.dumps(_z.groups_normal(text_list(d.get("ingredients"), 200, 300)), ensure_ascii=False),
                   "steps": json.dumps(text_list(d.get("steps"), 150, _z.STEP_MAX), ensure_ascii=False), "status": d.get("status", "ok"),

@@ -89,6 +89,7 @@ FILL_REPEAT = 10
 COMMENTS_MAX = 200     # notes per recipe
 RATING_AHEAD = 14      # a rating for a planned day ahead (cooked early) – not for any day in years (F15)
 FILL_WAIT = 5
+_AI_PLANS = threading.BoundedSemaphore(2)          # AI plans worked out at the same time
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
@@ -930,6 +931,14 @@ def poll_send(who, start, days, test=False):
     return a
 
 
+def _source(text):
+    """The source someone typed in: a web address or plain words – any other kind of address is refused, and said so (F9)."""
+    text = str(text or "").strip() or None
+    if text and not db.source_plain(text):
+        raise plan.Error(_("Please enter an address starting with http:// or https://"))
+    return text
+
+
 def recipe_new(d):
     """Recipe written by hand (family recipe, from memory …) – accepted right away."""
     title = str(d.get("title") or "").strip()
@@ -947,7 +956,7 @@ def recipe_new(d):
     ingredients, steps = lines(d.get("ingredients")), lines(d.get("steps"))
     if not ingredients:
         raise plan.Error(_('Please enter at least one ingredient.'))
-    source = str(d.get("source") or "").strip() or None
+    source = _source(d.get("source"))
     rid = db.save_recipe(dict(title=title, ingredients=ingredients, steps=steps, source=source, status="ok",
                                    origin="self", image=0, **numbers))
     return db.recipe(rid)
@@ -1422,7 +1431,8 @@ def _import_job(jid, j):
 
 
 def recipe_short(r):
-    return {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
+    short = {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
+    return dict(short, source=db.source_plain(short["source"])) if "source" in short else short
 
 
 # recipe_id -> (ingredients JSON, features) – classifying takes time and only changes with the ingredients
@@ -1644,7 +1654,7 @@ def route(c, method, p, q, d, own=None):
         configure_check(c)
         return news.latest(i18n.language())
     if p in ("", "/status"):
-        return {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
+        res = {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
                 "access": plan.access(c.sidebar_who) if c.sidebar_who else None, "days": int(runtime.get("FOOODIE_DAYS", "7")),
                 "round": dict(_round), "tv": bool(runtime.get("FOOODIE_TV_CAST")), "pantry": runtime.get("FOOODIE_PANTRY") == "true",
                 "home_days": bool(settings.value("home_days")),
@@ -1654,6 +1664,9 @@ def route(c, method, p, q, d, own=None):
                 "timers": len(timers.running()), "ai": ai.configured(),
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
+        if res["access"] == "none":        # only what the page needs to say “No access” – no names, no round, no counts (F30)
+            res.update(voters=[], round={"active": False}, recipes=0, without_source=0, preview=0, timers=0, ai=False)
+        return res
     if p == "/plan":
         # own stars only for a verified person (sidebar, API key, confirmed device) – never for a name sent along (F40)
         return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), safe)
@@ -1893,6 +1906,9 @@ def route(c, method, p, q, d, own=None):
         if method != "POST":      # actions change something – never via GET (prefetching, link previews, fooodie_get …)
             raise plan.Error(_('Only via POST.'))
         plan.check_who(who)
+        if r["status"] == "activity" and act != "translate" and not may_configure(c):
+            # the placeholder of an activity (leftovers, eating out): changed like the activities themselves (F45)
+            raise plan.Error(_("Only Home Assistant administrators may change Fooodie's settings."))
         if act == "accept":
             for k in ("title", "ingredients", "steps", "servings"):
                 if k in d:
@@ -1939,7 +1955,7 @@ def route(c, method, p, q, d, own=None):
             shown = list(r["ingredients"])
             for k in ("title", "source"):
                 if k in d:
-                    r[k] = (str(d[k] or "").strip() or None) if k == "source" else str(d[k]).strip()
+                    r[k] = _source(d[k]) if k == "source" else str(d[k]).strip()
             for k in ("servings", "minutes"):
                 if k in d:
                     try:
@@ -2103,7 +2119,8 @@ def route(c, method, p, q, d, own=None):
         with _plan_lock():
             return plan.day_empty(d.get("date"), who)
     if p == "/plan/for_all" and method == "POST":
-        return plan.for_all_approve(int(d["plan_id"]), who)
+        with _plan_lock():             # as for moving: not while days change places
+            return plan.for_all_approve(int(d["plan_id"]), who)
     if p == "/suggestion/delete" and method == "POST":
         if not d.get("id"):
             raise plan.Error(_('Please give the suggestion.'))
@@ -2118,7 +2135,12 @@ def route(c, method, p, q, d, own=None):
     if p == "/plan/manual" and method == "POST":
         return plan.manual_plan(who, d.get("days") or {})
     if p == "/plan/ai" and method == "POST":
-        return plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days")))
+        if not _AI_PLANS.acquire(timeout=FILL_WAIT):         # each one reads and compares all recipes (F16)
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+        try:
+            return plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days")))
+        finally:
+            _AI_PLANS.release()
     if p == "/plan/ai_day" and method == "POST":
         if not d.get("date"):
             raise plan.Error(_('Please give a day.'))
