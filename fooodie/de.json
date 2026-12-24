@@ -520,6 +520,8 @@
  "The picture of the other recipe was not found – nothing was merged. Is the network folder connected? If the picture is gone for good, give that recipe a new one first.": "Das Bild des anderen Rezepts wurde nicht gefunden – es wurde nichts zusammengeführt. Ist der Netzwerkordner verbunden? Wenn das Bild endgültig weg ist, gib dem Rezept zuerst ein neues.",
  "Allergies cannot be read right now – nothing is planned. If this lasts, please enter them again.": "Allergien können gerade nicht gelesen werden – es wird nichts geplant. Bleibt das so, bitte die Allergien neu eintragen.",
  "Allergies cannot be checked right now – the plan may hold a dish someone must not eat. If this lasts, please enter them again.": "Allergien können gerade nicht geprüft werden – der Plan kann ein Gericht enthalten, das jemand nicht essen darf. Bleibt das so, bitte die Allergien neu eintragen.",
+ "%d texts are still missing": "%d Texte fehlen noch",
+ "This period is over – there is nothing left to vote on.": "Dieser Zeitraum ist vorbei – da gibt es nichts mehr abzustimmen.",
  "%d texts kept their old translation": "%d Texte haben ihre alte Übersetzung behalten",
  "Too many requests at once – please try again in a moment.": "Zu viele Anfragen gleichzeitig – bitte gleich noch einmal versuchen.",
  "Reading from the home network only with an API key or a confirmed device.": "Lesen aus dem Heimnetz nur mit API-Schlüssel oder bestätigtem Gerät.",

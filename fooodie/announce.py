@@ -98,6 +98,12 @@ def reachable(entity):
     return bool(z) and z.get("state") != "unavailable"
 
 
+def _turned(ours, heard, now):
+    """Did someone turn the speaker while it spoke (then theirs stays)? In doubt no – it must not stay loud: its volume has
+    to differ from ours and from what it reported when it began (a speaker may round, or report late)."""
+    return heard is not None and now is not None and abs(now - ours) > 0.05 and abs(now - heard) > 0.02
+
+
 def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monotonic):
     """One speaker: remember its volume, set ours, speak, wait until it is done, set the old volume back.
     Two timers at once on one speaker queue up: the second one would otherwise remember the raised volume."""
@@ -113,17 +119,20 @@ def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monoto
         if before is not None:                           # a speaker that is off has no volume: it keeps its own
             with runtime.keep_going():                   # one without volume control still speaks
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
+        seen: list[float | None] = [None]                # the volumes it reports
+        heard = None                                     # … the one when it began to speak
         try:
             ha.call_service("tts", "speak", {"entity_id": tts, "media_player_entity_id": entity, "message": message})
             def playing():
                 z = ha.state(entity) or {}
+                seen.append(_volume(z))
                 content = (z.get("attributes") or {}).get("media_content_id")   # optional: only a new one counts as a start
                 return z.get("state") in _PLAYING and (music is None or (content is not None and content != music))
             start = clock() + STARTING_AT_MOST           # a speaker may take a while to start: the volume waits for it
             started = False
             while clock() < start:
                 if playing():
-                    started = True
+                    started, heard = True, seen[-1]
                     break
                 sleep(_WAIT)
             if not started:
@@ -134,7 +143,7 @@ def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monoto
             while clock() < end and playing():
                 sleep(_WAIT)
         finally:
-            if before is not None:
+            if before is not None and not _turned(volume, heard, seen[-1]):
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": before})
     return True
 

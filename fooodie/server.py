@@ -343,6 +343,10 @@ def nas_care():
             if nas and os.path.isdir(nas):
                 with runtime.keep_going():      # (the backup comes in any case)
                     _pictures_to_nas()
+                with runtime.keep_going():
+                    images = recipe_import.nas_images()
+                    if images and os.path.isdir(images):
+                        recipe_import.left_overs_away(images)
                 _backup(nas, os.path.join(nas, "backup"), sqlite3)
         time.sleep(3600)
 

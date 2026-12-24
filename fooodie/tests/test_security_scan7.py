@@ -5,6 +5,7 @@
 """Security scan of 2026-12-19 (CLAUDE-SECURITY-20261219-124734): recipe text must not cost seconds or hours of CPU."""
 import json
 import re
+import itertools
 import time
 import unittest
 from unittest import mock
@@ -91,7 +92,10 @@ class StepWork(unittest.TestCase):
     def test_mixture_words_are_looked_up_once_and_capped(self):
         # F9: every “…-teig” of every step searched the whole ingredient list again
         listed = ["%d g Zutat%d" % (i, i) for i in range(1, 150)] + ["1 Nuss-Nougat-Creme"]
-        steps = [" ".join("a%04d-teig" % i for i in range(k, k + 400)) for k in range(0, 2000, 400)]
+        words = ["".join(c) + "-teig" for c in itertools.product("abcdefghijkl", repeat=3)]
+        self.assertGreater(len(words), ingredients.MIXTURE_WORDS)
+        steps = [" ".join(words[k:k + 400] * 2) for k in range(0, len(words), 400)]
+        self.assertEqual({m.group() for s in steps for m in ingredients._MIXTURE.finditer(s)}, set(words))     # they are looked up
         steps.append("Die Nuss-Nougat-Creme und die Mehl-Mischung zugeben, dann noch mehr Mehl-Mischung.")
         start = time.monotonic()
         ingredients.step_mapping(listed, steps)

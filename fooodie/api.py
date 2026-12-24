@@ -9,6 +9,7 @@ Assistant) both check who is asking in their own way, describe that person as a 
 else – routing, access rules, the import queue, the background jobs – exists only once, here.
 """
 import base64
+import collections
 import contextlib
 import datetime as dt
 import glob
@@ -149,7 +150,7 @@ def _answer(c, method, path, q, d, own):
         # itself (which then shows “No access”) – all data stays closed
         if c.sidebar_who is not None and plan.access(c.sidebar_who) == "none" \
                 and path not in ("", "/index.html", "/card.js", "/api/status", "/status", "/api/me", "/me"):
-            return 403, {"error": _('No access to Fooodie – please ask an admin.')}
+            return 403, {"error": _('No access to Fooodie – please ask an admin.'), "code": "no_access"}
         # “Listed users only” also applies to dashboard cards and scripts: without a confirmed device only the plan & co. (F16)
         if c.sidebar_who is None and not c.read and plan.access(None) == "none" \
                 and path not in PAGES and not re.match(r"^/(?:api/)?image/", path):
@@ -806,7 +807,8 @@ def _printer_for(d, admin=False):
                       "error": _("No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → "
                                  "More settings.")}
     found = _find_printers()
-    if len(found) == 1:
+    # (one of an earlier search, as this one hangs: shown, but not kept for good unasked)
+    if len(found) == 1 and time.time() - _FOUND["ts"] <= FIND_AGAIN:
         settings.apply({"printer": found[0]["address"]})
         return found[0]["address"], None
     if not found:
@@ -937,6 +939,26 @@ def recipe_new(d):
     return db.recipe(rid)
 
 
+_remember_lock = threading.Lock()
+_remember_seen: collections.OrderedDict[tuple[str, str, str], int] = collections.OrderedDict()   # the last saves of open pages
+
+
+def _remember(who, name, value, page, no):
+    """Store a setting of the view. page, no: the page that saves and its running number – a save that was held up on its way
+    and arrives after a later one of the same page changes nothing (without them, an older card: stored as it comes)."""
+    with _remember_lock:
+        if isinstance(page, str) and 0 < len(page) <= 40 and isinstance(no, int) and not isinstance(no, bool):
+            key = (who, name, page)
+            if no < _remember_seen.get(key, no):
+                return {"ok": True, "older": True}
+            _remember_seen[key] = no
+            _remember_seen.move_to_end(key)
+            while len(_remember_seen) > 500:
+                _remember_seen.popitem(last=False)
+        db.run("INSERT OR REPLACE INTO remembered VALUES (?,?,?)", who, name, value)
+        return {"ok": True}
+
+
 def db_state():
     """For admins in the help: how full, where the pictures are."""
     def size(d):
@@ -989,6 +1011,24 @@ def _small_step_images_new():
                 os.close(folder)
 
 
+def _step_images_follow(rid, before, now, versions):
+    """The steps of a recipe were edited: each step picture goes along with its step (they are kept by the step's number).
+    A step reworded in a list of the same length keeps its picture; the picture of a step that is gone goes.
+    before, now: the steps; versions: recipes.step_images as before. -> the new list (inside recipe_import.PICTURES)."""
+    left: dict[str, list[int]] = {}
+    for i, text in enumerate(before):
+        left.setdefault(text, []).append(i)
+    origin = [left[t].pop(0) if left.get(t) else None for t in now]
+    if len(before) == len(now):
+        taken = set(origin)
+        origin = [i if o is None and i not in taken else o for i, o in enumerate(origin)]
+    has = [o if o is not None and o < len(versions) and versions[o] else None for o in origin]
+    if all(o is None or o == i for i, o in enumerate(has)):            # none moved
+        return [versions[o] if o is not None else None for o in has]
+    pictures = [_picture(_image_path(rid, False, o)) if o is not None else None for o in has]
+    return recipe_import.step_images_save(rid, pictures)
+
+
 def _imports_busy():
     return not import_queue.empty() or db.one("SELECT 1 FROM imports WHERE status IN ('waiting','running')")
 
@@ -1015,7 +1055,9 @@ def step_images_once(wait=True):
         except RuntimeError as e:       # page gone/blocked: remember as done
             print(_('Step pictures for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
     with recipe_import.PICTURES:            # deleted or merged while the page loaded: no files for nobody
-        still = db.one("SELECT 1 FROM recipes WHERE id=?", r["id"])
+        still = db.one("SELECT steps FROM recipes WHERE id=?", r["id"])
+        if still and still["steps"] != r["steps"]:       # edited meanwhile: these pictures belong to other steps – once more
+            return 5
         items = recipe_import.step_images_save(r["id"], images) if still and any(images) else []
         db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(items), r["id"])
     if any(items):
@@ -1112,7 +1154,7 @@ def groups_catch_up():
                    failed, time.time(), r["id"], r["groups_checked"])
             # the pause holds for every recipe of this page: this one may be saved by hand meanwhile and count no more
             db.run("UPDATE recipes SET groups_tried=? WHERE source=?", time.time(), r["source"])
-            asked_in_vain = False
+            asked_in_vain = locked = False
             new = plain
             seen[r["site"]] = time.monotonic()
             # anything unforeseen: in the log; tried again like a page that was not reached
@@ -1120,7 +1162,7 @@ def groups_catch_up():
                 try:
                     new = recipe_import.groups_by_page(r["source"], plain)
                 except recipe_import.Locked:         # the site wants no automatic visits: not asked again
-                    asked_in_vain, failed = True, -HEADINGS_TRIES
+                    asked_in_vain, failed, locked = True, -HEADINGS_TRIES, True
                 except (RuntimeError, OSError, ValueError, http.client.HTTPException):    # not there right now
                     asked_in_vain = True
             seen[r["site"]] = time.monotonic()       # the pause begins when the page is done
@@ -1128,6 +1170,10 @@ def groups_catch_up():
                 # for every recipe of this page: it is not asked for once more for the next one (saved by hand: its mark stays)
                 db.run("""UPDATE recipes SET groups_checked=?, groups_tried=? WHERE source=? AND (groups_checked IS NULL OR groups_checked<=1)""",
                        failed if failed > -HEADINGS_TRIES else 3, time.time(), r["source"])
+                if locked:                       # nor for any other page of a site that wants no such visits
+                    for other in db.rows("SELECT id, source FROM recipes WHERE (groups_checked IS NULL OR groups_checked<=1) AND source LIKE 'http%'"):
+                        if classify.site_of(other["source"]) == r["site"]:
+                            db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", other["id"])
                 time.sleep(5)
                 done = True
                 continue
@@ -1577,8 +1623,7 @@ def route(c, method, p, q, d, own=None):
             value = json.dumps(d.get("value"))
             if len(value) > REMEMBER_MAX:  # stored whole or not at all: a cut-off value made every setting unreadable (Codex 16)
                 raise plan.Error(_("Too much to remember – this setting was not saved."))
-            db.run("INSERT OR REPLACE INTO remembered VALUES (?,?,?)", who, name, value)
-            return {"ok": True}
+            return _remember(who, name, value, d.get("page"), d.get("no"))
         res = {}
         for r in db.rows("SELECT name, value FROM remembered WHERE who=?", who):
             try:
@@ -1840,7 +1885,7 @@ def route(c, method, p, q, d, own=None):
             # correct a recipe afterwards – the status (e.g. preview) stays as it is
             if "title" in d and not str(d["title"]).strip():
                 raise plan.Error(_('The title must not be empty.'))
-            shown = list(r["ingredients"])
+            shown, shown_steps = list(r["ingredients"]), list(r["steps"])
             for k in ("title", "source"):
                 if k in d:
                     r[k] = (str(d[k] or "").strip() or None) if k == "source" else str(d[k]).strip()
@@ -1854,8 +1899,17 @@ def route(c, method, p, q, d, own=None):
                 if k in d:
                     r[k] = [str(x).strip() for x in (d[k] or []) if str(x).strip()]
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
-            with db.transaction():                 # as one: an undo in between would take the headings just written away
+            with recipe_import.PICTURES, db.transaction():   # as one: an undo in between would take the headings just written away
+                stored = db.one("SELECT ingredients, steps, step_images FROM recipes WHERE id=?", rid) or {}
+                for k in ("ingredients", "steps"):
+                    if k not in d:               # not edited: as stored, not as shown (without its brand names)
+                        r[k] = json.loads(stored.get(k) or "[]")
                 db.save_recipe(r, rid)
+                images = json.loads(stored.get("step_images") or "[]")
+                if any(images):
+                    now = json.loads(db.one("SELECT steps FROM recipes WHERE id=?", rid)["steps"])
+                    db.run("UPDATE recipes SET step_images=? WHERE id=?",
+                           json.dumps(_step_images_follow(rid, shown_steps if "steps" in d else now, now, images)), rid)
                 if "ingredients" in d:             # written by hand: headings are never fetched for it (again)
                     db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", rid)
                 saved = db.recipe(rid)
@@ -2151,8 +2205,7 @@ def route(c, method, p, q, d, own=None):
         import retailers
         if not retailers.offered() or q.get("only") == "offered":     # the help only asks whether: no HA calls beyond the country
             return {"offered": retailers.offered(), "retailers": []}
-        found = [r for r in retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
-                 if r["enabled"]]
+        found = retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")}, only_enabled=True)
         try:
             entries = open_shopping_entries() if found else []
         except ha.ERRORS:

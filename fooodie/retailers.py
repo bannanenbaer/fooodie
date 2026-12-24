@@ -77,8 +77,8 @@ def name(r):
     return r["name"] or {"todo": _("To-do list in Home Assistant"), "script": _("Own script")}[r["kind"]]
 
 
-def _services():
-    answer = ha.call("/services", timeout=10)
+def _services(ask=None):
+    answer = ask("/services") if ask else ha.call("/services", timeout=10)
     if not isinstance(answer, list):
         raise ValueError("services: no list")
     return {d.get("domain"): set(d.get("services") or {}) for d in answer
@@ -99,20 +99,24 @@ def _exists(entity_id):
     return isinstance(found, dict) and found.get("state") not in ("unavailable", "unknown")
 
 
-def status(values):
-    """Every retailer with its state for these settings: [{id, name, kind, enabled, state, install?}].
+def status(values, ask=None, only_enabled=False):
+    """Every retailer (only_enabled: those switched on, the others are not looked up) with its state for these settings:
+    [{id, name, kind, enabled, state, install?}]. ask: reads a path of Home Assistant (the settings form keeps its answers).
     state: "ok" (ready to fill the cart), "region" (not served in this country), "missing" (integration not
     installed), "signed_out" (installed, but the sign-in failed), "starting" (not running right now, Home Assistant
     tries again), "disabled" (the integration's entry is switched off), "not_set" (no list or script chosen, or it is
     gone), "unreachable" (Home Assistant did not answer)."""
     enabled = set(values.get("retailers") or [])
+    wanted = [r for r in RETAILERS if r["id"] in enabled or not only_enabled]
+    if not wanted:
+        return []
     here = country()
     try:
-        services = _services() if ha.available() else None
+        services = _services(ask) if ha.available() else None
     except ha.ERRORS:
         services = None
     out = []
-    for r in RETAILERS:
+    for r in wanted:
         item = {"id": r["id"], "name": name(r), "kind": r["kind"], "enabled": r["id"] in enabled}
         if here not in r["countries"]:
             item["state"] = "region"
@@ -140,7 +144,7 @@ def _integration_state(r, services):
     try:
         entries = _entries(r["domain"])
     except ha.ERRORS:                          # the entries could not be read: the action decides
-        return "ok" if has_action else "missing"
+        return "ok" if has_action else "unreachable"
     if not entries:
         return "missing"
     shown = [ENTRY_STATES.get(state, "starting") for _id, state in entries]

@@ -129,6 +129,13 @@ def canonical(text):
     return t
 
 
+def products(text):
+    """The plain names, in every language, of a product brand in a text (“Nutella” -> “Nuss-Nougat-Creme”, “hazelnut spread”
+    …): what stands in a recipe instead of it – someone who avoids the brand by its name means that. [] without one."""
+    m = _PRODUCT.search(str(text or ""))
+    return list(next(v for p, v in _PRODUCT_NAMES if p.fullmatch(m.group(0)))) if m else []
+
+
 def plain(text, language="de", prose=False, keep=frozenset()):
     """The line without brand names; the replacement for a product brand in the given language (an unknown code: English;
     None: product brands stay, only shop and maker names go).

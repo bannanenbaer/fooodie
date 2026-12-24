@@ -512,7 +512,11 @@ def choose_format(info, has_ps=False):
         return "application/postscript", None
     if "image/pwg-raster" in fmts:
         types = info.get("pwg_types") or []
-        return "image/pwg-raster", {"dpi": _dpi(info.get("pwg_resolutions") or []), "color": "srgb_8" in types}
+        try:
+            return "image/pwg-raster", {"dpi": _dpi(info.get("pwg_resolutions") or []), "color": "srgb_8" in types}
+        except Error:                       # no resolution we can draw: maybe one for AirPrint
+            if "image/urf" not in fmts:
+                raise
     urf = info.get("urf") or []
     if "image/urf" in fmts:
         res = [v[2:] for v in urf if v.startswith("RS")]

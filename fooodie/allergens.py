@@ -128,7 +128,7 @@ def word_in_step(stem, text, full=""):
     """An allergy in one's own words (stem and text as preferences._norm writes them): inside a word (“Kirschtomaten”), a short
     one at its start or, from four letters on, its end (“Babymais”; “Ente” is not in “Zentrum”, “Rübe” not in “darüber”).
     full: the whole word entered. From five letters on it counts anywhere, too: the stem of “Tomate” has only four."""
-    t = _food(" %s " % " ".join(text.split()))
+    t, stem, full = _food(" %s " % " ".join(text.split())), " ".join(stem.split()), " ".join(full.split())
     if full == "topfen":          # curd cheese: its stem is a pot (“im Kochtopf”), only the whole word counts, not stuffing
         return full in _STUFF.sub(" ", t)
     if len(full) > 4 and full in t:

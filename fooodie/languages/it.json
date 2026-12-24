@@ -1,6 +1,13 @@
 {
 "without {0}": "senza {0}",
 "Fooodie is not in the sidebar.": "Fooodie non è nella barra laterale.",
+"Offload storage: {0} – set, but not reachable right now": "Archiviazione esterna: {0} – configurata, ma al momento non raggiungibile",
+"Remembered: {0}": "Memorizzato: {0}",
+"Several dishes for one day: only your last 👍 of that day counts.": "Più piatti per un giorno: conta solo il tuo ultimo 👍 per quel giorno.",
+"%d texts are still missing": "mancano ancora %d testi",
+"The plan is still loading – please try again in a moment.": "Il piano si sta ancora caricando – riprova tra un momento.",
+"The plan has just been updated – please check it and tap again.": "Il piano è stato appena aggiornato – controllalo e tocca di nuovo.",
+"This period is over – there is nothing left to vote on.": "Questo periodo è finito – non c’è più niente da votare.",
 "%d texts kept their old translation": "%d testi hanno mantenuto la vecchia traduzione",
 "The printer's answer broke off – the page may be printing. Please look at the printer before printing again.": "La risposta della stampante si è interrotta: la pagina potrebbe essere in stampa. Controlla la stampante prima di stampare di nuovo.",
 "Too much to remember – this setting was not saved.": "Troppo da memorizzare: questa impostazione non è stata salvata.",

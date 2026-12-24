@@ -220,6 +220,29 @@ def write_safely(path, data, mode=0o644, folder=None):
             os.close(folder)
 
 
+_LEFT_OVER = re.compile(r"\d+(?:_small|_s\d+)?\.jpg\.\d+\.[0-9a-f]{8}\.tmp(?:\..*)?")
+
+
+def left_overs_away(target, older=24 * 3600):
+    """New files whose writing was cut off by a power failure (write_safely, write_together) go after a day: only names
+    Fooodie gives, a link is removed itself, never followed. target: a picture folder. -> how many"""
+    gone = 0
+    folder = target_folder(target)
+    try:
+        at = {} if folder is None else {"dir_fd": folder}
+        for name in os.listdir(target):
+            if _LEFT_OVER.fullmatch(name):
+                path = os.path.join(target, name) if folder is None else name
+                with contextlib.suppress(OSError):
+                    if time.time() - os.stat(path, follow_symlinks=False, **at).st_mtime > older:
+                        os.remove(path, **at)
+                        gone += 1
+    finally:
+        if folder is not None:
+            os.close(folder)
+    return gone
+
+
 def write_together(target, files, folder=None):
     """Write files (name, bytes) that belong together into target, all or none (Copilot on #204): every new one lies next
     to its place before the first takes it, and so does a copy of every old one – a full disk is met while the old ones
@@ -1392,7 +1415,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
             except PlaywrightError:
                 page = None
             if _split(p.url)[0] != _split(final)[0]:
-                page = None                      # the page went on meanwhile: its text is not this recipe's
+                page, og = None, []              # the page went on meanwhile: its text and picture are not this recipe's
             if only_page:
                 return {"page": page or {}}
             image_url = (r or {}).get("image_url") or (og[0] if og else None)

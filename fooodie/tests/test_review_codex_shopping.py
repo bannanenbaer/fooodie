@@ -56,6 +56,10 @@ class TakenOverOnlyOnceWritten(Base):
         self.assertTrue(any("Milch" in t for t in got[0]["items"]))
         self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))       # stored now
         self.assertEqual(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"], 0)
+        before = db.rows("SELECT * FROM shopped ORDER BY date, recipe_id")
+        with self.assertRaises(RuntimeError):            # a rebuild that fails later on keeps what was taken over
+            self.fill(first_add_fails, new=True)
+        self.assertEqual(db.rows("SELECT * FROM shopped ORDER BY date, recipe_id"), before)
 
     def test_marked_again_while_the_list_is_written(self):
         # Copilot: the mark set during the write was cleared with the one just put on the list

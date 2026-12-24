@@ -24,6 +24,7 @@ import unicodedata
 from typing import Any
 
 import allergens
+import brands
 import db as db
 import ingredients
 from i18n import _
@@ -553,6 +554,17 @@ def _matcher(value):
     return allergens.group(value) or own
 
 
+def _matchers(value):
+    """_matcher(value), and for a product brand (“Nutella”) also the names the recipes show instead of it (brands.plain)."""
+    res = [_matcher(value)]
+    if not isinstance(res[0], allergens.Group):
+        for name in brands.products(value):
+            own = _Own(_norm(name))            # whole: Fooodie wrote it there itself
+            own.full = _norm(name)
+            res.append(own)
+    return res
+
+
 def _step_texts(step):
     """A step in its parts (allergens.step_parts), and as a whole for an entry of several words, to look for one's own words in:
     other characters as a space, and left out as in _norm (“E-120” is “e120” there).
@@ -670,7 +682,8 @@ def listing(who):
     c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
     owned_ = _entries(c, rows, who)
     shown = {e["id"] for e in owned_}
-    return {"owned": owned_, "unreadable": [{"id": r["id"], "kind": r["kind"]} for r in rows if r["id"] not in shown]}
+    return {"owned": owned_, "unreadable": [{"id": r["id"], "kind": r["kind"] if r["kind"] in KINDS else "allergy"}      # an unknown
+                                             for r in rows if r["id"] not in shown]}    # kind stops the planning, too: shown there
 
 
 def _entries(c, rows, who):
@@ -684,8 +697,12 @@ def _entries(c, rows, who):
         g = allergens.group(e["value"])
         if g:
             e["match"] = g.spec()        # the card highlights with the same words as the plan
-        elif r["kind"] == "allergy":
-            e["tools"] = allergens.NOT_FOOD
+        else:
+            if r["kind"] == "allergy":
+                e["tools"] = allergens.NOT_FOOD
+            also = brands.products(e["value"])
+            if also:                     # a brand: the names the recipes show instead of it
+                e["also"] = also
         res.append(e)
     return res
 
@@ -701,7 +718,7 @@ def planning_entries():
     res, unreadable = [], 0
     for r in rows:
         try:
-            res.append((r["who"], r["kind"], _matcher(_decrypt(c, r["who"], r["kind"], r["value"]))))
+            res += [(r["who"], r["kind"], m) for m in _matchers(_decrypt(c, r["who"], r["kind"], r["value"]))]
         except ValueError:             # key gone/broken, entry changed, or a test version's GCM-SIV entry where it cannot be read
             if r["kind"] != "dislike":
                 raise

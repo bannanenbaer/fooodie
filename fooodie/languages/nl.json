@@ -1,6 +1,13 @@
 {
 "without {0}": "zonder {0}",
 "Fooodie is not in the sidebar.": "Fooodie staat niet in de zijbalk.",
+"Offload storage: {0} – set, but not reachable right now": "Opslag uitbesteden: {0} – ingesteld, maar nu niet bereikbaar",
+"Remembered: {0}": "Onthouden: {0}",
+"Several dishes for one day: only your last 👍 of that day counts.": "Meerdere gerechten voor één dag: alleen je laatste 👍 voor die dag telt.",
+"%d texts are still missing": "er ontbreken nog %d teksten",
+"The plan is still loading – please try again in a moment.": "Het plan wordt nog geladen – probeer het zo nog eens.",
+"The plan has just been updated – please check it and tap again.": "Het plan is net bijgewerkt – kijk even en tik nog een keer.",
+"This period is over – there is nothing left to vote on.": "Deze periode is voorbij – er valt niets meer te stemmen.",
 "%d texts kept their old translation": "%d teksten hebben hun oude vertaling behouden",
 "The printer's answer broke off – the page may be printing. Please look at the printer before printing again.": "Het antwoord van de printer brak af – de pagina wordt misschien toch afgedrukt. Kijk eerst bij de printer voordat je opnieuw afdrukt.",
 "Too much to remember – this setting was not saved.": "Te veel om te onthouden – deze instelling is niet opgeslagen.",

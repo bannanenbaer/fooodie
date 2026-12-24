@@ -301,6 +301,10 @@ def poll_create(who, start, days, only=None):
     check_who(who)
     s = _date(start) if start else today()
     e = s + dt.timedelta(days=days_limit(days) - 1)
+    if e < today():               # nobody would see a card, but the open vote would be gone
+        raise Error(_('This period is over – there is nothing left to vote on.'))
+    if (s - today()).days > MAX_DAYS:
+        raise Error(_('Date is too far away.'))
     n = db.one("SELECT COUNT(*) n FROM suggestions WHERE date BETWEEN ? AND ?", iso(s), iso(e))["n"]
     if not n:
         raise Error(_('Nothing is planned in this period yet – add dishes first.'))

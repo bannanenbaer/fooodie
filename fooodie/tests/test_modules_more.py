@@ -429,9 +429,11 @@ class Classify(unittest.TestCase):
         self.recipe("Dal", ["200 g Linsen"])
         for _i in range(9):
             self.recipe("R%d" % _i, ["1 Ei"])
-        with mock.patch("time.sleep"), mock.patch.object(classify, "ai_classify", side_effect=RuntimeError("down")), \
+        with mock.patch("time.sleep"), mock.patch.object(classify, "ai_classify", side_effect=RuntimeError("down")) as asked, \
+                mock.patch("ai.configured", return_value=True), \
                 mock.patch.object(classify.wake, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
             self.assertRaises(SystemExit, classify.background)
+        self.assertEqual(asked.call_count, 2)            # both batches: given up after two failures
         with mock.patch("time.sleep"), mock.patch.object(classify, "rules_catch_up", side_effect=RuntimeError()), \
                 mock.patch.object(classify.wake, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
             self.assertRaises(SystemExit, classify.background)

@@ -73,9 +73,9 @@ console.log(JSON.stringify(%s.map((x) => { const r = c._searchUnderstand(x);
 """
 
 # the same field of one opened dialog drawn again: fd stays, start is what was sent last
-DRAFTS = gemini.PROVIDERS.split("const short =")[0].replace("const list = (start) => {", "const list = (start, fd) => {").replace(
+DRAFTS = gemini.PROVIDERS.split("const short =")[0].replace("const list = (start, saved = {}) => {", "const list = (start, fd) => {").replace(
     "{ key: \"p\", kinds }, start", "Object.assign(fd, { key: \"p\", kinds }), start").replace(
-    "(k, v) => { sent = v; })", "Object.assign((k, v) => { sent = v; }, { sent: gone }))").replace("let sent;", "let sent; const gone = {};") + r"""
+    "{ sent = v; }, saved)", "{ sent = v; }, { sent: gone })").replace("let sent;", "let sent; const gone = {};") + r"""
 const now = () => sent.map((a) => `${a.id === "c" ? "c " : ""}${a.kind}|${a.url}|${a.model}|${a.key}|${a.is_set}`);
 const out = {};
 const comp = () => [{ id: "c", kind: "compatible", url: "https://a.example/v1", model: "m", is_set: true }];

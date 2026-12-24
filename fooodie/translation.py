@@ -76,7 +76,7 @@ def safe_path(folder, code, suffix):
     return path
 
 
-SUFFIXES = (".json", ".hand.json", ".glossary.json", "_assist.json")
+SUFFIXES = (".json", ".hand.json", ".glossary.json", ".left.json", "_assist.json")
 
 
 def _path(code, kind=""):
@@ -352,6 +352,10 @@ def _run(code, texts, question, retry=False, anew=False):
     try:
         d = _load(_path(code))
         pending = [t for t in texts if anew or not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again
+        left: dict[str, str] = {}
+        if anew and not retry:                    # “everything again” broke off last time: first what it did not reach
+            left = _read(_path(code, ".left"))
+            pending.sort(key=lambda t: t not in left)
         terms = _read(_path(code, ".glossary"))
         if pending and (not terms or (anew and not retry)):       # started over: new terms, the old ones if none come
             try:
@@ -366,7 +370,8 @@ def _run(code, texts, question, retry=False, anew=False):
                 _write(_path(code, ".glossary"), terms)
         glossary = "; ".join("%s = %s" % (k, v) for k, v in sorted(terms.items()))
         packages = [(pending[i:i + PACKAGE], retry) for i in range(0, len(pending), PACKAGE)]
-        n = renewed = 0
+        n = 0
+        fresh: set[str] = set()
         if anew and not retry:
             _state[code]["renewed"] = 0           # the progress shown: the old texts are all still there
         while packages:
@@ -388,19 +393,25 @@ def _run(code, texts, question, retry=False, anew=False):
                     t = answer.get(en)
                     if isinstance(t, str) and _fits(en, t) and not set(verify(code, en, t)) & set(HARD):
                         d[en] = t.strip()
+                        fresh.add(en)
                     else:
                         bad.append(en)
             if bad and not again:          # what fails the check goes back to the AI once with a hint
                 packages.append((bad, True))
             _write(_path(code), d)
             _state[code]["done_packages"] = n
-            if isinstance(answer, dict):
-                renewed += len(package) - len(bad)
             if "renewed" in _state[code]:
-                _state[code]["renewed"] = renewed
-        if anew and renewed < len(pending):       # no usable answer for them: not to be taken for a success
-            _state[code]["error"] = _("%d texts kept their old translation") % (len(pending) - renewed)
-    # what was translated so far stays: “missing texts” continues there, “everything again” starts at the first text
+                _state[code]["renewed"] = len(fresh)
+                # broken off once more before those were through: they stay the first ones
+                behind = [t for t in pending if t not in fresh]
+                _write(_path(code, ".left"), dict.fromkeys([t for t in behind if t in left] or behind, ""))
+        rest = [t for t in pending if t not in fresh] if anew else []       # no usable answer for them: no success
+        kept = sum(1 for t in rest if d.get(t))
+        if rest:
+            _state[code]["error"] = " · ".join(filter(None, [
+                _("%d texts kept their old translation") % kept if kept else "",
+                _("%d texts are still missing") % (len(rest) - kept) if len(rest) > kept else ""]))
+    # what was translated so far stays: “missing texts” continues there, “everything again” with what it did not reach
     except (RuntimeError, OSError, ValueError) as e:
         _state[code]["error"] = str(e)[:300]
     finally:
