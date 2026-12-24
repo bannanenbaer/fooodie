@@ -97,7 +97,8 @@ class Heading(unittest.TestCase):
 
 # (allergen, a step?, text, warned about)
 CUT = (("celery", True, "Add enough vegetable stock up to 2 cm above the rice.", True), ("celery", True, "Top the beef stock up with water.", True),
-       ("celery", True, "Stock up on lentils.", False), ("gluten", False, "2 fish cake pan-fried", True), ("eggs", False, "1 sponge cake pan-ready", True),
+       ("celery", True, "Stock up on lentils.", False), ("gluten", False, "2 fish cake pan-fried", True),
+       ("eggs", False, "2 crab cake pan-sautéed", True), ("gluten", True, "Have a paella pan ready.", False),
        ("gluten", False, "1 cake pan", False), ("milk", False, "2 cake pans", False), ("gluten", True, "Grease a cake pan with oil.", False),
        ("milk", False, "100 g parmezaan", True), ("milk", True, "Parmezaan raspen met de kaasrasp.", True), ("milk", True, "Rasp met een kaasrasp.", False))
 

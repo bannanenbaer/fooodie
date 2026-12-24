@@ -306,6 +306,8 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
             size += len(b)
             if size > max_bytes:
                 raise ValueError("response too large")
+            if announced and size >= announced:               # all there: do not wait for the server to hang up
+                break
         if time.monotonic() > end:
             raise TimeoutError("request took too long")
         return r.status, r.getheaders(), b"".join(parts)

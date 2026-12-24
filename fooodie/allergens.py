@@ -140,7 +140,7 @@ def word_in_step(stem, text, full=""):
 
 
 # “2 fish cake pan-fried” is fried in a pan, no “cake pan”: an exclusion that ends with a pan leaves it alone (the same in card.js)
-_PAN_FRIED = "(?! (?:fried|fry|seared|roasted|toasted|cooked|grilled|browned|crisped|ready) )"
+_PAN_FRIED = "(?! (?:fried|fry|seared|roasted|toasted|cooked|grilled|browned|crisped|crisp|sauteed|charred|braised) )"
 
 
 def _pan(w):

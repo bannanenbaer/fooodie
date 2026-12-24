@@ -231,6 +231,9 @@ class Fetched(unittest.TestCase):
             r = c.return_value.getresponse.return_value
             r.status, r.read1.side_effect, r.length = 200, [b"half", b""], 7
             self.assertRaises(http.client.IncompleteRead, net.request, "https://a.example/")
+            r.read1.side_effect = [b"who", b"le", TimeoutError("the server keeps the line open")]      # nothing more is asked for
+            r.length = 5
+            self.assertEqual(net.request("https://a.example/")[2], b"whole")
 
     def test_only_a_success_is_a_page(self):
         for status, good in ((200, True), (300, False), (304, False), (404, False)):
