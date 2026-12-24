@@ -172,6 +172,8 @@ _OTHER_THAN_BRINE = re.compile(r"\b(?:\w*öl|\w*oil|dry-salted|salt-packed|dress
 # a note that says what a jar lies in instead of brine (“pickles (in extra-virgin olive oil)”, “Gurken (mit Öl)”)
 _IN_ANOTHER = re.compile(r"\b(?:in|with|mit)\b[^()]*\b(?:\w*öl|\w*oil|dressing|vinaigrette)\b|\bin\s+(?:\w+\s+)?(?:salt|\w*salz)\b|"
                          r"\b(?:oil|salt)-\w", re.I)
+# the liquid itself, where a source phrase names it (“from a jar in brine”)
+_PACKED_IN = re.compile(r"\w*(?:brine|lake|öl|oil|wasser|water|saft|juice|liquid|flüssigkeit|vinegar|essig|sud)", re.I)
 _BRINE_FOR = re.compile(r"\b(?:for|to(?!\s+taste)|für|zum|zur)\b", re.I)
 # “1 Glas Honig, 2 Zwiebeln”, “1 Glas Honig; Oliven” are two items – “Oliven (entsteint; im Glas)” is one (_items)
 _ITEMS = re.compile(r";|,\s*(?=\d)")
@@ -191,6 +193,10 @@ _GLASS_DRINK = re.compile(r"\bgl(?:a|ä)s(?:er)?\s+(?:\w+\s+)?(?:\w*wein|\w*saft
 _NOTE = re.compile(r"\([^)]*\)")
 # a note naming an alternative (“1 Dose Mais (Alternative: Kichererbsen)”) is nothing the recipe buys
 _ALT_NOTE = re.compile(r"\([^)]*\b(?:alternativ\w*|oder|statt|anstelle|ersatz\w*|or|instead|substitute\w*)\b[^)]*\)", re.I)
+# … only another product to take instead (“or capers in oil”), nothing about this one (“in oil”, “green or black olives in oil”)
+_OTHER_PRODUCT = re.compile(r"\(\s*(?:alternativ\w*|oder|or)\b(?![^)]*\b(?:both|beide\w*)\b)"
+                            r"(?=:?\s+(?:(?!(?:in|mit|with|ohne|without|and|und|plus|samt|no|not|nicht|kein\w*|like|wie|using|\w*stuffed|gefüllt\w*)\b)"
+                            r"[\w-]+\s+){0,4}" + _LIES_IN_LIQUID.pattern + ")", re.I)
 # … or after it (“1 Dose Mais, alternativ Kichererbsen”, “Mais oder Kichererbsen”)
 _ALT_TAIL = re.compile(r"(?:,\s*|\s+)(?:alternativ\w*|oder|statt|anstelle|ersatzweise|or|instead)\b.*$", re.I)
 # the source a liquid names (“Einlegeflüssigkeit von Kapern”) – not its container (“aus dem Glas”, “from the jar”)
@@ -235,7 +241,8 @@ def _items(line):
 def _brings_brine(product, line):
     """Can a plain “brine from the …” come from this product? Not if it or a note of its whole line says otherwise."""
     return not (_OTHER_THAN_BRINE.search(product) or _WITHOUT_BRINE.search(product)
-                or any(_IN_ANOTHER.search(n) or _WITHOUT_BRINE.search(n) for n in _NOTE.findall(line)))
+                or any(_IN_ANOTHER.search(n) or _WITHOUT_BRINE.search(n)
+                       for n in _NOTE.findall(line) if not _OTHER_PRODUCT.match(n)))
 
 
 def _in_brine(line):
@@ -416,7 +423,14 @@ def _described(line):
     """Without notes that only describe (“250 g Hummus (aus Kichererbsen)”) – a note naming a jar or can stays
     (“Gurken (aus dem Glas)”)."""
     # … not one naming another product's can (“250 g Hummus (aus Kichererbsen aus der Dose)”)
-    return _NOTE.sub(lambda m: m.group(0) if _packed(m.group(0)) and not _source_words(m.group(0)) else "", line)
+    # – but one that says what the product's own lies in (“200 g Oliven (aus dem Glas in Salzlake)”)
+    def own(note):
+        words = _source_words(note)
+        if not words:
+            return _packed(note)
+        liquid = _product_word(words)            # (the container first: “aus Wasser und 1 Glas Tahin” is what it is made of)
+        return bool(_PACKED_IN.fullmatch(liquid)) and _packed(note[:note.rfind(liquid)]) and not _LIES_IN_LIQUID.search(note)
+    return _NOTE.sub(lambda m: m.group(0) if own(m.group(0)) else "", line)
 
 
 def _source(line):
