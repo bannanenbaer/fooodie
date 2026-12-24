@@ -102,6 +102,58 @@ class OlderDatabase(unittest.TestCase):
         db._upgrade(real)
         self.assertTrue(autoincrement(real))
 
+    def test_the_old_table_stays_when_not_every_row_was_copied(self):
+        real = old_database()
+        real.execute("INSERT INTO recipes (id, title) VALUES (5, 'E'), (6, 'F')")
+
+        class Short:
+            in_transaction = property(lambda self: real.in_transaction)
+
+            def execute(self, sql, *a):
+                return real.execute(sql + (" WHERE id=5" if sql.startswith("INSERT INTO recipes_new") else ""), *a)
+        with self.assertRaisesRegex(sqlite3.DatabaseError, "1 of 2 recipes copied"):
+            db._upgrade(Short())
+        self.assertFalse(autoincrement(real))
+        self.assertEqual([tuple(r) for r in real.execute("SELECT id, title FROM recipes")], [(5, "E"), (6, "F")])
+        self.assertIsNone(real.execute("SELECT 1 FROM sqlite_master WHERE name='recipes_new'").fetchone())
+
+    def test_what_the_failed_update_to_0_9_3_4_left_behind(self):
+        # AppArmor refused SQLite's temporary file at DROP TABLE: every earlier step is stored, this one not at all. In a
+        # file, closed and opened again as at the next start, with plan, votes and stars (tools/upgrade_check.sh: for real)
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = os.path.join(folder, "fooodie.db")
+        c = sqlite3.connect(path, isolation_level=None)
+        c.execute("PRAGMA journal_mode=WAL")
+        c.executescript(OLD_SCHEMA)
+        for n in range(1, 101):
+            c.execute("INSERT INTO recipes (id, title, image, steps) VALUES (?,?,1,?)", (n, "R%d" % n, "Rühren. " * 300))
+        c.execute("INSERT INTO suggestions (id, date, recipe_id, author) VALUES (4, '2026-12-24', 77, 'Anna')")
+        c.execute("INSERT INTO votes VALUES (4, 'Ben', 'yes', 1)")
+        c.execute("INSERT INTO ratings VALUES (77, 'Ben', '2026-12-01', 5, 1)")
+        tables = ("recipes", "suggestions", "votes", "ratings")
+
+        class Refused:
+            in_transaction = property(lambda self: c.in_transaction)
+
+            def execute(self, sql, *a):
+                if sql == "DROP TABLE recipes":
+                    raise sqlite3.OperationalError("unable to open database file")
+                return c.execute(sql, *a)
+        for _start in range(3):                                        # again and again, as the watchdog did
+            with self.assertRaisesRegex(sqlite3.OperationalError, "unable to open"):
+                db._upgrade(Refused())
+        self.assertEqual(c.execute("PRAGMA user_version").fetchone()[0], 2)
+        before = {t: c.execute("SELECT * FROM " + t).fetchall() for t in tables}
+        self.assertEqual(len(before["recipes"]), 100)
+        c.close()
+        with mock.patch.multiple(db, PATH=path, _con=None):
+            new = db.con()
+            self.addCleanup(new.close)
+            self.assertTrue(autoincrement(new))
+            self.assertEqual({t: [tuple(r) for r in new.execute("SELECT * FROM " + t)] for t in tables}, before)
+            self.assertEqual(new.execute("PRAGMA user_version").fetchone()[0], 3)
+
     def test_pictures_left_behind_count_too(self):
         # a deleted recipe whose pictures could not be removed (NAS offline): a new recipe does not take them over
         local, nas = tempfile.mkdtemp(), tempfile.mkdtemp()

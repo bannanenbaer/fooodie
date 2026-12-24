@@ -83,6 +83,10 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
   # Temporary files (OCR, PDF pages, Playwright)
   /tmp/ r,
   /tmp/** rwlk,
+  # SQLite's own temporary files (etilqs_ and random letters, removed again right after opening): it takes /var/tmp first
+  # and needs one as soon as a change is too big for its memory, as building the recipe table again. Refused, the app of
+  # 0.9.3.4 did not start with more than a few dozen recipes (tools/upgrade_check.sh)
+  owner /var/tmp/etilqs_* rw,
   /home/pwuser/ r,
   owner /home/pwuser/** rwlk,
   # modules from HOME are never loaded by the main profile (Node would take a planted .node_modules/*.js)

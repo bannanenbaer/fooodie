@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.3.5 – de app start weer na de update
+
+- **Opgelost: na de update naar 0.9.3.4 startte de app niet** al vanaf enkele tientallen recepten en probeerde het steeds opnieuw. De beveiliging van de app (AppArmor) weigerde de database een tijdelijk bestand dat ze nodig heeft om de recepten opnieuw op te bouwen.
+- **Er zijn geen gegevens verloren gegaan.** De mislukte ombouw werd elke keer volledig teruggedraaid. Heb je er last van, werk dan gewoon bij naar 0.9.3.5: recepten, foto's, planning, stemmen en sterren zijn er nog. Start de app na de update niet vanzelf, druk dan op „Starten”. Verwijder de app niet.
+- **Voortaan gecontroleerd vóór elke versie:** de update met een gevulde database en de echte beveiliging.
+- Alles wat nieuw is sinds 0.9.3.3 staat onder 0.9.3.4.
+
 ## 0.9.3.4 – een boodschappenlijst die je wijzigingen respecteert, meer allergiewaarschuwingen, opgeruimde instellingen
 
 ### Voor de update

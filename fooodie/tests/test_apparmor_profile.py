@@ -126,6 +126,7 @@ ALLOWED_MAIN = {
     '/share/** rwk,',
     '/tmp/ r,',
     '/tmp/** rwlk,',
+    'owner /var/tmp/etilqs_* rw,',
     '/home/pwuser/ r,',
     'owner /home/pwuser/** rwlk,',
     '/ms-playwright/ r,',

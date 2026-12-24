@@ -2,6 +2,13 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.3.5 – the app starts again after the update
+
+- **Fixed: after the update to 0.9.3.4 the app did not start** with more than a few dozen recipes and restarted again and again. The app's protection (AppArmor) refused the database a temporary file it needs for rebuilding the recipes.
+- **No data was lost.** The failed rebuild was undone completely each time. If you are affected, simply update to 0.9.3.5: recipes, pictures, plan, votes and stars are still there. If the app does not start by itself after the update, press “Start”. Please do not uninstall the app.
+- **Checked from now on before every release:** the update with a filled database and the real protection.
+- Everything new since 0.9.3.3 is listed under 0.9.3.4.
+
 ## 0.9.3.4 – a shopping list that respects your changes, more allergy warnings, tidier settings
 
 ### Before you update

@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.5 – die App startet nach dem Update wieder
+
+- **Behoben: Nach dem Update auf 0.9.3.4 startete die App nicht**, schon ab einigen Dutzend Rezepten, und versuchte es immer wieder. Der Schutz der App (AppArmor) verweigerte der Datenbank eine Hilfsdatei, die sie für den Umbau der Rezepte braucht.
+- **Es gingen keine Daten verloren.** Der gescheiterte Umbau wurde jedes Mal vollständig zurückgenommen. Bist du betroffen, aktualisiere einfach auf 0.9.3.5: Rezepte, Bilder, Plan, Stimmen und Sterne sind noch da. Startet die App nach dem Update nicht von selbst, drücke auf „Starten“. Bitte die App nicht deinstallieren.
+- **Ab jetzt vor jeder neuen Version geprüft:** das Update mit gefüllter Datenbank und echtem Schutz.
+- Alles Neue seit 0.9.3.3 steht unter 0.9.3.4.
+
 ## 0.9.3.4 – eine Einkaufsliste, die deine Änderungen respektiert, mehr Allergie-Warnungen, aufgeräumte Einstellungen
 
 ### Vor dem Update
