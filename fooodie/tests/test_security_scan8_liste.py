@@ -341,13 +341,19 @@ class Printing(Data):
         # F53: 60 MB files went into the sheet as they were
         small, wide = jpeg(), jpeg(5000, 3000)
         files = {"small": small, "wide": wide, "junk": b"\xff" * (api.SHEET_PICTURE + 1), "text": b"picture"}
+        from PIL import Image
+        for kind in ("TIFF", "ICO", "PNG"):
+            out = io.BytesIO()
+            Image.new("RGB", (32, 32)).save(out, kind)
+            files[kind] = out.getvalue()
         with mock.patch.object(api, "_picture", files.get), mock.patch("traceback.print_exc"):
             got = api._sheet_pictures(["small", None, "wide", "junk", "text", "gone"])
-            self.assertEqual((got[0], got[1], got[3:]), (small, None, [None, b"picture", None]))
+            self.assertEqual((got[0], got[1], got[3:]), (small, None, [None, None, None]))
+            # only what may be opened anywhere else: a TIFF or ICO file on the share is not drawn either
+            self.assertEqual(api._sheet_pictures(["TIFF", "ICO", "PNG"]), [None, None, files["PNG"]])
             self.assertNotIn(got[2], (None, wide))
             with mock.patch.object(api, "SHEET_PICTURES", len(small)):
                 self.assertEqual(api._sheet_pictures(["small", "small"]), [small, None])
-            from PIL import Image
             with mock.patch.object(Image, "open", side_effect=Image.DecompressionBombError()):
                 self.assertIsNone(api._sheet_picture(small))
 

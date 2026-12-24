@@ -876,15 +876,15 @@ SHEET_PICTURES = 60 * 1024 * 1024     # … and of all pictures of one sheet
 
 
 def _sheet_picture(raw):
-    """A picture as a print sheet takes it: as it is, made smaller when it is large, None when it cannot be."""
-    from PIL import Image
+    """A picture as a print sheet takes it: as it is, made smaller when it is large, None when it cannot be. Opened like
+    any other picture from outside (read.open_picture): the sheet draws only the formats that are allowed there."""
     try:
-        with Image.open(io.BytesIO(raw)) as in_:
+        with read.open_picture(raw) as in_:
             large = in_.width * in_.height > SHEET_PIXELS
-    except Image.DecompressionBombError:
+    except ValueError:
         large = True
     except OSError:                      # no picture: the sheet shows none there
-        large = False
+        return None
     if not large and len(raw) <= SHEET_PICTURE:
         return raw
     with runtime.keep_going():
