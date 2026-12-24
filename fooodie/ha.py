@@ -129,29 +129,40 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     "fresh": only their fresh things held back before."""
     import shopping
     if entity == EINKAUFSLISTE:
-        before = _kept(entity, "list_left_over")
-        if fill is True and before.get("added") and 0 <= time.time() - before["when"] < CUT_OFF_TIME:
-            _check_off_new([{"name": x} for x in before["names"]], before["added"])         # of a fill that was cut off
         pending = external_items()
-        names = [str(x.get("name") or "") for x in pending]
-        new = items([external_label(item) for item in pending if external_label(item)])
+        # what a fill that was cut off had put on is not counted, but stays – it may be someone's, typed since: only another
+        # amount of the same thing takes its place (review). (With a store it is someone's: the app sets none)
+        before = _kept(entity, "list_left_over") if fill else {}
+        late = [x for x in _of_ours(pending, before["names"], before["added"]) if not x.get("store")] \
+            if before.get("added") and 0 <= time.time() - before["when"] < CUT_OFF_TIME else []
+        names = [str(x.get("name") or "") for x in pending if x not in late]
+        carried = [external_label(x) for x in late]
+        new = items([external_label(item) for item in pending if external_label(item) and item not in late])
         # Keep entries created outside Fooodie intact. The external service API mutates by name, not stable IDs.
         present = {value for item in pending for value in (str(item.get("name") or "").strip().casefold(),
                                                             external_label(item).casefold()) if value}
         added: list[str] = []
+        replaced: list[dict] = []
         try:
             for text in new["items"]:
                 if text.strip().casefold() not in present:
                     added.append(text)           # before the call: one that times out may have arrived all the same
-                    if fill is True:             # noted, too: the app itself may be gone before the end
-                        _store_added(entity, names, added)
+                    if fill:                     # noted, too: the app itself may be gone before the end
+                        _store_added(entity, names, carried + added)
+                    for item in [x for x in late if _words(external_label(x)) == _words(text)]:
+                        replaced.append(item)
+                        call_service(EINKAUFSLISTE, "check_item", {"name": item["name"]})
                     call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
                 written(text)
-            shopping.taken_over(lambda: _store_added(entity, [], []) if fill is True else None)
+            shopping.taken_over(lambda: _store_added(entity, [], []) if fill else None)
         except Exception:                # the list as before (the app keeps nothing of it either – shopping.deferred)
-            if _check_off_new(pending, added) and fill is True:         # (not to be read: the note stands for the next fill)
+            if _check_off_new(pending, added) and fill:         # (not to be read: the note stands for the next fill)
                 with contextlib.suppress(sqlite3.Error):
-                    _store_added(entity, [], [])
+                    _store_added(entity, names, carried)
+            for item in replaced:                # its new amount did not get there: as it was
+                with contextlib.suppress(Exception):
+                    if not any(x.get("name") == item["name"] for x in external_items()):
+                        call_service(EINKAUFSLISTE, "add_item", {"name": external_label(item), "added_by": "Fooodie"})
             raise
         return new
     z = state(entity) or {}
@@ -904,6 +915,18 @@ class _Write:
         return _left_entries(off, self.before, self.own | self.gone) | off_too | {u: [now[u], text, False] for u, text in back.items()}
 
 
+def _of_ours(there, names, added):
+    """The open entries that a write put on (the texts added): of a name that was not there before (names), and only where
+    exactly one matches the text – with its amount: one changed since, “Brot”, now “2x Brot”, is someone's (CodeRabbit); the
+    integration keeps the amount apart and writes “1x” where there was none. One with a note or a person is someone's (Copilot)."""
+    names = {str(n or "").strip().casefold() for n in names}
+    fresh = [i for i in there if str(i.get("name") or "").strip().casefold() not in names]
+    for text in dict.fromkeys(t.strip().casefold() for t in added):
+        match = [i for i in fresh if _alike(text, external_label(i)) and _same_amount(text, external_label(i))]
+        if len(match) == 1 and not match[0].get("note") and not match[0].get("for_whom"):
+            yield match[0]
+
+
 def _check_off_new(pending, added):
     """Einkaufsliste after a write that failed half-way: check off the entries this write added (also the one whose
     add failed – it may have arrived) – only those whose name was on no open entry before (the integration merges an
@@ -911,17 +934,10 @@ def _check_off_new(pending, added):
     matches the text: two (someone added the same for another store meanwhile) are left alone. Read again first; each
     on its own, best effort. -> whether the list could be read."""
     with contextlib.suppress(Exception):
-        names = {str(e.get("name") or "").strip().casefold() for e in pending}
-        fresh = [i for i in external_items() if str(i.get("name") or "").strip().casefold() not in names]
-        for text in dict.fromkeys(t.strip().casefold() for t in added):
-            # with its amount: one changed since – “Brot”, now “2x Brot” – is someone's (CodeRabbit); the integration keeps
-            # the amount apart and writes “1x” where there was none
-            match = [i for i in fresh if _alike(text, external_label(i)) and _same_amount(text, external_label(i))]
-            if len(match) != 1 or match[0].get("note") or match[0].get("for_whom"):       # (someone's change, Copilot)
-                continue
-            data = {"name": match[0]["name"]}
-            if match[0].get("store"):
-                data["store"] = match[0]["store"]
+        for item in _of_ours(external_items(), [e.get("name") for e in pending], added):
+            data = {"name": item["name"]}
+            if item.get("store"):
+                data["store"] = item["store"]
             with contextlib.suppress(Exception):
                 call_service(EINKAUFSLISTE, "check_item", data)
         return True

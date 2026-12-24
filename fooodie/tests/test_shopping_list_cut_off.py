@@ -371,11 +371,11 @@ class Einkaufsliste(Writing):
             self.there = [x for x in self.there if x["name"] != data["name"]]
         return {"service_response": {"items": [dict(x) for x in self.there]}} if answer else None
 
-    def fill(self, fill=True):
+    def fill(self, fill=True, meal=("Reis", "Eier")):
         def items(pending):
             res = amounts(pending)
             if fill:
-                for thing in ("Reis", "Eier"):
+                for thing in meal:
                     res[thing] = res.get(thing, 0) + 3
             return {"items": ["%d %s" % (n, thing) for thing, n in res.items()]}
         with mock.patch.object(ha, "call_service", self.call), shopping.deferred():
@@ -397,6 +397,58 @@ class Einkaufsliste(Writing):
                 self.fill()
                 self.assertEqual(self.names(), ["1 Brot", "3 Reis", "3 Eier"])
                 self.assertFalse(ha._kept(ha.EINKAUFSLISTE, "list_left_over")["added"])
+
+    def cut(self, fill=True):
+        """The fill is cut off once “3 Reis” is on the list."""
+        db.reconnect(":memory:")
+        self.there, self.stop = [{"name": "Brot", "quantity": "1"}], CutOff
+        self.assertRaises(CutOff, self.fill, fill)
+        self.stop = None
+
+    def test_what_someone_typed_since_is_not_lost(self):
+        """An entry of the same text may be someone's: other meals leave it, the same one does not put it on again."""
+        for own in ({}, {"store": "Markt"}, {"note": "Bio"}):
+            for meal, there in ((("Tee",), ["1 Brot", "3 Reis", "3 Tee"]), (("Reis",), ["1 Brot", "3 Reis"])):
+                with self.subTest(own=own, meal=meal):
+                    self.cut()
+                    self.there[-1].update(own)
+                    self.fill(meal=meal)
+                    self.assertEqual([x for x in self.names() if x in there], there)
+                    self.assertIn({"name": "Reis", "quantity": "3", **own}, self.there)
+
+    def test_another_amount_takes_its_place(self):
+        self.cut()
+        self.fill(meal=("Reis", "Reis"))
+        self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
+
+    def test_its_new_amount_does_not_get_there(self):
+        for checked in (True, False):
+            self.cut()
+
+            def call(domain, name, data=None, answer=False, checked=checked):
+                if name == "add_item" and data["name"] == "6 Reis":
+                    raise ValueError
+                return self.call(domain, name, data, answer) if checked or name != "check_item" else None
+            with mock.patch.object(ha, "call_service", call), self.assertRaises(ValueError):
+                ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": [*pending, "6 Reis"]}, fill=True)
+            self.assertEqual(self.names(), ["1 Brot", "3 Reis"], checked)
+            self.fill(meal=("Reis", "Reis"))             # still known to be of the fill that was cut off
+            self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
+
+    def test_the_list_cannot_be_made_up(self):
+        self.cut()
+        with mock.patch.object(ha, "call_service", self.call), self.assertRaises(ValueError):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, mock.Mock(side_effect=ValueError), fill=True)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+
+    def test_the_fresh_things_and_cut_off_twice(self):
+        self.cut("fresh")
+        self.stop = CutOff
+        self.assertRaises(CutOff, self.fill, "fresh")
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "3 Eier"])
+        self.stop = None
+        self.fill("fresh")
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "3 Eier"])
 
     def test_much_later_it_is_an_entry_like_any_other(self):
         self.stop = CutOff
