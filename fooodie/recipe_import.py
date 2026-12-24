@@ -397,7 +397,8 @@ def _store(name, data):
 
 
 def store_together(files, here=False):
-    """Store these picture files (name, bytes), all or none. here: on the VM in any case (it is looked at first)."""
+    """Store these picture files (name, bytes), all or none. here: on the VM in any case (it is looked at first), and
+    nothing on the share is removed: a file there could just not be read, and may be the only copy."""
     if here:
         make_folder(IMAGES)
     target = IMAGES if here else write_folder()
@@ -408,7 +409,7 @@ def store_together(files, here=False):
         finally:
             if folder is not None:
                 os.close(folder)
-        for d in distinct_folders([target, nas_images(), IMAGES])[1:]:
+        for d in [] if here else distinct_folders([target, nas_images(), IMAGES])[1:]:
             for name, _data in files:
                 if os.path.lexists(os.path.join(d, name)):
                     # in that folder opened once, without following a link (a part of the share swapped for one would

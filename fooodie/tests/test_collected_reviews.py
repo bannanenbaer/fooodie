@@ -174,6 +174,26 @@ class StepPictures(Base):
                     self.assertEqual(recipe_import.image_find(first), os.path.join(self.images, first))
                 self.assertEqual(self.colour(0), "blue")
 
+    def test_a_picture_not_to_be_read_for_a_moment_is_kept(self):
+        """The share answers again before the save fails: the picture of the step that was to go is still there."""
+        share = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, share, True)
+        os.mkdir(os.path.join(share, "images"))
+        first = "%d_s0.jpg" % self.rid
+        os.replace(os.path.join(self.images, first), os.path.join(share, "images", first))
+        read = recipe_import.picture_data
+
+        def now(name):
+            if name == first:
+                raise OSError("input/output error")
+            return read(name)
+
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}):
+            with mock.patch.object(recipe_import, "picture_data", side_effect=now), mock.patch("traceback.print_exc"), \
+                    mock.patch.object(db, "save_recipe", side_effect=OSError("disk full")):
+                self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Drei."]})[0], 500)
+            self.assertEqual(recipe_import.image_find(first), os.path.join(share, "images", first))
+
     def test_a_missing_picture_without_a_nas(self):
         os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
         self.assertEqual(self.edit(steps=["Neu.", "Eins.", "Zwei.", "Drei."]), [False, False, False, True])
