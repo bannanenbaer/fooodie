@@ -333,16 +333,23 @@ def _pictures_to_nas():
 
 
 def nas_care():
-    """Hourly: (1) if space on the VM runs low, move pictures to the NAS; (2) once a day a backup of the
+    """Hourly, besides clearing up after a power failure: (1) if space on the VM runs low, move pictures to the NAS; (2) once a day a backup of the
     database to the NAS (the last 7 are kept). The database itself stays on the VM – SQLite on a network share
     can break when the connection drops."""
     import sqlite3
     while True:
+        with runtime.keep_going():          # what a power failure left behind, also without a NAS
+            if os.path.isdir(recipe_import.IMAGES) and not os.path.islink(recipe_import.IMAGES):
+                recipe_import.left_overs_away(recipe_import.IMAGES)
         with runtime.keep_going():          # NAS gone right now: try again next hour
             nas = (os.environ.get("FOOODIE_NAS") or "").strip()
             if nas and os.path.isdir(nas):
                 with runtime.keep_going():      # (the backup comes in any case)
                     _pictures_to_nas()
+                with runtime.keep_going():
+                    images = recipe_import.nas_images()
+                    if images and os.path.isdir(images):
+                        recipe_import.left_overs_away(images)
                 _backup(nas, os.path.join(nas, "backup"), sqlite3)
         time.sleep(3600)
 

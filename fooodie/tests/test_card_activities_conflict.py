@@ -15,12 +15,12 @@ const el = (tag, cls, text) => ({ tag, cls, text, kids: [], on: {}, classList: {
 let answer;
 const buttons = {};
 const c = card({ _settOpening: 5, _actDraft: [{ id: 1, name: "Reste" }], _actDraftRev: 1, _el: el, _gselect: () => el("select"),
-  _button: (text, fn, cls) => { const b = el("button", cls, text); buttons[text] = fn; return b; }, _message: () => {},
+  _button: (text, fn, cls) => { const b = el("button", cls, text); buttons[cls.split(" ").pop()] = fn; return b; }, _message: () => {},
   _run: (fn) => fn(),
   _api: (path, body) => body ? new Promise((ok) => { answer = ok; })
                              : Promise.resolve({ activities: [{ id: 1, name: "Reste" }], revision: 1, frequency: { "0": "never" } }) });
 await c._activitiesConfigure(el("div"));
-const save = buttons[Object.keys(buttons).find((t) => t.includes("Save") || t.includes("speichern"))];
+const save = buttons["act-save"];
 save();                                         // round 1 under way
 save();                                         // round 2 queued behind it
 await new Promise((ok) => setTimeout(ok, 0));

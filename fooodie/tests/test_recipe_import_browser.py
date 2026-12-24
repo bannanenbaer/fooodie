@@ -12,6 +12,7 @@ import pathlib
 import runpy
 import shutil
 import subprocess
+import signal
 import sys
 import tempfile
 import threading
@@ -579,6 +580,7 @@ class SeparateProcess(Base):
                     mock.patch("signal.signal") as sig:     # neither the handler nor its report stays in this test process
                 runpy.run_path(os.path.join(os.path.dirname(recipe_import.__file__), "browser_run.py"))
             # SIGTERM (the import took too long) ends it like an error: Playwright closes the browser on the way out
+            self.assertEqual(sig.call_args[0][0], signal.SIGTERM)          # what the time limit sends
             self.assertRaises(SystemExit, sig.call_args[0][1], 15, None)
             return json.loads(out.getvalue())
         a = run(json.dumps({"url": "u", "language": "en"}), {"image": b"i", "step_images": [b"s", None]})

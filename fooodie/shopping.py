@@ -613,8 +613,10 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
     # False): the pantry was looked at when the list was made
     try:
         import pantry
-        for k in pantry.low() if stock else []:
-            if k["ingredient"] not in _beside.get() and not any(x["name"] == k["ingredient"] for x in parts):
+        low = pantry.low() if stock else []
+        there = {n for name in (*(x["name"] for x in parts), *_beside.get()) for n in (name, pantry.key(name))} if low else set()    # (the pantry's own names)
+        for k in low:
+            if k["ingredient"] not in there:
                 parts.append({"original": k["ingredient"], "recipe": _('Minimum stock'),
                               # whole packages, rounded up (2.5 missing: 3 – round() gave 2)
                               "amount": k["missing"] if k["unit"] != "stk" else max(1, math.ceil(k["missing"] - 1e-9)),

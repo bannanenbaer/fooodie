@@ -104,7 +104,7 @@ class Retailers(unittest.TestCase):
         self.assertEqual((off["state"], "install" in off), ("disabled", False))                       # switched off: no action
         on = {"picnic": [{"entry_id": "e1", "state": "loaded"}]}
         self.assertEqual(self.states({}, services=[], entries=on)["picnic"]["state"], "starting")     # loaded, action not yet
-        self.assertEqual(self.states({}, services=[], fail=("/config/config_entries",))["picnic"]["state"], "missing")
+        self.assertEqual(self.states({}, services=[], fail=("/config/config_entries",))["picnic"]["state"], "unreachable")
 
     def test_scripts_lists_regions_and_ha_down(self):
         found = self.states({"retailer_script": "script.to_knuspr", "retailer_todo": "todo.gone"})

@@ -143,12 +143,13 @@ class ImportWorker(Base):
             self.run_worker([j1])
         r = db.recipe(old)
         self.assertEqual((r["title"], r["status"], r["mealie_slug"]), ("Dal", "ok", "dal"))
-        # the new picture cannot be saved: the one it had is still there and still shown (review)
+        # the new picture cannot be saved: the one it had is still shown (review; its files: test_review_gemini_api)
         again = self.recipe("Mit Bild", source=url + "3", status="without_source", mealie_slug="y", image=1)
         with mock.patch("recipe_import.import_recipe", return_value=dict(good, image=b"broken")), \
                 mock.patch("classify.trigger"), mock.patch("filters.trigger"), \
-                mock.patch("recipe_import.image_save", side_effect=OSError("share gone")):
+                mock.patch("recipe_import.image_save", side_effect=OSError("share gone")) as tried:
             self.run_worker([self.job(url=url + "3", auto=1)])
+        tried.assert_called_once()
         self.assertEqual(db.recipe(again)["image"], 1)
         # merged or deleted while it is saved: a recipe of its own, not an error (review)
         gone = self.recipe("Weg", source=url + "4", status="without_source", mealie_slug="z")
