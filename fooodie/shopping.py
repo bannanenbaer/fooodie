@@ -497,7 +497,7 @@ def deferred():
     """What making the list remembers is stored only once Home Assistant has the whole list (Codex 3): a write failing
     on the way leaves it undone – the list itself is put back as it was (ha.shopping_list_new) – so the next try finds
     the same dishes, run-out things and held-back rows again. Stored together in one transaction afterwards; none is
-    open while Home Assistant is asked."""
+    open while Home Assistant is asked. The write says itself when that is (taken_over); what is noted later follows here."""
     catch_up()
     pending: list[tuple[str, tuple[Any, ...]]] = []
     token = _deferred.set(pending)
@@ -513,6 +513,18 @@ def deferred():
         # are added whatever was noted. Stored before anything is computed or a day is moved
         print(_("The shopping list was written, but remembering it failed: %s") % e, flush=True)
         _notes_keep()
+
+
+def taken_over(also=lambda: None):
+    """All is on the list: what making it remembers is stored now, as one with also(). Fails like the database does – then the
+    write puts the list back as it was. Outside deferred() only also()."""
+    pending = _deferred.get()
+    with db.transaction():
+        for sql, a in pending or ():
+            db.run(sql, *a)
+        also()
+    if pending:
+        pending.clear()
 
 
 def _forget(rows):
