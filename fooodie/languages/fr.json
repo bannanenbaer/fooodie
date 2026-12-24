@@ -1169,6 +1169,7 @@
 "sulphites": "sulfites",
 "swap with: {0}": "échanger avec : {0}",
 "tablespoons": "cuillères à soupe",
+"At most %d dishes or days can be chosen at once.": "On peut choisir au maximum %d plats ou jours à la fois.",
 "tage_wahl must be a list of days.": "tage_wahl doit être une liste de jours.",
 "teaspoons": "cuillères à café",
 "the day after tomorrow": "après-demain",

@@ -167,8 +167,16 @@ _BRINE_WORDS = re.compile(
     r"\w*gurken?|cornichons?|pickles?|gherkins?|oliven?|olives?|kapern?|capers?|feta|jalape[nñ]os?|pepp?eroncini|sauerkraut)", re.I)
 _SAYS_BRINE = re.compile(r"\bin (?:\w+ )?brine\b|\bbrine reserved\b", re.I)
 _NO_BRINE_LEFT = re.compile(r"\b(?:not|no|without|ohne|discard\w*)\b", re.I)
+_WITHOUT_BRINE = re.compile(r"\b(?:not in|no|without|ohne)\s+(?:\w+\s+)?(?:brine|\w*lake|liquid|flüssigkeit)\b|\bdiscard\w*", re.I)
+_OTHER_THAN_BRINE = re.compile(r"\b(?:\w*öl|\w*oil|dry-salted|salt-packed|dressing|marinat\w*|mariniert\w*|in salt|in salz)\b", re.I)     # “pickles in oil”
+# a note that says what a jar lies in instead of brine (“pickles (in extra-virgin olive oil)”, “Gurken (mit Öl)”)
+_IN_ANOTHER = re.compile(r"\b(?:in|with|mit)\b[^()]*\b(?:\w*öl|\w*oil|dressing|vinaigrette)\b|\bin\s+(?:\w+\s+)?(?:salt|\w*salz)\b|"
+                         r"\b(?:oil|salt)-\w", re.I)
+# the liquid itself, where a source phrase names it (“from a jar in brine”)
+_PACKED_IN = re.compile(r"\w*(?:brine|lake|öl|oil|wasser|water|saft|juice|liquid|flüssigkeit|vinegar|essig|sud)", re.I)
 _BRINE_FOR = re.compile(r"\b(?:for|to(?!\s+taste)|für|zum|zur)\b", re.I)
-_ITEMS = re.compile(r"[,;]\s*(?=\d)")                              # “1 Glas Honig, 2 Zwiebeln” are two items
+# “1 Glas Honig, 2 Zwiebeln”, “1 Glas Honig; Oliven” are two items – “Oliven (entsteint; im Glas)” is one (_items)
+_ITEMS = re.compile(r";|,\s*(?=\d)")
 # sounds like it, but no: strained, fried, ground or cooked with sugar, coffee beans, a chutney called pickle
 _NO_BRINE = re.compile(r"passiert|gehackte\w* tomate|chopped tomato|pur[eé]e|(?:röst|geröstete |gebratene )zwiebel|fried onion|"
                        r"refried|baked beans|edelsüß|gemahlen|ground|konfitüre|marmelade|preserves|gravy|syrup|sirup|starch|"
@@ -185,6 +193,11 @@ _GLASS_DRINK = re.compile(r"\bgl(?:a|ä)s(?:er)?\s+(?:\w+\s+)?(?:\w*wein|\w*saft
 _NOTE = re.compile(r"\([^)]*\)")
 # a note naming an alternative (“1 Dose Mais (Alternative: Kichererbsen)”) is nothing the recipe buys
 _ALT_NOTE = re.compile(r"\([^)]*\b(?:alternativ\w*|oder|statt|anstelle|ersatz\w*|or|instead|substitute\w*)\b[^)]*\)", re.I)
+# … only another product to take instead (“or capers in oil”), nothing about this one (“in oil”, “green or black olives in oil”)
+_OTHER_PRODUCT = re.compile(r"\(\s*(?:alternativ\w*|oder|or)\b(?![^)]*\b(?:both|beide\w*)\b)"
+                            r"(?=:?\s+(?:(?!(?:in|mit|with|ohne|without|no|not|nicht|kein\w*|like|wie|using|\w*stuffed|gefüllt\w*|"
+                            r"(?:and|und|plus|samt|nebst|sowie)\b(?=[^)]*,))\b)"          # “garlic and onions, in oil” – not “garlic and herb olives in oil”
+                            r"[\w-]+\s+){0,4}" + _LIES_IN_LIQUID.pattern + ")", re.I)
 # … or after it (“1 Dose Mais, alternativ Kichererbsen”, “Mais oder Kichererbsen”)
 _ALT_TAIL = re.compile(r"(?:,\s*|\s+)(?:alternativ\w*|oder|statt|anstelle|ersatzweise|or|instead)\b.*$", re.I)
 # the source a liquid names (“Einlegeflüssigkeit von Kapern”) – not its container (“aus dem Glas”, “from the jar”)
@@ -212,24 +225,38 @@ def _names_liquid(line):
 
 
 def _brings_liquid(lines):
-    """What the recipe buys that can bring its liquid, and of that what lies in brine (worked out once for all lines)."""
+    """What the recipe buys that can bring its liquid, and of that what lies in brine (worked out once for all lines) – and
+    of the first what a plain “brine from the …” can come from: nothing its note puts in oil, salt or a dressing."""
     # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
-    bought = [af for af in map(_alt_free, _bought(lines)) if not _names_liquid(af) or _source(af)]
-    bought = [z for z in bought if not (_is_dry(z) or _NO_BRINE.search(z) or _EITHER.search(_NOTE.sub("", z)))]
-    return [_itself(_described(z)) for z in bought], [z for z in bought if _in_brine(z)]
+    bought = [(af, z) for af, z in ((_alt_free(z), z) for z in _bought(lines)) if not _names_liquid(af) or _source(af)]
+    bought = [(af, z) for af, z in bought if not (_is_dry(af) or _NO_BRINE.search(af) or _EITHER.search(_NOTE.sub("", af)))]
+    wet = [(_itself(_described(af)), z) for af, z in bought]
+    return [w for w, _z in wet], [af for af, _z in bought if _in_brine(af)], [w for w, z in wet if _brings_brine(w, z)]
+
+
+def _items(line):
+    """The single items of a line; a semicolon in a note separates none."""
+    return _ITEMS.split(_NOTE.sub(lambda m: m.group(0).replace(";", " "), line))
+
+
+def _brings_brine(product, line):
+    """Can a plain “brine from the …” come from this product? Not if it or a note of its whole line says otherwise."""
+    return not (_OTHER_THAN_BRINE.search(product) or _WITHOUT_BRINE.search(product)
+                or any(_IN_ANOTHER.search(n) or _WITHOUT_BRINE.search(n)
+                       for n in _NOTE.findall(line) if not _OTHER_PRODUCT.match(n)))
 
 
 def _in_brine(line):
     """Does the line buy a jar or can of something that lies in brine – and nothing in it says or may mean otherwise?"""
-    part = next((p for p in _ITEMS.split(line) if _packed(p) and _LIES_IN_BRINE.search(p)), None)
+    part = next((p for p in _items(line) if _packed(p) and _LIES_IN_BRINE.search(p)), None)
     if part is None or _NO_BRINE_LEFT.search(line):
         return False
     return bool(_SAYS_BRINE.search(part)) or ("/" not in part and "+" not in part
                                               and all(_BRINE_WORDS.fullmatch(w) for w in _words(part)))
 
 
-def _jar_liquid(line, wet, briny):
-    """Is the line the liquid of a product the recipe buys anyway (wet, briny: _brings_liquid of its lines)? Every check reads
+def _jar_liquid(line, wet, briny, salty):
+    """Is the line the liquid of a product the recipe buys anyway (wet, briny, salty: _brings_liquid of its lines)? Every check reads
     the lines without their alternatives (“Aquafaba (statt Gurkenwasser)” is aquafaba, “Gemüsebrühe (statt
     Gurkenwasser)” no jar liquid at all, “1 Dose Kichererbsen oder Aquafaba” buys the can)."""
     tt = _alt_free(str(line or ""))
@@ -242,6 +269,8 @@ def _jar_liquid(line, wet, briny):
     # a source it names comes first (“Aquafaba von weißen Bohnen” is no chickpea liquid): only with that product
     words = _source_words(tt)
     if words:
+        if plain:                                   # “brine from the pickles”: not out of a jar of them in oil
+            wet = salty
         word = _product_word(words)
         family = next((source for named, source in _JAR_SOURCES if named.search(word) or source.search(word)), None)   # “Cornichons”
         if family:                                  # “Abtropfwasser der Gewürzgurken”: as the product family below
@@ -299,7 +328,7 @@ def _is_liquid(line, m):
             return False
     elif _NEW_ITEM.search(line[:m.start()]) or not all(_BEFORE_LIQUID.fullmatch(w) for w in _words(line[:m.start()])):
         return False
-    rest = re.sub(r"\s*/\s*(?=\W|$)|/\s*$", " ", re.sub(r"/?\s*" + _JAR_LIQUID.pattern, " ", line[m.end():], flags=re.I))
+    rest = re.sub(r"\s*/\s*(?=\W|$)|/\s*$", " ", re.sub(r"(?:(?<=[/(])|/)\s*" + _JAR_LIQUID.pattern, " ", line[m.end():], flags=re.I))
     rest = _JAR_OF.sub("Glas ", rest)
     if line[m.end():m.end() + 1] == "-" or _SECOND.search(re.sub(r"\d\s*/\s*\d", " ", rest)):
         return False
@@ -309,7 +338,7 @@ def _is_liquid(line, m):
 
 def _in_liquid(line):
     """Does the line buy a jar or can of something that lies in liquid? Both in one item: “1 Glas Honig, 2 Zwiebeln” is not."""
-    return any(_packed(part) and _LIES_IN_LIQUID.search(part) for part in _ITEMS.split(line))
+    return any(_packed(part) and _LIES_IN_LIQUID.search(part) for part in _items(line))
 
 
 def _is_dry(line):
@@ -394,7 +423,15 @@ def _bought(lines):
 def _described(line):
     """Without notes that only describe (“250 g Hummus (aus Kichererbsen)”) – a note naming a jar or can stays
     (“Gurken (aus dem Glas)”)."""
-    return _NOTE.sub(lambda m: m.group(0) if _packed(m.group(0)) else "", line)
+    # … not one naming another product's can (“250 g Hummus (aus Kichererbsen aus der Dose)”)
+    # – but one that says what the product's own lies in (“200 g Oliven (aus dem Glas in Salzlake)”)
+    def own(note):
+        words = _source_words(note)
+        if not words:
+            return _packed(note)
+        liquid = _product_word(words)            # (the container first: “aus Wasser und 1 Glas Tahin” is what it is made of)
+        return bool(_PACKED_IN.fullmatch(liquid)) and _packed(note[:note.rfind(liquid)]) and not _LIES_IN_LIQUID.search(note)
+    return _NOTE.sub(lambda m: m.group(0) if own(m.group(0)) else "", line)
 
 
 def _source(line):
@@ -438,5 +475,5 @@ def made_here(line, headings=()):
 def to_buy(lines):
     """The ingredient lines of a recipe that are bought: no headings, nothing the recipe makes itself."""
     # a line longer than any ingredient (a page from the net) is neither a jar nor its liquid: it is not even looked at
-    wet, briny = _brings_liquid([z for z in lines or [] if len(str(z or "")) <= _LONGEST])
-    return [z for z in _bought(lines) if len(str(z or "")) > _LONGEST or not _jar_liquid(z, wet, briny)]
+    wet, briny, salty = _brings_liquid([z for z in lines or [] if len(str(z or "")) <= _LONGEST])
+    return [z for z in _bought(lines) if len(str(z or "")) > _LONGEST or not _jar_liquid(z, wet, briny, salty)]

@@ -112,6 +112,21 @@ class Write(Writing):
         self.assertEqual(self.write(todo, ["Milch"]), ["Milch"])
         self.assertNotIn("remove_item", todo.count)                                              # nothing to take off
 
+    def test_sorting_alone_changes_no_amount(self):
+        # the automation that sorts after every entry typed by hand: run again and again, the same entries
+        def only_sort(pending):
+            return shopping.resort(pending)["items"]
+        old = ["3 Kartoffeln", "Party:", "300 ml Sahne", "2 Äpfel (rote)", "300 ml Sahne", "10 g Pfeffer", "2 Kartoffeln", "Salz und Pfeffer"]
+        with mock.patch.object(shopping.ai, "question_json", side_effect=RuntimeError("no AI")):
+            todo = Todo(*old)
+            first = self.write(todo, only_sort, fill=False)
+            self.assertEqual(sorted(first), sorted(old))
+            self.assertEqual(self.write(todo, only_sort, fill=False), first)
+            for how in ({"merges": True}, {"sums": True}):
+                todo = Todo("3 Kartoffeln", "2 Eier", **how)
+                for _i in range(3):
+                    self.assertEqual(sorted(self.write(todo, only_sort, fill=False)), ["2 Eier", "3 Kartoffeln"])
+
     def test_a_list_that_merges_same_names(self):
         self.assertEqual(sorted(self.write(Todo("Milch", "Brot", "Salz", merges=True), ["Brot", "Milch", "Eier"])),
                          ["Brot", "Eier", "Milch"])

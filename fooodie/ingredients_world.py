@@ -520,7 +520,7 @@ SYNONYMS = {
     "fr": {"oeuf": "œuf", "oeufs": "œufs", "boeuf": "bœuf", "boeuf haché": "bœuf haché", "yogourt": "yaourt", "patate": "pomme de terre",
            "patates": "pommes de terre", "cube de bouillon": "cubes de bouillon", "bouillon cube": "cubes de bouillon"},
     "nl": {"eieren": "ei", "eier": "ei", "grote eieren": "ei", "groot ei": "ei", "paprikas": "paprika's", "lenteui": "lente-ui",
-           "lenteuitjes": "lente-uien", "bosuitjes": "lente-uien", "peen": "wortel",
+           "lenteuitjes": "lente-ui", "bosuitjes": "lente-ui", "peen": "wortel",
            "aardappels": "aardappelen", "maizena": "maïzena", "creme fraiche": "crème fraîche", "bouillonblokje": "bouillonblokjes",
            "bouillontablet": "bouillonblokjes"},
     "it": {"zucchino": "zucchina", "zucchini": "zucchine", "pan carré": "pancarré", "wurstel": "würstel", "pelati": "pomodori pelati",
