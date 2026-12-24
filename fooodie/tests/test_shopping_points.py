@@ -370,7 +370,8 @@ class Jars(unittest.TestCase):
                       ["200 g olives (from a jar in oil)", "50 ml brine from the olives"],
                       *[["1 jar olives (%s)" % note, "50 ml brine from the olives"] for note in (
                           "in oil or capers", "with garlic or peppers in oil", "green or black olives in oil", "or in oil",
-                          "or in oil with peppers", "or whole and pitted, in oil", "or without peppers, in oil", "or capers; both in oil",
+                          "or in oil with peppers", "or whole and pitted, in oil", "or garlic and onions, in oil", "oder klein wie Kapern, in Öl",
+                          "or plain and no peppers, in oil", "or without peppers, in oil", "or capers; both in oil",
                           "pitted or whole olives, no brine", "mit Mandeln oder Paprika gefüllt, in Olivenöl")],
                       ["250 g Hummus (aus Olivenöl und Kichererbsen aus der Dose)", "100 ml Aquafaba"],
                       ["250 g Hummus aus Kichererbsen (aus Wasser und 1 Glas Tahin)", "100 ml Aquafaba"],
