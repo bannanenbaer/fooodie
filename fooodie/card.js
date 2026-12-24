@@ -6535,13 +6535,16 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
           // keyAt: where a typed key belongs, also while the address is empty or half typed
           const before = origin(a.url) || a.keyAt; a.url = u.value.trim();
           // another server: the key of the old one does not go there – one typed in the field right here does, unless a save
-          // has taken it to the old one meanwhile (CodeRabbit on #220)
-          const stored = ((mem.sent && mem.sent[fd.key]) || []).some((x) => x.id === a.id && x.kind === a.kind && x.key === a.key && origin(x.url) === before);
+          // has taken it to the old one meanwhile (CodeRabbit on #220), or will: with the model missing the state before stays the
+          // one that is saved, with this key for its own address
+          const goes = !!origin(a.url) && !done(a) && !!a.sent && a.sent.key === a.key && origin(a.sent.url) !== origin(a.url);
+          const stored = goes || ((mem.sent && mem.sent[fd.key]) || []).some((x) => x.id === a.id && x.kind === a.kind && x.key === a.key && origin(x.url) === before);
           if (before && before !== origin(a.url) && (!typedHere || stored)) {
             if (typing(a, "key")) { a.live = { ...a.live }; delete a.live.key; }
-            keyFrom(a, a.sent); a.keyAt = ""; if (s2) s2.value = a.key; hint();
+            typedHere = false; keyFrom(a, a.sent); a.keyAt = ""; if (s2) s2.value = a.key; hint();
           }
           else if (a.key) a.keyAt = origin(a.url) || a.keyAt;
+          else if (!typing(a, "key")) { keyFrom(a, a.sent); if (s2) s2.value = a.key; hint(); }       // back at the address of the stored one: it counts again
           send(); if (a.kind === "ollama") modelsLoad();
         });
         fields.append(u);

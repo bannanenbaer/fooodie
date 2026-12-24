@@ -165,7 +165,7 @@ class VotersAndReadOnly(unittest.TestCase):
         with mock.patch("options.save", side_effect=slow_save):
             first = threading.Thread(target=settings.apply, args=({"voters": ["Alex", "Kim"]},))
             first.start()
-            entered.wait(5)
+            self.assertTrue(entered.wait(5))
             other = threading.Thread(target=second)
             other.start()
             other.join(0.3)
