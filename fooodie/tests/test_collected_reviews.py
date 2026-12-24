@@ -184,6 +184,12 @@ class StepPictures(Base):
             os.utime(name, (time.time() - 90000,) * 2)
         self.assertEqual(recipe_import.left_overs_away(self.images), 1)
         self.assertEqual((os.path.exists(old), os.path.exists(kept)), (False, True))
+        with open(old, "wb") as f:                       # the same where a folder cannot be held open
+            f.write(b"x")
+        os.utime(old, (time.time() - 90000,) * 2)
+        with mock.patch.object(recipe_import, "target_folder", return_value=None):
+            self.assertEqual(recipe_import.left_overs_away(self.images), 1)
+        self.assertFalse(os.path.exists(old))
         self.assertEqual(len([x for x in os.listdir(self.images) if x.endswith(".tmp")]), 2)
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": self.tmp}), mock.patch.object(server, "_pictures_to_nas"), \
                 mock.patch.object(server, "_backup"), mock.patch.object(recipe_import, "left_overs_away") as away, \
