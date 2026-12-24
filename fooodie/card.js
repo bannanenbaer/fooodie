@@ -2523,6 +2523,7 @@ class AppleFooodieCard extends HTMLElement {
     } else {
       about.append(this._el("div", "hero-name", t.searches ? T("🔎 Searching for a recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
       if (this._may) about.append(this._el("div", "hero-meta", T("Tap to suggest something")));
+      about.append(...this._dayWarning(t, g));            // every suggestion rejected: its starter or dessert is still there
     }
     h.append(about);
     h.addEventListener("click", () => this._click(t));
@@ -2565,6 +2566,7 @@ class AppleFooodieCard extends HTMLElement {
       const tx = this._el("div", "text");
       tx.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
       if (this._may && !t.searches) tx.append(this._el("div", "meta", T("Tap to suggest something")));
+      tx.append(...this._dayWarning(t, g));
       z.append(tx, this._el("div", "arrow plus", this._may ? "＋" : ""));
     }
     z.addEventListener("click", () => this._click(t));
@@ -2667,7 +2669,7 @@ class AppleFooodieCard extends HTMLElement {
       else if (this._rcache[g.recipe_id]) render_view(this._rcache[g.recipe_id]);
       else this._api(`recipe/${g.recipe_id}`).then((r) => { this._rcache[g.recipe_id] = r; render_view(r); }).catch(() => {});
     } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)), ...this._dayWarning(t, g));
-    else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")));
+    else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")), ...this._dayWarning(t, g));
     // nothing to vote on: no heading for it (the menu and the buttons follow)
     if (t.suggestions.length) d.append(this._el("h4", null, t.suggestions.length > 1 ? T("Suggestions and votes") : T("Vote")));
     d.append(this._details(t, true));
@@ -5324,8 +5326,12 @@ class AppleFooodieCard extends HTMLElement {
       });
     });
   }
-  _myNorm(t) { return (t || "").normalize("NFC").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, "").replace(/ {2,}/g, " ").trim(); }
-  _myStem(t) { const n = this._myNorm(t); return n.length > 4 ? n.slice(0, Math.max(4, n.length - 2)) : n; }
+  _myNorm(t) { return (t || "").normalize("NFC").toLowerCase().normalize("NFD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[^a-z0-9 ]/g, "").replace(/ {2,}/g, " ").trim(); }
+  _myStem(t) {                                          // a single one shorter for each accent (not ä, ö, ü), not under 5: preferences._stem
+    const n = this._myNorm(t);
+    const accents = ((t || "").toLowerCase().normalize("NFD").replace(/([aou])\u0308/g, "$1").match(/[\u0300-\u036f]/g) || []).length;
+    return n.length > 4 ? n.slice(0, Math.max(4, Math.min(n.length - 2, n.includes(" ") ? n.length : Math.max(5, n.length - 2 - accents)))) : n;
+  }
   // the names the recipes show instead of a brand entered as an own word (brands.products), as whole words
   _myAlso(v) { return (v.also || []).map((x) => this._myNorm(x)); }
   _myHits(ingredient) {

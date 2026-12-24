@@ -114,7 +114,12 @@ class StepPictures(Base):
         for before, now, origin in (
                 ("ABC", ["N", "A", "b", "C"], [None, 0, 1, 2]),                  # one added, another reworded
                 ("ABC", ["C", "A", "b"], [2, 0, 1]), ("ABC", ["b", "A", "C"], [None, 0, 2]), ("AB", ["B", "A"], [1, 0]),
-                (["A\nmore", "B"], ["A", "more", "B"], [0, None, 1]), ("AA", ["A", "A", "A"], [0, 1, None]),
+                (["A\nmore", "B"], ["A", "more", "B"], [0, None, 1]),
+                (["A\nB", "A"], ["A", "B", "A"], [0, None, 1]), (["A\nB", "A"], ["A"], [1]),       # CodeRabbit: the same first line
+                (["A\nB", "A"], ["A", "A\nB"], [1, 0]),
+                ("MB", ["m", "B", "C", "B"], [0, 1, None, None]), ("UUS", ["u", "U", "S"], [0, 1, 2]),              # the same step twice
+                (["A\nB", "A\nC"], ["A", "B", "A", "C"], [0, None, 1, None]),
+                ("AA", ["A", "A", "A"], [0, 1, None]),
                 ("ABCD", ["A", "x", "D"], [0, None, 3]), ("A", [], []), ("", ["A"], [None])):
             with self.subTest(before=before, now=now):
                 self.assertEqual(api._step_origins(list(before), now), origin)
@@ -193,9 +198,13 @@ class StepPictures(Base):
         self.assertEqual(len([x for x in os.listdir(self.images) if x.endswith(".tmp")]), 2)
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": self.tmp}), mock.patch.object(server, "_pictures_to_nas"), \
                 mock.patch.object(server, "_backup"), mock.patch.object(recipe_import, "left_overs_away") as away, \
+                mock.patch.object(recipe_import, "IMAGES", os.path.join(self.tmp, "none")), \
                 mock.patch.object(server.time, "sleep", side_effect=SystemExit):
             self.assertRaises(SystemExit, server.nas_care)
-        away.assert_called_once()
+            away.assert_called_once_with(os.path.join(self.tmp, "images"))      # (no local folder there)
+            with mock.patch.dict(os.environ, {"FOOODIE_NAS": ""}), mock.patch.object(recipe_import, "IMAGES", self.images):
+                self.assertRaises(SystemExit, server.nas_care)                  # CodeRabbit: without a NAS, too
+            self.assertEqual(away.call_args_list[1:], [mock.call(self.images)])
 
     def test_a_site_that_wants_no_visits_is_left_alone_for_all_its_recipes(self):
         four = ["200 g Mehl", "1 Ei", "100 ml Milch", "1 Prise Salz"]

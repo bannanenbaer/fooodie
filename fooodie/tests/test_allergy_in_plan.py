@@ -35,6 +35,12 @@ DAY = r"""
     out[bad] = [hero, day, said.length, marked];
     // a dessert counts, too, also on a day without a dish
     out[bad].push(c._dayWarning({ courses: [{ fits_not: bad }] }, null).length, c._dayWarning({ courses: [{ fits_not: false }] }, g, true).length);
+    // … and on one whose suggestions are all rejected (CodeRabbit on #238): in the hero, the list and the details
+    said.length = 0;
+    const no = { date: "2026-12-24", status: "rejected", winner: null, suggestions: [g], missing: [],
+                 courses: [{ kind: "dessert", title: "Eis", fits_not: bad }] };
+    const views = [() => c._hero(no, false), () => c._day(no, false), () => c._detailColumn(no)];
+    out[bad].push(views.map((draw) => { said.length = 0; draw(); return said.length; }));
   }
   console.log(JSON.stringify(out));
 })();
@@ -43,9 +49,20 @@ DAY = r"""
 
 @unittest.skipUnless(NODE, "node is missing")
 class Plan(unittest.TestCase):
+    def test_accents_are_no_other_letters(self):
+        """CodeRabbit on #238: “Açaí” was “aa”, too short to be entered; the page and the server read it alike."""
+        words = ["Açaí", "Ac\u0327ai\u0301", "PLÁTANO", "Œuf", "Käse", "Gruß", "E-120", "Creme - fraîche", None]
+        want = ["acai", "acai", "platano", "oeuf", "kase", "gruss", "e120", "creme fraiche", ""]
+        self.assertEqual([preferences._norm(w) for w in words], want)
+        words += ["Champiñón", "Jalapeños", "Maïs", "Möhren", "Äpfel", "Crème fraîche", "Plátano", "Mélasse"]
+        self.assertEqual([preferences._stem(w) for w in words[-8:]],
+                         ["champ", "jalape", "mais", "mohr", "apfe", "creme fraic", "plata", "melas"])
+        self.assertEqual(run("const c = card({}); console.log(JSON.stringify(%s.map((w) => [c._myNorm(w), c._myStem(w)])));" % json.dumps(words)),
+                         [[preferences._norm(w), preferences._stem(w)] for w in words])
+
     def test_the_top_of_the_day_and_the_ingredients(self):
         marked = [["Für den Salat:", None], ["2 Kiwis", "allergy"], ["1 Apfel", None]]
-        self.assertEqual(run(DAY), {"true": [1, 1, 3, marked, 1, 1], "false": [0, 0, 0, marked, 0, 0]})
+        self.assertEqual(run(DAY), {"true": [1, 1, 3, marked, 1, 1, [1, 1, 1]], "false": [0, 0, 0, marked, 0, 0, [0, 0, 0]]})
 
 
 MORE = r"""
