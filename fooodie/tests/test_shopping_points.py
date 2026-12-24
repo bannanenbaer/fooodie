@@ -180,6 +180,29 @@ class Rebuild(Base):
                 again = shopping.new_compute([entry], start=day(0), days=7, days_choice=[day(1)])["items"]
                 self.assertEqual(again, [after] if after else whole)
 
+    def test_a_meal_that_is_new_or_bigger_takes_nobodys_share(self):
+        # independent review: the new meal's amount used up the room of the one not chosen
+        for how, after in (("new", "Kartoffeln: 1,1 kg"), ("replaced", "Kartoffeln: 1,1 kg"), ("edited", "Kartoffeln: 1,2 kg"),
+                           ("unticked before", "Kartoffeln: 600 g")):
+            with self.subTest(how):
+                db.run("DELETE FROM suggestions")
+                db.run("DELETE FROM shopped")
+                one = recipe("Eins " + how, ["200 g Kartoffeln"])
+                plan.suggest(day(1), one, B)
+                plan.suggest(day(6), recipe("Zwei " + how, ["400 g Kartoffeln"]), B)
+                entry = shopping.compute([], start=day(0), days=7)["items"]
+                self.assertEqual(entry, ["Kartoffeln: 600 g"])
+                choice = [day(1), day(2)]
+                if how == "new":
+                    plan.suggest(day(2), recipe("Neu", ["500 g Kartoffeln"]), B)
+                elif how == "replaced":
+                    db.run("UPDATE suggestions SET recipe_id=? WHERE date=?", recipe("Statt", ["700 g Kartoffeln"]), day(1))
+                elif how == "edited":
+                    db.run("UPDATE recipes SET ingredients=? WHERE id=?", '["800 g Kartoffeln"]', one)
+                else:
+                    entry = ["Kartoffeln: 400 g"]
+                self.assertEqual(shopping.new_compute(entry, start=day(0), days=7, days_choice=choice)["items"], [after])
+
     def test_a_share_not_computed_now_takes_no_room(self):
         # the first meal's cream is unticked again: the entry was the second meal's alone
         plan.suggest(day(1), recipe("Eins", ["200 ml Sahne"]), B)
