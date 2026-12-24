@@ -130,19 +130,26 @@ class StepPictures(Base):
             status, _answer = api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Neu.", "Eins."]})
         self.assertEqual((status, db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)), (503, before))
 
-    def test_a_missing_picture_beside_an_empty_share(self):
-        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
-        for empty, answer in ((True, 503), (False, 200)):                    # an empty share is perhaps away; else it is gone
-            with self.subTest(empty=empty), mock.patch.object(recipe_import, "nas_empty", return_value=empty):
-                self.assertEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {},
-                                            {"steps": ["Neu.", "Eins.", "Zwei.", "Drei."]})[0], answer)
-        self.assertEqual(self.edit(title="x"), [False, False, False, True])
+    def test_a_missing_picture_with_a_nas(self):
+        """Perhaps the share is just away, whatever lies in its place (CodeRabbit on #238); without a NAS it is gone."""
         share = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, share, True)
-        with mock.patch.object(recipe_import, "nas_images", return_value=share):
-            self.assertTrue(recipe_import.nas_empty())
-            with open(os.path.join(share, "1.jpg"), "wb"):
-                self.assertFalse(recipe_import.nas_empty())
+        os.mkdir(os.path.join(share, "images"))
+        with open(os.path.join(share, "images", "other.txt"), "wb"):
+            pass
+        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
+        before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}):
+            status, answer = api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Neu.", "Eins.", "Zwei.", "Drei."]})
+            self.assertEqual((status, "step 1 " in answer["error"]), (503, True))
+            self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid), before)
+            self.assertEqual(self.edit(steps=["Eins, anders.", "Zwei.", "Drei."]), [True, False, True])          # none moves
+            self.assertEqual(self.edit(steps=["Zwei.", "Drei."]), [False, True])                 # lost for good: without its step it goes
+            self.assertEqual(self.colour(1), "blue")
+
+    def test_a_missing_picture_without_a_nas(self):
+        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
+        self.assertEqual(self.edit(steps=["Neu.", "Eins.", "Zwei.", "Drei."]), [False, False, False, True])
 
     def test_moved_within_one_second_it_has_a_new_address(self):
         before = json.loads(db.one("SELECT step_images FROM recipes WHERE id=?", self.rid)["step_images"])

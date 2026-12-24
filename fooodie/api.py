@@ -1087,8 +1087,11 @@ def _step_images_follow(rid, before, now, versions):
     name = ("%d_s%%d.jpg" % rid).__mod__
     try:
         data = {i: recipe_import.picture_data(name(i)) for i, v in enumerate(versions) if v}
-        if None in data.values() and recipe_import.nas_empty():
-            raise OSError("the picture folder on the NAS is empty")          # (the place of a share that is away)
+        lost = [o for o in has if o is not None and data[o] is None]
+        if lost and (runtime.get("FOOODIE_NAS") or "").strip():
+            # perhaps just the place of a share that is away, whatever lies in it (as in pictures_take). A picture lost for
+            # good keeps nobody from editing: without its step it goes, and the step can be added again
+            raise OSError("no picture of step %d on the NAS" % (lost[0] + 1))
     except OSError as e:
         raise plan.Unavailable(_("The step pictures cannot be read right now (%s) – nothing was changed, please try again later.") % e) from e
     moved = [(i, data[o]) for i, o in enumerate(has) if o is not None and data[o]]

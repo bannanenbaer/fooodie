@@ -396,12 +396,6 @@ def _store(name, data):
     store_together([(name, data)])
 
 
-def nas_empty():
-    """Is a NAS set whose picture folder holds nothing at all? A share that is not mounted leaves such a folder."""
-    d = nas_images()
-    return bool(d) and os.path.isdir(d) and not os.listdir(d)
-
-
 def store_together(files):
     """Store these picture files (name, bytes), all or none."""
     target = write_folder()
