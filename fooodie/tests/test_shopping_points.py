@@ -390,7 +390,8 @@ class Jars(unittest.TestCase):
                             ("200 g olives (from a jar in brine)", "50 ml brine from the olives"),
                             ("200 g Oliven (aus dem Glas in Salzlake)", "3 EL Einlegeflüssigkeit"),
                             *[("1 jar pickles (%s)" % note, "50 ml brine from the pickles") for note in (
-                                "or capers in oil", "or pitted black olives in oil", "oder entsteinte schwarze griechische Oliven in Öl",
+                                "or capers in oil", "or pitted black olives in oil", "or garlic and herb olives in oil",
+                                "oder entsteinte schwarze griechische Oliven in Öl",
                                 "alternativ: sun-dried black olives in oil")],
                             ("1 Dose Kichererbsen", "100 ml Kichererbsenwasser/Aquafaba"),
                             ("1 Dose Kichererbsen", "100 ml Kichererbsenwasser (Aquafaba)")):
