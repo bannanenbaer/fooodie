@@ -149,6 +149,13 @@ class OldNamesOnTheShare(Base):
         self.assertTrue(all(None not in c and os.sep not in c[1] + c[2] for c in moved), moved)
         self.assertEqual(self.fs.folders, {})                                    # all closed again
 
+    def test_by_their_paths_where_folders_cannot_be_opened(self):
+        """Windows (tests, development) has no dir_fd – on every system this way is tested, too."""
+        with mock.patch.object(recipe_import, "DIR_FD", False):
+            migrate.nas(self.nas)
+        self.assertEqual(self.names(), {"backup": ["fooodie-2026-11-30.db"], "images": ["3.jpg", "3_small.jpg"]})
+        self.assertEqual([c for c in self.fs.calls if c[0] == "open"], [])
+
     def test_a_folder_that_is_a_link_is_left_alone(self):
         self.put("images", "4_klein.jpg")
         self.fs.links.add(os.path.join(self.nas, "images"))
