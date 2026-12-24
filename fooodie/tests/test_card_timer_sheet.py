@@ -15,14 +15,16 @@ class El {
     this.tagName = tag; this.className = cls || ""; this.textContent = text == null ? "" : String(text);
     this.children = []; this.parent = null; this.dataset = {}; this.attrs = {}; this.on = {}; this.hidden = false; this.inert = false; this.value = "";
   }
-  get classList() { const c = this.className.split(" "); return { contains: (x) => c.includes(x), toggle() {}, add() {} }; }
+  get classList() { const c = this.className.split(" "); return { contains: (x) => c.includes(x), add() {},
+    toggle: (x, on) => { this.className = [...c.filter((y) => y !== x), ...(on ? [x] : [])].join(" "); } }; }
   get lastChild() { return this.children[this.children.length - 1]; }
   get isConnected() { let e = this; while (e.parent) e = e.parent; return e === root.top; }
   append(...k) { for (const x of k) { if (x.parent) x.remove(); x.parent = this; this.children.push(x); } }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((x) => x !== this); this.parent = null; }
   replaceChildren() { for (const x of [...this.children]) x.remove(); }
   all() { return this.children.flatMap((x) => [x, ...x.all()]); }
-  matches(sel) { return sel.split(",").some((s) => { s = s.trim(); return s.startsWith(".") ? this.classList.contains(s.slice(1)) : s === this.tagName; }); }
+  matches(sel) { return sel.split(",").some((s) => { s = s.trim(); return s.startsWith(".") ? this.classList.contains(s.slice(1))
+    : s === "[data-timer]" ? "timer" in this.dataset : s === this.tagName; }); }
   querySelector(sel) { return this.all().find((x) => x.matches(sel)) || null; }
   querySelectorAll(sel) { return this.all().filter((x) => x.matches(sel)); }
   contains(x) { while (x) { if (x === this) return true; x = x.parent; } return false; }
@@ -103,12 +105,70 @@ console.log(JSON.stringify({ told, otherStays: k.contains(other), seed: c._twSee
         self.assertTrue(r["otherStays"])                                # only its own sheet is closed
         self.assertEqual(r["seed"], [5])                                # the bar shows it at once
 
+    # the clock and the waits of the page, turned by hand
+    CLOCK = r"""
+let now = 1e12; Date.now = () => now; const waits = new Map(); let nr = 0;
+globalThis.setTimeout = (f, ms) => { waits.set(++nr, { f, at: now + ms }); return nr; };
+globalThis.clearTimeout = (n) => waits.delete(n);
+globalThis.setInterval = () => 0; globalThis.clearInterval = () => {};
+const later = (ms) => { now += ms; for (const [n, w] of [...waits]) if (w.at <= now) { waits.delete(n); w.f(); } };
+"""
+
+    def test_a_running_timer_ends_in_cooking_mode_only_with_a_second_tap(self):
+        r = go(self.CLOCK + r"""
+const c = timers({}); const ended = [], seen = [];
+const a = { step: 1, label: "Curry" }, b = { step: null, label: "Tee" };
+const paint = () => { for (const t of [a, b]) c._timerChip(t, sure, (x) => ended.push(x.label), "9:05"); };
+const sure = c._twoTaps(paint); paint();
+const see = (what) => seen.push([what, a.chip.textContent, a.chip.className, b.chip.textContent, ended.length]);
+const tap = (t) => { t.chip.act(); paint(); };
+see("start"); const title = a.chip.title;
+tap(a); see("one tap");
+later(100); tap(a); later(300); tap(a); see("double tap, key held");
+later(5000); see("left alone");
+tap(a); later(1000); tap(b); see("another one");
+later(1000); tap(a); see("back to the first");
+later(1000); tap(a); see("second tap");
+a.alarm = true; paint(); see("rings"); const ringing = a.chip.title;
+later(1000); tap(a); see("one tap while it rings");
+console.log(JSON.stringify({ seen, title, ringing, ended }));
+""")
+        plain, red = "button c-chip", "button c-chip red"
+        self.assertEqual(r["seen"], [
+            ["start", "⏱ 2 · 9:05", plain, "⏱ Tee · 9:05", 0],
+            ["one tap", "⏱ 2 · Stop?", red, "⏱ Tee · 9:05", 0],
+            ["double tap, key held", "⏱ 2 · Stop?", red, "⏱ Tee · 9:05", 0],
+            ["left alone", "⏱ 2 · 9:05", plain, "⏱ Tee · 9:05", 0],
+            ["another one", "⏱ 2 · 9:05", plain, "⏱ Tee · Stop?", 0],
+            ["back to the first", "⏱ 2 · Stop?", red, "⏱ Tee · 9:05", 0],
+            ["second tap", "⏱ 2 · 9:05", plain, "⏱ Tee · 9:05", 1],
+            ["rings", "⏰ 2 · 9:05", "button c-chip alarm", "⏱ Tee · 9:05", 1],
+            ["one tap while it rings", "⏰ 2 · 9:05", "button c-chip alarm", "⏱ Tee · 9:05", 2]])
+        self.assertEqual((r["title"], r["ringing"]), ("Timer for step 2 – tap twice to stop", "Timer for step 2 – tap to stop"))
+
+    def test_and_in_the_timer_sheet(self):
+        r = go(self.CLOCK + r"""
+const { k } = cooking(); const stopped = [], seen = [];
+const list = [{ id: 3, label: "Nudeln", rest: 60 }, { id: 4, label: "Tee", rest: 0 }];
+const c = timers({ _api: async (p, body) => { if (body) stopped.push(p); return { timers: list, people: [] }; },
+                   _timersFresh: (l) => l, _timerClock: (s) => String(s) });
+await c._f_timers({ within: k });
+const buttons = () => k.querySelector(".list").querySelectorAll("button");
+const see = () => seen.push([buttons().map((b) => b.textContent), stopped.length]);
+await buttons()[0].act(); see();
+now += 1000; await buttons()[0].act(); see();          // the list is drawn again after it: asks no more
+await buttons()[1].act(); see();                       // rings: one tap
+console.log(JSON.stringify({ seen, stopped }));
+""")
+        self.assertEqual(r["seen"], [[["Stop?", "Stop"], 0], [["Stop", "Stop"], 1], [["Stop", "Stop"], 2]])
+        self.assertEqual(r["stopped"], ["timers/3/stop", "timers/4/stop"])
+
     def test_a_stop_answered_late_tells_cooking_mode_which_timer_ended(self):
         r = go(r"""
 const { k } = cooking();
 let release; const told = [];
 const c = timers({ _api: (p, body) => body ? new Promise((ok) => { release = ok; })
-                                           : Promise.resolve({ timers: [{ id: 3, label: "Nudeln", rest: 60 }], people: [] }),
+                                           : Promise.resolve({ timers: [{ id: 3, label: "Nudeln", rest: 0 }], people: [] }),
                    _timersFresh: (l) => l, _timerClock: (s) => String(s) });
 await c._f_timers({ within: k, started: (list, asked, change) => told.push(change) });
 const button = k.querySelector(".list").querySelector("button"); button.focus();   // the keyboard on Stop

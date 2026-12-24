@@ -366,6 +366,7 @@ const FOOODIE_DE = {
 "read only": "nur lesen",
 "never": "nie",
 "tap to stop": "antippen zum Beenden",
+"tap twice to stop": "zweimal antippen zum Beenden",
 "Timers": "Timer",
 "⏱ Timers": "⏱ Timer",
 "⏱ Timer": "⏱ Timer",
@@ -390,6 +391,7 @@ const FOOODIE_DE = {
 "Start timer": "Timer starten",
 "{0} more": "noch {0}",
 "Stop": "Beenden",
+"Stop?": "Beenden?",
 "Running timers": "Laufende Timer",
 "No speakers found in Home Assistant.": "Keine Lautsprecher in Home Assistant gefunden.",
 "Nobody may plan yet.": "Noch darf niemand planen.",
@@ -479,7 +481,7 @@ const FOOODIE_DE = {
 "‹ Back": "‹ Zurück",
 "← Dishes": "← Gerichte",
 "⏰ Time's up!": "⏰ Zeit ist um!",
-"Timer for step {0} – tap to stop": "Timer für Schritt {0} – antippen zum Stoppen",
+"Timer for step {0}": "Timer für Schritt {0}",
 "⏳ reading": "⏳ wird gelesen",
 "⏳ still open – missing {0}": "⏳ noch offen – es fehlen {0}",
 "⏳ waiting": "⏳ wartet",
@@ -1059,6 +1061,29 @@ class AppleFooodieCard extends HTMLElement {
     const stopping = page.stopping;                    // a stop still on its way: hidden however long it takes
     for (const [id, at] of gone) if (now - at > 60e3 && !stopping.has(id)) gone.delete(id);
     return (list || []).filter((t) => !gone.has(t.id));
+  }
+  // a running timer ends only with a second tap within 5 s: one slip of the finger must not cost it (one that rings is
+  // answered with one tap). A second tap at once is the same slip (a double tap, a key held down) and counts as none.
+  _twoTaps(repaint) {
+    let open = null, last = 0, back = null;
+    const close = () => { clearTimeout(back); open = null; };
+    return {
+      asks: (id) => open !== null && open === id,
+      tap: (id) => {
+        const now = Date.now(), quick = now - last < 400; last = now;
+        if (open === id) { if (quick) return false; close(); return true; }
+        close(); open = id; back = setTimeout(() => { close(); repaint(); }, 5000);
+        repaint(); return false;
+      },
+    };
+  }
+  // the button of a timer in the bar of cooking mode
+  _timerChip(t, sure, stop, left) {
+    if (!t.chip) t.chip = this._button("", () => { if (t.alarm || sure.tap(t)) stop(t); }, "button c-chip");
+    const asks = !t.alarm && sure.asks(t);
+    t.chip.title = `${t.step != null ? T`Timer for step ${t.step + 1}` : t.label} – ${T(t.alarm ? "tap to stop" : "tap twice to stop")}`;
+    t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step != null ? t.step + 1 : t.label} · ${asks ? T("Stop?") : left}`;
+    t.chip.classList.toggle("red", asks); t.chip.classList.toggle("alarm", !!t.alarm);
   }
   _timerClock(r) {                                       // 9:05, or 1:02:05 from an hour on (a daily timer: 23:40:00)
     const two = (n) => String(n).padStart(2, "0");
@@ -3544,6 +3569,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     sync();
     const syncClock = setInterval(sync, 5000);
+    const sure = this._twoTaps(() => paintTimers());
     const paintTimers = () => {
       if (stepTimer) {
         const t = timers.find((x) => x.step === stepTimer.step);
@@ -3554,12 +3580,7 @@ class AppleFooodieCard extends HTMLElement {
       k.classList.toggle("alarming", timers.some((x) => x.alarm));
       if (!timerBar) return;
       for (const t of timers) {                 // one chip per timer, kept while it runs: a focused chip stays focused
-        if (!t.chip) {
-          t.chip = this._button("", () => stopTimer(t), "button c-chip");
-          t.chip.title = t.step != null ? T`Timer for step ${t.step + 1} – tap to stop` : `${t.label} – ${T("tap to stop")}`;
-        }
-        t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step != null ? t.step + 1 : t.label} · ${clockOf(t)}`;
-        t.chip.classList.toggle("alarm", t.alarm);
+        this._timerChip(t, sure, stopTimer, clockOf(t));
         if (t.chip.parentNode !== timerBar) timerBar.append(t.chip);
       }
     };
@@ -4326,6 +4347,10 @@ class AppleFooodieCard extends HTMLElement {
     const list = this._el("div", "list");
     f.append(head, list);
     let shown = [], listAt = 0;                      // the list and when it was asked for
+    const paintStops = () => list.querySelectorAll("[data-timer]").forEach((b) => {
+      const asks = sure.asks(b.dataset.timer); b.textContent = T(asks ? "Stop?" : "Stop"); b.classList.toggle("red", asks);
+    });
+    const sure = this._twoTaps(paintStops);
     const line = (t) => {
       const rest = Math.max(0, Math.round(t.rest - (Date.now() - listAt) / 1000));
       const more = t.every && t.times && rest > 0 ? " · " + T`${t.times} more` : "";
@@ -4343,6 +4368,7 @@ class AppleFooodieCard extends HTMLElement {
       for (const t of shown) {
         const z = this._el("div", "line"); const text = this._el("div", "text", line(t)); text.dataset.id = t.id;
         z.append(text, this._button(T("Stop"), async () => {
+          if (t.rest - (Date.now() - listAt) / 1000 > 0 && !sure.tap(String(t.id))) return;   // still running: asked first
           // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
           const askedStop = Date.now();
           const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
@@ -4359,6 +4385,7 @@ class AppleFooodieCard extends HTMLElement {
         list.append(z);
         if (focused === String(t.id)) z.lastChild.focus();
       }
+      paintStops();                                      // drawn again while one asks: it goes on asking
       // its timer is gone (stopped here or elsewhere): the keyboard stays in the window, on Start
       if (focused && !shown.some((t) => String(t.id) === focused)) go.focus();
     };
@@ -7302,6 +7329,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
 .c-timers { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:flex-end; } .c-timers:empty { display:none; }
 .c-bottom .c-chip { padding:8px 12px; font-size:15px; font-variant-numeric:tabular-nums; background-color: rgba(255,159,10,.22); border-color: rgba(255,159,10,.5); }
+.c-bottom .c-chip.red { background-color: rgba(255,69,58,.35); border-color: rgba(255,69,58,.7); }
 .c-bottom .c-chip.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 .c-close { flex:0 0 52px; width:52px; min-height:48px; padding:0; border-radius:16px; font-size:20px; }
 .c-large:disabled { opacity:.35; }
