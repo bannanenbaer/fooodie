@@ -115,11 +115,12 @@ def home(date, on, who):
     return {"home": bool(on)}
 
 
-def compute(present, start=None, days=7, remember=True, classify=None, days_choice=None, progress=None, only_days=False):
+def compute(present, start=None, days=7, remember=True, classify=None, days_choice=None, progress=None, only_days=False, again=None):
     """present: open entries of the HA list (texts); they always stay.
     selection: names of the ingredients from the plan/minimum stock that should go on the list (None = all).
     days_choice: only take these from the plan (None = all): meals as "<date>|<key>" (key: the dish's recipe id, a
     course's -id – Codex 7), or whole days as "<date>" (an older card). Deselected ones stay open and come later.
+    again(parts now on the list) -> more of them, whatever is chosen (a rebuild: what the meals not computed again need).
     progress(percent, text): for the bar in the app (optional).
     -> {items, sections (with item: name/text), days, left_out}."""
     days = 0 if str(days) == "0" else plan.days_limit(days)
@@ -206,6 +207,8 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             _write("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, rid, time.time())
     if only_days:                 # step 1 of the shopping list: only which dishes are candidates (fast, without AI)
         return {"days": new_days, "already": already, "at_home": at_home}
+    if again:
+        parts += again([x for x in parts if not x.get("present") and (classify is None or x.get("ticked") or x["name"] in classify)])
     res = _finish(parts, remember, classify, report)
     res.update(days=new_days, left_out=sorted(set(left_out)), fresh_days=later,
                held=_held_view(held))
@@ -620,15 +623,20 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
 
 
 def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
-    """Rebuild the list completely: entries that come from recipes of the period are computed again (with “for …”),
-    entries added by hand (matching no ingredient of the recipes) stay. -> like compute()."""
+    """Rebuild the list: entries that come from the chosen meals of the period (no choice: all of them) are computed again
+    (with “for …”), entries added by hand (matching no ingredient of these recipes) stay. Meals taken over that are not
+    chosen, or lie after the period, stay taken over: their share of an entry computed again is put back. -> like compute()."""
     days = 0 if str(days) == "0" else plan.days_limit(days)
     start_d = dt.date.fromisoformat(start) if start else plan.today()
     days_list = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
-    recipe_names = set()
+    recipe_names: set[str] = set()
+    chosen: set[tuple[str, int]] = set()
     for d in days_list:
         for v in db.rows("SELECT recipe_id FROM shopped WHERE date=?", d):
             key = v["recipe_id"]
+            if not _chosen(days_choice, d, key) and _meal(d, key) is not None:      # one no longer planned goes, too
+                continue
+            chosen.add((d, key))
             if key < 0:               # a course: its recipe or its text (Codex 8 – it was added again on top)
                 g = db.one("SELECT recipe_id, text FROM courses WHERE id=?", -key) or {}
                 r = db.recipe(g["recipe_id"]) if g.get("recipe_id") else {"ingredients": [g["text"]] if g.get("text") else []}
@@ -637,13 +645,90 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
             for z in (r or {}).get("ingredients") or []:
                 for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
-        _write("DELETE FROM shopped WHERE date=?", d)
-        _write("DELETE FROM left_out WHERE date=?", d)
-    stays = [t for t in pending if not any(x["name"] in recipe_names for x in ingredients.split(t))]
+    for d, key in sorted(chosen):
+        _write("DELETE FROM shopped WHERE date=? AND recipe_id=?", d, key)
+        _write("DELETE FROM left_out WHERE date=? AND recipe_id=?", d, key)
+    stays, gone = [], []
+    for t in pending:
+        found = ingredients.split(t)
+        if any(x["name"] in recipe_names for x in found):
+            gone += found
+        else:
+            stays.append(t)
+    others = _still_needed({x["name"] for x in gone}, chosen)
     # every day of the period is taken again, as if nothing had been taken over (the forgetting above may only be
     # stored once the list is written – deferred)
     return compute(stays, start=start, days=days, classify=classify,
-                   days_choice=days_choice if days_choice is not None else days_list)
+                   days_choice=days_choice if days_choice is not None else days_list, again=lambda now: _that_fits(others, gone, now))
+
+
+def _still_needed(names, chosen):
+    """What the other meals already taken over need under these names (of the entries a rebuild takes off the list:
+    “Kartoffeln: 3 kg” for two meals, one of them computed again). Not what is at home, was bought or is held back."""
+    parts: list[dict[str, Any]] = []
+    pantry, homes = _pantry_db(), home_dates()
+    for v in db.rows("SELECT date, recipe_id FROM shopped WHERE date>=? ORDER BY date, recipe_id", plan.today().isoformat()):
+        d, key = v["date"], v["recipe_id"]
+        meal = _meal(d, key) if (d, key) not in chosen and d not in homes else None
+        if meal is None:                 # computed again, everything at home, or no longer planned
+            continue
+        title, lines, scope = meal
+        off = {r["name"] for table in ("fresh_later", "left_out")
+               for r in db.rows("SELECT name FROM %s WHERE date=? AND recipe_id=?" % table, d, key)}
+        for z in prep.to_buy(lines):
+            for x in ingredients_ai.split(z, scope):
+                if x["name"] in names - off and not ingredients.staple(x["name"], pantry) \
+                        and not bought.have(x["name"], dt.date.fromisoformat(d)):
+                    parts.append(dict(x, present=True, recipe=title))
+    return parts
+
+
+def _that_fits(others, gone, now):
+    """Of what the other meals need (others) as much as the entries taken off (gone) held beside what is computed now: the
+    rest was unticked when the list was made, or its recipe was changed since. What does not fit whole is put back in
+    part – the entry never gets smaller than it was. An entry in several units (“1 kg + 2 Dosen”) sets no limit."""
+    room: dict[tuple[str, Any], float] = {}
+    mixed = {x["name"] for x in gone if " + " in x["original"]}
+    for sign, some in ((1, gone), (-1, now)):
+        for x in some:
+            dim, value = ingredients.amount_bought(x)
+            if dim and x["name"] not in mixed and (sign > 0 or (x["name"], dim) in room):
+                room[x["name"], dim] = room.get((x["name"], dim), 0) + sign * value
+    parts = []
+    for x in others:
+        dim, value = ingredients.amount_bought(x)
+        if (x["name"], dim) in room and value:
+            left = room[x["name"], dim]
+            room[x["name"], dim] = left - value
+            if left <= 0:
+                continue
+            x = dict(x, amount=x["amount"] * min(1, left / value))
+        parts.append(x)
+    return parts
+
+
+def meals_held(recipe_id):
+    """The meals of this recipe – as the day's dish or a course – with fresh things held back: {(date, key, list language)}."""
+    keys = [recipe_id] + [-g["id"] for g in db.rows("SELECT id FROM courses WHERE recipe_id=?", recipe_id)]
+    return {(r["date"], r["recipe_id"], r["lang"]) for k in keys
+            for r in db.rows("SELECT date, recipe_id, lang FROM fresh_later WHERE recipe_id=? AND date>=?", k, plan.today().isoformat())}
+
+
+def held_follow(meals, away, keep):
+    """A duplicate was merged: what was held back for its meals (meals_held, with the keys they have now) under a name the
+    kept recipe does not have is held back under the kept recipe's own names – else it never came onto the list."""
+    before, after = ((db.recipe(i)["ingredients"], ingredients_ai.recipe_scope(i)) for i in (away, keep))
+    for d, key, lang in meals:
+        with i18n.temporarily(lang):
+            old = {x["name"] for z in prep.to_buy(before[0]) for x in ingredients_ai.split(z, before[1])}
+            new = {x["name"]: x for z in prep.to_buy(after[0]) for x in ingredients_ai.split(z, after[1])}
+            rows = db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id=?", d, key)
+            lost = [r for r in rows if r["name"] in old and r["name"] not in new]
+            for name in [n for n, x in new.items() if lost and n not in old and ingredients.fresh(n, x["original"])]:
+                db.run("INSERT OR IGNORE INTO fresh_later (date, recipe_id, name, title, ts, lang) VALUES (?,?,?,?,?,?)",
+                       d, key, name, lost[0]["title"], lost[0]["ts"], lang)
+        for r in lost:
+            db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id=? AND name=?", d, key, r["name"])
 
 
 def for_remember(mapping):

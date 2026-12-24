@@ -44,12 +44,34 @@ OFF = ("https://world.openfoodfacts.org/api/v2/product/%s.json"
 
 def setup():
     db.con().executescript(SCHEMA)
+    _one_form()
     _plain_keys()
 
 
 # “paprika” as a spice in the other languages' lists: in the pantry it is “paprikapulver”, as recipes are deducted
 _SPICE_NAMES = ({"ground paprika", "sweet paprika", "hot paprika", "paprika powder"}
                 | {str(v).lower() for v in ingredients_world.PAPRIKA_SPICE.values()}) - {"paprika", "paprikapulver"}
+
+
+def _one_form():
+    """Names stored as a word of their own until 0.9.3.5 (“äpfel” beside “apfel”, “loaves” beside “bread”) follow the one
+    name the shopping list reads now – once, else a mark “always at home” or a held-back bread would not be found."""
+    tables = (("stock", "ingredient"), ("products", "ingredient"), ("scan_recent", "ingredient"), ("min_stock", "ingredient"),
+              ("bought", "name"), ("fresh_later", "name"), ("left_out", "name"), ("pantry", "name"))
+    with db.transaction():
+        for table, column in tables:
+            for r in db.rows("SELECT DISTINCT %s AS name FROM %s WHERE %s IS NOT NULL" % (column, table, column)):
+                new = ingredients.renamed(r["name"])
+                if new == r["name"]:
+                    continue
+                if table == "pantry":            # marks under both names are kept together
+                    db.run("""UPDATE pantry SET staple=MAX(COALESCE(staple,(SELECT staple FROM pantry WHERE name=?1)),
+                              COALESCE((SELECT staple FROM pantry WHERE name=?1),staple)),
+                              used_up=MAX(COALESCE(used_up,0),COALESCE((SELECT used_up FROM pantry WHERE name=?1),0)) WHERE name=?2""",
+                           r["name"], new)
+                # one already there under the new name stays; the old one goes then
+                db.run("UPDATE OR IGNORE %s SET %s=? WHERE %s=?" % (table, column, column), new, r["name"])
+                db.run("DELETE FROM %s WHERE %s=?" % (table, column), r["name"])
 
 
 def _plain_keys():

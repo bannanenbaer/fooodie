@@ -41,7 +41,7 @@ _k("rote zwiebel|rote zwiebeln", OG, st=80, mz="rote Zwiebeln")
 _k("frühlingszwiebel|frühlingszwiebeln|lauchzwiebel|lauchzwiebeln", OG, st=20, mz="Frühlingszwiebeln")
 _k("knoblauch|knoblauchzehe|knoblauchzehen", OG, st=4, mz="Zehen Knoblauch", clove=True)
 _k("kartoffel|kartoffeln|drillinge|süßkartoffel|süßkartoffeln", OG, st=100, mz="Kartoffeln", kind="kartoffel", weigh=True)
-_k("karotte|karotten|möhre|möhren|mohrrübe", OG, st=80, mz="Möhren")
+_k("karotte|karotten|möhre|möhren|mohrrübe", OG, st=80, mz="Karotten")
 _k("tomate|tomaten|cocktailtomaten|kirschtomaten|cherrytomaten|rispentomaten", OG, st=80, mz="Tomaten")
 _k("paprika|paprikaschote|paprikaschoten", OG, st=150, mz="Paprika", one=True)
 _k("zucchini", OG, st=250, mz="Zucchini")
@@ -51,7 +51,7 @@ _k("lauch|porree", OG, st=250, mz="Stangen Lauch")
 _k("sellerie|staudensellerie|knollensellerie", OG)
 _k("brokkoli|broccoli", OG, st=400, mz="Brokkoli")
 _k("blumenkohl", OG, st=800, mz="Blumenkohl")
-_k("weißkohl|spitzkohl|wirsing|rotkohl|kohl", OG, st=1000, mz="Kohlköpfe")
+_k("weißkohl|spitzkohl|wirsing|rotkohl|kohl", OG, st=1000, mz="Weißkohl")
 _k("champignons|champignon|pilze|egerlinge|steinpilze|pfifferlinge", OG)
 _k("sauerkraut", DRY)
 _k("gewürzgurken|gewürzgurke|essiggurken|essiggurke|saure gurken|cornichons|cornichon", DRY, one=True, st=1, mz="Gewürzgurken")
@@ -290,10 +290,34 @@ def _number(t, small=True):
 _PATTERN: dict[str, list[tuple[int, str, str, re.Pattern[str], re.Pattern[str] | None]]] = {}
 _INDEX: dict[str, tuple[dict[str, list[int]], list[int]]] = {}          # per language: first three letters -> patterns
 WORD_TO_KEY: dict[str, str] = {}
+RENAMED: dict[str, str] = {"loaf": "bread", "loaves": "bread", "lente-uien": "lente-ui"}     # names of their own until 0.9.3.5 -> the name now
+PLURAL_ONLY: dict[str, str] = {}      # plurals the list writes that are no catalogue word: only as the whole name (“choux”, not “choux de Bruxelles”)
+
+
+def renamed(name):
+    """The name an ingredient stored under an older version has now (“äpfel” -> “apfel”): stored names follow it."""
+    _pattern()
+    if name in WORD_TO_KEY and name not in ("loaf", "loaves"):
+        return name                   # still a name of its own: “banane” is German, and the Italian plural of “banana”
+    return RENAMED.get(name) or PLURAL_ONLY.get(name, name)
+
+
+def _plurals(e):
+    """The plurals the list writes for this entry (“äpfel”, “cipolle rosse”) – not one counted in another word (“2 Bund”)."""
+    return {p.lower() for p in [e.get("mz"), *(p for _name, p in (e.get("spr") or {}).values())]
+            if p and not re.match(r"(?:bund|bunch|bos)\b", p, re.I)}
 
 
 def _canon(key, w):
     """Group name for a catalogue word: plural forms to the base form ("zwiebeln" -> "zwiebel")."""
+    old = _canon_by_letters(key, w)
+    if old == w != key and w in _plurals(K[key]):      # a plural of another word of the entry (“chilischoten”) stays with that
+        RENAMED[old] = key               # else “1 Apfel” and “2 Äpfel” stood on the list side by side
+        return key
+    return old
+
+
+def _canon_by_letters(key, w):
     e = K[key]
     if e.get("clove") or e.get("one"):   # all the same product (garlic, canned tomatoes, paprika, mince)
         return key
@@ -310,13 +334,15 @@ def _pattern(german=None):
     if german not in _PATTERN:
         m = []
         for key, e in K.items():
+            for p in _plurals(e) - set(e["w"]) - set(K):
+                PLURAL_ONLY.setdefault(p, key)
             for w in e["w"]:
                 k = _canon(key, w)
                 WORD_TO_KEY.setdefault(k, key)
                 whole = re.compile(r"(?:^|[\s\-])(" + re.escape(w) + (r"(?:e?n|s|e)?" if not e.get("whole") else r"(?:s|es)?")
                                   + r")(?=[\s\-])")
                 end_date = re.compile(r"(" + re.escape(w) + r"(?:e?n|s)?)(?=[\s])") if len(w) >= 5 and not e.get("whole") else None
-                m.append((len(w), 0 if entry_language(e) == german else 1, key, k, whole, end_date, w))
+                m.append((len(w), 0 if entry_language(e) == german or german in (e.get("spr") or {}) else 1, key, k, whole, end_date, w))
         m.sort(key=lambda x: (-x[0], x[1]))
         # a pattern can only match where its word stands in the text, so where the word's first three letters are: a
         # text is searched by the few patterns whose letters it holds, not by all 2,500 (scan 2026-12-19 F5, F27)
@@ -594,6 +620,8 @@ def split(line):
         s = s[m.end():]
     s = re.sub(r"^(\w+)\((?:n|en|e|s|er)\)", r"\1", s)
     m = _UNIT_RE.match(s)
+    if m and len(m.group(1)) > 3 and not _without_brackets(s[m.end():]).split(",")[0].strip(" ."):
+        m = None                      # nothing behind it: “2 cloves” are the thing itself, no unit of nothing
     if m:
         word = m.group(1)
         # _UNIT_RE is made of the same patterns: one of them always fits
@@ -623,8 +651,14 @@ def split(line):
             parts = both
     res = []
     for t in parts:
+        t = re.sub(r"\bmeat[ -]?loa(f|ves)\b", r"meat loa\1", t, flags=re.I)
         tr = catalog_hits(t)
+        if t.lower() in PLURAL_ONLY:
+            tr = (PLURAL_ONLY[t.lower()], PLURAL_ONLY[t.lower()], t.lower())
         key, mz = (tr[0], tr[2] if len(tr[2]) > len(tr[0]) else None) if tr else (None, None)
+        if tr and tr[2] in ("loaf", "loaves") and _en.OTHER_LOAF.search(t):     # a meat loaf is no bread
+            tr = key = mz = None
+            t = re.sub(r"[ -]loa(?:f|ves)\b", " loaf", t, flags=re.I)
         if tr and tr[2] in _world.ROLLS:             # “4 broodjes”, “2 panini” are rolls, no loaves
             key, mz = _world.ROLLS[tr[2]]
         if key == "paprika" and (unit in ("EL", "TL", "Prise", "Msp") or re.search(r"edelsüß|rosenscharf|pulver|geräuchert|scharf", raw, re.I)):
@@ -723,7 +757,7 @@ _RULES = [   # (pattern in the name, section) – when the catalogue knows nothi
     (r"rind|schwein|hähnchen|hühn|huhn|pute|geflügel|chicken|beef|speck|bacon|schinken|wurst|würst|salami|salsiccia|chorizo|"
      r"\bhack|\bmett\b|kass?ler|lamm|\bente\b|\bgans|hirsch|\breh|wild(?:schwein|fond)|ochse|kalb|leber|"
      r"fisch|lachs|thun|garnele|scampi|shrimp|muschel|calamar|kabeljau|zander|forelle|hering|matjes|"
-     r"\bpork|\blamb|turkey|\bveal|mince\b|sausage|\bham\b|\bfish|salmon|\bcod\b|prawn|tuna|steak", MEAT),
+     r"\bmeat|\bpork|\blamb|turkey|\bveal|mince\b|sausage|\bham\b|\bfish|salmon|\bcod\b|prawn|tuna|steak", MEAT),
     (r"käse|quark|joghurt|sahne|schmand|crème|butter|milch|teig\b|teige\b|tofu|feta|mozzarella|ricotta|mascarpone|eier\b|"
      r"cheese|yog(?:h)?urt|\bcream\b|\bmilk\b|pastry|\beggs?\b", CHILLED),
     (r"gewürz|pulver\b|pfeffer|salz\b|kerne\b|nüsse|samen\b|zucker|backpulver|vanille|essig|öl\b|mehl\b|stärke|"
@@ -818,6 +852,36 @@ def _number_text(x):
     return ("%g" % x).replace(".5", "½").replace("0½", "½")
 
 
+# German units with their plural (“2 Dosen Tomate”)
+_MANY = {"Scheibe": "Scheiben", "Zweig": "Zweige", "Stange": "Stangen", "Knolle": "Knollen", "Prise": "Prisen", "Zehe": "Zehen",
+         "Dose": "Dosen", "Packung": "Packungen", "Glas": "Gläser", "Tasse": "Tassen", "Kugel": "Kugeln", "Blatt": "Blätter",
+         "Stiel": "Stiele", "Rolle": "Rollen"}
+
+
+def _many(name, display):
+    """The plural by rule for a line of the list – only if it is read back as the same product: “2 leches de coco” was
+    milk at the next fill, “2 mozzarelle” became “2 mozzarelli”. Else the word stays as it is."""
+    code = list_language()
+    text = _world.plural(code, display) if code in _world.LANGUAGES else _en.plural(display)
+    back = split("2 " + text)
+    known = entry(name) is not None
+    return text if len(back) == 1 and (back[0]["name"] == name if known else not back[0]["known"]) else display
+
+
+def amount_bought(x):
+    """(dimension, value) of an ingredient as the list counts it: potatoes by weight, onions by the piece, cream in millilitres."""
+    dim, value = in_base(x)
+    e = entry(x["name"]) or {}
+    p = e.get("p")
+    if dim in ("g", "ml") and p:
+        return p[1], value
+    if dim == "stk" and e.get("weigh"):
+        return "g", value * e["st"]
+    if dim == "g" and e.get("st", 0) > 1 and e.get("mz") and not e.get("weigh"):
+        return "stk", value / e["st"]
+    return dim, value
+
+
 def summarize(ingredients):
     """List of split ingredients -> list {name, display, text}. Adds up equal ingredients."""
     groups: dict[str, dict[str, Any]] = {}
@@ -879,11 +943,11 @@ def summarize(ingredients):
             if _language() != "de":
                 uom = _word(uom, n)
             elif n > 1:
-                uom = {"Scheibe": "Scheiben", "Zweig": "Zweige", "Stange": "Stangen", "Knolle": "Knollen", "Prise": "Prisen",
-                       "Zehe": "Zehen", "Handvoll": "Handvoll"}.get(uom, uom)
+                uom = _MANY.get(uom, uom)
             parts.append("%s %s" % (_number_text(n), uom))
         display = _mz(e, name) if e.get("weigh") and _mz(e, name) and main else g["display"]
         vb = _world.connector(list_language(), display)
+        mz_text = plural
         if not parts:
             text = display
         elif len(parts) == 1 and re.match(r"^[\d½]+$", parts[0]) and e.get("mz") in ("Bund", "bunch"):
@@ -893,11 +957,11 @@ def summarize(ingredients):
             n = float(parts[0].replace("½", ".5") or 0.5)
             mz_text = plural if n > 1 else display
             if n > 1 and mz_text == display and _language() != "de":
-                mz_text = _world.plural(list_language(), display) if list_language() in _world.LANGUAGES else _en.plural(display)
+                mz_text = _many(name, display)
             text = "%s %s" % (parts[0], mz_text)
         elif len(parts) == 1 and package:
             text = "%d %s %s%s %s" % (package[0], package[1], vb, display, package[2])
-        elif len(parts) == 1 and re.match(r"^\d+ (Becher|Dose|Packung|Stück|Glas|tubs?|cans?|packs?|pieces?|jars?|"
+        elif len(parts) == 1 and re.match(r"^\d+ (Becher|Dosen?|Packung(?:en)?|Stück|Glas|Gläser|tubs?|cans?|packs?|pieces?|jars?|"
                                           + "|".join(re.escape(w) for d in _world.WORDS.values()
                                                      for k in ("Dose", "Packung", "Becher", "Glas", "Stück") for w in d[k]) + r")$", parts[0]):
             text = "%s %s%s" % (parts[0], vb, display)          # “1 Packung Yufkateig”, “1 paquete de masa de hojaldre”
@@ -909,7 +973,7 @@ def summarize(ingredients):
             text = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", text, flags=re.I)
             display = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", display, flags=re.I)
         if _language() != "de":                # English: “2 cans chopped tomatoes” (lower case within the sentence), capital at the front
-            for w in {display, plural, g["display"]}:
+            for w in {display, plural, mz_text, g["display"]}:
                 if w and not text.startswith(w):
                     text = text.replace(" " + w, " " + w[:1].lower() + w[1:])
             text = text[:1].upper() + text[1:]

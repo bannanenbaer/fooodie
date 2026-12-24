@@ -167,8 +167,10 @@ _BRINE_WORDS = re.compile(
     r"\w*gurken?|cornichons?|pickles?|gherkins?|oliven?|olives?|kapern?|capers?|feta|jalape[nñ]os?|pepp?eroncini|sauerkraut)", re.I)
 _SAYS_BRINE = re.compile(r"\bin (?:\w+ )?brine\b|\bbrine reserved\b", re.I)
 _NO_BRINE_LEFT = re.compile(r"\b(?:not|no|without|ohne|discard\w*)\b", re.I)
+_WITHOUT_BRINE = re.compile(r"\b(?:not in|no|without|ohne)\s+(?:\w+\s+)?(?:brine|\w*lake|liquid|flüssigkeit)\b|\bdiscard\w*", re.I)
+_OTHER_THAN_BRINE = re.compile(r"\b(?:\w*öl|\w*oil|dry-salted|salt-packed|dressing|marinat\w*|mariniert\w*|in salt|in salz)\b", re.I)     # “pickles in oil”
 _BRINE_FOR = re.compile(r"\b(?:for|to(?!\s+taste)|für|zum|zur)\b", re.I)
-_ITEMS = re.compile(r"[,;]\s*(?=\d)")                              # “1 Glas Honig, 2 Zwiebeln” are two items
+_ITEMS = re.compile(r";|,\s*(?=\d)")              # “1 Glas Honig, 2 Zwiebeln”, “1 Glas Honig; Oliven” are two items
 # sounds like it, but no: strained, fried, ground or cooked with sugar, coffee beans, a chutney called pickle
 _NO_BRINE = re.compile(r"passiert|gehackte\w* tomate|chopped tomato|pur[eé]e|(?:röst|geröstete |gebratene )zwiebel|fried onion|"
                        r"refried|baked beans|edelsüß|gemahlen|ground|konfitüre|marmelade|preserves|gravy|syrup|sirup|starch|"
@@ -242,6 +244,8 @@ def _jar_liquid(line, wet, briny):
     # a source it names comes first (“Aquafaba von weißen Bohnen” is no chickpea liquid): only with that product
     words = _source_words(tt)
     if words:
+        if plain:                                   # “brine from the pickles”: not out of a jar of them in oil
+            wet = [z for z in wet if not (_OTHER_THAN_BRINE.search(z) or _WITHOUT_BRINE.search(z))]
         word = _product_word(words)
         family = next((source for named, source in _JAR_SOURCES if named.search(word) or source.search(word)), None)   # “Cornichons”
         if family:                                  # “Abtropfwasser der Gewürzgurken”: as the product family below
@@ -299,7 +303,7 @@ def _is_liquid(line, m):
             return False
     elif _NEW_ITEM.search(line[:m.start()]) or not all(_BEFORE_LIQUID.fullmatch(w) for w in _words(line[:m.start()])):
         return False
-    rest = re.sub(r"\s*/\s*(?=\W|$)|/\s*$", " ", re.sub(r"/?\s*" + _JAR_LIQUID.pattern, " ", line[m.end():], flags=re.I))
+    rest = re.sub(r"\s*/\s*(?=\W|$)|/\s*$", " ", re.sub(r"(?:(?<=[/(])|/)\s*" + _JAR_LIQUID.pattern, " ", line[m.end():], flags=re.I))
     rest = _JAR_OF.sub("Glas ", rest)
     if line[m.end():m.end() + 1] == "-" or _SECOND.search(re.sub(r"\d\s*/\s*\d", " ", rest)):
         return False
@@ -394,7 +398,8 @@ def _bought(lines):
 def _described(line):
     """Without notes that only describe (“250 g Hummus (aus Kichererbsen)”) – a note naming a jar or can stays
     (“Gurken (aus dem Glas)”)."""
-    return _NOTE.sub(lambda m: m.group(0) if _packed(m.group(0)) else "", line)
+    # … not one naming another product's can (“250 g Hummus (aus Kichererbsen aus der Dose)”)
+    return _NOTE.sub(lambda m: m.group(0) if _packed(m.group(0)) and not _source_words(m.group(0)) else "", line)
 
 
 def _source(line):
