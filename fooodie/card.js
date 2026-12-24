@@ -1063,11 +1063,13 @@ class AppleFooodieCard extends HTMLElement {
     return (list || []).filter((t) => !gone.has(t.id));
   }
   // a running timer ends only with a second tap within 5 s: one slip of the finger must not cost it (one that rings is
-  // answered with one tap). A second tap at once is the same slip (a double tap, a key held down) and counts as none.
+  // answered with one tap). A second tap at once is the same slip (a double tap) and counts as none; a key held down
+  // presses once (its first repeat may come later than that, see held).
   _twoTaps(repaint) {
     let open = null, last = 0, back = null;
     const close = () => { clearTimeout(back); open = null; };
     return {
+      held: (button) => { button.addEventListener("keydown", (e) => { if (e.repeat && e.key === "Enter") e.preventDefault(); }); return button; },
       asks: (id) => open !== null && open === id,
       tap: (id) => {
         const now = Date.now(), quick = now - last < 400; last = now;
@@ -1079,7 +1081,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // the button of a timer in the bar of cooking mode
   _timerChip(t, sure, stop, left) {
-    if (!t.chip) t.chip = this._button("", () => { if (t.alarm || sure.tap(t)) stop(t); }, "button c-chip");
+    if (!t.chip) t.chip = sure.held(this._button("", () => { if (t.alarm || sure.tap(t)) stop(t); }, "button c-chip"));
     const asks = !t.alarm && sure.asks(t);
     t.chip.title = `${t.step != null ? T`Timer for step ${t.step + 1}` : t.label} – ${T(t.alarm ? "tap to stop" : "tap twice to stop")}`;
     t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step != null ? t.step + 1 : t.label} · ${asks ? T("Stop?") : left}`;
@@ -3534,6 +3536,7 @@ class AppleFooodieCard extends HTMLElement {
           timers.push(t);
         }
         t.end = asked + s.rest * 1000;                  // counted from the question: never later than the server
+        if (t.alarm && restOf(t) > 2) t.alarm = false;  // the clock of this device had jumped ahead: it still runs
         if (s.recipe_id === r.id && s.step != null) { t.step = s.step; t.key = this._timerKey(s); }   // its step (a hand-over lacks it)
       }
       // answered on another device – not one whose id came after this list was asked for (that list cannot know it)
@@ -3635,6 +3638,7 @@ class AppleFooodieCard extends HTMLElement {
         });
     };
     let drawn = null;                    // the step shown now
+    const notes = {};                    // step -> its note field: what is typed and not saved yet stays when paging
     const draw = () => {
       factor = this._factor(r);          // the servings in the header may have changed since (another card, the server's answer)
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
@@ -3645,7 +3649,9 @@ class AppleFooodieCard extends HTMLElement {
       const buttons = () => [...k.querySelectorAll("button, summary")].filter((b) => !b.closest(".cook-sheet, .c-timers"));
       const at = inside && drawn === i ? buttons().indexOf(this.shadowRoot.activeElement) : -1, atClass = at < 0 ? "" : this.shadowRoot.activeElement.className;
       // the same step drawn anew (servings changed by another card or the server's answer): the note being typed stays (Copilot)
-      const note = drawn === i ? k.querySelector(".notes textarea") : null;
+      const typed = k.querySelector(".notes textarea");
+      if (typed) notes[drawn] = typed;
+      const note = notes[i] || null;
       const noteAt = note && note === this.shadowRoot.activeElement ? [note.selectionStart, note.selectionEnd] : null;
       // and what was scrolled stays where it was read
       const parts = [".c-middle", ".c-sheet", ".c-ingr"], where = drawn === i ? parts.map((x) => (k.querySelector(x) || {}).scrollTop || 0) : [];
@@ -4367,7 +4373,7 @@ class AppleFooodieCard extends HTMLElement {
       list.replaceChildren(); head.hidden = !shown.length;
       for (const t of shown) {
         const z = this._el("div", "line"); const text = this._el("div", "text", line(t)); text.dataset.id = t.id;
-        z.append(text, this._button(T("Stop"), async () => {
+        z.append(text, sure.held(this._button(T("Stop"), async () => {
           if (t.rest - (Date.now() - listAt) / 1000 > 0 && !sure.tap(String(t.id))) return;   // still running: asked first
           // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
           const askedStop = Date.now();
@@ -4380,7 +4386,7 @@ class AppleFooodieCard extends HTMLElement {
           }
           if (o.started) o.started(r.timers || [], askedStop, { stopped: r.stopped || [t.id] });   // a series: all its times   // cooking mode stops ringing it at once too
           fill(r.timers || [], askedStop);
-        }, "button small"));
+        }, "button small")));
         z.lastChild.dataset.timer = String(t.id);
         list.append(z);
         if (focused === String(t.id)) z.lastChild.focus();
@@ -7327,8 +7333,8 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-timer { font-size:18px; padding:12px 20px; } .c-timer.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
-.c-timers { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:flex-end; } .c-timers:empty { display:none; }
-.c-bottom .c-chip { padding:8px 12px; font-size:15px; font-variant-numeric:tabular-nums; background-color: rgba(255,159,10,.22); border-color: rgba(255,159,10,.5); }
+.c-timers { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:flex-end; min-width:0; } .c-timers:empty { display:none; }
+.c-bottom .c-chip { max-width:100%; white-space:normal; overflow-wrap:anywhere; padding:8px 12px; font-size:15px; font-variant-numeric:tabular-nums; background-color: rgba(255,159,10,.22); border-color: rgba(255,159,10,.5); }
 .c-bottom .c-chip.red { background-color: rgba(255,69,58,.35); border-color: rgba(255,69,58,.7); }
 .c-bottom .c-chip.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 .c-close { flex:0 0 52px; width:52px; min-height:48px; padding:0; border-radius:16px; font-size:20px; }

@@ -23,7 +23,7 @@ class El {
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((x) => x !== this); this.parent = null; }
   replaceChildren() { for (const x of [...this.children]) x.remove(); }
   all() { return this.children.flatMap((x) => [x, ...x.all()]); }
-  matches(sel) { return sel.split(",").some((s) => { s = s.trim(); return s.startsWith(".") ? this.classList.contains(s.slice(1))
+  matches(sel) { return sel.split(",").some((s) => { s = s.trim().split(" ").pop(); return s.startsWith(".") ? this.classList.contains(s.slice(1))
     : s === "[data-timer]" ? "timer" in this.dataset : s === this.tagName; }); }
   querySelector(sel) { return this.all().find((x) => x.matches(sel)) || null; }
   querySelectorAll(sel) { return this.all().filter((x) => x.matches(sel)); }
@@ -145,6 +145,48 @@ console.log(JSON.stringify({ seen, title, ringing, ended }));
             ["rings", "⏰ 2 · 9:05", "button c-chip alarm", "⏱ Tee · 9:05", 1],
             ["one tap while it rings", "⏰ 2 · 9:05", "button c-chip alarm", "⏱ Tee · 9:05", 2]])
         self.assertEqual((r["title"], r["ringing"]), ("Timer for step 2 – tap twice to stop", "Timer for step 2 – tap to stop"))
+
+    def test_the_whole_cooking_mode(self):
+        """Its bar asks, too; a clock that jumped ahead lets no running timer ring on; a note not saved yet stays when paging."""
+        r = go(self.CLOCK + r"""
+Object.assign(El.prototype, { getClientRects: () => [1], style: { setProperty() {} } });
+globalThis.document = { documentElement: { style: {} }, body: { style: {} }, addEventListener() {}, removeEventListener() {} };
+globalThis.addEventListener = globalThis.removeEventListener = () => {};
+globalThis.getComputedStyle = () => ({ flexDirection: "column" });
+const level = el("div", "level"); top.append(level); const posts = [];
+const list = () => ({ timers: [{ id: 3, recipe_id: 7, step: 0, label: "Dal", rest: Math.round((1e12 + 600e3 - real) / 1000), seconds: 600 }] });
+let real = 1e12;                                           // the time on the server
+const recipe = { id: 7, title: "Dal", ingredients: [], steps: ["Rühren.", "Kochen."] };
+const c = timers({ _rcache: {}, _awakeOn() {}, _awakeOff() {}, _cookOpened: () => () => {}, _swipeLater() {}, _factor: () => 1, _remembered: (n, d) => d,
+  _to() {}, _portionsChoice: () => el("span"), _stepTips: () => [], _scaleText: (x) => x, _timersFresh: (l) => l, _sheetInert() {},
+  _recipeSteps: (x) => ({ steps: x.steps, origin: [0, 1], mapping: [], components: [], tips: [] }),
+  _notes: (x, step, after, field) => { const w = el("div", "notes"); w.append(field || el("textarea")); return w; },
+  _api: async (p, body) => { if (body && p.startsWith("timers")) posts.push(p); return p === "timers" ? list() : p.startsWith("recipe") ? recipe : {}; } });
+c.shadowRoot.querySelector = (s) => top.querySelector(s);
+const settle = () => new Promise((ok) => setImmediate(ok)); const beats = [];
+globalThis.setInterval = (f) => beats.push(f); const beat = async () => { for (const f of [...beats]) f(); await settle(); };
+await c._cooking_mode({ id: 7 }, "", null); await settle();
+const chip = () => top.querySelector(".c-chip"), out = { start: chip().textContent };
+now += 3600e3; beats.at(-1)(); out.jumped = chip().textContent;     // only this device's clock
+await beat(); await beat(); out.corrected = [chip().textContent, chip().className];
+const page = async (n) => { const b = top.querySelector(".c-bottom").querySelectorAll(".c-large")[n]; b.act(); await settle(); };
+const field = () => top.querySelector("textarea");
+field().value = "mehr Salz"; await page(1); out.next = field().value; await page(0); out.back = field().value;
+await chip().act(); out.asks = [chip().textContent, posts.length];
+let held = 0; chip().on.keydown({ key: "Enter", repeat: true, preventDefault() { held++; } });
+chip().on.keydown({ key: "Enter", preventDefault() { held += 10; } });
+out.held = held;
+now += 1000; const stopped = []; c._timerStop = (id) => stopped.push(id);
+await chip().act(); out.stopped = [stopped, !!chip()];
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r["start"], "⏱ 1 · 10:00")
+        self.assertEqual(r["jumped"], "⏰ 1 · 0:00")
+        self.assertEqual(r["corrected"], ["⏱ 1 · 10:00", "button c-chip"])
+        self.assertEqual((r["next"], r["back"]), ("", "mehr Salz"))
+        self.assertEqual(r["asks"], ["⏱ 1 · Stop?", 0])
+        self.assertEqual(r["held"], 1)                                  # only the repeats of a key held down
+        self.assertEqual(r["stopped"], [[3], False])
 
     def test_and_in_the_timer_sheet(self):
         r = go(self.CLOCK + r"""
