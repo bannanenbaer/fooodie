@@ -129,7 +129,11 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     "fresh": only their fresh things held back before."""
     import shopping
     if entity == EINKAUFSLISTE:
+        before = _kept(entity, "list_left_over")
+        if fill is True and before.get("added") and 0 <= time.time() - before["when"] < CUT_OFF_TIME:
+            _check_off_new([{"name": x} for x in before["names"]], before["added"])         # of a fill that was cut off
         pending = external_items()
+        names = [str(x.get("name") or "") for x in pending]
         new = items([external_label(item) for item in pending if external_label(item)])
         # Keep entries created outside Fooodie intact. The external service API mutates by name, not stable IDs.
         present = {value for item in pending for value in (str(item.get("name") or "").strip().casefold(),
@@ -139,11 +143,15 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
             for text in new["items"]:
                 if text.strip().casefold() not in present:
                     added.append(text)           # before the call: one that times out may have arrived all the same
+                    if fill is True:             # noted, too: the app itself may be gone before the end
+                        _store_added(entity, names, added)
                     call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
                 written(text)
-            shopping.taken_over()
+            shopping.taken_over(lambda: _store_added(entity, [], []) if fill is True else None)
         except Exception:                # the list as before (the app keeps nothing of it either – shopping.deferred)
-            _check_off_new(pending, added)
+            if _check_off_new(pending, added) and fill is True:         # (not to be read: the note stands for the next fill)
+                with contextlib.suppress(sqlite3.Error):
+                    _store_added(entity, [], [])
             raise
         return new
     z = state(entity) or {}
@@ -167,11 +175,14 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     everything, pending = pending, [e for e in pending if e["uid"] not in own]
     # what an earlier write could not take off or put back is not counted, nor what it added and the list shows only now
     unsure = _unsure(entity)                                                                       # (both Copilot)
-    shown = _shown_late(unsure, pending, fill, own) if fill else {}
     left = _left_over(entity, everything)
+    # (an entry still to get its text counts with that one: a new thing put on twice to find out whether the list adds up)
+    there = {e["uid"]: e["summary"] for e in everything}
+    right = {u: x[1] for u, x in left.items() if x[1] and there.get(u) == x[0]}
+    shown = _shown_late(unsure, [{**e, "summary": right.get(e["uid"], e["summary"])} for e in pending], fill, own) if fill else {}
     # (what is known to be of the write that was cut off is no one's: not “grown meanwhile” below)
-    shown = {u: x for u, x in shown.items() if u not in left}
-    left = shown | left
+    shown = {u: x for u, x in shown.items() if u not in left or left[u][0] != there[u] or (u in right and not x[1])}
+    left |= {u: [there[u], *x[1:]] for u, x in shown.items()}
     gone, texts = _left_there(left, everything, _own_before(entity))
     left = {u: x for u, x in left.items() if u in gone or u in texts}         # (the others are entries like any other)
     new = items([texts.get(e["uid"], e["summary"]) for e in pending if e["uid"] not in gone])
@@ -205,7 +216,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
             # noted before each entry: cut off in the middle (a restart, a power failure), the next write knows what this one
             # put on so far, and that this entry may be on the list, too. Not to be stored (disk full): the list as before
             _store_left(entity, left_by(write.undone()), unsure,
-                        [[x[0], x[1] or adds_up is not False, *x[2:], fill, list(write.gone)] for x in write.unsure(t)])
+                        [[x[0], x[1] or seen_adding() is not False, *x[2:], fill, list(write.gone)] for x in write.unsure(t)])
             d = {"entity_id": entity, "item": t}
             desc = (new.get("descriptions") or {}).get(t) or old.get(t)
             if desc and can_description:
@@ -228,7 +239,10 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
         # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
         with contextlib.suppress(Exception):
-            _remember_left(entity, left_by(write.take_back()), unsure + [[*x, fill] for x in write.unsure()])
+            entries = left_by(write.take_back())
+            # (Home Assistant itself is gone: what was noted before the last entry says more and stands, as if cut off)
+            if not write.blind:
+                _remember_left(entity, entries, unsure + [[*x, fill] for x in write.unsure()])
         raise
     # all is on the list: what follows only tidies up – an amount reduced before that could not be put back (Copilot)
     wrong = write.texts()
@@ -372,6 +386,13 @@ def _store_left(entity, entries, unsure, writing=None):
            json.dumps({"entity": entity, "entries": entries, "unsure": unsure, "writing": writing}, ensure_ascii=False))
 
 
+def _store_added(entity, names, added):
+    """What a fill of the Einkaufsliste puts on it (added) next to the names that were there: cut off, the next one goes by it."""
+    import db
+    db.run("INSERT OR REPLACE INTO remembered VALUES ('_system',?,?)", "list_left_over:" + entity,
+           json.dumps({"entity": entity, "names": names, "added": added, "when": int(time.time())}, ensure_ascii=False))
+
+
 def _written(entity):
     """The app's entries of the last write to this list -> uid -> text, to see what someone changed since."""
     return _kept(entity, "list_written").get("entries") or {}
@@ -428,7 +449,8 @@ def _left_there(left, pending, own):
     gone: ticked off or deleted by someone who saw both – the last one is never taken away. own: see _own_before."""
     now = {e["uid"]: e["summary"] for e in pending}
     left = {u: x for u, x in left.items() if now.get(u) == x[0]}
-    products = [_words(s) for u, s in now.items() if u not in own and (u not in left or left[u][1])]
+    # (one that goes by itself is there as well: a new thing of a fill that was cut off, and its copy of a sort that was, too)
+    products = [_words(s) for u, s in now.items() if u not in own and (u not in left or left[u][1] or not left[u][2])]
     return ({u: s for u, (s, back, twin) in left.items() if not back and (not twin or _words(s) in products)},
             {u: back for u, (_s, back, _twin) in left.items() if back})
 
@@ -623,6 +645,7 @@ class _Write:
         self.twice: list[str] = []                                    # texts put on a second time to find that out
         self.ticked: dict[str, str] = {}                              # entries to go, as their other one is ticked off
         self.found_twice: list[str] = []                              # … whose second entry turned up
+        self.blind = False                                            # the list could not be read to take anything back
 
     def added(self, text):
         self.open.append(text)
@@ -825,8 +848,10 @@ class _Write:
         return self.named[text]
 
     def beside(self):
-        """Whether the list put a new entry next to an old one of the same product: it does not add up."""
-        return any(self._name(self.before[b]) == self._name(self.holds[u]) for b in self.before for u in self.ours if b not in self.holds)
+        """Whether the list put a new entry next to an old one of the same product: it does not add up. (Of another unit, “3 Becher
+        Sahne” next to “500 ml Sahne”, that says nothing.)"""
+        return any(self._name(old) == self._name(self.holds[u]) and _unit(old) == _unit(self.holds[u])
+                   for b, old in self.before.items() if b not in self.holds for u in self.ours)
 
     def undone(self):
         """What there would be to do to take back what is on the list so far, for _left_over."""
@@ -853,6 +878,7 @@ class _Write:
         less, Copilot); one without an answer: see late. -> what is still to be done, for _left_over."""
         there = self._entries()
         # (not to be read: as it was at the last look – nothing is done now)
+        self.blind = there is None
         now = self.seen if there is None else there
         self._new_ones(now, lambda _t, _stored: False)
         self.seen = every = now
@@ -883,7 +909,7 @@ def _check_off_new(pending, added):
     add failed – it may have arrived) – only those whose name was on no open entry before (the integration merges an
     add into an entry of the same name: that one is someone's and stays), and only where exactly one open entry
     matches the text: two (someone added the same for another store meanwhile) are left alone. Read again first; each
-    on its own, best effort."""
+    on its own, best effort. -> whether the list could be read."""
     with contextlib.suppress(Exception):
         names = {str(e.get("name") or "").strip().casefold() for e in pending}
         fresh = [i for i in external_items() if str(i.get("name") or "").strip().casefold() not in names]
@@ -898,6 +924,8 @@ def _check_off_new(pending, added):
                 data["store"] = match[0]["store"]
             with contextlib.suppress(Exception):
                 call_service(EINKAUFSLISTE, "check_item", data)
+        return True
+    return False
 
 
 def _open_entries(entity):

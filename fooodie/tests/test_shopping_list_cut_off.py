@@ -146,6 +146,88 @@ class Interrupted(Writing):
             ha.tidy("todo.e")
         self.assertEqual(todo.names(), ["8 Eier", "1 Brot", "1 Brot"])
 
+    def test_a_change_after_the_list_was_seen_not_to_add_up(self):
+        """The first entry already stood beside the old one: a list like that adds nothing up, a “2 Brot” is someone's."""
+        for text in ("2 Brot", "3 Brot"):
+            todo = self.cut("add_item", 2, False, {}, meal=False)
+            todo.rename("1 Brot", text)
+            self.fill(todo, meal=False)
+            self.assertEqual(todo.names(), ["8 Eier", text])
+
+    def gone(self, todo, n, after):
+        """Home Assistant stops at the n-th entry put on (after: that one still arrived), the app goes on."""
+        start, down = todo.count.get("add_item", 0), []
+
+        def call(domain, name, data=None, answer=False):
+            if down:
+                raise ConnectionRefusedError
+            if name == "add_item" and todo.count.get(name, 0) + 1 == start + n:
+                down.append(1)
+                if after:
+                    todo(domain, name, data, answer)
+                raise ConnectionResetError
+            return todo(domain, name, data, answer)
+        with contextlib.suppress(OSError, plan.Unavailable):
+            self.fill(call)
+        return bool(down)
+
+    def test_home_assistant_stops_and_the_app_goes_on(self):
+        seen = 0
+        for kind in ({}, {"merges": True}, {"sums": True}):
+            for between in ((), ("sort",), ("tidy",), ("tidy", "sort")):
+                for n in range(1, 8):
+                    for after in (False, True):
+                        db.reconnect(":memory:")
+                        shopping._unstored.clear()
+                        todo = Todo(*OLD, **kind)
+                        if not self.gone(todo, n, after):
+                            continue
+                        seen += 1
+                        left = todo.names()
+                        for what in between:
+                            if what == "sort":
+                                self.fill(todo, meal=False)
+                            else:
+                                with mock.patch.object(ha, "call_service", todo):
+                                    ha.tidy("todo.e")
+                        self.fill(todo)
+                        self.assertEqual(amounts(todo.names()), DONE, (kind, between, n, after, left))
+        self.assertGreater(seen, 60)
+
+    def test_a_fill_and_then_a_sort_cut_off(self):
+        for kind, tidy in (({}, False), ({}, True), ({"sums": True}, False), ({"sums": True}, True)):
+            for second in (("add_item", 3), ("add_item", 4), ("update_item", 1)):
+                todo = self.cut("add_item", 3, True, kind)
+                between = todo.names()
+                self.cut(*second, True, kind, meal=False, todo=todo)
+                if tidy:
+                    with mock.patch.object(ha, "call_service", todo):
+                        ha.tidy("todo.e")
+                after = todo.names()
+                self.fill(todo)
+                self.assertEqual(amounts(todo.names()), DONE, (kind, tidy, second, between, after))
+
+    def test_a_new_thing_put_on_twice_and_a_sort_cut_off(self):
+        """A list that adds up shows “2 Reis” where one was to be found out about: with the fill it is still the new thing."""
+        for tidy in (False, True):
+            db.reconnect(":memory:")
+            left = {"new": ["6 Reis", "3 Reis", False]}
+            ha._store_left("todo.e", left, [["3 Reis", True, {}, ha.time.time(), True]])
+            todo = Todo(*OLD, sums=True)
+            todo.items.append({"summary": "6 Reis", "uid": "new"})
+            if tidy:
+                with mock.patch.object(ha, "call_service", todo):
+                    ha.tidy("todo.e")
+            self.fill(todo)
+            self.assertEqual(amounts(todo.names()), DONE, tidy)
+
+    def test_another_unit_beside_says_nothing(self):
+        write = ha._Write("todo.e", [{"uid": "a", "summary": "500 ml Sahne"}], [])
+        write.ours, write.holds = {"b"}, {"b": "3 Becher Sahne"}
+        self.assertFalse(write.beside())
+        write.holds = {"b": "200 ml Sahne"}
+        self.assertTrue(write.beside())
+
     def test_a_list_known_not_to_add_up(self):
         todo = Todo(*OLD)
         db.reconnect(":memory:")
@@ -267,6 +349,68 @@ class Interrupted(Writing):
                 self.assertEqual("add_item" in todo.count, n == 2)
                 self.fill(todo)
                 self.assertEqual(amounts(todo.names()), DONE)
+
+
+class Einkaufsliste(Writing):
+    """The Einkaufsliste integration: entries are put on and checked off by name."""
+    def setUp(self):
+        super().setUp()
+        self.there = [{"name": "Brot", "quantity": "1"}]
+        self.stop = self.down = None
+
+    def call(self, _domain, name, data=None, answer=False):
+        if self.down:
+            raise ConnectionRefusedError
+        if name == "add_item":
+            number, thing = data["name"].split()
+            self.there.append({"name": thing, "quantity": number})
+            if self.stop:
+                self.down = self.stop is ConnectionResetError
+                raise self.stop
+        elif name == "check_item":
+            self.there = [x for x in self.there if x["name"] != data["name"]]
+        return {"service_response": {"items": [dict(x) for x in self.there]}} if answer else None
+
+    def fill(self, fill=True):
+        def items(pending):
+            res = amounts(pending)
+            if fill:
+                for thing in ("Reis", "Eier"):
+                    res[thing] = res.get(thing, 0) + 3
+            return {"items": ["%d %s" % (n, thing) for thing, n in res.items()]}
+        with mock.patch.object(ha, "call_service", self.call), shopping.deferred():
+            ha.shopping_list_new(ha.EINKAUFSLISTE, items, fill=fill)
+
+    def names(self):
+        return ["%s %s" % (x["quantity"], x["name"]) for x in self.there]
+
+    def test_cut_off_or_home_assistant_gone(self):
+        for stop in (CutOff, ConnectionResetError):
+            with self.subTest(stop=stop):
+                db.reconnect(":memory:")
+                self.there, self.stop = [{"name": "Brot", "quantity": "1"}], stop
+                self.assertRaises(stop, self.fill)
+                self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+                self.stop = self.down = None
+                self.fill(False)                         # sorting does not bring the meal: it stays
+                self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+                self.fill()
+                self.assertEqual(self.names(), ["1 Brot", "3 Reis", "3 Eier"])
+                self.assertFalse(ha._kept(ha.EINKAUFSLISTE, "list_left_over")["added"])
+
+    def test_much_later_it_is_an_entry_like_any_other(self):
+        self.stop = CutOff
+        self.assertRaises(CutOff, self.fill)
+        self.stop = None
+        with mock.patch.object(ha.time, "time", return_value=ha.time.time() + ha.CUT_OFF_TIME + 60):
+            self.fill()
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "6 Reis", "3 Eier"])
+
+    def test_a_failure_is_cleared_up_at_once(self):
+        self.stop = ValueError
+        self.assertRaises(ValueError, self.fill)
+        self.assertEqual(self.names(), ["1 Brot"])
+        self.assertFalse(ha._kept(ha.EINKAUFSLISTE, "list_left_over")["added"])
 
 
 if __name__ == "__main__":
