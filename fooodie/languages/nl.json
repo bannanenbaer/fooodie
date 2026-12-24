@@ -9,6 +9,7 @@
 "The plan is still loading – please try again in a moment.": "Het plan wordt nog geladen – probeer het zo nog eens.",
 "The plan has just been updated – please check it and tap again.": "Het plan is net bijgewerkt – kijk even en tik nog een keer.",
 "The step pictures cannot be read right now (%s) – nothing was changed, please try again later.": "De stapfoto's kunnen nu niet worden gelezen (%s) – er is niets gewijzigd, probeer het later opnieuw.",
+"The picture of step %d was not found – nothing was changed. Is the network folder connected? If the picture is gone for good, remove that step, save, and add it again.": "De foto van stap %d is niet gevonden – er is niets gewijzigd. Is de netwerkmap verbonden? Is de foto voorgoed weg, verwijder dan die stap, sla op en voeg hem opnieuw toe.",
 "This period is over – there is nothing left to vote on.": "Deze periode is voorbij – er valt niets meer te stemmen.",
 "%d texts kept their old translation": "%d teksten hebben hun oude vertaling behouden",
 "The printer's answer broke off – the page may be printing. Please look at the printer before printing again.": "Het antwoord van de printer brak af – de pagina wordt misschien toch afgedrukt. Kijk eerst bij de printer voordat je opnieuw afdrukt.",
