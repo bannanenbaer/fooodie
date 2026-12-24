@@ -99,8 +99,9 @@ through the sidebar. The voice assistant always needs `fooodie_post`.
 the page (`window`), with `detail.active` (`true`/`false`) and `detail.recipe_id` – for a script on a wall tablet that hides
 its bars or keeps its screen on meanwhile. Opened from the sidebar, Fooodie runs in a frame: there the event is sent on the
 surrounding Home Assistant page (`window.parent`), too, so a script on that page hears it – as long as both have the same
-address (origin), as with Ingress. Leaving or reloading the page closes it as well; only a browser that is killed or
-crashes sends nothing.
+address (origin), as with Ingress. Leaving or reloading the page closes it as well. The closing event cannot be guaranteed,
+though: a browser that is killed, crashes or discards the tab in the background sends nothing. A script that keeps the screen
+on or hides bars should therefore also undo that by itself after a while.
 
 Device keys are retired: dashboard cards no longer confirm their device, the app removes all device keys of earlier
 versions when it starts, and the card deletes its stored key from the browser.
