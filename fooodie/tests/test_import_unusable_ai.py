@@ -190,7 +190,10 @@ class NextAi(Ais):
 
     def test_recipe_data_is_not_sent_to_an_ai(self):
         data = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": GOOD["ingredients"], "description": "Schnell gemacht. " * 20})
-        with self.ask(GOOD), self.assertRaisesRegex(RuntimeError, "zu wenig Text"):
+        with self.ask(GOOD), self.assertRaisesRegex(RuntimeError, "fehlen die Schritte"):       # long, but without steps: said so
+            recipe_import.off_pasted(data)
+        data = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": ["Linsen"], "recipeInstructions": ["Kochen."] * 40})
+        with self.ask(GOOD), self.assertRaisesRegex(RuntimeError, "fehlt die Zutatenliste"):
             recipe_import.off_pasted(data)
         self.assertEqual(self.asked, [])
 

@@ -241,7 +241,7 @@ def write_together(target, files, folder=None):
         for name, tmp, old in zip(names[:-1], new, old_ones, strict=False):
             kept += old or [(name, None)]                # before: a share may do it and still answer with an error
             os.replace(tmp, name, **both)
-        kept += old_ones[-1]
+        kept += old_ones[-1] or [(names[-1], None)]
         try:
             os.replace(new[-1], names[-1], **both)
         except OSError:
@@ -333,7 +333,15 @@ def image_find(name):
 
 def read_picture(path):
     """A picture where image_find found it. Its folder is opened without following a link, too: one on the share swapped
-    for a link meanwhile is refused (OSError), as is a link at the picture's own name."""
+    for a link meanwhile is refused (OSError), as is a link at the picture's own name. Moved to the other place since it
+    was found (local folder to the share): looked up once more."""
+    try:
+        return _read_picture(path)
+    except FileNotFoundError:
+        return _read_picture(image_find(os.path.basename(path)))
+
+
+def _read_picture(path):
     name = os.path.basename(path)
     d = next((d for d in (IMAGES, nas_images()) if d and os.path.join(d, name) == path), None)
     if d is None:
@@ -1277,7 +1285,8 @@ def page_load(url, steps=None, still=False, only_page=False):
             raise RuntimeError(_("The page took too long (over 5 minutes).")) from None
         except OSError as e:                  # the script ended before it read the job (BrokenPipeError)
             browser_end(p)
-            fs[1].join(10)
+            for f in fs:
+                f.join(10)
             print("Import browser:\n" + "\n".join(error_text), flush=True)    # why it ended (it said so on stderr)
             raise RuntimeError(_("The import browser crashed.")) from e
         fs[1].join(10)
@@ -1288,6 +1297,7 @@ def page_load(url, steps=None, still=False, only_page=False):
     if "locked" in a:
         raise Locked(a["locked"])
     if "ok" not in a:
+        fs[0].join(10)                        # all it said on stderr belongs into the log
         if error_text and not a.get("error"):
             print("Import browser:\n" + "\n".join(error_text), flush=True)
         raise RuntimeError(a.get("error") or _("The import browser crashed."))
@@ -1713,6 +1723,10 @@ def off_pasted(text, url=None):
     r = off_jsonld([text]) if text.startswith(("{", "[")) else None
     if r and not r.get("title") and _enough(r.get("ingredients")) and r.get("steps"):
         r["title"] = _('Recipe without a name')         # all else is there, and no AI could find a name in the data either
+    if r and not complete(r):                       # however long the data are: say what is missing in them
+        raise RuntimeError(_('The recipe data contains no steps – please copy the text of the page and paste it.')
+                           if _enough(r.get("ingredients")) else
+                           _('The recipe data contains no list of ingredients – please copy the text of the page and paste it.'))
     if not url:
         m = re.match(r"^(https?://\S+)\s", text)
         url = (r or {}).get("url") or (m.group(1) if m else None)

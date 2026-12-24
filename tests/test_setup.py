@@ -11,6 +11,7 @@ import json
 import os
 import sqlite3
 import threading
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
@@ -221,10 +222,16 @@ async def test_no_further_try_while_unloading(hass: HomeAssistant) -> None:
     from custom_components.fooodie import runner
     from custom_components.fooodie.runner import Fooodie
     fooodie = Fooodie(hass, "0")
-    with patch.object(fooodie, "_prepare", side_effect=OSError("locked")) as prepare, patch.object(runner, "PREPARE_RETRY", (0.05, 0.05)):
+    go_on = asyncio.Event()
+
+    async def held(_seconds: float) -> None:                  # the wait ends when this test says so, not by the clock
+        await go_on.wait()
+    waits = SimpleNamespace(**{**vars(asyncio), "sleep": held})
+    with patch.object(fooodie, "_prepare", side_effect=OSError("locked")) as prepare, patch.object(runner, "asyncio", waits):
         run = hass.async_create_task(fooodie.async_prepare())
         await asyncio.wait_for(fooodie.settled.wait(), 10)
         await fooodie.async_stop()
+        go_on.set()
         await asyncio.wait_for(run, 10)
     assert prepare.call_count == 1
     assert not fooodie.ready.is_set()
@@ -263,22 +270,29 @@ async def test_a_queued_request_is_answered_when_unloading(hass: HomeAssistant, 
     """All workers busy: a request still queued when Fooodie stops gets the 503; one whose sender left just ends."""
     from custom_components.fooodie import runner
     fooodie = hass.data[DOMAIN]
-    gate = threading.Event()
+    gate, inside = threading.Event(), threading.Semaphore(0)
 
     def busy(*_a: object) -> tuple[int, bytes, str]:
+        inside.release()
         gate.wait(10)
         return 200, b"{}", "json"
     with patch.object(fooodie, "_api", busy):
         running = [hass.async_create_task(fooodie.async_api(None, "GET", "/x", {}, {}, "en")) for _ in range(runner.API_WORKERS)]
         gone, queued = (hass.async_create_task(fooodie.async_api(None, "GET", "/x", {}, {}, "en")) for _ in range(2))
-        await asyncio.sleep(0.05)
-        gone.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await gone
-        fooodie.api_pool.shutdown(wait=False, cancel_futures=True)
-        status, body, _kind = await asyncio.wait_for(queued, 5)
-        assert (status, json.loads(body)["error"]) == (503, runner.STOPPING)
-        gate.set()
+        try:
+            for _ in range(runner.API_WORKERS):               # every worker is at it, and the other two are in the queue
+                assert await hass.async_add_executor_job(inside.acquire, True, 5)
+            async with asyncio.timeout(5):
+                while fooodie.api_open < runner.API_WORKERS + 2:
+                    await asyncio.sleep(0)
+            gone.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await gone
+            fooodie.api_pool.shutdown(wait=False, cancel_futures=True)
+            status, body, _kind = await asyncio.wait_for(queued, 5)
+            assert (status, json.loads(body)["error"]) == (503, runner.STOPPING)
+        finally:
+            gate.set()
         assert [r[0] for r in await asyncio.gather(*running)] == [200] * runner.API_WORKERS
 
 

@@ -5,6 +5,7 @@
 """External review (Gemini, 21.12.2026), processes and concurrency: 2.2 a browser that hangs is ended with everything it
 started (its own process group) and waited for; 3.1 an import job's progress hooks are put back afterwards, and the AI
 lock is never left taken when waiting fails. (3.3, the voice assistant's own pool, is tested with the integration.)"""
+import io
 import os
 import shutil
 import signal
@@ -93,6 +94,25 @@ class BrowserEnded(Process):
         self.assertEqual(self.waits(p), [5, 10])                                 # waited for: no zombie
         self.assertTrue(said.call_args[0][0].startswith("Import browser:"))     # why it ended, in the log
 
+    def test_the_log_has_all_it_said(self):
+        """Its last words arrive after its end and after its (empty) answer: waited for before they are logged."""
+        for broken in (True, False):
+            _patch, p = self.popen("")
+            if broken:
+                p.stdin.write = mock.Mock(side_effect=BrokenPipeError())
+            late = threading.Event()
+
+            def words(late=late):
+                late.wait(10)
+                yield "no space left on device\n"
+            p.stderr, p.stdout = words(), io.StringIO("")
+            timer = threading.Timer(0.3, late.set)
+            timer.start()
+            with mock.patch("builtins.print") as said:
+                self.load(p, mock.Mock(side_effect=ProcessLookupError()))
+            timer.join()
+            self.assertIn(mock.call("Import browser:\nno space left on device", flush=True), said.call_args_list, broken)
+
 
 class ImportHooksPutBack(Process):
     def setUp(self):
@@ -150,6 +170,20 @@ class ImportHooksPutBack(Process):
                 seen.append((recipe_import.report, ai.on__wait))
         self.assertNotEqual(hooks, idle)
         self.assertEqual(seen, [hooks, idle])           # the new one's display goes on; nothing finished stays behind
+
+    def test_both_hooks_change_under_one_lock(self):
+        idle, seen = (recipe_import.report, ai.on__wait), []
+
+        class Lock:
+            def __enter__(self):
+                seen.append((recipe_import.report, ai.on__wait) == idle)
+
+            def __exit__(self, *_error):
+                seen.append((recipe_import.report, ai.on__wait) == idle)
+        jid = db.run("INSERT INTO imports (url, who, status, ts) VALUES ('a','Anna','waiting',1.0)")
+        with mock.patch.object(api, "_import_job"), mock.patch.object(api, "_HOOKS_LOCK", Lock()):
+            self.assertTrue(api.import_run(jid))
+        self.assertEqual(seen, [True, False, False, True])           # set inside, put back inside
 
 
 class BusyLockReleased(Process):

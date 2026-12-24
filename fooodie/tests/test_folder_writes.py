@@ -15,7 +15,9 @@ import tempfile
 import unittest
 from unittest import mock
 
+import api
 import db as db
+import migrate
 import recipe_import
 import server
 import settings
@@ -119,6 +121,59 @@ class Platform(unittest.TestCase):
             self.assertRaises(OSError, recipe_import.open_nas, "images")
 
 
+class OldNamesOnTheShare(Base):
+    """migrate.nas: the names of 0.7.0 are changed in folders opened once, never through a link on the share."""
+    def setUp(self):
+        super().setUp()
+        self.nas = os.path.join(self.tmp, "nas")
+        for d, n in (("bilder", "3_klein.jpg"), ("bilder", "3.jpg"), ("sicherung", "essen-2026-11-30.db")):
+            self.put(d, n)
+        p = mock.patch.object(migrate, "_log")
+        self.log = p.start()
+        self.addCleanup(p.stop)
+        recipe_import.trust_nas(again=True, nas=self.nas)
+
+    def put(self, folder, name):
+        os.makedirs(os.path.join(self.nas, folder), exist_ok=True)
+        with open(os.path.join(self.nas, folder, name), "w") as f:
+            f.write(name)
+
+    def names(self):
+        return {d: sorted(os.listdir(os.path.join(self.nas, d))) for d in sorted(os.listdir(self.nas))}
+
+    def test_in_the_folders_opened_once(self):
+        migrate.nas(self.nas)
+        self.assertEqual(self.names(), {"backup": ["fooodie-2026-11-30.db"], "images": ["3.jpg", "3_small.jpg"]})
+        moved = [c for c in self.fs.calls if c[0] == "replace"]
+        self.assertEqual(len(moved), 4)
+        self.assertTrue(all(None not in c and os.sep not in c[1] + c[2] for c in moved), moved)
+        self.assertEqual(self.fs.folders, {})                                    # all closed again
+
+    def test_by_their_paths_where_folders_cannot_be_opened(self):
+        """Windows (tests, development) has no dir_fd – on every system this way is tested, too."""
+        with mock.patch.object(recipe_import, "DIR_FD", False):
+            migrate.nas(self.nas)
+        self.assertEqual(self.names(), {"backup": ["fooodie-2026-11-30.db"], "images": ["3.jpg", "3_small.jpg"]})
+        self.assertEqual([c for c in self.fs.calls if c[0] == "open"], [])
+
+    def test_a_folder_that_is_a_link_is_left_alone(self):
+        self.put("images", "4_klein.jpg")
+        self.fs.links.add(os.path.join(self.nas, "images"))
+        migrate.nas(self.nas)
+        self.assertEqual(self.names(), {"backup": ["fooodie-2026-11-30.db"], "bilder": ["3.jpg", "3_klein.jpg"], "images": ["4_klein.jpg"]})
+        self.assertIn("old names not changed", self.log.call_args_list[1].args[0])
+
+    def test_what_has_the_new_name_already_stays(self):
+        self.put("bilder", "3_small.jpg")
+        migrate.nas(self.nas)
+        self.assertEqual(self.names()["images"], ["3.jpg", "3_klein.jpg", "3_small.jpg"])
+
+    def test_a_share_that_fails_does_not_stop_the_start(self):
+        with mock.patch("os.replace", side_effect=OSError(errno.EIO, "offline")):
+            migrate.nas(self.nas)
+        self.assertEqual(sorted(self.names()), ["bilder", "sicherung"])
+
+
 class PictureFolderOnTheShare(Base):
     """Copilot on #204: FOOODIE_IMAGES set to a folder of the share, which someone there swaps for a link meanwhile."""
     def setUp(self):
@@ -144,6 +199,40 @@ class PictureFolderOnTheShare(Base):
         [gone] = [c for c in self.fs.calls if c[:2] == ("remove", "1.jpg")]
         self.assertIsNotNone(gone[2])                                            # inside the opened folder, not by its path
         self.assertEqual(self.fs.folders, {})                                    # both closed again
+
+    def test_a_picture_that_cannot_be_dated_does_not_stop_the_others(self):
+        """A dangling link among the pictures, or one removed since the folder was read."""
+        gone, real = os.path.join(self.other, "0.jpg"), os.lstat
+
+        def lstat(path, *a, **kw):
+            if path == gone:
+                raise FileNotFoundError(path)
+            return real(path, *a, **kw)
+        with mock.patch.object(server.glob, "glob", return_value=[gone, self.picture]), mock.patch("os.lstat", lstat):
+            server._pictures_to_nas()
+        self.assertEqual(os.listdir(self.images), ["1.jpg"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "real links: Linux")
+    def test_a_real_dangling_link_does_not_stop_the_others(self):
+        os.symlink(os.path.join(self.tmp, "nowhere.jpg"), os.path.join(self.other, "0.jpg"))
+        server._pictures_to_nas()
+        self.assertEqual(os.listdir(self.images), ["1.jpg"])
+
+    def test_found_here_and_read_there(self):
+        """The picture moves to the share between finding and reading it: looked up once more, no 404."""
+        path = recipe_import.image_find("1.jpg")
+        os.rename(self.picture, os.path.join(self.images, "1.jpg"))
+        self.assertEqual(recipe_import.read_picture(path), b"picture")
+        os.remove(os.path.join(self.images, "1.jpg"))
+        self.assertRaises(FileNotFoundError, recipe_import.read_picture, path)
+
+    def test_moving_while_the_address_is_answered(self):
+        here, there = os.path.join(self.other, "1.jpg"), os.path.join(self.images, "1.jpg")
+        os.rename(here, there)
+        with mock.patch.object(recipe_import, "image_find", side_effect=[here, there]):
+            self.assertEqual(api.handle(api.Caller(), "GET", "/image/1.jpg", {}, {}), (200, ("image", there)))
+        with mock.patch.object(recipe_import, "image_find", return_value=here):
+            self.assertEqual(api.handle(api.Caller(), "GET", "/image/1.jpg", {}, {})[0], 404)
 
     def test_a_link_at_a_pictures_name_stays(self):
         self.fs.links.add(self.picture)

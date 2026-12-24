@@ -80,9 +80,9 @@ def serves():
     expect("recipes", len(json.loads(get("/api/recipes"))["recipes"]), RECIPES)
     days = [d for d in json.loads(get("/api/plan"))["days"] if d["suggestions"]]
     expect("a planned day", bool(days), True)
-    first = days[0]["suggestions"][0]
-    print("planned:", days[0]["date"], first["title"], "votes:", first.get("votes"))
-    expect("votes", "Anna" in json.dumps(first) and "Ben" in json.dumps(first), True)
+    for day in days:                 # who voted what – a name alone proves nothing: Anna is the author, too
+        print("planned:", day["date"], day["suggestions"][0]["title"])
+        expect("votes on " + day["date"], sorted((v["who"], v["value"]) for v in day["suggestions"][0]["votes"]), [("Anna", "yes"), ("Ben", "no")])
     expect("steps", len(json.loads(get("/api/recipe/77"))["steps"]), 5)
     with open("/data/images/77.jpg", "rb") as f:
         expect("picture", get("/api/image/77.jpg"), f.read())

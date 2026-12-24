@@ -291,6 +291,15 @@ def _backup(nas, backup_dir, sqlite3):
             os.close(folder)
 
 
+def _changed(path):
+    """When a picture was last changed, for the order only – of a link itself (a dangling one, or a picture removed
+    meanwhile, must not stop the others)."""
+    try:
+        return os.lstat(path).st_mtime
+    except OSError:
+        return 0.0
+
+
 def _pictures_to_nas():
     """Space on the VM runs low: its pictures go to the share."""
     if not recipe_import.nas_needed() or not os.path.isdir(recipe_import.IMAGES):
@@ -308,7 +317,7 @@ def _pictures_to_nas():
                 opened.callback(os.close, fd)
             return fd
         source, folder = folder_of(recipe_import.IMAGES), folder_of(target)
-        for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
+        for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=_changed):
             with recipe_import.PICTURES:       # one picture at a time: a merge or an upload waits only for it
                 if not recipe_import.regular_file(f, source):
                     continue
@@ -827,12 +836,15 @@ class Server(ThreadingHTTPServer):
 
     def serve(self):
         """Serve until stop(). A change under way, e.g. of the shopping list, may finish – as long as there is time. The
-        jobs in the background that write the list are waited for, too, and begin no other one (its lock is kept)."""
+        jobs in the background that write the list are waited for, too, and begin no other one (its lock is kept). So is
+        a recipe import; one that takes longer is marked as interrupted at the next start."""
         self.serve_forever()
+        api.imports_stop()
         end = time.monotonic() + STOP_TIME
         while self._writes and time.monotonic() < end:
             time.sleep(0.1)
         shopping.FILL_LOCK.acquire(timeout=max(0, end - time.monotonic()))
+        api.imports_wait(max(0, end - time.monotonic()))
 
     def _take(self, address):
         """A connection slot. The sidebar (Supervisor) has its own reserve; any other address at most PER_ADDRESS
