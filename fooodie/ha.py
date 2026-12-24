@@ -123,10 +123,10 @@ def state(entity_id):
         return None
 
 
-def shopping_list_new(entity, items, written=lambda text: None, fill=False):
+def shopping_list_new(entity, items, written=lambda text: None, fill=False, sorting=False):
     """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste. written(text): called for each
     entry of the new list once it is on the list. fill: the meals not on the list yet are put on it (not just sorted);
-    "fresh": only their fresh things held back before."""
+    "fresh": only their fresh things held back before. sorting: items() keeps every text as it is, just in another order."""
     import ingredients
     import shopping
     if entity == EINKAUFSLISTE:
@@ -191,28 +191,33 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     known = _written(entity)
     known = {e["uid"]: known[e["uid"]] if e["uid"] in known else _as_written(e["summary"]) for e in pending}
     own = {e["uid"]: known[e["uid"]] for e in pending if _own_words(known[e["uid"]], e["summary"])}
-    # sorting keeps every text as it is: one with a note goes along to its section, and is still someone's for the next fill
-    noted_by_hand = {e["summary"]: own.pop(e["uid"]) for e in pending if not fill and e["uid"] in own and _notes(e["summary"])}
-    everything, pending = pending, [e for e in pending if e["uid"] not in own]
+    # just sorted: one with a note goes along to its section, and is still someone's for the next fill
+    noted_by_hand = {e["summary"]: own.pop(e["uid"]) for e in pending if sorting and e["uid"] in own and _notes(e["summary"])}
+    everything = pending
     # what an earlier write could not take off or put back is not counted, nor what it added and the list shows only now
     unsure = _unsure(entity)                                                                       # (both Copilot)
     left = _left_over(entity, everything)
     # (an entry still to get its text counts with that one: a new thing put on twice to find out whether the list adds up)
     there = {e["uid"]: e["summary"] for e in everything}
     right = {u: x[1] for u, x in left.items() if x[1] and there.get(u) == x[0]}
-    shown = _shown_late(unsure, [{**e, "summary": right.get(e["uid"], e["summary"])} for e in pending], fill, own) if fill else {}
+    texts_there = [_key(e["summary"]) for e in everything]
+    maybe = [{**e, "summary": right.get(e["uid"], e["summary"])} for e in everything
+             if e["uid"] not in own or texts_there.count(_key(e["summary"])) > 1]        # (the copy of a sort that was cut off)
+    shown = _shown_late(unsure, maybe, fill, own) if fill else {}
     # (what is known to be of the write that was cut off is no one's: not “grown meanwhile” below)
     shown = {u: x for u, x in shown.items() if u not in left or left[u][0] != there[u] or (u in right and not x[1])}
     left |= {u: [there[u], *x[1:]] for u, x in shown.items()}
     gone, texts = _left_there(left, everything, _own_before(entity))
     left = {u: x for u, x in left.items() if u in gone or u in texts}         # (the others are entries like any other)
+    own = {u: x for u, x in own.items() if u not in gone}                     # (of someone's own and its copy, the copy goes)
+    pending = [e for e in everything if e["uid"] not in own]
     with shopping.beside(e["summary"] for e in everything if e["uid"] in own):
         new = items([texts.get(e["uid"], e["summary"]) for e in pending if e["uid"] not in gone])
     # one that turned up after a failed write, and these meals do not bring it: it stays, whoever it is from – as does an
     # amount grown meanwhile that they leave as it was before (review)
     grown = {_key(x[1]): x[0] for u, x in shown.items() if u in texts}
     new["items"] = [grown.get(_key(t), t) for t in new["items"]]
-    products = [_words(t) for t in new["items"]]
+    products = [_words(t) for t in (*new["items"], *(there[u] for u in own if any(_key(there[u]) == _key(there[g]) for g in gone)))]
     new["items"] = [*new["items"], *(x[0] for u, x in shown.items() if u in gone and _words(x[0]) not in products)]
     # the new entries go on first, in shop order, and only once the list shows them all the old ones come off (Copilot,
     # Codex 2): a failure never leaves less on the list than before. An old entry with the same text as a new one goes
@@ -266,10 +271,10 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
         # all is on the list. What the app remembers of it (the meals taken over …) is stored now, as one with what is
         # still to be tidied up: cut off from here on, neither is lost – and refused (disk full), the list is put back
         def noted():
-            with contextlib.suppress(*(() if noting else (sqlite3.Error,))):
-                _store_left(entity, write.to_do(), waiting)
-                _store_written(entity, known_now(), list(own), seen_adding())
-        shopping.taken_over(noted)
+            _store_left(entity, write.to_do(), waiting)
+            _store_written(entity, known_now(), list(own), seen_adding())
+        with contextlib.suppress(*(() if noting else (sqlite3.Error,))):
+            shopping.taken_over(noted)
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
         # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
         with contextlib.suppress(Exception):
@@ -328,7 +333,7 @@ def _left_over(entity, there=()):
     there: the open entries now – with them also the one entry a write was just putting on when it was cut off."""
     kept = _left_kept(entity)
     left = dict(kept.get("entries") or {})
-    own = {*_own_before(entity), *(u for u, x in left.items() if not x[1])}
+    own, going = _own_before(entity), {u for u, x in left.items() if not x[1]}
     for text, adds_up, known, when, _fill, gone in kept.get("writing") or []:
         if not 0 <= time.time() - when < CUT_OFF_TIME:
             continue
@@ -337,7 +342,7 @@ def _left_over(entity, there=()):
             if uid in left and left[uid][0] == now:
                 continue
             if was is None and _reads_same(text, now) and _notes(now) <= _notes(text):
-                entry = _left_entries({uid: now}, known, own.union(gone))[uid]
+                entry = _left_entries({uid: now}, {u: s for u, s in known.items() if u not in going.union(gone)}, own)[uid]
                 if entry[2]:           # one of a product that was not on the list may be someone's by now: only the next
                     left[uid] = entry  # fill goes by it (_unsure)
                 break
@@ -389,7 +394,7 @@ def _shown_late(unsure, pending, fill, own=()):
             if uid in res:
                 continue
             if was is None and _reads_same(text, now) and _notes(now) <= _notes(text):       # (a note: someone's, Copilot)
-                res |= _left_entries({uid: now}, known, {*own, *(u for x in gone for u in x)})
+                res |= _left_entries({uid: now}, {u: s for u, s in known.items() if not any(u in x for x in gone)}, own)
                 break
             if was is not None and adds_up and now != was and _is_sum(was, text, now) and _grew_by(was, text, now):
                 res[uid] = [now, was, False]
@@ -474,8 +479,15 @@ def _as_written(text):
 def _left_entries(entries, others, own):
     """What _left_over keeps for entries (uid -> text) to be taken off; others: those that stay on the list. Someone's own
     entry (see _own_words) is never the other one of the same product (CodeRabbit)."""
-    products = [_words(s) for u, s in others.items() if u not in own]
-    return {u: [s, None, _words(s) in products] for u, s in entries.items()}
+    other = _other_one(others, own)
+    return {u: [s, None, other(s)] for u, s in entries.items()}
+
+
+def _other_one(entries, own):
+    """-> whether one of these entries (uid -> text) is the other one of a text: of the same product. Someone's own entry
+    is it only for the very same text (its copy, sorting was cut off)."""
+    products, exact = [_words(s) for u, s in entries.items() if u not in own], [_key(s) for u, s in entries.items() if u in own]
+    return lambda text: _words(text) in products or _key(text) in exact
 
 
 def _left_there(left, pending, own):
@@ -485,8 +497,8 @@ def _left_there(left, pending, own):
     now = {e["uid"]: e["summary"] for e in pending}
     left = {u: x for u, x in left.items() if now.get(u) == x[0]}
     # (one that goes by itself is there as well: a new thing of a fill that was cut off, and its copy of a sort that was, too)
-    products = [_words(s) for u, s in now.items() if u not in own and (u not in left or left[u][1] or not left[u][2])]
-    return ({u: s for u, (s, back, twin) in left.items() if not back and (not twin or _words(s) in products)},
+    other = _other_one({u: s for u, s in now.items() if u not in left or left[u][1] or not left[u][2]}, own)
+    return ({u: s for u, (s, back, twin) in left.items() if not back and (not twin or other(s))},
             {u: back for u, (_s, back, _twin) in left.items() if back})
 
 
@@ -532,8 +544,8 @@ def _take_off(entity, entries, others, stay, own, limit=None):
     def still(there):
         now = {e["uid"]: e["summary"] for e in there}
         same = {u: s for u, s in entries.items() if now.get(u) == s}
-        products = [_words(s) for u, s in now.items() if u not in same and u not in own]
-        return {u: s for u, s in same.items() if u not in twins or _words(s) in products}
+        other = _other_one({u: s for u, s in now.items() if u not in same}, own)
+        return {u: s for u, s in same.items() if u not in twins or other(s)}
     end, ask = time.monotonic() + (LOOK_TIME if limit is None else limit), True
     while entries and not (there := _open_entries(entity)):
         if time.monotonic() >= end:
@@ -936,7 +948,8 @@ class _Write:
         texts = now if after is None else after
         back = {u: text for u, text in back.items() if texts.get(u) == now[u]}
         off_too = {u: [s, None, False] for u, s in off.items() if u in self.ticked}         # (none is left beside it)
-        return _left_entries(off, self.before, self.own | self.gone) | off_too | {u: [now[u], text, False] for u, text in back.items()}
+        others = {u: s for u, s in self.before.items() if u not in self.gone}
+        return _left_entries(off, others, self.own) | off_too | {u: [now[u], text, False] for u, text in back.items()}
 
 
 def _of_ours(there, names, added):

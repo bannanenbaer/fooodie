@@ -212,7 +212,7 @@ class OwnWords(Writing):
             return [*pending, "Ingwer: 20 g"] if len(seen) == 1 else pending
         for fills in (True, False, True):
             self.assertEqual(sorted(self.write(todo, fill, fill=fills)), ["Brot", "Ingwer (Bio)", "Ingwer: 20 g"])
-        self.assertEqual(seen, [["Brot"], ["Ingwer (Bio)", "Brot", "Ingwer: 20 g"], ["Brot", "Ingwer: 20 g"]])   # (sorted along, not added up)
+        self.assertEqual(seen, [["Brot"], ["Brot", "Ingwer: 20 g"], ["Brot", "Ingwer: 20 g"]])       # not added up
         todo.tick("Ingwer (Bio)")
         self.assertEqual(self.write(todo, fill), ["Brot", "Ingwer: 20 g"])
 
