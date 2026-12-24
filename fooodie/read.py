@@ -20,12 +20,19 @@ import subprocess
 import tempfile
 import typing
 
+import pathlib
+import recipe_text
 import runtime
+from i18n import _
 
 MAX_PAGES = 6
 
 
-def _run(command, timeout=180, max_output=50 * 1024 * 1024):
+class OutputTooLarge(RuntimeError):
+    """A helper program printed more than _run takes."""
+
+
+def _run(command, timeout=180, max_output=2 * 1024 * 1024):
     """Helper program with a time limit and a cap on what it prints (a crafted PDF can make pdfimages -list
     print hundreds of MB – that must not end up in the memory of the server)."""
     import shutil
@@ -62,7 +69,7 @@ def _run(command, timeout=180, max_output=50 * 1024 * 1024):
                 pr.kill()
                 pr.wait()
         if too_much:
-            raise RuntimeError("%s: output too large" % command[0])
+            raise OutputTooLarge("%s: output too large" % command[0])
         if late:
             raise subprocess.TimeoutExpired(command, timeout)
         if code != 0:
@@ -71,12 +78,69 @@ def _run(command, timeout=180, max_output=50 * 1024 * 1024):
         return b"".join(parts)
 
 
-def _prepare(path, target):
-    from PIL import Image, ImageOps
-    in_: Image.Image = Image.open(path)
-    if in_.width * in_.height > 60_000_000:
+FULL_DECODE_PIXELS = 20_000_000    # pictures decoded at full size (not JPEG): 80 MB as RGBA at most
+JPEG_PIXELS = 60_000_000           # JPEG is read already scaled down (draft)
+# What a multi-scan (progressive) JPEG needs whatever draft() asks for: libjpeg keeps the coefficients of the whole
+# picture, two bytes a sample – 40 MP as cameras and sites save it (4:2:0), 20 MP with full colour
+JPEG_COEFFICIENTS = 120_000_000
+JPEG_SCANS = 100                   # real progressive files have about 10; every scan walks the whole picture once more
+JPEG_SEGMENTS = 5_000              # tables, metadata and scans of one file
+# what phones, browsers and recipe sites use. Not TIFF, ICO, ICNS …: what they unpack to is not what their header says
+PICTURE_FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "AVIF", "BMP")
+_JPEG_MARKER = re.compile(rb"\xff([^\x00\xff\xd0-\xd7])", re.S)       # not a stuffed FF 00, a fill byte or a restart marker
+
+
+def jpeg_check(data):
+    """ValueError for a JPEG whose decoding would cost far more than its size says (memory for the coefficients of a
+    multi-scan picture, time for thousands of scans). Walks the markers only, nothing is decoded; other data: nothing."""
+    if not data.startswith(b"\xff\xd8"):
+        return
+    pos, segments, scans, samples, parts, several = 2, 0, 0, 0.0, 0, False
+    while m := _JPEG_MARKER.search(data, pos):
+        code, pos = m.group(1)[0], m.end()
+        segments += 1
+        if segments > JPEG_SEGMENTS:
+            raise ValueError("image too large")
+        if code == 0xD9:                                  # end of the picture: what follows (a phone's video) is not read
+            break
+        if code < 0xC0 or code == 0xD8:                   # these have no length
+            continue
+        body = data[pos + 2:pos + 32]
+        if 0xC0 <= code <= 0xCF and code not in (0xC4, 0xC8, 0xCC) and len(body) == 30:      # the frame: size and colours
+            sampling = [(b >> 4, b & 15) for b in body[7:7 + 3 * min(body[5], 4):3]]
+            most = max([h for h, _v in sampling] + [1]) * max([v for _h, v in sampling] + [1])
+            samples = max(samples, int.from_bytes(body[1:3], "big") * int.from_bytes(body[3:5], "big")
+                          * sum(h * v for h, v in sampling) / most)
+            parts, several = body[5], several or code in (0xC2, 0xC6, 0xCA, 0xCE)
+        elif code == 0xDA:
+            scans += 1
+            several = several or body[:1] < bytes([parts])        # a scan without all colours: more follow
+        if scans > JPEG_SCANS or several and 2 * samples > JPEG_COEFFICIENTS:
+            raise ValueError("image too large")
+        pos += max(2, int.from_bytes(data[pos:pos + 2], "big"))
+
+
+def open_picture(data, most=None, formats=PICTURE_FORMATS):
+    """Open a picture from outside (bytes or a path) – the one way for all of them. Only formats that decode to the size
+    their header states; JPEG up to JPEG_PIXELS, anything else up to `most` (FULL_DECODE_PIXELS), and see jpeg_check.
+    ValueError: too large, OSError: not a picture (of these formats)."""
+    from PIL import Image
+    raw = bytes(data) if isinstance(data, (bytes, bytearray)) else pathlib.Path(data).read_bytes()
+    jpeg_check(raw)
+    try:
+        in_: Image.Image = Image.open(io.BytesIO(raw), formats=formats)
+    except Image.DecompressionBombError:
+        raise ValueError("image too large") from None
+    # MPO: a JPEG with further pictures behind the first one (phones)
+    if in_.width * in_.height > (JPEG_PIXELS if in_.format in ("JPEG", "MPO") else most or FULL_DECODE_PIXELS):
         in_.close()
         raise ValueError("image too large")
+    return in_
+
+
+def _prepare(path, target):
+    from PIL import ImageOps
+    in_ = open_picture(path, 60_000_000)
     in_.draft("L", draft_size(in_, 4000))
     # what is decoded in full: one byte a pixel ("1" and "P" too, and convert("L") stays at one) up to 60 MP, anything
     # else (RGB PNG, CMYK, ...) only up to FULL_DECODE_PIXELS – a 60 MP PNG was half a GB (scan 2026-12-19 F19)
@@ -106,11 +170,19 @@ def ocr_image(path):
         return _run(["tesseract", png, "stdout", "-l", "eng+deu", "--psm", "3"]).decode("utf-8", "replace")
 
 
+def too_much_text(most=recipe_text.TEXT_LIMIT):
+    """The error for a text no recipe has – said, not cut: a part left out could be the one with the allergen."""
+    return RuntimeError(_("This is too much text for one recipe (more than %d characters) – please give only the recipe itself.") % most)
+
+
 def pdf_text(path):
     """-> (text, page_images[]) – page images only for scanned PDFs (for the image model and the recipe picture)."""
     if not ocr_available():
         return _pdf_text_pure(path)
-    text = _run(["pdftotext", "-layout", "-l", str(MAX_PAGES), path, "-"]).decode("utf-8", "replace")
+    try:
+        text = _run(["pdftotext", "-layout", "-l", str(MAX_PAGES), path, "-"]).decode("utf-8", "replace")
+    except OutputTooLarge:
+        raise too_much_text() from None
     if len(text.strip()) >= 120:
         return text, []
     import shutil
@@ -161,7 +233,7 @@ def _pdf_image(path, folder, Image):
     best, area = None, 0
     for b in glob.glob(os.path.join(folder, "b*.png")):
         try:
-            with Image.open(b) as in_:
+            with Image.open(b, formats=("PNG",)) as in_:
                 w, h = in_.size
                 if w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode in ("1",):
                     continue
@@ -170,9 +242,6 @@ def _pdf_image(path, folder, Image):
         except (OSError, Image.DecompressionBombError):
             continue
     return best
-
-
-FULL_DECODE_PIXELS = 20_000_000    # pictures decoded at full size (not JPEG): 80 MB as RGBA at most
 
 
 def draft_size(in_, size, least=0):
@@ -184,13 +253,8 @@ def draft_size(in_, size, least=0):
 
 def jpeg_b64(path, size=1600):
     """Image for the image model: JPEG, max. 1600 px, base64."""
-    from PIL import Image, ImageOps
-    in_: Image.Image = Image.open(path)
-    # JPEG is read already scaled down (draft); PNG/TIFF/GIF are decoded in full, so they may be much smaller (F31)
-    limit = 60_000_000 if in_.format == "JPEG" else FULL_DECODE_PIXELS
-    if in_.width * in_.height > limit:
-        in_.close()
-        raise ValueError("image too large")
+    from PIL import ImageOps
+    in_ = open_picture(path)
     in_.draft("RGB", draft_size(in_, size))
     if in_.width * in_.height > FULL_DECODE_PIXELS:        # draft() makes a JPEG at most 8 times smaller (F16)
         in_.close()
@@ -220,6 +284,9 @@ _PYPDF_LIMITS = {"stream_parsing_work_maximum_count": 500_000, "stream_decoding_
                  "xform_maximum_invocations_per_extraction": 500}
 
 
+PAGE_CODES = 100_000               # character codes shown on one page; a page full of small print has about 10,000
+
+
 def _pypdf_limited(fn):
     """Run fn under _PYPDF_LIMITS (pypdf 7.2+: apply_configuration; an older pypdf keeps its own limits)."""
     @functools.wraps(fn)
@@ -237,7 +304,17 @@ def _pypdf_limited(fn):
 
 
 def _page_text(page):
-    """A page's text; "" for a page past _PYPDF_LIMITS – the other pages are still read (an expected limit: no traceback)."""
+    """A page's text; "" for a page past _PYPDF_LIMITS – the other pages are still read (an expected limit: no traceback).
+    A font may make 256 letters of each character code, which no limit of pypdf counts: the codes are counted before they
+    are turned into text, and a page with more than PAGE_CODES of them is refused (too_much_text)."""
+    shown = 0
+
+    def count(_operator, operands, _cm, _tm):
+        nonlocal shown
+        for x in operands or ():
+            shown += sum(len(y) for y in (x if isinstance(x, list) else [x]) if isinstance(y, (str, bytes)))
+        if shown > PAGE_CODES:
+            raise too_much_text()
     try:
         from pypdf.errors import LimitReachedError
     except ImportError:              # an older pypdf: its own limits, raised as errors of the whole PDF
@@ -245,9 +322,12 @@ def _page_text(page):
     else:
         skip = (LimitReachedError,)
     try:
-        return page.extract_text() or ""
+        text = page.extract_text(visitor_operand_before=count) or ""
     except skip:
         return ""
+    if shown > PAGE_CODES or len(text) > recipe_text.TEXT_LIMIT:      # (pypdf goes on after an error inside a form)
+        raise too_much_text()
+    return text
 
 
 @_pypdf_limited
@@ -271,13 +351,12 @@ def _pdf_text_pure(path):
     return "", images
 
 
-def _xobject_pixels(page, name):
-    """Width × height that an embedded picture's own dictionary states, read without decoding it; None if unknown.
+def _xobject(page, name):
+    """An embedded picture's own dictionary, or None.
     name: "/Im1", or a picture inside a form: ("/Fm1", "/Im1") or "/Fm1/Im1" – followed through each form's resources."""
     if not isinstance(name, (tuple, list)):
         try:                       # the exact name first: “/Photo#2FMain” is one name “/Photo/Main”, not a form path
-            x = page["/Resources"]["/XObject"][name]
-            return int(x["/Width"]) * int(x["/Height"])
+            return page["/Resources"]["/XObject"][name]
         except (KeyError, TypeError, ValueError, AttributeError):
             pass
     parts = list(name) if isinstance(name, (tuple, list)) else ["/" + p for p in str(name).split("/") if p]
@@ -285,9 +364,54 @@ def _xobject_pixels(page, name):
         x = page
         for part in parts:
             x = x["/Resources"]["/XObject"][part]
+        return x
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def _stated_pixels(x):
+    """Width × height that a picture's dictionary states, read without decoding it; None if unknown."""
+    try:
         return int(x["/Width"]) * int(x["/Height"])
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
+
+
+def _forget_unpacked(x):
+    """pypdf keeps what it unpacked (up to 75 MB for a picture, the same for its mask) as long as the PDF is open."""
+    for part in (x, x.get("/SMask")) if x is not None else ():
+        part = part.get_object() if hasattr(part, "get_object") else part
+        if getattr(part, "decoded_self", None) is not None:
+            part.decoded_self = None
+
+
+PDF_PIXEL = 40_000_000             # one picture of a PDF
+PDF_PIXELS = MAX_PAGES * PDF_PIXEL   # all pictures of a PDF together, each counted once: a full-page scan on every page
+
+
+def _pdf_picture_cost(x):
+    """Pixels that decoding an embedded picture costs together with its soft mask, which pypdf decodes along with it;
+    None: not to be decoded (no size stated, too large, a mask with a mask of its own – no real file has a chain of them
+    –, or data that unpacks to more than it says). Only the PDF's own filters are undone for this, no picture is decoded."""
+    cost = 0
+    mask = x.get("/SMask")
+    mask = mask.get_object() if hasattr(mask, "get_object") else mask
+    for part in (x, mask) if mask is not None else (x,):
+        stated = _stated_pixels(part)
+        if stated is None or stated > PDF_PIXEL or part is mask and part.get("/SMask") is not None:
+            return None
+        cost += stated
+    for part in (x, mask):
+        if hasattr(part, "get_data"):
+            raw = part.get_data()
+            if raw[:4] in (b"II*\0", b"MM\0*", b"II+\0", b"MM\0+") and "/CCITTFaxDecode" not in str(part.get("/Filter")):
+                return None                      # a TIFF file as the data: see PICTURE_FORMATS (pypdf wraps fax data itself)
+            try:
+                jpeg_check(raw)
+            except ValueError:
+                return None
+            cost = max(cost, len(raw) // 4)
+    return cost
 
 
 # PDF content streams: what separates one token from the next
@@ -302,7 +426,7 @@ def _inline_pictures(page, stop=None):
     get = getattr(page, "get_contents", None)           # pypdf: the page's content stream, or None without content
     contents = get() if get else None
     count = 0
-    for _ in _INLINE.finditer(contents.get_data() if contents is not None else b""):
+    for _bi in _INLINE.finditer(contents.get_data() if contents is not None else b""):
         count += 1
         if stop is not None and count > stop:
             break
@@ -316,7 +440,11 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
     Pictures are decoded one at a time, and only those whose stated size passes the limit (F7: twenty large pictures
     of a page were decoded at once inside Home Assistant before any size check)."""
     from pypdf import PdfReader
-    res, best, area = [], None, 0
+    res: list[str] = []
+    best, area = None, 0
+    left = PDF_PIXELS
+    # id of a picture -> the picture (kept, so that its id stays its own), its file and pixels (None, 0: not usable)
+    seen: dict[int, tuple[typing.Any, str | None, int]] = {}
     reader = PdfReader(path) if isinstance(path, (str, os.PathLike)) else path
     for n, page in enumerate(reader.pages[:MAX_PAGES]):
         page_best, page_area = None, 0
@@ -334,30 +462,41 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
         if names is None:
             continue
         for i, k in enumerate(names):
-            saved = False
             with runtime.keep_going():           # a broken picture (even its stated size) skips only this picture
-                stated = _xobject_pixels(page, k)
+                x = _xobject(page, k)
                 # a picture inside the page's own content (pypdf names it "~0~") has no /XObject entry: its data is
                 # already part of the page and is checked after opening, as before
-                inline = str(k).startswith("~")
-                if (stated is None and not inline) or (stated or 0) > 40_000_000:
-                    continue                     # no stated size, or too large: never decoded
-                img = images[k]
-                with Image.open(io.BytesIO(img.data)) as in_:
-                    w, h = in_.size
-                    if w * h > 40_000_000 or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
+                if x is None and not str(k).startswith("~"):
+                    continue                     # not stated what it is: never decoded
+                # the same picture again (a background on every page, one picture under many names): decoded once
+                _x, target, pixels = seen.get(id(x), (None, None, None)) if x is not None else (None, None, None)
+                if pixels is None:
+                    seen[id(x)] = (x, None, 0)
+                    cost = _pdf_picture_cost(x) if x is not None else 0
+                    if cost is None or cost > left:
                         continue
-                    target = os.path.join(folder, "p%02d_%02d.png" % (n, i))
-                    out = in_.convert("RGB")
-                    out.thumbnail((4000, 4000))     # at most 16 MP: jpeg_b64 must take it for the image model
-                    out.save(target)
-                    saved = True
-            if not saved:
-                continue
-            if w * h > page_area:
-                page_best, page_area = target, w * h
-            if w * h > area:
-                best, area = target, w * h
-        if page_best:
+                    left -= cost
+                    try:
+                        with Image.open(io.BytesIO(images[k].data), formats=(*PICTURE_FORMATS, "JPEG2000", "TIFF")) as in_:
+                            w, h = in_.size
+                            if w * h > PDF_PIXEL or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
+                                continue
+                            pixels = w * h
+                            if pixels <= (area if best_only else page_area):
+                                del seen[id(x)]      # not needed here, perhaps the largest of a later page
+                                continue
+                            target = os.path.join(folder, "p%02d_%02d.png" % (n, i))
+                            in_.draft("RGB", draft_size(in_, 4000))
+                            out = in_.convert("RGB")
+                            out.thumbnail((4000, 4000))     # at most 16 MP: jpeg_b64 must take it for the image model
+                            out.save(target)
+                    finally:
+                        _forget_unpacked(x)
+                    seen[id(x)] = (x, target, pixels)
+                if pixels > page_area:
+                    page_best, page_area = target, pixels
+                if pixels > area:
+                    best, area = target, pixels
+        if page_best and page_best not in res:
             res.append(page_best)
     return best if best_only else res

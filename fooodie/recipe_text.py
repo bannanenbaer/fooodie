@@ -49,6 +49,8 @@ _DISH_EN = re.compile(r"\brecipe for (?:an?[ \t]+|the[ \t]+)?([A-Za-z][\w' -]{2,
 _NO_DISH = re.compile(r"^(?:Portion|Person|Tag|Woche|Familie|Topf|Pfanne|Abend|Rezept)", re.I)
 PARTS_MAX = 40                   # ingredients in one line; more is no list (each part is looked up)
 TEXT_MAX = 60000                 # characters looked at (a recipe has a few thousand)
+TEXT_LIMIT = 200_000             # characters of a text taken in at all: a whole page with its comments, copied, fits
+DATA_LIMIT = 2_000_000           # the same for recipe data (JSON, with all the ratings of a page)
 _WORDS = {k: re.compile(r"(?<![\w-])(?:" + v + r")(?![\w-])", re.I) for k, v in {
     "de": "und|der|das|mit|ein|eine|den|dem|dann|nicht|lassen|geben|auf|bis|zum|für",
     "en": "and|the|with|then|until|for|into|add|of|over|from|your|it|to|heat",

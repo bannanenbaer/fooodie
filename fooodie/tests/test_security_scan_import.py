@@ -199,18 +199,18 @@ class Pictures(unittest.TestCase):
 
             def get_contents(self):
                 return None
-        self.assertEqual(read._xobject_pixels(Page(), "/Im1"), 50_000_000)
-        self.assertIsNone(read._xobject_pixels(Page(), "/Fm1/Im2"))           # not stated: never decoded
+        self.assertEqual(read._stated_pixels(read._xobject(Page(), "/Im1")), 50_000_000)
+        self.assertIsNone(read._xobject(Page(), "/Fm1/Im2"))           # not stated: never decoded
         form = {"/Resources": {"/XObject": {"/Fm1": {"/Resources": {"/XObject": {"/Im2": {"/Width": 7000, "/Height": 7000}}}}}}}
-        self.assertEqual(read._xobject_pixels(form, ("/Fm1", "/Im2")), 49_000_000)       # a picture inside a form
-        self.assertEqual(read._xobject_pixels(form, "/Fm1/Im2"), 49_000_000)
+        self.assertEqual(read._stated_pixels(read._xobject(form, ("/Fm1", "/Im2"))), 49_000_000)       # a picture inside a form
+        self.assertEqual(read._stated_pixels(read._xobject(form, "/Fm1/Im2")), 49_000_000)
         slash = {"/Resources": {"/XObject": {"/Photo/Main": {"/Width": 800, "/Height": 600}}}}
-        self.assertEqual(read._xobject_pixels(slash, "/Photo/Main"), 480_000)           # one name with a slash (/Photo#2FMain)
+        self.assertEqual(read._stated_pixels(read._xobject(slash, "/Photo/Main")), 480_000)           # one name with a slash (/Photo#2FMain)
         reader = mock.Mock(pages=[Page()])
         with mock.patch.dict("sys.modules", {"pypdf": mock.MagicMock(PdfReader=mock.Mock)}):
             self.assertEqual(read._pdf_images_pure(reader, tempfile.gettempdir(), None), [])    # skipped, never decoded
             # a stated size that cannot be read (pypdf: PdfReadError) skips that picture only, not the whole PDF
-            with mock.patch.object(read, "_xobject_pixels", side_effect=[RuntimeError("broken /Width"), None]) as sized, \
+            with mock.patch.object(read, "_xobject", side_effect=[RuntimeError("broken /Width"), None]) as sized, \
                     mock.patch("sys.stderr"):
                 self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[Page(), Page()]), tempfile.gettempdir(), None), [])
             self.assertEqual(sized.call_count, 2)                                   # the next page was still looked at

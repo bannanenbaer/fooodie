@@ -258,9 +258,9 @@ class NetDeadline(unittest.TestCase):
             with self.subTest(name):
                 sock = mock.Mock()
                 sock.shutdown.side_effect = shutdown
-                net._cut(types.SimpleNamespace(sock=sock))          # an error while cutting is swallowed
+                net._cut(types.SimpleNamespace(cut_sock=sock))          # an error while cutting is swallowed
                 sock.shutdown.assert_called_once_with(net.socket.SHUT_RDWR)
-        net._cut(types.SimpleNamespace(sock=None))           # not connected yet: nothing to do
+        net._cut(types.SimpleNamespace(cut_sock=None))           # not connected yet: nothing to do
 
     def test_deadline_reached_after_the_last_read(self):
         clock = [0.0]
@@ -362,7 +362,7 @@ class ReadHelpers(unittest.TestCase):
             best = read._pdf_images_pure("x.pdf", self.tmp, Image, best_only=True)
         self.assertEqual([os.path.basename(p) for p in res], ["p00_00.png", "p01_00.png"])
         self.assertEqual(os.path.basename(best), "p00_00.png")
-        self.assertTrue(os.path.exists(os.path.join(self.tmp, "p00_01.png")))     # second photo saved, not chosen
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "p00_01.png")))     # the second one is no larger: not decoded
 
 
 # ---------------------------------------------------------------- recipe_print
