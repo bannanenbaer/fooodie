@@ -196,8 +196,9 @@ class Services(unittest.TestCase):
 class Source(unittest.TestCase):
     """F9: a recipe's source is a web address or plain words, never an address that runs a script."""
     BAD = ("javascript:alert(1)", " JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "\x01javascript:alert(1)", "vbscript:x",
-           "data:text/html,<script>", "data:text/html;base64,eA==", "data:,x", "blob:https://x/1", "file:///etc/passwd", "ftp://x/y")
-    GOOD = ("https://example.org/r?a=1", "HTTP://example.org", "Grandma's cookbook", "Kochbuch: Seite 3", "Mum:baking", "Data: my notes")
+           "data:text/html,<script>", "data:text/html;base64,eA==", "data:,x", "blob:https://x/1", "file:///etc/passwd", "filesystem:https://x/1", "view-source:https://x")
+    GOOD = ("https://example.org/r?a=1", "HTTP://example.org", "Grandma's cookbook", "Kochbuch: Seite 3", "Mum:baking", "Data: my notes",
+            "C:/Rezepte/lasagne.pdf", "Buch:/S. 3", "file: green folder", "ftp://nas/recipes")       # plain text in the card
 
     def setUp(self):
         db.reconnect(":memory:")
@@ -479,7 +480,7 @@ class Access(unittest.TestCase):
             mine = api.handle(api.Caller(sidebar_who=P, sidebar_id="a", admin=False), "GET", "/status", {}, {})[1]
         self.assertEqual((code, r["access"]), (200, "none"))
         self.assertNotIn(P, json.dumps(r))
-        self.assertEqual((r["voters"], r["recipes"], r["round"]), ([], 0, {"active": False}))
+        self.assertEqual((r["voters"], r["recipes"], r["round"]), ([], 0, {"active": False, "who": None}))
         self.assertEqual(set(r), set(mine))
         self.assertIn(P, mine["voters"])
         self.assertEqual(mine["recipes"], 1)
@@ -517,9 +518,54 @@ class Voice(unittest.TestCase):
         # F73: the session of the household's speaker
         assist._cook["dev:kitchen"] = self.session(None)
         assist._cook["dev:guest"] = self.session("Guest")
-        self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, "Guest")], ["dev:guest"])
-        self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, P)], ["dev:kitchen"])
-        self.assertEqual(len(assist._voice_sessions(self.rid, None)), 2)
+        self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, "Guest", "Guest")], ["dev:guest"])
+        self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, P, P)], ["dev:kitchen"])
+        self.assertEqual(len(assist._voice_sessions(self.rid, None, None)), 2)
+
+    def say(self, intent, who=None):
+        speaker = ("read", who) if who == "Guest" else ("person", who) if who else ("household", None)
+        return assist.answer({"intent": intent, "device": "kitchen", "language": "en"}, lambda date: {}, speaker=speaker)["answer"]
+
+    def test_the_speaker_keeps_up_with_a_viewers_page(self):
+        # the kitchen speaker cooks, a view-only tablet shows the same recipe: its page leads, the speaker's session follows
+        self.cook("dev:kitchen", None)
+        assist._cook["dev:bath"] = self.session(None)
+        assist._cook["dev:sam"] = self.session(SECOND)
+        assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 0})
+        self.assertIn("Step 2 of 3", self.say("next"))
+        self.assertEqual({k: v["step"] for k, v in assist._cook.items()}, {"dev:kitchen": 1, "dev:bath": 1, "dev:sam": 0, "ui:Guest": 1})
+        assist.ui_cooking("Guest", {"action": "close", "recipe_id": self.rid, "step": 1})
+        self.assertIn("Step 3 of 3", self.say("next"))
+        assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 0})
+        self.assertEqual(assist._cook["dev:kitchen"]["step"], 2)                    # the tablet's own taps move no speaker (F73)
+        self.assertIn("Step 2 of 3", self.say("next"))
+        self.assertIn("Step 3 of 3", self.say("next"))
+        self.assertIn("last step", self.say("next"))                                # all of them are done
+        self.assertEqual(list(assist._cook), ["dev:sam"])
+
+    def test_the_end_said_to_the_speaker_ends_a_viewers_page(self):
+        self.cook("dev:kitchen", None)
+        assist._cook["dev:bath"] = self.session(None)
+        assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 1})
+        self.assertIn("Enjoy", self.say("end"))
+        self.assertEqual(assist._cook, {})
+
+    def test_a_viewers_voice_leaves_the_households_sessions(self):
+        self.cook("dev:kitchen", None)
+        assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 0})
+        for intent in ("next", "end"):
+            self.say(intent, "Guest")
+        self.assertEqual({k: v["step"] for k, v in assist._cook.items()}, {"dev:kitchen": 0})
+
+    def test_a_session_past_its_hours_is_not_woken_up(self):
+        old = time.time() - assist.COOK_APPLIES - 60
+        self.cook("dev:kitchen", None)
+        assist._cook["dev:bath"] = self.session(None, old)
+        assist.ui_cooking(P, {"action": "open", "recipe_id": self.rid, "step": 0})
+        self.say("next")
+        self.assertEqual((assist._cook["dev:bath"]["ts"], assist._cook["dev:bath"]["step"]), (old, 0))
+        assist._cook["ui:" + P]["ts"] = assist._cook["dev:kitchen"]["ts"] = old
+        self.assertIn("Nothing is being cooked", self.say("next"))
 
     def test_one_person_keeps_a_few_sessions_and_never_evicts_the_others(self):
         # F55
@@ -557,6 +603,25 @@ class Voice(unittest.TestCase):
         check("(" * 100 + ")" * 100)
         check("[(" * 60)
         self.assertLess(time.monotonic() - start, 1)
+
+    def test_the_punctuation_of_other_languages_is_taken_off(self):
+        # a stored sentence with it was left out, and with it the whole command
+        plain, check = assist_sentences.plain, assist_sentences.check_sentence
+        for given, wanted in (("ماذا نأكل {day}؟", "ماذا نأكل {day}"), ("{day}、何を食べる？", "{day} 何を食べる"), ("今天吃什么。", "今天吃什么"),
+                              ("आज क्या है।", "आज क्या है"), ("wat eten/koken we {day}", "wat eten koken we {day}")):
+            self.assertIn("syntax", check(given))
+            self.assertEqual(plain(given), wanted)
+            self.assertEqual(check(plain(given)), [], given)
+        for bad in ("cook {dish};now", "cook <rule>", "cook {list:dish}", "。{dish}？"):       # never made valid by it
+            self.assertTrue(check(plain(bad)), bad)
+        for language in assist_sentences.SENTENCES.values():
+            for x in (x for items in language.values() for x in items):
+                self.assertEqual(plain(x), x)
+        with mock.patch.object(assist, "sentences", return_value={"meal": ["ماذا نأكل {day}؟", 7]}):      # stored
+            self.assertEqual(assist.triggers(["ar"]), {"meal": ["ماذا نأكل {day}"]})
+        with mock.patch.object(assist_sentences, "INTENTS", ["meal"]):                              # fresh from the AI
+            self.assertEqual(assist._sentences({"sentences": {"meal": ["ماذا نأكل {day}؟"]}, "days": assist_sentences.DAYS["en"]}),
+                             {"meal": ["ماذا نأكل {day}"]})
 
     def test_the_slots_of_one_template(self):
         # F90: “{dish}” and “{day}” from two templates of an intent do not make a sentence of their own

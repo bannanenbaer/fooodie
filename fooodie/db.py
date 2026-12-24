@@ -395,12 +395,12 @@ def _number(x):
         return None
 
 
-_SCHEME = re.compile(r"(?:javascript|vbscript):|data:(?:[\w.+-]+/|[;,])|(?!https?:)[a-z][a-z0-9+.-]*:/|blob:", re.I)
+_SCHEME = re.compile(r"(?:javascript|vbscript|blob|filesystem|view-source):|file:/|data:(?:[\w.+-]+/|[;,])", re.I)
 
 
 def source_plain(text):
     """The source of a recipe as it may be stored and handed out: a web address or plain words (“Grandma's cookbook”,
-    “Mum: baking book”) – never another kind of address (javascript: …), which would run in the page as a link (F9).
+    “Mum: baking book”, “C:/recipes/lasagne.pdf”) – never an address that runs a script or reads a file as a link (F9).
     Browsers skip control characters and spaces in front and line breaks inside, so they do not count here either."""
     text = str(text or "").strip()[:1000]
     return None if not text or _SCHEME.match(re.sub(r"[\x00-\x20]", "", text)) else text

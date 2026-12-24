@@ -1430,6 +1430,12 @@ def _import_job(jid, j):
     _batch_check(jid)
 
 
+def status_bare(res):
+    """The status for someone without access, or without any key: only what the page and the card need to start – no names,
+    no round, no counts (F30, F15)."""
+    return dict(res, voters=[], round={"active": False, "who": None}, recipes=0, without_source=0, preview=0, timers=0, ai=False)
+
+
 def recipe_short(r):
     short = {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
     return dict(short, source=db.source_plain(short["source"])) if "source" in short else short
@@ -1664,9 +1670,7 @@ def route(c, method, p, q, d, own=None):
                 "timers": len(timers.running()), "ai": ai.configured(),
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
-        if res["access"] == "none":        # only what the page needs to say “No access” – no names, no round, no counts (F30)
-            res.update(voters=[], round={"active": False}, recipes=0, without_source=0, preview=0, timers=0, ai=False)
-        return res
+        return status_bare(res) if res["access"] == "none" else res
     if p == "/plan":
         # own stars only for a verified person (sidebar, API key, confirmed device) – never for a name sent along (F40)
         return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), safe)

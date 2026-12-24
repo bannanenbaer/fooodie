@@ -280,12 +280,15 @@ def _ui_key(who):
     return "ui:" + (str(who) if who else "household")
 
 
-def _voice_sessions(recipe_id, who):
-    """The voice sessions a page or a voice of this person moves along: their own, and those of the household (a speaker
-    that knows nobody) only for someone who may plan – a person who may only view drives nobody else's (F73)."""
-    household = not who or plan.access(who) == "full"
-    return [(key, value) for key, value in _cook.items() if not key.startswith("ui:") and
-            value.get("recipe_id") == recipe_id and (not who or value.get("who") == who or household and not value.get("who"))]
+def _voice_sessions(recipe_id, who, by):
+    """The voice sessions of this recipe that move along with the page or session of “who”: their own, and those of the
+    household (a speaker that knows nobody) if “by” – whoever moves it now – may plan or is the household itself: a person
+    who may only view drives nobody else's (F73). A session past its hours is not woken up."""
+    household = not by or plan.access(by) == "full"
+    now = time.time()
+    return [(key, value) for key, value in _cook.items() if not key.startswith("ui:") and value.get("recipe_id") == recipe_id
+            and now - value["ts"] <= COOK_APPLIES
+            and (not who or value.get("who") == who or household and not value.get("who"))]
 
 
 def ui_cooking(who, data):
@@ -309,7 +312,7 @@ def ui_cooking(who, data):
         if action not in ("open", "step"):
             raise Error(_("Invalid cooking page action."))
         _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who}
-        for _voice_key, voice in _voice_sessions(recipe_id, who):
+        for _voice_key, voice in _voice_sessions(recipe_id, who, who):
             voice.update(step=step_index, ts=time.time())
     return {"ok": True}
 
@@ -366,7 +369,7 @@ def step(device, how, person=None, only_own=False):
                 _cook.pop(device, None)
             if k.get("ui"):
                 _cook.pop(_ui_key(k.get("who")), None)
-            for key, _voice in _voice_sessions(r["id"], k.get("who") or person):
+            for key, _voice in _voice_sessions(r["id"], k.get("who") or person, person):
                 _cook.pop(key, None)
             event = ("end", r["id"], n, k.get("who") or person)
             answer = _("Enjoy your meal!")
@@ -377,16 +380,18 @@ def step(device, how, person=None, only_own=False):
                     _cook.pop(device, None)
                 if k.get("ui"):
                     _cook.pop(_ui_key(k.get("who")), None)
-                for key, _voice in _voice_sessions(r["id"], k.get("who") or person):
+                for key, _voice in _voice_sessions(r["id"], k.get("who") or person, person):
                     _cook.pop(key, None)
                 event = ("step", r["id"], n, k.get("who") or person)
                 answer = _("That was the last step. Enjoy your meal!")
             else:
                 k.update(step=max(0, new), ts=now)
+                if voice is not None:              # the speaker spoken to always keeps up with the page that led
+                    voice.update(step=k["step"], ts=now)
                 linked = _cook.get(_ui_key(k.get("who") or person)) if (k.get("who") or person) else ui
                 if linked and linked.get("recipe_id") == r["id"]:
                     linked.update(step=k["step"], ts=now)
-                for _voice_key, voice_session in _voice_sessions(r["id"], k.get("who") or person):
+                for _voice_key, voice_session in _voice_sessions(r["id"], k.get("who") or person, person):
                     voice_session.update(step=k["step"], ts=now)
                 event = ("step", r["id"], k["step"], k.get("who") or person)
                 answer = _step_sentence(r, k["step"])
@@ -602,7 +607,7 @@ def triggers(codes):
     for a in S.INTENTS:
         commands = []
         for c in codes:
-            for x in sentences(c).get(a) or []:
+            for x in map(S.plain, sentences(c).get(a) or []):      # stored by an older version: not yet plain
                 if x not in commands and not S.check_sentence(x):
                     commands.append(x)
         if commands:
@@ -679,7 +684,7 @@ def _sentences(a):
     given = given if isinstance(given, dict) else {}
     for k in S.INTENTS:
         templates = S.SENTENCES["en"][k]
-        items = [x.strip() for x in given.get(k) or [] if isinstance(x, str)]
+        items = [S.plain(x) for x in given.get(k) or [] if isinstance(x, str)]
         items = [x for x in items if any(not S.check_sentence(x, v) for v in templates)]       # the slots of one template
         if items:
             good[k] = items[:8]

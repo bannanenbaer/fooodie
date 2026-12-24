@@ -151,6 +151,15 @@ CHARACTERS = "[]()|'’-‐–.,?!¿¡·・\u200c\u200d"       # besides letters
 GROUPS_MAX = 12           # [optional] and (a|b) parts of one sentence – Home Assistant tries their combinations
 
 
+# punctuation nobody speaks: Home Assistant takes it off what was said, so in a sentence it would only be in the way
+_UNSPOKEN = re.compile("[،؟؛、，。．！？।॥…/:\"“”„«»「」]+")
+
+
+def plain(sentence):
+    """An AI's sentence without the punctuation of its language – “;”, “<” and the like stay for check_sentence."""
+    return " ".join(_UNSPOKEN.sub(" ", sentence).split()) if isinstance(sentence, str) else sentence
+
+
 def check_sentence(sentence, template=None):
     """Defects of a sentence in the HA format (empty = good): brackets balanced, only known slots (as in the template),
     never two slots directly after each other, nothing else of Home Assistant's template syntax (“;” all orders, <rule>,
