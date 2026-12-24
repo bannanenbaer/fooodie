@@ -143,22 +143,13 @@ class ImportWorker(Base):
             self.run_worker([j1])
         r = db.recipe(old)
         self.assertEqual((r["title"], r["status"], r["mealie_slug"]), ("Dal", "ok", "dal"))
-        # the new picture cannot be saved: the one it had is still there and still shown (review)
+        # the new picture cannot be saved: the one it had is still shown (review; its files: test_review_gemini_api)
         again = self.recipe("Mit Bild", source=url + "3", status="without_source", mealie_slug="y", image=1)
-        folder = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, folder, True)
-        files = [os.path.join(folder, "%d%s.jpg" % (again, x)) for x in ("", "_small")]
-        for path in files:
-            with open(path, "wb") as f:
-                f.write(b"as before")
         with mock.patch("recipe_import.import_recipe", return_value=dict(good, image=b"broken")), \
-                mock.patch("classify.trigger"), mock.patch("filters.trigger"), mock.patch.object(recipe_import, "IMAGES", folder), \
+                mock.patch("classify.trigger"), mock.patch("filters.trigger"), \
                 mock.patch("recipe_import.image_save", side_effect=OSError("share gone")) as tried:
             self.run_worker([self.job(url=url + "3", auto=1)])
         tried.assert_called_once()
-        for path in files:
-            with open(path, "rb") as f:
-                self.assertEqual(f.read(), b"as before")
         self.assertEqual(db.recipe(again)["image"], 1)
         # merged or deleted while it is saved: a recipe of its own, not an error (review)
         gone = self.recipe("Weg", source=url + "4", status="without_source", mealie_slug="z")

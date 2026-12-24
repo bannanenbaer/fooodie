@@ -6,13 +6,16 @@
 import io
 import json
 import os
+import tempfile
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 import db as db
 import mealie
+import recipe_import
 
 os.environ["FOOODIE_IMAGES"] = os.path.join(os.path.dirname(__file__), "_images_mealie")
 
@@ -79,6 +82,11 @@ class Switch(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
         mealie.state.update(running=False, done=False)
+        folder = tempfile.TemporaryDirectory()               # the pictures of the recipes: never into /data
+        self.addCleanup(folder.cleanup)
+        images = mock.patch.object(recipe_import, "IMAGES", folder.name)
+        images.start()
+        self.addCleanup(images.stop)
 
     def _wait(self):
         for _i in range(100):

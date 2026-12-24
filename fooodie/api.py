@@ -1025,18 +1025,41 @@ def _small_step_images_new():
                 os.close(folder)
 
 
+def _steps_in_order(before, now):
+    """The most steps that are still there in the same order -> for each of `now` its number before, or None. Of two equally
+    long ways the one with more whole texts: with "Mix.\\nBake." and "Mix." both, a "Mix." alone is the second one."""
+    def goes(i, j):                      # this one with that one, and what follows
+        return way[i + 1][j + 1][0] + 1, way[i + 1][j + 1][1] + (before[i] == now[j])
+    same = [[now_text in (text, text.split("\n")[0].strip()) for now_text in now] for text in before]
+    way = [[(0, 0)] * (len(now) + 1) for _b in range(len(before) + 1)]           # (steps found, of these with the whole text)
+    for i in reversed(range(len(before))):
+        for j in reversed(range(len(now))):
+            way[i][j] = max(way[i + 1][j], way[i][j + 1], goes(i, j) if same[i][j] else (0, 0))
+    origin: list[int | None] = [None] * len(now)
+    i = j = 0
+    while i < len(before) and j < len(now):
+        if same[i][j] and way[i][j] == goes(i, j):
+            origin[j], i, j = i, i + 1, j + 1
+        elif way[i][j] == way[i + 1][j]:  # (this first: of two equal steps the next one, not the last)
+            i += 1
+        else:
+            j += 1
+    return origin
+
+
 def _step_origins(before, now):
     """The steps of a recipe were edited -> for each of them the number it had before, None: a new one. Told by its text (of
-    a step in several lines the first will do: the card's editor makes steps of its lines), else by its place: reworded
-    between the same neighbours, or in a list of the same length."""
+    a step in several lines the first will do: the card's editor makes steps of its lines) – first those still in order,
+    then the moved ones –, else by its place: reworded between the same neighbours, or in a list of the same length."""
     left: dict[str, list[int]] = {}
     for text in (lambda t: t, lambda t: t.split("\n")[0].strip()):
         for i, t in enumerate(before):
             if i not in left.setdefault(text(t), []):
                 left[text(t)].append(i)
-    origin: list[int | None] = []
-    for t in now:
-        origin.append(next((i for i in left.get(t, []) if i not in origin), None))
+    origin = _steps_in_order(before, now)
+    for n, t in enumerate(now):
+        if origin[n] is None:
+            origin[n] = next((i for i in left.get(t, []) if i not in origin), None)
     start = 0
     while start < len(now):
         end = start
