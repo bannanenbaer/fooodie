@@ -12,6 +12,7 @@ Made in the recipe: an ingredient line that names something an earlier part of t
 Marinade”). It is no shopping: it stays off the shopping list and out of the shopping reminder.
 """
 import datetime as dt
+import functools
 import re
 
 import ingredients
@@ -338,6 +339,7 @@ def _is_liquid(line, m):
                for part in _NEXT_PART.split(rest))
 
 
+@functools.lru_cache(512)               # asked for every bought line by every liquid line of a recipe (F76)
 def _in_liquid(line):
     """Does the line buy a jar or can of something that lies in liquid? Both in one item: “1 Glas Honig, 2 Zwiebeln” is not."""
     return any(_packed(part) and _LIES_IN_LIQUID.search(part) for part in _items(line))
@@ -407,7 +409,8 @@ def _product_word(words):
 
 # a line that starts with a liquid (“Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen”) is that liquid, not its product
 # (qualified: “100 ml aufgefangene Flüssigkeit”, “reserved liquid” – lower-case words only, a noun is a product)
-_LIQUID_FIRST = re.compile(r"^\W*(?:[\d.,/½¼¾]+(?:\s*(?:[-–—]|bis|to)\s*[\d.,/½¼¾]+)?\s*\w*\s+)?"
+# (possessive: dots are \W and part of a number, digits part of a word – else dots and digits can be split in n³ ways, F11)
+_LIQUID_FIRST = re.compile(r"^\W*+(?:[\d.,/½¼¾]++(?:\s*+(?:[-–—]|bis|to)\s*+[\d.,/½¼¾]++)?(?:\s*+\w++\s++|\s++))?"
                            r"(?-i:[a-zäöüß]+(?:e|en|er|es|em|ed)\s+){0,2}(?:flüssigkeit|liquid|wasser|water|saft|juice|sud|lake|brine)\b", re.I)
 
 
@@ -451,13 +454,19 @@ def _packed(line):
 
 
 _LONGEST = 300
-_HEADING_WORD = re.compile(r"([A-Za-zÄÖÜäöüß-]{4,})\W*$")
+_NO_HEADING_LETTER = re.compile(r"[^A-Za-zÄÖÜäöüß-]")
 
 
+@functools.lru_cache(512)               # asked for every line below it
 def _heading_word(heading):
-    """“## Für die Marinade” -> “marinade” (the thing a part of the recipe makes)."""
-    m = _HEADING_WORD.search(str(heading)[len(ingredients.ABOUT):])
-    return m.group(1).lower() if m else None
+    """“## Für die Marinade” -> “marinade” (the thing a part of the recipe makes): its last word, of four letters or more.
+    Taken from the end, not searched for: a row of hyphens cost its length cubed (F8)."""
+    t = heading[len(ingredients.ABOUT):]
+    end = len(t)
+    while end and not (t[end - 1].isalnum() or t[end - 1] == "_"):
+        end -= 1
+    word = _NO_HEADING_LETTER.split(t[:end])[-1].strip("-")
+    return word.lower() if len(word) >= 4 else None
 
 
 def made_here(line, headings=()):
@@ -468,7 +477,7 @@ def made_here(line, headings=()):
     if _MADE.search(t) and _FROM.search(t):
         return True
     for h in headings:
-        w = _heading_word(h)
+        w = _heading_word(str(h))
         if w and re.search(r"\b" + re.escape(w) + r"\b", t) and (_FROM.search(t) or _MADE.search(t)):
             return True
     return False

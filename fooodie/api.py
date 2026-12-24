@@ -1421,6 +1421,11 @@ def _import_job(jid, j):
     _batch_check(jid)
 
 
+def _duplicates():
+    pairs, whole = preferences.duplicate_search()
+    return {"duplicates": pairs} if whole else {"duplicates": pairs, "stopped": True}       # the page says so (F48)
+
+
 def recipe_short(r):
     return {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
 
@@ -1809,8 +1814,8 @@ def route(c, method, p, q, d, own=None):
                         raise plan.Error(str(e)) from e
                     raise
                 recipe_import.pictures_remove(away)
-            return {"ok": True, "duplicates": preferences.duplicates()}
-        return {"duplicates": preferences.duplicates()}
+            return {"ok": True, **_duplicates()}
+        return _duplicates()
     if p == "/mealie":
         # switch from Mealie: admins in the sidebar only (the Mealie address is in the home network)
         configure_check(c)

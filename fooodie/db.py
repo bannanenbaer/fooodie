@@ -12,6 +12,7 @@ import sqlite3
 import threading
 import time
 
+import kept
 import migrate
 import runtime
 
@@ -341,20 +342,32 @@ def step_keep(r):
     return {i for i, v in enumerate(r.get("step_images") or []) if v}
 
 
+# lists and steps without brand names, by the stored text: the plan reads the same recipe for every day (scan 2026-12-23 F36)
+_plain = kept.Kept(8_000_000)
+
+
+def _without_brands(ingredients_, steps):
+    """The stored ingredients and steps (JSON) without brand names, in the recipe's own language."""
+    import brands
+    # as save_recipe keeps them: a line stored longer before (headings fetched later, F8) costs no more when read
+    lines = [str(x)[:300] for x in json.loads(ingredients_ or "[]")][:200]
+    language = brands.language_of(lines)        # unsure: product brands stay (shop names still go)
+    lines = [brands.plain(x, language) for x in lines]
+    keep = brands.kept(lines)
+    return lines, [brands.plain(x, language, prose=True, keep=keep) if isinstance(x, str) else x for x in json.loads(steps or "[]")]
+
+
 def recipe(rid, full=True):
-    import brands                 # brand names out, in the recipe's own language (also recipes saved before 0.9.3.2)
+    import ingredients            # brand names out (also recipes saved before 0.9.3.2)
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:
         for own in ("groups_tried", "picture_order", "picture_removed"):
             r.pop(own, None)
         r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))
-        # as save_recipe keeps them: a line stored longer before (headings fetched later, F8) costs no more when read
-        r["ingredients"] = [str(x)[:300] for x in json.loads(r["ingredients"] or "[]")][:200]
-        r["steps"] = json.loads(r["steps"] or "[]")
-        language = brands.language_of(r["ingredients"])        # unsure: product brands stay (shop names still go)
-        r["ingredients"] = [brands.plain(x, language) if isinstance(x, str) else x for x in r["ingredients"]]
-        keep = brands.kept(r["ingredients"])
-        r["steps"] = [brands.plain(x, language, prose=True, keep=keep) if isinstance(x, str) else x for x in r["steps"]]
+        stored = r["ingredients"], r["steps"]
+        lines, steps = _plain.get((*stored, ingredients.list_language()), sum(len(x or "") for x in stored),
+                                  lambda: _without_brands(*stored))
+        r["ingredients"], r["steps"] = list(lines), list(steps)         # copies: callers change them
         r["step_images"] = json.loads(r["step_images"]) if r.get("step_images") else []
         if not full:
             r.pop("steps")

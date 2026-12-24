@@ -33,19 +33,40 @@ Sources (as of 2026-12-10; tools/allergens_check.py compares them weekly with th
 Crustaceans (no. 2) and molluscs (no. 14) are two groups as in Annex II; the “shellfish” chip means both.
 """
 import copy
-import functools
 import re
 import unicodedata
 
 import allergen_dishes as dishes
+import kept
+
+# characters nobody sees (soft hyphen, zero-width space, joiners, direction marks, variants): “Erd\u00adnüsse” is one word (F35)
+INVISIBLE = re.compile("[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]")
+
+
+def _letters(t):
+    t = unicodedata.normalize("NFKD", INVISIBLE.sub("", str(t or "")).lower())
+    t = t.replace("ß", "ss").replace("œ", "oe").replace("æ", "ae")
+    return re.sub("[\u0300-\u036f]", "", t)
 
 
 def fold(t):
     """Lower case, without accents and punctuation, single spaces – the same in card.js (fooodieFold)."""
-    t = unicodedata.normalize("NFKD", str(t or "").lower())
-    t = t.replace("ß", "ss").replace("œ", "oe").replace("æ", "ae")
-    t = re.sub("[\u0300-\u036f]", "", t)
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", _letters(t)).split())
+
+
+# “Erd- und Walnüsse”, “Kuh- oder Hafermilch”: the first word is one with the end of the last (F61)
+_HANGING = re.compile(r"([a-zäöüß]{2,15})-(?=(?:[\s,/&+]|und\b|oder\b|bzw\b\.?|sowie\b|[a-zäöüß]{2,15}-){1,12}"
+                      r"[a-zäöüß]{1,15}?(nuss|nüss|milch|mehl))", re.IGNORECASE)
+
+
+def _written_out(text):
+    """A text as it is meant, before it is split (the same in card.js, fooodieWritten): without invisible characters, hanging
+    words completed – added, so that nothing the words said before is lost."""
+    t = unicodedata.normalize("NFC", str(text or ""))
+    seen = INVISIBLE.sub("", t)
+    if "\u200b" in t:             # a zero-width space may stand in a word or between two: both are looked at
+        seen += "\n" + INVISIBLE.sub("", t.replace("\u200b", " "))
+    return _HANGING.sub(r"\1- \1\2 ", seen)
 
 
 SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)
@@ -71,7 +92,8 @@ NOT_FOOD = "(?:^ toast (?:lightly|gently|briefly)(?= (?:$|in (?:a|the) |for [0-9
     "size of (?:a|an) (?:walnut|hazelnut|almond|chestnut|peanut|nut|egg)",
     "dough hook|fish out the|(?:ab|heraus|raus)fischen|perch the|(?:some|enough|leave|more|little|make) room|room temperature|toast (?:the|them|it)",
     "(?:and|then) toast (?:lightly|gently|briefly)(?= (?:$|in (?:a|the) |for [0-9]|until ))",
-    "[a-z]*(?:halbier|probier|schwenk)[a-z]*|(?:zer|ein|ab|auf|aus)?reiss(?:en|t)|(?:um)?kreis(?:e[ns]?|formig[a-z]*)?|preis(?:e[ns]?)?"
+    # (the end of the word is looked for first: else a long “schwenkschwenk…1” costs its length squared, F1)
+    "(?=[a-z]* )[a-z]*(?:halbier|probier|schwenk)[a-z]*|(?:zer|ein|ab|auf|aus)?reiss(?:en|t)|(?:um)?kreis(?:e[ns]?|formig[a-z]*)?|preis(?:e[ns]?)?"
     "|zerbrosel[a-z]*|zu schnecken",
     "creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|cremeu(?:x|ses?)|soyeu(?:x|ses?)",
     "wrap (?:the|it|them|each|tightly|loosely|up|(?:in|with) (?:foil|plastic|cling|parchment|paper|a))|(?:plastic|cling|saran) wrap|filo da cucina",
@@ -103,20 +125,39 @@ NOT_FOOD = "(?:^ toast (?:lightly|gently|briefly)(?= (?:$|in (?:a|the) |for [0-9
     "a fond(?= (?:$|(?:et|avec|puis|pour|pendant|epais|amovible) ))",
     "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
 )) + "))(?= )"
-_not_food = re.compile(NOT_FOOD)
+_not_food = re.compile(NOT_FOOD, re.MULTILINE)      # the parts of a text are looked at at once, one per line (_lines)
 POTS = re.compile("töpfen", re.IGNORECASE)      # pots; folded they read like Topfen, the curd cheese (the same in card.js)
 # the food, not the verb (“heat the warm wrap”; the same in card.js)
 _A_WRAP = re.compile(" (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )")
 
 
 # “beurrer les moules”, “beurrer le fond”: the butter stays, the moulds (no mussels) and their bottom go; the same in card.js
-_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?" + _FOR + "?|fonds?(?= (?:$|(?:et|avec|puis) )))(?= )")
+_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?" + _FOR + "?|fonds?(?= (?:$|(?:et|avec|puis) )))(?= )", re.MULTILINE)
+
+_kept = kept.Kept(4_000_000)       # folded lines and steps: every allergen group and every person asks for the same ones
 
 
-@functools.lru_cache(4096)
-def _step_parts(text):
-    """The parts of a step without tools and shapes; kept, as every allergen group and every person asks for the same step."""
-    return tuple(_food(" %s " % fold(POTS.sub(" ", p))) for p in step_parts(text))
+def _lines(parts):
+    """The parts of a text folded, one per line (“ cream \n milk ”): no word or phrase goes from one into the next."""
+    t = re.sub(r"[^a-z0-9\n]+", " ", _letters("\n".join(parts)))
+    return " %s " % re.sub(r" ?\n[ \n]*", " \n ", t).strip()
+
+
+def _line_food(text):
+    """An ingredient line in its parts: at the separators, and once more as a step is split, too – “For the rice: milk” holds no
+    rice milk (F60). Both, so that nothing is lost: “soy - sauce”."""
+    def make():
+        t = _written_out(text)
+        whole = SEPARATORS.split(t)
+        known = set(whole)
+        return _lines(whole + [p for p in step_parts(t) if p not in known])
+    return _kept.get(("line", text), len(text), make)
+
+
+def _step_food(text):
+    """The parts of a step without tools and shapes."""
+    return _kept.get(("step", text), len(text),
+                     lambda: _food(_lines(step_parts(POTS.sub(" ", _written_out(text))))))
 
 
 def _food(text):
@@ -127,11 +168,21 @@ def _food(text):
 _STUFF = re.compile(" (?:aus|voll|hinein|zu|nach)?stopfen(?= )")      # the same in card.js
 
 
+def own_food(text):
+    """A step to look for own words in, written as preferences._norm does, its parts one per line; without tools and shapes."""
+    return _food("\n".join(" %s " % " ".join(z.split()) for z in text.split("\n")))
+
+
 def word_in_step(stem, text, full=""):
     """An allergy in one's own words (stem and text as preferences._norm writes them): inside a word (“Kirschtomaten”), a short
     one at its start or, from four letters on, its end (“Babymais”; “Ente” is not in “Zentrum”, “Rübe” not in “darüber”).
     full: the whole word entered. From five letters on it counts anywhere, too: the stem of “Tomate” has only four."""
-    t, stem, full = _food(" %s " % " ".join(text.split())), " ".join(stem.split()), " ".join(full.split())
+    return word_in_food(stem, own_food(text), full)
+
+
+def word_in_food(stem, t, full=""):
+    """word_in_step for a text own_food() has made ready: once per step, not once per entry (F34)."""
+    stem, full = " ".join(stem.split()), " ".join(full.split())
     if full == "topfen":          # curd cheese: its stem is a pot (“im Kochtopf”), only the whole word counts, not stuffing
         return full in _STUFF.sub(" ", t)
     if len(full) > 4 and full in t:
@@ -190,16 +241,13 @@ class Group:
         return g
 
     def hits(self, text):
-        """Each part of a line on its own (split at + , ; / & | and brackets): folding would join “coconut + milk” to
+        """Each part of a line on its own (split at + , ; / & | and brackets, and as a step): folding would join “coconut + milk” to
         “coconut milk” and the exclusion would hide the milk."""
-        return any(self._part(p) for p in SEPARATORS.split(str(text or "")))
+        return self._found(_line_food(str(text or "")), self._hit)
 
     def in_step(self, text):
         """hits() for a step of the method: running text, where tools and shapes carry the names of food, too."""
-        return any(self._found(p, self._hit_step) for p in _step_parts(str(text or "")))
-
-    def _part(self, text):
-        return self._found(" %s " % fold(text), self._hit)
+        return self._found(_step_food(str(text or "")), self._hit_step)
 
     def _found(self, t, hit):
         if self._skip:

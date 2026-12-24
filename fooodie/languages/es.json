@@ -587,6 +587,7 @@
 "No dish is fixed for this day.": "No hay ningún plato fijado para este día.",
 "No dishes in this period.": "No hay platos en este periodo.",
 "No duplicate recipes found. 👍": "No se encontraron recetas duplicadas. 👍",
+"The search took too long and was stopped – there may be more duplicates.": "La búsqueda tardó demasiado y se detuvo: puede haber más duplicados.",
 "No filters yet.": "Todavía no hay filtros.",
 "No image given.": "No se indicó ninguna imagen.",
 "No ingredients are saved for %s.": "%s no tiene ingredientes guardados.",

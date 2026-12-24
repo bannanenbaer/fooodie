@@ -180,7 +180,7 @@ const FOOODIE_DE = {
 "No barcode detected – get closer, hold it straight, or type the number.": "Kein Strichcode erkannt – näher ran, gerade halten, oder Nummer eintippen.",
 "No dish chosen yet.": "Noch kein Gericht gewählt.",
 "No dishes in this period.": "Keine Gerichte im Zeitraum.",
-"No duplicate recipes found. 👍": "Keine doppelten Rezepte gefunden. 👍",
+"No duplicate recipes found. 👍": "Keine doppelten Rezepte gefunden. 👍", "The search took too long and was stopped – there may be more duplicates.": "Die Suche dauerte zu lange und wurde beendet – es kann weitere Dubletten geben.",
 "No filters yet.": "Noch keine Filter.",
 "No ingredients stored.": "Keine Zutaten hinterlegt.",
 "No keys yet.": "Noch keine Schlüssel.",
@@ -5265,6 +5265,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // does a step name one of my allergies? (as preferences.hits: allergens.Group.in_step, own words as allergens.word_in_step)
   _stepAllergy(step) {
+    const ready = new Map();        // the step for own words, made once and not for every entry
     return (this._vl || []).some((v) => {
       if (v.kind !== "allergy") return false;
       if (v.match) return fooodieAllergenHit(v, step, true);
@@ -5272,10 +5273,16 @@ class AppleFooodieCard extends HTMLElement {
       if (!stem) return false;
       const full = this._myNorm(v.value).trim();
       // as preferences._step_texts: its parts and the whole; other characters as a space, and left out as in _myNorm (“E-120” is “e120” there)
-      return [...fooodieStepParts(step), String(step).normalize("NFC")].some((part) => {
-        const s = part.replace(/t\u00f6pfen/gi, "toepfen");
-        const own = " " + `${this._myNorm(s.replace(/[^\p{L}\p{N}]/gu, " "))} | ${this._myNorm(s)}`.split(" ").filter(Boolean).join(" ") + " ";
-        const food = fooodieStepFood(own), t = v.tools ? food.replace(new RegExp(v.tools, "g"), " ") : food;
+      if (!ready.has(v.tools)) {
+        const tools = v.tools && new RegExp(v.tools, "g");
+        ready.set(v.tools, [...fooodieStepParts(step), String(step).normalize("NFC")].map((part) => {
+          const s = part.replace(/t\u00f6pfen/gi, "toepfen");
+          const own = " " + `${this._myNorm(s.replace(/[^\p{L}\p{N}]/gu, " "))} | ${this._myNorm(s)}`.split(" ").filter(Boolean).join(" ") + " ";
+          const food = fooodieStepFood(own);
+          return tools ? food.replace(tools, " ") : food;
+        }));
+      }
+      return ready.get(v.tools).some((t) => {
         // curd cheese: its stem is a pot, only the whole word counts, not stuffing (allergens._STUFF)
         if (full === "topfen") return t.replace(/ (?:aus|voll|hinein|zu|nach)?stopfen(?= )/g, " ").includes(full);
         if (full.length > 4 && t.includes(full)) return true;
@@ -5284,7 +5291,7 @@ class AppleFooodieCard extends HTMLElement {
       });
     });
   }
-  _myNorm(t) { return (t || "").normalize("NFC").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, "").replace(/ {2,}/g, " ").trim(); }
+  _myNorm(t) { return (t || "").normalize("NFC").toLowerCase().normalize("NFD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[^a-z0-9 ]/g, "").replace(/ {2,}/g, " ").trim(); }
   _myStem(t) { const n = this._myNorm(t); return n.length > 4 ? n.slice(0, Math.max(4, n.length - 2)) : n; }
   // the names the recipes show instead of a brand entered as an own word (brands.products), as whole words
   _myAlso(v) { return (v.also || []).map((x) => this._myNorm(x)); }
@@ -5764,8 +5771,15 @@ const FOOODIE_ALLERGENS = ["nuts", "peanuts", "gluten", "milk", "eggs", "fish", 
 const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.";
 // A common allergen: the server sends its words with the entry (v.match, from allergens.py) – matched exactly like
 // allergens.Group.hits there: folded text, look-alikes (v.match.skip) cut out, words anywhere, "whole" only as a word.
-const fooodieFold = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae")
+const fooodieFold = (t) => String(t || "").replace(FOOODIE_INVISIBLE, "").toLowerCase().normalize("NFKD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae")
   .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const FOOODIE_INVISIBLE = /[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g;      // allergens.INVISIBLE
+// a text as it is meant: without invisible characters, hanging words completed (“Erd- und Walnüsse”) – allergens._written_out
+const fooodieWritten = (text) => {
+  const t = String(text || "").normalize("NFC");
+  return (t.replace(FOOODIE_INVISIBLE, "") + (t.includes("\u200b") ? "\n" + t.replace(/\u200b/g, " ").replace(FOOODIE_INVISIBLE, "") : ""))
+    .replace(/([a-zäöüß]{2,15})-(?=(?:[\s,/&+]|und\b|oder\b|bzw\b\.?|sowie\b|[a-zäöüß]{2,15}-){1,12}[a-zäöüß]{1,15}?(nuss|nüss|milch|mehl))/gi, "$1- $1$2 ");
+};
 // exclusions as in allergens.Group: whole word plus an inflection ending; *word: also at the end of a compound (suffix), *word*: anywhere (inner)
 const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot compile it
   const parts = [];
@@ -5792,10 +5806,13 @@ const fooodieAllergenHit = (v, text, step = false) => {
     const here = (w) => !(m.lines || []).includes(w);
     v._re.step = new RegExp([...m.words.filter(here).map(esc), ...m.whole.filter(here).map((w) => " " + esc(w) + " ")].join("|"));
   }
-  const tools = step && v.match.tools ? new RegExp(v.match.tools, "g") : null;
-  // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”
+  if (step && v.match.tools && !v._re.tools) v._re.tools = new RegExp(v.match.tools, "g");
+  const tools = step ? v._re.tools : null;
+  const line = fooodieWritten(text);
+  // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”; and once
+  // more split as a step (allergens._line_food): “For the rice: milk” holds no rice milk
   // pots in a step (“Töpfen”): folded they would read like Topfen, the curd cheese (allergens.POTS)
-  return (step ? fooodieStepParts(text) : String(text || "").split(/[+,;/&|()[\]\n]/)).some((part) => {
+  return (step ? fooodieStepParts(line) : [...new Set([...line.split(/[+,;/&|()[\]\n]/), ...fooodieStepParts(line)])]).some((part) => {
     let t = " " + fooodieFold(step ? part.replace(/t\u00f6pfen/gi, " ") : part) + " ";
     if (step) t = fooodieStepFood(t);
     if (tools) t = t.replace(tools, " ");
@@ -5878,9 +5895,10 @@ AppleFooodieCard.prototype._f_news = async function () {
 AppleFooodieCard.prototype._f_duplicates = async function () {
   const f = this._window(T("Duplicate recipes"));
   const items = this._el("div", "list"); f.append(items);
-  const render_view = (pairs) => {
+  const render_view = ({ duplicates: pairs, stopped }) => {
     items.replaceChildren();
-    if (!pairs.length) { items.append(this._el("div", "small", T("No duplicate recipes found. 👍"))); return; }
+    if (stopped) items.append(this._el("div", "small", T("The search took too long and was stopped – there may be more duplicates.")));
+    else if (!pairs.length) { items.append(this._el("div", "small", T("No duplicate recipes found. 👍"))); return; }
     for (const p of pairs) {
       const box = this._el("div", "duplicate");
       box.append(this._el("div", "small", p.reason));
@@ -5890,7 +5908,7 @@ AppleFooodieCard.prototype._f_duplicates = async function () {
         z.append(this._imageBox(keep, "mini"), tx, this._button(T("Keep"), async () => {
           if (!confirm(T`Keep “${keep.title}” and merge “${away.title}” into it? Plan, notes and stars move along.`)) return;
           const r = await this._run(() => this._api("duplicates/together", { keep: keep.id, away: away.id }));
-          if (r) { this._rz = null; this._message(T("Merged")); render_view(r.duplicates); }
+          if (r) { this._rz = null; this._message(T("Merged")); render_view(r); }
         }, "button small"));
         box.append(z);
       }
@@ -5898,7 +5916,7 @@ AppleFooodieCard.prototype._f_duplicates = async function () {
     }
   };
   items.append(this._el("div", "small", T("Searching …")));
-  render_view((await this._api("duplicates")).duplicates);
+  render_view(await this._api("duplicates"));
 };
 
 // settings (admins only, sidebar only): everything of the app configuration, by group
