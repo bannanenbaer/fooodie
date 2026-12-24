@@ -44,7 +44,9 @@ await c._swipeCheck(); const during = shown.length;
 c._to(); for (const f of waits.splice(0)) await f();
 await new Promise((ok) => setImmediate(ok));
 c._to(); const again = waits.length;                         // the cards themselves closed: not opened once more
-console.log(JSON.stringify([during, shown, again]));
+c._cookStarting = 1; await c._swipeCheck(); c._to();         // cooking mode is loading: they wait on …
+const loading = waits.length; c._cookStarting = 0; c._swipeLater();
+console.log(JSON.stringify([during, shown, again, loading, waits.length]));
 """
 
 DAYS = r"""
@@ -108,7 +110,7 @@ class Collected(unittest.TestCase):
         self.assertEqual(run(LATER), [["ask", "ask", "gone", "gone"], 0])
 
     def test_the_vote_comes_when_the_window_before_it_is_closed(self):
-        self.assertEqual(run(WAITS), [0, ["swipe"], 0])
+        self.assertEqual(run(WAITS), [0, ["swipe"], 0, 0, 1])
 
     def test_one_yes_per_day(self):
         self.assertEqual(run(DAYS), [[True, "3 dishes rated, 2 of them 👍."], [False, "2 dishes rated, 1 of them 👍."]])

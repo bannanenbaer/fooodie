@@ -4,8 +4,11 @@
 
 """Points still open from older reviews, card side: buttons on the plan of the last visit, allergies and brands, notes, and a
 cooking mode that is replaced."""
+import json
+import unicodedata
 import unittest
 
+import preferences
 from tests.test_card_startup import NODE, run
 
 FRESH = r"""
@@ -20,6 +23,11 @@ for (const [name, after] of Object.entries({ same: ["Dal"], changed: ["Pizza"], 
   globalThis.fetch = async (url) => { sent.push(url.replace("http://app/api/", ""));
     return { ok: true, status: 200, json: async () => ({}), text: async () => "{}", headers: { get: () => "application/json" } }; };
   const tried = [];
+  for (const [path, d] of [["shopping", { only_days: true }], ["shopping/preview", {}]]) {      // these only read
+    const p = c._plan; c._fromSnap = 5;
+    try { await c._api(path, d); tried.push("read"); } catch (e) { tried.push(e.status); }
+    c._plan = p; c._fromSnap = 5; delete c._error;
+  }
   for (const path of ["day/2026-12-24", "remember"]) {
     c._fromSnap = path === "remember" ? 5 : c._fromSnap;
     try { await c._api(path, {}); tried.push("sent"); } catch (e) { tried.push(e.status === 409 ? e.message : "other: " + e.message); }
@@ -33,6 +41,14 @@ MINE = r"""
 const c = card({ _vl: [{ kind: "allergy", value: "Nutella", also: ["Nuss-Nougat-Creme", "hazelnut spread"] }] });
 console.log(JSON.stringify([c._myHits("200 g Nuss-Nougat-Creme"), c._myHits("2 tbsp hazelnut spread"), c._myHits("1 Toast"),
   c._stepAllergy("Mit Nuss-Nougat-Creme bestreichen."), c._stepAllergy("Spread the hazelnut spread."), c._stepAllergy("Toast it.")]));
+"""
+
+# (typed, ingredient line): preferences.hits and the card say the same
+SPELLED = [("Creme - fraiche", "200 g Creme fraiche"), ("Creme fraiche", "200 g Creme - fraiche"), ("Salz & Essig", "Salz Essig Chips"),
+           ("Crème fraîche", unicodedata.normalize("NFD", "200 g Crème fraîche")), ("Creme - fraiche", "200 g Sahne")]
+SPELL = """
+console.log(JSON.stringify(%s.map(([value, line]) => { const c = card({ _vl: [{ kind: "allergy", value }] });
+  return [c._myHits(line) === "allergy", c._stepAllergy(line)]; })));
 """
 
 NOTES = r"""
@@ -64,12 +80,20 @@ console.log(JSON.stringify(out));
 class CollectedReviews(unittest.TestCase):
     def test_the_plan_of_the_last_visit_is_not_acted_on(self):
         r = run(FRESH)
-        self.assertEqual(r["same"], ["sent", "sent"])
-        self.assertEqual(r["changed"], ["The plan has just been updated – please check it and tap again.", "sent"])
-        self.assertEqual(r["away"], ["The plan is still loading – please try again in a moment.", "sent"])
+        self.assertEqual(r["same"], ["read", "read", "sent", "sent"])
+        self.assertEqual(r["changed"], ["read", "read", "The plan has just been updated – please check it and tap again.", "sent"])
+        self.assertEqual(r["away"], [409, 409, "The plan is still loading – please try again in a moment.", "sent"])
 
     def test_a_brand_entered_as_an_allergy_is_marked_under_its_plain_names(self):
         self.assertEqual(run(MINE), ["allergy", "allergy", None, True, True, False])
+
+    def test_a_word_spelled_another_way_is_marked_as_the_server_counts_it(self):
+        def server(value, **recipe):
+            entries = [("Anna", "allergy", m) for m in preferences._matchers(value)]
+            return bool(preferences.hits(recipe, entries)["allergy"])
+        want = [[server(v, ingredients=[line]), server(v, steps=[line])] for v, line in SPELLED]
+        self.assertEqual(want, [[True, True]] * 4 + [[False, False]])
+        self.assertEqual(run(SPELL % json.dumps(SPELLED)), want)
 
     def test_notes_of_others_and_of_steps_not_shown(self):
         mine, admin = run(NOTES)

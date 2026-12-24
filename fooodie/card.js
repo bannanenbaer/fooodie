@@ -546,7 +546,7 @@ Object.assign(FOOODIE_DE, {"Integration: links are read as the site delivers the
 Object.assign(FOOODIE_DE, {"Switch from Mealie": "Umstieg von Mealie", "Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged.": "Übernimmt alle Rezepte aus Mealie (Zutaten, Schritte, Portionen, Bild, Quelle). Nochmal ausführen überspringt, was schon da ist; Mealie selbst bleibt unverändert.", "Mealie address, e.g. http://mealie.local:9000": "Mealie-Adresse, z. B. http://mealie.local:9000", "API token from Mealie (profile → API tokens)": "API-Schlüssel aus Mealie (Profil → API-Tokens)", "Copy recipes from Mealie": "Rezepte aus Mealie übernehmen", "{0} ({1} of {2})": "{0} ({1} von {2})", " · {0} errors": " · {0} Fehler", "Mealie address for pictures (optional) – the Mealie integration in HA is used": "Mealie-Adresse für die Bilder (optional) – die Mealie-Integration in HA wird benutzt"});
 Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•••••• hinterlegt – zum Ersetzen neu eintippen", "•••••• typed, not saved yet": "•••••• eingetippt, noch nicht gespeichert", "•••••• typed, not saved yet – fill in the rest": "•••••• eingetippt, noch nicht gespeichert – bitte den Rest ausfüllen", "not set": "nicht gesetzt", "– not used –": "– nicht benutzen –", "– no AI set up in Home Assistant –": "– keine KI in Home Assistant eingerichtet –", "– keep everything here –": "– alles hier behalten –", "– no network storage in Home Assistant yet –": "– noch kein Netzwerkspeicher in Home Assistant –", "– choose –": "– auswählen –", "e.g. gemma3:4b (list appears once Ollama is reachable)": "z. B. gemma3:4b (Liste erscheint, sobald Ollama erreichbar ist)", "No phones found – install the Home Assistant companion app on the phones.": "Keine Handys gefunden – auf den Handys die Home-Assistant-App installieren.", "– nobody –": "– niemand –"});
 Object.assign(FOOODIE_DE, {"The plan is still loading – please try again in a moment.": "Der Plan lädt noch – bitte versuch es gleich noch einmal.", "The plan has just been updated – please check it and tap again.": "Der Plan wurde gerade aktualisiert – bitte schau kurz nach und tippe noch einmal."});
-Object.assign(FOOODIE_DE, {"Offload storage: {0} – set, but not reachable right now": "Speicher auslagern: {0} – eingestellt, aber gerade nicht erreichbar", "Remembered: {0}": "Gemerkt: {0}", "Several dishes for one day: only your last 👍 of that day counts.": "Mehrere Gerichte für einen Tag: Nur dein letztes 👍 für diesen Tag zählt."});
+Object.assign(FOOODIE_DE, {"Offload storage: {0} – set, but not reachable right now": "Speicher auslagern: {0} – eingestellt, aber gerade nicht erreichbar", "Remembered: {0}": "Gemerkt: {0}", "Added to stock: {0}": "Eingebucht: {0}", "Several dishes for one day: only your last 👍 of that day counts.": "Mehrere Gerichte für einen Tag: Nur dein letztes 👍 für diesen Tag zählt."});
 Object.assign(FOOODIE_DE, {"Offload storage: not set up": "Speicher auslagern: nicht eingerichtet", ", offloaded {0} MB": ", ausgelagert {0} MB", "Offload storage: {0}": "Speicher ausgelagert: {0}"});
 Object.assign(FOOODIE_DE, {"Ingredients": "Zutaten", "One ingredient per field, e.g. “500 g potatoes”. Enter adds the next ingredient. Subheading: “## For the sauce”. Pasting several lines works too – they are split into fields.": "Eine Zutat pro Feld, z. B. „500 g Kartoffeln“. Enter fügt die nächste Zutat hinzu. Zwischenüberschrift: „## Für die Soße“. Mehrere Zeilen einfügen geht auch – sie werden auf Felder verteilt.", "e.g. 500 g potatoes": "z. B. 500 g Kartoffeln", "Remove ingredient": "Zutat entfernen", "＋ Ingredient": "＋ Zutat", "Method": "Zubereitung", "Each step on its own line – press Enter for the next step.": "Jeder Schritt in eine eigene Zeile – mit Enter kommt der nächste Schritt."});
 Object.assign(FOOODIE_DE, {"Earlier period": "Früherer Zeitraum", "Earlier": "Früher", "Later period": "Späterer Zeitraum", "Later": "Später", "Paste a recipe link": "Link zum Rezept einfügen", "Separate several links with spaces, or use ▾ for one per line": "Mehrere Links mit Leerzeichen trennen oder mit ▾ untereinander"});
@@ -1307,7 +1307,8 @@ class AppleFooodieCard extends HTMLElement {
 
   // what the last visit left on screen is not acted on: a date or a number may belong to another dish by now. The fresh
   // plan first – and if it looks different, the person looks again before anything is changed
-  async _freshFirst() {
+  // (reads: only asks, changes nothing – it just goes on with the fresh plan)
+  async _freshFirst(reads) {
     const now = () => JSON.stringify([this._plan && this._plan.days, this._pantry && this._pantry.pantry]), shown = now(), end = Date.now() + 20000;
     while (this._fromSnap && this._h && Date.now() < end) {
       if (this._loading) { await new Promise((ok) => setTimeout(ok, 100)); continue; }
@@ -1315,12 +1316,12 @@ class AppleFooodieCard extends HTMLElement {
       if (this._error) break;
     }
     const why = this._fromSnap || !this._plan ? T("The plan is still loading – please try again in a moment.")
-      : now() !== shown ? T("The plan has just been updated – please check it and tap again.") : "";
+      : now() !== shown && !reads ? T("The plan has just been updated – please check it and tap again.") : "";
     if (why) throw Object.assign(new Error(why), { status: 409 });
   }
   async _api(path, data, again = false) {
     const post = data !== undefined;
-    if (post && this._fromSnap && /^(?:cooked|course|day|plan|stock|suggestion|vote|shopping)(?:\/|$)/.test(path)) await this._freshFirst();
+    if (post && this._fromSnap && /^(?:cooked|course|day|plan|stock|suggestion|vote|shopping)(?:\/|$)/.test(path)) await this._freshFirst(!!data.only_days || path === "shopping/preview");
     if (this._int) {
       const url = "fooodie/" + path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE;
       try {
@@ -1653,7 +1654,7 @@ class AppleFooodieCard extends HTMLElement {
     // opened from the shopping reminder (“?fooodie=missing”): what is still missing, to mark “I still have it”
     if (!this.shadowRoot.querySelector(".level").children.length && fooodieTakeParam("missing")) { this._show("missing"); return; }
     // a dialog or the cooking mode is open – do not interfere; once it is closed the cards come (_to)
-    const busy = () => (this._swipeWaits = !!this.shadowRoot.querySelector(".level").children.length);
+    const busy = () => (this._swipeWaits = this._levelOpen());
     if (busy()) return;
     let r; try { r = await this._api(`poll?who=${encodeURIComponent(this._who)}`); } catch (e) { return; }
     if (this._swipeOpen || busy()) return;               // something else was opened in the meantime (what is new, the welcome)
@@ -3331,6 +3332,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     if (gone !== this._cookGone) return;   // the card was taken away while the recipe loaded
     if (rz && (rz.steps || []).length) this._cooking_mode(rz, date, from); else if (rz) this._message(T("This recipe has no steps."));
+    this._swipeLater();                    // no cooking mode came of it: what waited for it goes on
   }
 
   // cooking mode ends – also one still loading its recipe: its answer coming later opens nothing (the card is gone for
@@ -3369,7 +3371,7 @@ class AppleFooodieCard extends HTMLElement {
     this._cookStarting = run;
     try { r = await this._api(`recipe/${r0.id}`); this._rcache[r.id] = r; } catch (x) { /* take what is there */ }
     if (this._cookStarting === run) this._cookStarting = 0;
-    if (run !== this._cookRun) return;
+    if (run !== this._cookRun) { this._swipeLater(); return; }        // (closed meanwhile)
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
     const back = from;                               // the cooking button: focus goes back there afterwards
@@ -3411,6 +3413,7 @@ class AppleFooodieCard extends HTMLElement {
         x.style.display = d;
       });
       if (keys && back && back.isConnected && back.getClientRects().length) back.focus({ preventScroll: true });
+      this._swipeLater();
     };
     this._cookCleanup = end_date;
     const closed = this._cookOpened(r.id);
@@ -3969,7 +3972,7 @@ class AppleFooodieCard extends HTMLElement {
       const r = await this._run(() => this._api("stock", { ean: p.ean, brand: p.brand, name: name.value.trim(), ingredient: ingredient.value.trim(), amount: Number(amount.value),
         unit: unit.value, count: Number(count.value), expiry: expiry.value || null }));
       if (!r) return;
-      this._message(`Eingebucht: ${name.value || r.ingredient}` + (r.struck ? T` – ticked off the shopping list (“${r.struck}”)` : ""));
+      this._message(T`Added to stock: ${name.value || r.ingredient}` + (r.struck ? T` – ticked off the shopping list (“${r.struck}”)` : ""));
       if (next) this._show("scan", { mode: "rein" }); else this._to();
     }, "button wide blue"));
   }
@@ -4067,7 +4070,12 @@ class AppleFooodieCard extends HTMLElement {
     // keyboard and screen reader: back to the button that opened the dialog, if it is still there
     const from = this._opener; this._opener = null;
     if (inside && from && from.isConnected) from.focus({ preventScroll: true });
-    if (this._swipeWaits) { this._swipeWaits = false; setTimeout(() => { if (this.isConnected) this._swipeCheck(); }, 400); }   // (_show closes, too: then it waits on)
+    this._swipeLater();
+  }
+  // the cards that waited for a dialog or the cooking mode to close (_show closes, too: then they wait on)
+  _swipeLater() {
+    if (!this._swipeWaits || this._levelOpen()) return;
+    this._swipeWaits = false; setTimeout(() => { if (this.isConnected) this._swipeCheck(); }, 400);
   }
   // a dialog for keyboard and screen reader: named by its title, Escape closes it, Tab stays inside
   _dialogRole(f, title, close) {
@@ -4884,7 +4892,7 @@ class AppleFooodieCard extends HTMLElement {
     const ingredientsRead = () => [...zliste.querySelectorAll("input")].map((i) => i.value.trim()).filter(Boolean);
     target.append(this._el("h4", null, T("Method")));
     target.append(this._el("div", "small editor-help", T("Each step on its own line – press Enter for the next step.")));
-    const sch = this._el("textarea", "input editor"); sch.value = (r.steps || []).join("\n");
+    const sch = this._el("textarea", "input editor"); sch.value = (r.steps || []).join("\n"); const stepsBefore = sch.value;
     if (newCreate) sch.placeholder = T("Peel and dice the potatoes.\nSauté the onion in oil …"); sch.rows = Math.min(16, Math.max(6, (r.steps || []).length * 2));
     target.append(sch);
     const z = this._el("div", "row bottom");
@@ -4893,7 +4901,9 @@ class AppleFooodieCard extends HTMLElement {
       undo.inert = true;                         // from here on the list is on its way: no undo in between
       const lines = (t) => t.value.split("\n").map((x) => x.trim()).filter(Boolean);
       const data = { title: title.value.trim(), servings: servings.value, minutes: minutes.value,
-        source: source.value.trim(), steps: lines(sch) };
+        source: source.value.trim() };
+      // steps, too: only when changed (the lines of one step would become steps of their own, away from its picture)
+      if (newCreate || sch.value !== stepsBefore) data.steps = lines(sch);
       // only a list that was changed: subheadings may have been fetched since, and a list that is sent counts as written by hand
       const list = ingredientsRead();
       if (newCreate || JSON.stringify(list) !== JSON.stringify(stored)) data.ingredients = list;
@@ -5262,7 +5272,7 @@ class AppleFooodieCard extends HTMLElement {
       });
     });
   }
-  _myNorm(t) { return (t || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, ""); }
+  _myNorm(t) { return (t || "").normalize("NFC").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, "").replace(/ {2,}/g, " ").trim(); }
   _myStem(t) { const n = this._myNorm(t); return n.length > 4 ? n.slice(0, Math.max(4, n.length - 2)) : n; }
   // the names the recipes show instead of a brand entered as an own word (brands.products), as whole words
   _myAlso(v) { return (v.also || []).map((x) => this._myNorm(x)); }
@@ -6445,7 +6455,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
     .some((x) => x.id === a.id && x.kind === a.kind && (key ? x.key === key : x.key) && origin(x.url) === origin(a.url));
   // a key the server holds is not kept here: the field says “stored” instead of dots one would type on to
   const settle = (a) => {
-    if (!a.key || a.refused || typing(a, "key") || !done(a) || !took("through", a, a.key)) return;
+    if (!a.key || a.refused || typing(a, "key") || !done(a) || !took("through", a, a.key) || !took("sent", a, a.key)) return;   // (sent: a newer save may be on its way)
     a.key = ""; a.is_set = true; a.keyAt = "";
     if (a.sent) a.sent = { ...a.sent, key: "", is_set: true };
   };

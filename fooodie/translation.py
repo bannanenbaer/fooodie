@@ -372,6 +372,7 @@ def _run(code, texts, question, retry=False, anew=False):
         packages = [(pending[i:i + PACKAGE], retry) for i in range(0, len(pending), PACKAGE)]
         n = 0
         fresh: set[str] = set()
+        asked: set[str] = set()
         if anew and not retry:
             _state[code]["renewed"] = 0           # the progress shown: the old texts are all still there
         while packages:
@@ -387,6 +388,7 @@ def _run(code, texts, question, retry=False, anew=False):
                           "placeholders or emoji missing, far too long) – translate them carefully.\n" if again else "",
                           json.dumps(package, ensure_ascii=False, indent=0)))
             answer, _source = ask(prompt, package)
+            asked.update(package)
             bad = []
             if isinstance(answer, dict):
                 for en in package:
@@ -402,8 +404,9 @@ def _run(code, texts, question, retry=False, anew=False):
             _state[code]["done_packages"] = n
             if "renewed" in _state[code]:
                 _state[code]["renewed"] = len(fresh)
-                # broken off once more before those were through: they stay the first ones
-                behind = [t for t in pending if t not in fresh]
+                # broken off once more before those were through: they stay the first ones (one asked for that got no
+                # usable answer is through as well: it would hold up the others for good)
+                behind = [t for t in pending if t not in asked]
                 _write(_path(code, ".left"), dict.fromkeys([t for t in behind if t in left] or behind, ""))
         rest = [t for t in pending if t not in fresh] if anew else []       # no usable answer for them: no success
         kept = sum(1 for t in rest if d.get(t))

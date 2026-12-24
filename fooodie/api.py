@@ -1011,22 +1011,53 @@ def _small_step_images_new():
                 os.close(folder)
 
 
-def _step_images_follow(rid, before, now, versions):
-    """The steps of a recipe were edited: each step picture goes along with its step (they are kept by the step's number).
-    A step reworded in a list of the same length keeps its picture; the picture of a step that is gone goes.
-    before, now: the steps; versions: recipes.step_images as before. -> the new list (inside recipe_import.PICTURES)."""
+def _step_origins(before, now):
+    """The steps of a recipe were edited -> for each of them the number it had before, None: a new one. Told by its text (of
+    a step in several lines the first will do: the card's editor makes steps of its lines), else by its place: reworded
+    between the same neighbours, or in a list of the same length."""
     left: dict[str, list[int]] = {}
-    for i, text in enumerate(before):
-        left.setdefault(text, []).append(i)
-    origin = [left[t].pop(0) if left.get(t) else None for t in now]
+    for text in (lambda t: t, lambda t: t.split("\n")[0].strip()):
+        for i, t in enumerate(before):
+            if i not in left.setdefault(text(t), []):
+                left[text(t)].append(i)
+    origin: list[int | None] = []
+    for t in now:
+        origin.append(next((i for i in left.get(t, []) if i not in origin), None))
+    start = 0
+    while start < len(now):
+        end = start
+        while end < len(now) and origin[end] is None:
+            end += 1
+        first = (origin[start - 1] or 0) + 1 if start else 0
+        last = origin[end] if end < len(now) else len(before)
+        between = [i for i in range(first, last or 0) if i not in origin]
+        if len(between) == end - start:
+            origin[start:end] = between
+        start = end + 1
     if len(before) == len(now):
-        taken = set(origin)
-        origin = [i if o is None and i not in taken else o for i, o in enumerate(origin)]
-    has = [o if o is not None and o < len(versions) and versions[o] else None for o in origin]
+        origin = [i if o is None and i not in origin else o for i, o in enumerate(origin)]
+    return origin
+
+
+def _step_images_follow(rid, before, now, versions):
+    """Each step picture goes along with its step (they are kept by the step's number); the picture of a step that is gone
+    goes. versions: recipes.step_images as before. -> (the new list, the files to write, the same files as they are now), each
+    file with its bytes as stored. Unavailable while the share is away: a picture not to be read now is not gone. Inside
+    recipe_import.PICTURES, and before the database is written: nobody waits for the share."""
+    has = [o if o is not None and o < len(versions) and versions[o] else None for o in _step_origins(before, now)]
     if all(o is None or o == i for i, o in enumerate(has)):            # none moved
-        return [versions[o] if o is not None else None for o in has]
-    pictures = [_picture(_image_path(rid, False, o)) if o is not None else None for o in has]
-    return recipe_import.step_images_save(rid, pictures)
+        return [versions[o] if o is not None else None for o in has], [], []
+    name = ("%d_s%%d.jpg" % rid).__mod__
+    try:
+        data = {i: recipe_import.picture_data(name(i)) for i, v in enumerate(versions) if v}
+        if None in data.values() and recipe_import.nas_empty():
+            raise OSError("the picture folder on the NAS is empty")          # (the place of a share that is away)
+    except OSError as e:
+        raise plan.Unavailable(_("The step pictures cannot be read right now (%s) – nothing was changed, please try again later.") % e) from e
+    moved = [(i, data[o]) for i, o in enumerate(has) if o is not None and data[o]]
+    v = max(int(time.time()) % 100000, 1 + max(x or 0 for x in versions))        # a new address, also within one second
+    follows = [v if any(i == at for at, _d in moved) else None for i in range(len(now))]
+    return follows, [(name(i), d) for i, d in moved], [(name(i), data[i]) for i, _d in moved if data.get(i)]
 
 
 def _imports_busy():
@@ -1133,6 +1164,7 @@ def groups_catch_up():
     db.run("""UPDATE recipes SET groups_checked=NULL WHERE groups_checked IN (1, 2) AND ingredients NOT LIKE ?""",
            '%"' + ingredients.ABOUT + '%')
     seen: dict[str, float] = {}
+    refused: dict[str, set[str]] = {}         # site -> its pages that wanted no automatic visit, since one was read
     time.sleep(120)
     while True:
         done = False
@@ -1161,8 +1193,13 @@ def groups_catch_up():
             with runtime.keep_going() as outcome:
                 try:
                     new = recipe_import.groups_by_page(r["source"], plain)
-                except recipe_import.Locked:         # the site wants no automatic visits: not asked again
-                    asked_in_vain, failed, locked = True, -HEADINGS_TRIES, True
+                    refused.pop(r["site"], None)
+                except recipe_import.Locked:         # the page wants no automatic visits: not asked again
+                    asked_in_vain, failed = True, -HEADINGS_TRIES
+                    # (one page alone may be behind a paywall, or came too soon after another; the second speaks for the site)
+                    pages = refused.setdefault(r["site"], set())
+                    pages.add(r["source"])
+                    locked = len(pages) > 1
                 except (RuntimeError, OSError, ValueError, http.client.HTTPException):    # not there right now
                     asked_in_vain = True
             seen[r["site"]] = time.monotonic()       # the pause begins when the page is done
@@ -1170,7 +1207,7 @@ def groups_catch_up():
                 # for every recipe of this page: it is not asked for once more for the next one (saved by hand: its mark stays)
                 db.run("""UPDATE recipes SET groups_checked=?, groups_tried=? WHERE source=? AND (groups_checked IS NULL OR groups_checked<=1)""",
                        failed if failed > -HEADINGS_TRIES else 3, time.time(), r["source"])
-                if locked:                       # nor for any other page of a site that wants no such visits
+                if locked:                       # nor any other page of a site that wants no such visits
                     for other in db.rows("SELECT id, source FROM recipes WHERE (groups_checked IS NULL OR groups_checked<=1) AND source LIKE 'http%'"):
                         if classify.site_of(other["source"]) == r["site"]:
                             db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", other["id"])
@@ -1885,7 +1922,7 @@ def route(c, method, p, q, d, own=None):
             # correct a recipe afterwards – the status (e.g. preview) stays as it is
             if "title" in d and not str(d["title"]).strip():
                 raise plan.Error(_('The title must not be empty.'))
-            shown, shown_steps = list(r["ingredients"]), list(r["steps"])
+            shown = list(r["ingredients"])
             for k in ("title", "source"):
                 if k in d:
                     r[k] = (str(d[k] or "").strip() or None) if k == "source" else str(d[k]).strip()
@@ -1899,23 +1936,35 @@ def route(c, method, p, q, d, own=None):
                 if k in d:
                     r[k] = [str(x).strip() for x in (d[k] or []) if str(x).strip()]
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
-            with recipe_import.PICTURES, db.transaction():   # as one: an undo in between would take the headings just written away
-                stored = db.one("SELECT ingredients, steps, step_images FROM recipes WHERE id=?", rid) or {}
-                for k in ("ingredients", "steps"):
-                    if k not in d:               # not edited: as stored, not as shown (without its brand names)
-                        r[k] = json.loads(stored.get(k) or "[]")
-                db.save_recipe(r, rid)
-                images = json.loads(stored.get("step_images") or "[]")
-                if any(images):
-                    now = json.loads(db.one("SELECT steps FROM recipes WHERE id=?", rid)["steps"])
-                    db.run("UPDATE recipes SET step_images=? WHERE id=?",
-                           json.dumps(_step_images_follow(rid, shown_steps if "steps" in d else now, now, images)), rid)
-                if "ingredients" in d:             # written by hand: headings are never fetched for it (again)
-                    db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", rid)
-                saved = db.recipe(rid)
-                if saved["ingredients"] != shown:  # lines or headings of their own: an undo would take those away
-                    db.run("UPDATE recipes SET ingredients_before=NULL WHERE id=?", rid)
-                    saved["headings_undo"] = False
+            with recipe_import.PICTURES:
+                before = db.recipe(rid) or r       # (read again: edited by someone else meanwhile, its pictures moved)
+                images = before.get("step_images") or []
+                versions, files, old_files = images, [], []
+                if "steps" in d and any(images):
+                    versions, files, old_files = _step_images_follow(
+                        rid, before["steps"], db.text_list(r["steps"], 150, ingredients.STEP_MAX), images)
+                try:
+                    if files:
+                        recipe_import.store_together(files)
+                    with db.transaction():     # as one: an undo in between would take the headings just written away
+                        stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
+                        for k in ("ingredients", "steps"):
+                            if k not in d:       # not edited: as stored, not as shown (without its brand names)
+                                r[k] = json.loads(stored.get(k) or "[]")
+                        db.save_recipe(r, rid)
+                        if versions != images:
+                            db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(versions), rid)
+                        if "ingredients" in d:   # written by hand: headings are never fetched for it (again)
+                            db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", rid)
+                        saved = db.recipe(rid)
+                        if saved["ingredients"] != shown:  # lines or headings of their own: an undo would take those away
+                            db.run("UPDATE recipes SET ingredients_before=NULL WHERE id=?", rid)
+                            saved["headings_undo"] = False
+                except BaseException:            # not saved, whatever it was: the pictures as before, too
+                    if old_files:
+                        with runtime.keep_going():
+                            recipe_import.store_together(old_files)
+                    raise
             try:
                 return _recipe_shown(saved, safe)
             except sqlite3.Error:            # saved already: the plain recipe, not an error that invites a second save

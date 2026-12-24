@@ -213,6 +213,10 @@ l = list(comp()); l.key("typed"); l = list(sent); l.url("http://b.example/v1"); 
 const saved = { through: {}, sent: {} };
 l = list(stored.slice(0, 1), saved); l.key("sk-new"); saved.through.p = saved.sent.p = JSON.parse(JSON.stringify(sent));
 l.tap("＋ Add provider"); out.settled = [l.keyValue(), l.keyHint()];
+// … but a newer save without it is on its way: the server does not hold this key for long, it stays here
+const newer = { through: {}, sent: {} };
+l = list(stored.slice(0, 1), newer); l.key("sk-new"); newer.through.p = JSON.parse(JSON.stringify(sent));
+newer.sent.p = newer.through.p.map((x) => ({ ...x, key: "" })); l.tap("＋ Add provider"); out.onItsWay = l.keyValue();
 const way = { through: {}, sent: {} };
 l = list([{ id: "n", kind: "openai", model: "m", is_set: false }], way); l.key("sk-1"); way.sent.p = JSON.parse(JSON.stringify(sent));
 l.key(""); l.tap("＋ Add provider"); out.emptiedOnTheWay = l.keyHint();
@@ -235,6 +239,7 @@ class ProviderList(unittest.TestCase):
         self.assertEqual(r["server"], [["compatible|http://b.example/v1||false"], "API key (if needed)"])
         self.assertEqual(r["typed"], ["compatible|http://b.example/v1|typed|true"])
         self.assertEqual(r["typedBefore"], ["compatible|http://b.example/v1||false"])
+        self.assertEqual(r["onItsWay"], "sk-new")
         self.assertEqual(r["settled"], ["", "•••••• stored – type to replace"])
         self.assertEqual(r["emptiedOnTheWay"], "•••••• stored – type to replace")
 

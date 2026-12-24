@@ -90,6 +90,12 @@ class EverythingAgain(test_translation_more.Base):
         self.assertEqual(self.again(), (["c", "a", "b"], None))                   # … c still comes first, then all the others
         self.assertEqual(self.again(), (["a", "b", "c"], None))                   # all through: from the first text again
 
+    def test_a_text_that_never_passes_holds_up_no_other(self):
+        for _i in range(2):
+            self.assertEqual(self.again(("x", "a", "b"), x="")[0][:3], ["x", "a", "b"])
+        self.assertEqual(self.again(("x", "a", "b", "c"), x="", b=None)[0], ["x", "a", "b"])
+        self.assertEqual(self.again(("x", "a", "b", "c"), x="", a=None)[0], ["b", "c", "x", "a"])
+
     def test_kept_and_missing_texts_are_told_apart(self):
         self.write("fr.json", {"a": "vieux"})
         for texts, answers, words in ((("a", "b"), {"a": "", "b": ""}, ["1 Texte haben ihre alte", " · ", "1 Texte fehlen noch"]),

@@ -10,8 +10,10 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import tempfile
 import time
+import unicodedata
 import unittest
 import urllib.error
 from unittest import mock
@@ -55,6 +57,17 @@ class BrandAllergy(unittest.TestCase):
                 entries = [("Anna", "allergy", m) for m in preferences._matchers("Nutella")]
                 self.assertEqual(bool(preferences.hits({"ingredients": [line], "steps": [step]}, entries)["allergy"]), hit)
         self.assertEqual(len(preferences._matchers("Milch")), 1)
+        for typed in ("Maggi", "maggi-Würze", "Maggi® Würze"):               # the table knows brand and product together
+            with self.subTest(typed=typed):
+                self.assertIn("Flüssigwürze", brands.products(typed))
+        self.assertEqual([brands.products(x) for x in ("", "-", "Mag", "Würze")], [[]] * 4)
+
+    def test_spelled_another_way_in_an_ingredient_line(self):
+        for typed, line in (("Creme - fraiche", "200 g Creme fraiche"), ("rote  Bete", "2 rote Bete"),
+                            ("Nutella", unicodedata.normalize("NFD", "2 c. à s. de pâte à tartiner"))):
+            with self.subTest(typed=typed):
+                entries = [("Anna", "allergy", m) for m in preferences._matchers(typed)]
+                self.assertEqual(preferences.hits({"ingredients": [line], "steps": []}, entries)["allergy"], {"Anna"})
 
     def test_the_card_gets_the_names_and_an_unknown_kind_is_shown(self):
         preferences.enter(A, "allergy", "Nutella")
@@ -92,6 +105,53 @@ class StepPictures(Base):
         self.assertEqual(self.edit(steps=["Zwei.", "Drei anders."]), [False, True])                     # one is gone
         self.assertEqual(self.colour(1), "blue")
 
+    def test_where_a_step_comes_from(self):
+        for before, now, origin in (
+                ("ABC", ["N", "A", "b", "C"], [None, 0, 1, 2]),                  # one added, another reworded
+                ("ABC", ["C", "A", "b"], [2, 0, 1]), ("ABC", ["b", "A", "C"], [None, 0, 2]), ("AB", ["B", "A"], [1, 0]),
+                (["A\nmore", "B"], ["A", "more", "B"], [0, None, 1]), ("AA", ["A", "A", "A"], [0, 1, None]),
+                ("ABCD", ["A", "x", "D"], [0, None, 3]), ("A", [], []), ("", ["A"], [None])):
+            with self.subTest(before=before, now=now):
+                self.assertEqual(api._step_origins(list(before), now), origin)
+
+    def test_not_to_be_read_now_is_not_gone(self):
+        before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)
+        with mock.patch.object(recipe_import, "picture_data", side_effect=OSError("away")):
+            status, _answer = api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Neu.", "Eins."]})
+        self.assertEqual((status, db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)), (503, before))
+
+    def test_a_missing_picture_beside_an_empty_share(self):
+        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
+        for empty, answer in ((True, 503), (False, 200)):                    # an empty share is perhaps away; else it is gone
+            with self.subTest(empty=empty), mock.patch.object(recipe_import, "nas_empty", return_value=empty):
+                self.assertEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {},
+                                            {"steps": ["Neu.", "Eins.", "Zwei.", "Drei."]})[0], answer)
+        self.assertEqual(self.edit(title="x"), [False, False, False, True])
+        share = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, share, True)
+        with mock.patch.object(recipe_import, "nas_images", return_value=share):
+            self.assertTrue(recipe_import.nas_empty())
+            with open(os.path.join(share, "1.jpg"), "wb"):
+                self.assertFalse(recipe_import.nas_empty())
+
+    def test_moved_within_one_second_it_has_a_new_address(self):
+        before = json.loads(db.one("SELECT step_images FROM recipes WHERE id=?", self.rid)["step_images"])
+        with mock.patch.object(api.time, "time", return_value=float(before[0])):
+            self.edit(steps=["Drei.", "Zwei.", "Eins."])
+        self.assertEqual(json.loads(db.one("SELECT step_images FROM recipes WHERE id=?", self.rid)["step_images"]),
+                         [before[0] + 1, None, before[0] + 1])
+
+    def test_a_save_that_fails_puts_the_pictures_back(self):
+        full = sqlite3.OperationalError("database or disk is full")
+        for steps in (["Drei.", "Zwei.", "Eins."], ["Eins.", "Zwei.", "Drei."]):
+            with self.subTest(steps=steps), mock.patch.object(db, "save_recipe", side_effect=full):
+                self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": steps})[0], 500)
+            self.assertEqual((self.colour(0), self.colour(2)), ("red", "blue"))
+        # refused for another reason: a number no database takes
+        self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Drei.", "Zwei.", "Eins."],
+                                                                                       "servings": 10 ** 30})[0], 400)
+        self.assertEqual((self.colour(0), self.colour(2)), ("red", "blue"))
+
     def test_brand_names_stay_stored_when_something_else_is_edited(self):
         db.run("UPDATE recipes SET ingredients=? WHERE id=?", json.dumps(["2 EL Nutella"]), self.rid)
         self.edit(title="Neu")
@@ -112,10 +172,13 @@ class StepPictures(Base):
         for name in (old, os.path.join(self.images, "8.jpg.12.0123abcd.tmp"), os.path.join(self.images, "mine.tmp")):
             with open(name, "wb") as f:
                 f.write(b"x")
-        for name in (old, os.path.join(self.images, "mine.tmp")):
+        kept = old + ".old"                              # could not be put back: perhaps the only copy
+        with open(kept, "wb") as f:
+            f.write(b"x")
+        for name in (old, kept, os.path.join(self.images, "mine.tmp")):
             os.utime(name, (time.time() - 90000,) * 2)
         self.assertEqual(recipe_import.left_overs_away(self.images), 1)
-        self.assertFalse(os.path.exists(old))
+        self.assertEqual((os.path.exists(old), os.path.exists(kept)), (False, True))
         self.assertEqual(len([x for x in os.listdir(self.images) if x.endswith(".tmp")]), 2)
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": self.tmp}), mock.patch.object(server, "_pictures_to_nas"), \
                 mock.patch.object(server, "_backup"), mock.patch.object(recipe_import, "left_overs_away") as away, \
@@ -125,15 +188,26 @@ class StepPictures(Base):
 
     def test_a_site_that_wants_no_visits_is_left_alone_for_all_its_recipes(self):
         four = ["200 g Mehl", "1 Ei", "100 ml Milch", "1 Prise Salz"]
-        for name in ("a", "b"):
+        for name in ("a", "b", "c"):
             self.recipe(name, source="https://www.example.org/" + name, ingredients=four)
-        self.recipe("c", source="https://other.example/c", ingredients=four)
+        self.recipe("d", source="https://other.example/d", ingredients=four)
         db.run("DELETE FROM recipes WHERE id=?", self.rid)
-        with mock.patch("time.sleep", side_effect=[None, SystemExit]), mock.patch.object(api, "_imports_busy", return_value=False), \
-                mock.patch("recipe_import.groups_by_page", side_effect=recipe_import.Locked("no")):
+        clock, marks = [1000.0], []
+
+        def slept(s):
+            clock[0] += s
+            marks.append([r["groups_checked"] for r in db.rows("SELECT groups_checked FROM recipes ORDER BY id")])
+            if len(marks) > 20:
+                raise SystemExit
+
+        def page(url, _lines):
+            raise recipe_import.Locked("no") if "example.org" in url else RuntimeError("away")
+        with mock.patch("time.sleep", side_effect=slept), mock.patch("time.monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(api, "_imports_busy", return_value=False), mock.patch("recipe_import.groups_by_page", side_effect=page):
             self.assertRaises(SystemExit, api.groups_catch_up)
-        self.assertEqual([r["groups_checked"] for r in db.rows("SELECT groups_checked FROM recipes ORDER BY id")][:2], [3, 3])
-        self.assertNotEqual(db.one("SELECT groups_checked FROM recipes WHERE title='c'")["groups_checked"], 3)
+        self.assertIn([3, None, None], [m[:3] for m in marks])         # one page alone: perhaps only that one costs money
+        self.assertNotIn([3, 3, None], [m[:3] for m in marks])         # the second speaks for the site
+        self.assertEqual((marks[-1][:3], marks[-1][3]), ([3, 3, 3], -1))
 
 
 class Votes(unittest.TestCase):
@@ -252,6 +326,7 @@ class Volume(unittest.TestCase):
     def test_turned_by_hand_meanwhile_it_stays(self):
         self.assertEqual(self.heard(0.2, 0.6, 0.6), [0.6, 0.2])
         self.assertEqual(self.heard(0.2, 0.6, 0.4), [0.6])
+        self.assertEqual(self.heard(0.2, 0.2, 0.7), [0.6, 0.2])              # … and rounds: ours, not theirs
         self.assertEqual(self.heard(0.2, 0.2, 0.2), [0.6, 0.2])              # a speaker that reports late
 
 

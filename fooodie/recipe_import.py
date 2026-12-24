@@ -220,7 +220,8 @@ def write_safely(path, data, mode=0o644, folder=None):
             os.close(folder)
 
 
-_LEFT_OVER = re.compile(r"\d+(?:_small|_s\d+)?\.jpg\.\d+\.[0-9a-f]{8}\.tmp(?:\..*)?")
+# (never “….tmp.old”: the picture from before that could not be put back, perhaps the only copy – see write_together)
+_LEFT_OVER = re.compile(r"\d+(?:_small|_s\d+)?\.jpg\.\d+\.[0-9a-f]{8}\.tmp(?:\..*)?(?<!\.tmp\.old)")
 
 
 def left_overs_away(target, older=24 * 3600):
@@ -392,10 +393,16 @@ def _jpeg(in_, **kw):
 
 
 def _store(name, data):
-    _store_together([(name, data)])
+    store_together([(name, data)])
 
 
-def _store_together(files):
+def nas_empty():
+    """Is a NAS set whose picture folder holds nothing at all? A share that is not mounted leaves such a folder."""
+    d = nas_images()
+    return bool(d) and os.path.isdir(d) and not os.listdir(d)
+
+
+def store_together(files):
     """Store these picture files (name, bytes), all or none."""
     target = write_folder()
     with PICTURES:
@@ -1007,7 +1014,7 @@ def _step_images_load(ctx, urls, referer, until=None):
 
 def step_images_save(rid, images):
     """List (bytes|None) per step -> files <rid>_s<i>.jpg; returns a list with the picture version or None (for the DB)."""
-    v = int(time.time()) % 100000
+    v = int(time.time()) % 100000 or 1               # (0 would be no picture)
     res: list[int | None] = []
     for i, data in enumerate(images or []):
         if not data:
@@ -1643,7 +1650,7 @@ def image_save(rid, data):
         large = in_.copy()
         large.thumbnail((1200, 1200))
         # together: when a write fails, the recipe's own picture is still there with its small copy (Copilot)
-        _store_together([("%d_small.jpg" % rid, _jpeg(ImageOps.fit(in_, (480, 360)), quality=78)),
+        store_together([("%d_small.jpg" % rid, _jpeg(ImageOps.fit(in_, (480, 360)), quality=78)),
                          ("%d.jpg" % rid, _jpeg(large, quality=85))])
 
 
