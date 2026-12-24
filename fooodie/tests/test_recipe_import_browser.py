@@ -526,7 +526,9 @@ class SeparateProcess(Base):
 
         class Out(io.StringIO):
             def read(self, *a):
-                stderr_done.wait(5)            # like the real process: the progress lines come before the result
+                # like the real process: the progress lines come before the result
+                if not stderr_done.wait(5):
+                    raise AssertionError("the progress lines were not read")
                 return super().read(*a)
         p.stdout = Out(stdout)
         p.stderr = errors()
