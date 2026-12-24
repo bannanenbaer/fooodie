@@ -4357,6 +4357,7 @@ class AppleFooodieCard extends HTMLElement {
       const asks = sure.asks(b.dataset.timer); b.textContent = T(asks ? "Stop?" : "Stop"); b.classList.toggle("red", asks);
     });
     const sure = this._twoTaps(paintStops);
+    sure.held(go);                       // the focus goes there once a timer is stopped: a key still held starts no new one
     const line = (t) => {
       const rest = Math.max(0, Math.round(t.rest - (Date.now() - listAt) / 1000));
       const more = t.every && t.times && rest > 0 ? " · " + T`${t.times} more` : "";
@@ -7334,6 +7335,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
 .c-timers { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:flex-end; min-width:0; } .c-timers:empty { display:none; }
+@media (max-width: 520px) { .cook:not(.rotated) .c-bottom { flex-wrap:wrap; } .cook:not(.rotated) .c-timers { order:-1; flex:0 0 100%; } }
 .c-bottom .c-chip { max-width:100%; white-space:normal; overflow-wrap:anywhere; padding:8px 12px; font-size:15px; font-variant-numeric:tabular-nums; background-color: rgba(255,159,10,.22); border-color: rgba(255,159,10,.5); }
 .c-bottom .c-chip.red { background-color: rgba(255,69,58,.35); border-color: rgba(255,69,58,.7); }
 .c-bottom .c-chip.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }

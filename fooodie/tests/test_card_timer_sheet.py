@@ -188,6 +188,16 @@ console.log(JSON.stringify(out));
         self.assertEqual(r["held"], 1)                                  # only the repeats of a key held down
         self.assertEqual(r["stopped"], [[3], False])
 
+    def test_a_key_held_down_in_the_sheet_starts_none(self):
+        r = go("""
+const { k } = cooking(), c = timers({ _api: async () => ({ timers: [], people: [] }) });
+await c._f_timers({ within: k });
+let held = 0; k.querySelector(".blue").on.keydown({ key: "Enter", repeat: true, preventDefault() { held++; } });
+clearInterval(c._timerDialogTick);
+console.log(held);
+""")
+        self.assertEqual(r, 1)
+
     def test_and_in_the_timer_sheet(self):
         r = go(self.CLOCK + r"""
 const { k } = cooking(); const stopped = [], seen = [];
