@@ -1,0 +1,403 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The shopping list read back and computed again: one product stays one entry, meals not computed again keep their share."""
+import datetime as dt
+import unittest
+from unittest import mock
+
+import ai
+import api
+import db as db
+import i18n
+import ingredients
+import pantry
+import plan
+import preferences
+import prep
+import settings
+import shopping
+from tests.test_bought import B, Base, recipe
+
+TODAY = dt.date(2026, 12, 21)
+
+
+def day(n):
+    return (TODAY + dt.timedelta(days=n)).isoformat()
+
+
+def fill(*lines):
+    """The lines as the list writes them."""
+    return [e["text"] for e in ingredients.summarize([x for z in lines for x in ingredients.split(z)])]
+
+
+def names(line):
+    return [x["name"] for x in ingredients.split(line)]
+
+
+class ReadBack(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(i18n.apply, None)
+
+    def test_every_product_of_the_catalogue_adds_up_and_stays_itself(self):
+        # “2 leche de coco” was “2 leches” (milk) at the next fill, “2 mozzarelle” became “2 mozzarelli”, and
+        # “1 Apfel” stood beside “2 Äpfel”
+        for language in ingredients.CATALOG_LANGUAGES:
+            i18n.apply(language)
+            words = [w for key, e in ingredients.K.items() for w in dict.fromkeys([key, *e["w"]])
+                     if (ingredients.entry_language(e) == language or language in (e.get("spr") or {}))
+                     and (language, w) != ("de", "eieren") and " para " not in w]      # Dutch; cut at “para” (“for”)
+            self.assertGreater(len(words), 70)
+            for w in words:
+                with self.subTest(language=language, word=w):
+                    one, two = fill("1 " + w), fill("2 " + w)
+                    self.assertEqual((names(one[0]), names(two[0])), (names("1 " + w), names("1 " + w)))
+                    self.assertEqual(len(fill(*one, *two)), 1)
+                    twice = fill(*two)
+                    self.assertEqual(fill(*twice), twice)
+
+    def test_some_of_them_in_words(self):
+        for language, lines, text in (("de", ("1 Apfel", "2 Äpfel"), "3 Äpfel"), ("de", ("1 Karotte", "2 Karotten"), "3 Karotten"),
+                                      ("de", ("1 Dose Tomate", "1 Dose Tomaten"), "2 Dosen Tomate"), ("de", ("2 Gläser Pesto",), "2 Gläser Pesto"),
+                                      ("en", ("1 bread", "2 loaves"), "3 loaves"), ("en", ("2 stock cubes",), "2 stock cubes"),
+                                      ("en", ("2 cloves", "3 cloves, crushed"), "Cloves"), ("en", ("2 pomegranate",), "2 pomegranates"),
+                                      ("es", ("2 leche de coco",), "2 leche de coco"), ("it", ("1 banana", "2 banane"), "3 banane"),
+                                      ("fr", ("1 oignon rouge", "2 oignons rouges"), "3 oignons rouges")):
+            with self.subTest(lines):
+                i18n.apply(language)
+                self.assertEqual(fill(*lines), [text])
+                self.assertEqual(fill(text), [text])
+
+    def test_other_products_with_the_plural_in_their_name_stay(self):
+        # independent review: “chou” must not swallow the Brussels sprouts, nor English the German chillies
+        for language, line, name in (("de", "2 Chilischoten", "chilischote"), ("de", "2 Kürbisse", "kürbis"), ("fr", "2 choux", "chou"),
+                                     ("fr", "500 g choux de Bruxelles", "choux de bruxelles"), ("fr", "2 choux-raves", "choux-raves"),
+                                     ("it", "300 g cavoli di Bruxelles", "cavoli di bruxelles"), ("nl", "2 rode kolen", "rode kolen"),
+                                     ("es", "4 panes de pita", "pita")):
+            with self.subTest(line):
+                i18n.apply(language)
+                self.assertEqual(names(line), [name])
+        i18n.apply("de")
+        self.assertEqual(fill("1 Chilischote", "2 Chilischoten"), ["3 Chilischoten"])
+
+    def test_a_loaf_of_something_else_is_no_bread(self):
+        i18n.apply("en")
+        for line, text in (("1 meat loaf", "1 meat loaf"), ("2 meat loaves", "2 meat loaves"), ("1 ham loaf", "1 ham loaf")):
+            with self.subTest(line):
+                self.assertEqual(fill(line), [text])
+                self.assertEqual(fill(text), [text])
+                self.assertEqual(ingredients.section(names(line)[0]), ingredients.MEAT)
+        self.assertEqual(fill("1 meat loaf", "2 meatloaves", "1 meat-loaf"), ["4 meat loaves"])
+        for line in ("1 loaf", "1 crusty loaf", "1 loaf of sourdough bread", "2 loaves of bread"):
+            with self.subTest(line):
+                self.assertEqual(names(line), ["bread"])
+
+
+class OneForm(Base):
+    def test_stored_names_follow_once(self):
+        pantry.setup()
+        db.run("INSERT INTO pantry VALUES ('äpfel',1,0), ('kürbisse',1,0), ('loaves',NULL,2), ('bread',0,1), ('salz',1,0)")
+        db.run("INSERT INTO stock (ingredient, amount) VALUES ('äpfel',3), ('banane',1)")
+        db.run("INSERT INTO min_stock VALUES ('äpfel',2,'stk'), ('apfel',5,'stk')")
+        db.run("INSERT INTO fresh_later VALUES (?,1,'loaves','Toast',0,'en')", day(5))
+        for _x in range(2):                                                   # the next start changes nothing more
+            pantry.setup()
+            self.assertEqual({r["name"]: (r["staple"], r["used_up"]) for r in db.rows("SELECT * FROM pantry")},
+                             {"apfel": (1, 0), "kürbis": (1, 0), "bread": (0, 2), "salz": (1, 0)})
+            self.assertEqual([r["ingredient"] for r in db.rows("SELECT * FROM stock")], ["apfel", "banane"])
+            self.assertEqual([(r["ingredient"], r["amount"]) for r in db.rows("SELECT * FROM min_stock")], [("apfel", 5)])
+            self.assertEqual([r["name"] for r in db.rows("SELECT * FROM fresh_later")], ["bread"])
+
+
+class OfTwoPurchases(Base):
+    def test_the_one_that_covers_more_days_stays(self):
+        pantry.setup()
+        early, late = "2026-12-27", "2027-01-03"
+        for old, now, left in (((3, late), (2, early), (3, late)), ((3, early), (2, late), (2, late)), ((None, late), (2, late), (None, late)),
+                               ((3, late), (None, late), (None, late)), ((3, late), (2, late), (2, late)), ((3, late), None, (3, late))):
+            with self.subTest(old=old, now=now):
+                db.run("DELETE FROM bought")
+                for name, row in (("äpfel", old), ("apfel", now)):
+                    if row:
+                        db.run("INSERT INTO bought (name, amount, unit, day, until) VALUES (?,?,'',?,?)", name, row[0], "2026-12-21", row[1])
+                pantry._one_form()
+                self.assertEqual([(r["name"], r["amount"], r["until"]) for r in db.rows("SELECT * FROM bought")], [("apfel", *left)])
+
+
+class Rebuild(Base):
+    def setUp(self):
+        super().setUp()
+        for p in (mock.patch.object(plan, "today", return_value=TODAY),
+                  mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI"))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.stew = recipe("Eintopf", ["1 kg Kartoffeln", "200 g Speck"])
+        self.gratin = recipe("Gratin", ["2 kg Kartoffeln", "200 g Käse"])
+        plan.suggest(day(2), self.stew, B)
+        plan.suggest(day(9), self.gratin, B)
+
+    def shopped(self):
+        return [(r["date"], r["recipe_id"]) for r in db.rows("SELECT * FROM shopped ORDER BY date, recipe_id")]
+
+    def test_a_meal_after_the_period_keeps_its_share(self):
+        first = shopping.compute([], start=day(0), days=14)["items"]
+        self.assertIn("Kartoffeln: 3 kg", first)
+        again = shopping.new_compute([*first, "Kaffee"], start=day(0), days=7, classify=["kartoffel", "speck"])
+        self.assertEqual(sorted(again["items"]), sorted([*first, "Kaffee"]))
+        self.assertEqual(again["descriptions"]["Kartoffeln: 3 kg"], "für Eintopf · Gratin")
+        self.assertEqual(self.shopped(), [(day(2), self.stew), (day(9), self.gratin)])
+
+    def test_a_partial_choice_leaves_the_other_meals(self):
+        first = shopping.compute([], start=day(0), days=14)["items"]
+        for choice in ([day(2)], ["%s|%d" % (day(2), self.stew)]):
+            again = shopping.new_compute(first, start=day(0), days=14, days_choice=choice)
+            self.assertEqual(sorted(again["items"]), sorted(first))
+            self.assertEqual(self.shopped(), [(day(2), self.stew), (day(9), self.gratin)])
+
+    def test_a_replaced_dish_goes_and_the_new_one_comes(self):
+        # independent review: the row of the dish that was on that day before is in no choice
+        first = shopping.compute([], start=day(0), days=3)["items"]
+        new = recipe("Pfanne", ["300 g Tofu"])
+        db.run("UPDATE suggestions SET recipe_id=? WHERE date=?", new, day(2))
+        items = shopping.new_compute([*first, "Kaffee"], start=day(0), days=7, days_choice=["%s|%d" % (day(2), new)])["items"]
+        self.assertEqual(sorted(items), ["Kaffee", "Tofu: 300 g"])
+        self.assertEqual(self.shopped(), [(day(2), new)])
+
+    def test_what_was_unticked_is_not_put_back(self):
+        # independent review: the entry held one meal's amount only – the other's was unticked when the list was made
+        for one, two, once, both in (("200 ml Sahne", "400 ml Sahne", "1 Becher Sahne (je 200 ml)", "3 Becher Sahne (je 200 ml)"),
+                                     ("5 Kartoffeln", "2 kg Kartoffeln", "Kartoffeln: 500 g", "Kartoffeln: 2,5 kg"),
+                                     ("160 g Zwiebeln", "5 Zwiebeln", "2 Zwiebeln", "7 Zwiebeln"), ("Salz", "1 Prise Salz", "Salz", "Salz")):
+            with self.subTest(one):
+                db.run("DELETE FROM suggestions")
+                db.run("DELETE FROM shopped")
+                plan.suggest(day(1), recipe("Eins " + one, [one]), B)
+                plan.suggest(day(6), recipe("Zwei " + two, [two]), B)
+                first = shopping.compute([], start=day(0), days=7)["items"]
+                self.assertEqual(first, [both])
+                self.assertEqual(shopping.new_compute(first, start=day(0), days=7, days_choice=[day(1)])["items"], [both])
+                self.assertEqual(shopping.new_compute([once], start=day(0), days=7, days_choice=[day(1)])["items"], [once])
+
+    def test_an_entry_never_gets_smaller_than_it_was(self):
+        # independent review: a share that did not fit whole was dropped, although the meal still needs it
+        for lines, entry, after in ((("200 g Kartoffeln", "800 g Kartoffeln"), "Kartoffeln: 600 g", "Kartoffeln: 600 g"),       # edited since
+                                    (("100 g Kartoffeln", "1 kg Kartoffeln", "2,5 kg Kartoffeln"), "Kartoffeln: 2,6 kg", "Kartoffeln: 2,6 kg"),
+                                    (("1 kg Kartoffeln", "2 kg Kartoffeln"), "Kartoffeln: 1,5 kg", "Kartoffeln: 1,5 kg"),       # lowered by hand
+                                    (("1 kg Kartoffeln", "2 kg Kartoffeln"), "Kartoffeln", "Kartoffeln: 3 kg"),                 # no amount in it
+                                    (("1 kg Reis", "2 Tassen Reis"), "Reis: 1 kg + 2 Tassen", None)):                           # in several units
+            with self.subTest(entry, lines=lines):
+                db.run("DELETE FROM suggestions")
+                db.run("DELETE FROM shopped")
+                for i, z in enumerate(lines):
+                    plan.suggest(day(1 + i), recipe("%d %s" % (i, z), [z]), B)
+                whole = shopping.compute([], start=day(0), days=7)["items"]
+                again = shopping.new_compute([entry], start=day(0), days=7, days_choice=[day(1)])["items"]
+                self.assertEqual(again, [after] if after else whole)
+
+    def test_a_meal_that_is_new_or_bigger_takes_nobodys_share(self):
+        # independent review: the new meal's amount used up the room of the one not chosen
+        for how, after in (("new", "Kartoffeln: 1,1 kg"), ("replaced", "Kartoffeln: 1,1 kg"), ("edited", "Kartoffeln: 1,2 kg"),
+                           ("unticked before", "Kartoffeln: 600 g")):
+            with self.subTest(how):
+                db.run("DELETE FROM suggestions")
+                db.run("DELETE FROM shopped")
+                one = recipe("Eins " + how, ["200 g Kartoffeln"])
+                plan.suggest(day(1), one, B)
+                plan.suggest(day(6), recipe("Zwei " + how, ["400 g Kartoffeln"]), B)
+                entry = shopping.compute([], start=day(0), days=7)["items"]
+                self.assertEqual(entry, ["Kartoffeln: 600 g"])
+                choice = [day(1), day(2)]
+                if how == "new":
+                    plan.suggest(day(2), recipe("Neu", ["500 g Kartoffeln"]), B)
+                elif how == "replaced":
+                    db.run("UPDATE suggestions SET recipe_id=? WHERE date=?", recipe("Statt", ["700 g Kartoffeln"]), day(1))
+                elif how == "edited":
+                    db.run("UPDATE recipes SET ingredients=? WHERE id=?", '["800 g Kartoffeln"]', one)
+                else:
+                    entry = ["Kartoffeln: 400 g"]
+                self.assertEqual(shopping.new_compute(entry, start=day(0), days=7, days_choice=choice)["items"], [after])
+
+    def test_an_entry_in_two_units_keeps_both(self):
+        # independent review: every fill cut what stood behind the “+”
+        for language, entry in (("de", "Reis: 200 g + 2 Tassen"), ("de", "Petersilie: 2 EL + 1 Bund"), ("en", "Parsley: 2 tbsp + 1 bunch"),
+                                ("de", "Tee: Kanne + 2 Tassen"), ("de", "2 Sorten: 1 + 2")):      # not in our words: as it is
+            with self.subTest(entry):
+                i18n.apply(language)
+                self.addCleanup(i18n.apply, "de")
+                first = shopping.compute([entry], start=day(0), days=0)["items"]
+                self.assertEqual(shopping.compute(first, start=day(0), days=0)["items"], first)
+                if "Sorten" not in entry and "Kanne" not in entry:
+                    self.assertEqual(first, [entry])
+                    self.assertEqual(shopping.fresh_due([entry])["items"], [entry])
+        i18n.apply("de")
+        db.run("DELETE FROM suggestions")
+        plan.suggest(day(1), recipe("Neu", ["200 g Reis"]), B)
+        self.assertEqual(shopping.new_compute(["Reis: 100 g + 2 Tassen"], start=day(0), days=7)["items"], ["Reis: 300 g + 2 Tassen"])
+
+    def test_equally_likely_means_put_back(self):
+        # two meals with the same amount, one of them unticked: nobody knows which – rather too much
+        db.run("DELETE FROM suggestions")
+        plan.suggest(day(1), recipe("Eins", ["200 g Kartoffeln"]), B)
+        plan.suggest(day(6), recipe("Zwei", ["200 g Kartoffeln"]), B)
+        shopping.compute([], start=day(0), days=7)
+        self.assertEqual(shopping.new_compute(["Kartoffeln: 200 g"], start=day(0), days=7, days_choice=[day(1)])["items"], ["Kartoffeln: 400 g"])
+
+    def test_a_share_not_computed_now_takes_no_room(self):
+        # the first meal's cream is unticked again: the entry was the second meal's alone
+        plan.suggest(day(1), recipe("Eins", ["200 ml Sahne"]), B)
+        plan.suggest(day(6), recipe("Zwei", ["400 ml Sahne"]), B)
+        shopping.compute([], start=day(0), days=7)
+        entry = "2 Becher Sahne (je 200 ml)"
+        self.assertEqual(shopping.new_compute([entry], start=day(0), days=7, days_choice=[day(1)], classify=[])["items"], [entry])
+
+    def test_nothing_is_put_back_that_is_not_needed(self):
+        settings.current["home_days"] = True
+        first = shopping.compute([], start=day(0), days=14)["items"]
+        for sql, args in (("INSERT INTO left_out VALUES (?,?,'kartoffel')", (day(9), self.gratin)),          # was at home
+                          ("INSERT INTO fresh_later VALUES (?,?,'kartoffel','Gratin',0,'de')", (day(9), self.gratin)),   # comes later
+                          ("INSERT INTO home_days VALUES (?,?,?,0)", (day(9), plan.meals_of(day(9)), B)),     # everything there
+                          ("INSERT INTO bought VALUES ('kartoffel',NULL,NULL,?,?)", (day(3), day(20))),
+                          ("INSERT INTO pantry VALUES ('kartoffel',1,0)", ()),
+                          ("DELETE FROM suggestions WHERE date=?", (day(9),))):                              # no longer planned
+            with self.subTest(sql):
+                db.run("SAVEPOINT here")
+                db.run(sql, *args)
+                items = shopping.new_compute(first, start=day(0), days=7, days_choice=[day(2)])["items"]
+                self.assertFalse([x for x in items if "3 kg" in x], items)
+                db.run("ROLLBACK TO here")
+                db.run("RELEASE here")
+
+
+class OnlySorted(Base):
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI"))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_no_amount_changes(self):
+        # Benno's automation sorts after every entry typed by hand: nothing is converted, rounded, shortened or lost
+        for entry in ("300 ml Sahne", "3 Kartoffeln", "800 g Zwiebeln", "10 g Pfeffer", "2 Äpfel (rote)", "Reis: 200 g + 2 Tassen",
+                      "Salz und Pfeffer", "Für die Party:", "## Party", "2-3 Möhren", "REWE Butter 250 g", "1/2 Gurke", "Geschenk für Oma", "2 kg mehl"):
+            with self.subTest(entry):
+                self.assertEqual(shopping.resort([entry])["items"], [entry])
+                self.assertEqual(shopping.resort(["Klopapier", entry, "2 Eier"])["items"].count(entry), 1)
+
+    def test_by_section_and_together_where_it_is_exact(self):
+        self.assertEqual(shopping.resort(["Hackfleisch: 500 g", "2 Äpfel", "Party:", "1 Apfel"])["items"], ["3 Äpfel", "Hackfleisch: 500 g", "Party:"])
+        for lines, now in ((["500 g Mehl", "Mehl: 1 kg"], ["Mehl: 1,5 kg"]), (["Milch", "Milch"], ["Milch"]),
+                           (["Milch", "2 l Milch"], None), (["2 Äpfel (rote)", "1 Apfel"], None), (["3 Kartoffeln", "2 Kartoffeln"], None),
+                           (["300 ml Sahne", "1 Becher Sahne"], None), (["1 Prise Zimt", "2 Prisen Zimt"], None),
+                           (["Salz und Pfeffer", "Salz"], None)):
+            with self.subTest(lines):
+                self.assertEqual(shopping.resort(lines)["items"], now or lines)
+                self.assertEqual(shopping.resort(lines, merge=False)["items"], lines)
+
+    def test_the_call_of_the_automation(self):
+        # through the route's function: also what is below its minimum comes along
+        db.run("INSERT INTO pantry VALUES ('butter',0,1)")
+        lists = []
+
+        def write(entity, items, written, fill):
+            lists.append((items(["3 Kartoffeln", "2 Eier", "300 ml Sahne"])["items"], fill))
+            return {"items": lists[-1][0], "days": [], "left_out": []}
+        with mock.patch.object(api.ha, "available", return_value=True), mock.patch.object(api, "_items", return_value="todo.x"), \
+                mock.patch.object(api.ha, "shopping_list_new", write):
+            self.assertEqual(api.shopping_fill(only_sort=True, days=7, new=True)["entries"], 4)
+        items, fill = lists[0]
+        self.assertFalse(fill)
+        self.assertEqual({"3 Kartoffeln", "2 Eier", "300 ml Sahne"} - set(items), set())
+        self.assertTrue([x for x in items if "Butter" in x])
+
+
+class Merged(Base):
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(plan, "today", return_value=TODAY)
+        p.start()
+        self.addCleanup(p.stop)
+        settings.current.update(fresh_later=True, fresh_days=2)
+
+    def held(self):
+        return sorted((r["recipe_id"], r["name"]) for r in db.rows("SELECT * FROM fresh_later"))
+
+    def test_held_back_things_follow_the_kept_recipe(self):
+        keep = recipe("Curry", ["500 g Hähnchenbrust", "200 ml Sahne", "1 Bund Koriander", "1 Zwiebel"])
+        away = recipe("Curry 2", ["500 g Putenbrust", "200 ml Sahne", "1 Bund Koriander"])
+        plan.suggest(day(5), away, B)
+        course = plan.course_add(day(6), "side", B, recipe_id=away)
+        key = -db.one("SELECT id FROM courses")["id"]
+        self.assertTrue(course)
+        poultry = names("500 g Putenbrust")[0]
+        for k in (away, key):                                     # coriander was unticked: wanted at once, it is on the list
+            for n in (poultry, "sahne"):
+                db.run("INSERT INTO fresh_later VALUES (?,?,?,'Curry 2',0,'de')", day(5 if k == away else 6), k, n)
+        preferences.merge(keep, away)
+        self.assertEqual(self.held(), sorted([(keep, "hähnchenbrust"), (keep, "sahne"), (key, "hähnchenbrust"), (key, "sahne")]))
+        with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=3)):
+            parts, _done, _sent = shopping._held(shopping._due_rows())
+        self.assertEqual({x["name"] for x in parts}, {"hähnchenbrust", "sahne"})
+
+
+class Rewritten(Base):
+    def test_an_entry_in_two_units_is_prepared_as_it_is_read(self):
+        """The AI's wording is remembered per line: “Ryż: 200 g + 2 Tassen” is looked up as two of them."""
+        with mock.patch.object(shopping.ingredients_ai, "prepare") as prepare:
+            shopping.compute(["Ryż: 200 g + 2 Tassen", "Milch: 1 l"], start="2026-12-21", days=1)
+        self.assertEqual(prepare.call_args.args[0][""], ["Ryż: 200 g", "Ryż: 2 Tassen", "Milch: 1 l"])
+
+
+class Choice(Base):
+    def test_too_many_are_named_as_such(self):
+        self.assertIsNone(api._days_choice({}))
+        self.assertEqual(api._days_choice({"days_choice": ["x"] * 400}), ["x"] * 400)
+        with self.assertRaisesRegex(plan.Error, "400"):
+            api._days_choice({"days_choice": ["x"] * 401})
+        with self.assertRaisesRegex(plan.Error, "tage_wahl"):
+            api._days_choice({"days_choice": "x"})
+
+
+class Jars(unittest.TestCase):
+    def test_the_liquid_stays_when_it_comes_from_elsewhere(self):
+        for lines in (["1 jar pickles in oil", "2 tbsp brine from the pickles"], ["1 jar pickles, no brine", "brine from the pickles"],
+                      ["1 Glas Honig; Oliven", "3 EL Einlegeflüssigkeit"],
+                      ["1 Glas Gewürzgurken", "100 ml Aquafaba, 2 EL Gurkenwasser"],
+                      *[["1 jar pickles (%s)" % note, "2 tbsp brine from the pickles"] for note in (
+                          "in oil", "in extra-virgin olive oil", "in sunflower or olive oil", "marinated in garlic and olive oil", "oil-cured",
+                          "mit Öl", "in Sonnenblumen- oder Olivenöl", "in coarse salt", "in Meersalz", "no brine")],
+                      ["1 Glas Honig; Oliven)", "3 EL Einlegeflüssigkeit"],
+                      ["200 g olives (from a jar in oil)", "50 ml brine from the olives"],
+                      *[["1 jar olives (%s)" % note, "50 ml brine from the olives"] for note in (
+                          "in oil or capers", "with garlic or peppers in oil", "green or black olives in oil", "or in oil",
+                          "or in oil with peppers", "or whole and pitted, in oil", "or garlic and onions, in oil", "oder klein wie Kapern, in Öl",
+                          "or plain and no peppers, in oil", "or without peppers, in oil", "or capers; both in oil",
+                          "pitted or whole olives, no brine", "mit Mandeln oder Paprika gefüllt, in Olivenöl")],
+                      ["250 g Hummus (aus Olivenöl und Kichererbsen aus der Dose)", "100 ml Aquafaba"],
+                      ["250 g Hummus aus Kichererbsen (aus Wasser und 1 Glas Tahin)", "100 ml Aquafaba"],
+                      ["250 g Hummus (from water and a can of chickpeas)", "100 ml aquafaba"],
+                      ["250 g Hummus (aus Kichererbsen aus der Dose)", "100 ml Aquafaba"]):
+            with self.subTest(lines):
+                self.assertEqual(prep.to_buy(lines), lines)
+
+    def test_and_goes_when_the_jar_brings_it(self):
+        for jar, liquid in (("1 jar pickles", "2 tbsp brine from the pickles"), ("1 can corn", "2 tbsp brine from the corn"),
+                            ("1 jar pickles, do not drain", "2 tbsp brine from the pickles"), ("1 can corn, no salt added", "brine from the corn"),
+                            ("1 jar pickles (for the dressing)", "2 tbsp brine from the pickles"),
+                            ("1 jar pickles (in water with salt)", "2 tbsp brine from the pickles"),
+                            ("200 g Oliven (entsteint; im Glas)", "3 EL Einlegeflüssigkeit"),
+                            ("1 Glas Gurken; abgetropft", "3 EL Einlegeflüssigkeit"), ("Gurken (aus dem Glas)", "2 EL Gurkenwasser"),
+                            ("200 g olives (from a jar in brine)", "50 ml brine from the olives"),
+                            ("200 g Oliven (aus dem Glas in Salzlake)", "3 EL Einlegeflüssigkeit"),
+                            *[("1 jar pickles (%s)" % note, "50 ml brine from the pickles") for note in (
+                                "or capers in oil", "or pitted black olives in oil", "or garlic and herb olives in oil",
+                                "oder entsteinte schwarze griechische Oliven in Öl",
+                                "alternativ: sun-dried black olives in oil")],
+                            ("1 Dose Kichererbsen", "100 ml Kichererbsenwasser/Aquafaba"),
+                            ("1 Dose Kichererbsen", "100 ml Kichererbsenwasser (Aquafaba)")):
+            with self.subTest(liquid, jar=jar):
+                self.assertEqual(prep.to_buy([jar, liquid]), [jar])
+
+
+if __name__ == "__main__":
+    unittest.main()

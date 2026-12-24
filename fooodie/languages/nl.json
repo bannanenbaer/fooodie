@@ -1178,6 +1178,7 @@
 "sulphites": "sulfieten",
 "swap with: {0}": "wisselen met: {0}",
 "tablespoons": "eetlepels",
+"At most %d dishes or days can be chosen at once.": "Er kunnen hoogstens %d gerechten of dagen tegelijk worden gekozen.",
 "tage_wahl must be a list of days.": "tage_wahl moet een lijst van dagen zijn.",
 "teaspoons": "theelepels",
 "the day after tomorrow": "overmorgen",

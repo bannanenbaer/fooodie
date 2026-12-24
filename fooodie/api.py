@@ -68,6 +68,16 @@ from i18n import _
 
 POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large meal card: tapping a notification stays inside the HA app
 # (a link to the “Fooodie” sidebar opens the iPhone app in the browser – tested 18.11.2026)
+def _days_choice(d):
+    """The dishes and days chosen for the list, as the request names them (None: all)."""
+    tw = d.get("days_choice")
+    if tw is not None and not isinstance(tw, list):
+        raise plan.Error(_('tage_wahl must be a list of days.'))
+    if tw is not None and len(tw) > DAYS_CHOICE_MAX:
+        raise plan.Error(_('At most %d dishes or days can be chosen at once.') % DAYS_CHOICE_MAX)
+    return tw
+
+
 DAYS_CHOICE_MAX = 400    # dishes and courses chosen for one shopping list (7 days × a few each – far above)
 REMEMBER_MAX = 4000        # characters of one remembered setting (JSON); the card keeps its servings below it
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
@@ -214,11 +224,15 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
         raise plan.Error(_('No shopping list set (app option shopping_list).'))
     days = 0 if only_sort else int(days or runtime.get("FOOODIE_DAYS", "7"))
     entity = _items()
-    compute = shopping.new_compute if new and not only_sort else shopping.compute
+
+    def compute(pending):
+        if only_sort:                 # (the shared Einkaufsliste only gets entries added: one for two would be more)
+            return shopping.resort(pending, merge=entity != ha.EINKAUFSLISTE)
+        return (shopping.new_compute if new else shopping.compute)(pending, start=start, days=days, classify=classify, days_choice=days_choice)
     rel = shopping.Release()              # fresh things held back for a meal near now: their rows go once they are on it
     with shopping.deferred():             # taken over only once the whole list is written (Codex 3)
         new = ha.shopping_list_new(entity, lambda pending: (lambda r: rel.take(r, r.get("release", [])))(
-            compute(pending, start=start, days=days, classify=classify, days_choice=days_choice)), written=rel.written, fill=not only_sort)
+            compute(pending)), written=rel.written, fill=not only_sort)
         rel.finish()
     return {"ok": True, "entries": len(new["items"]), "days": new["days"], "left_out": new["left_out"]}
 
@@ -2138,9 +2152,7 @@ def route(c, method, p, q, d, own=None):
     if p == "/plan/approve" and method == "POST":
         return plan.approve(int(d["plan_id"]), who)
     if p == "/shopping/fill" and method == "POST":
-        tw = d.get("days_choice")
-        if tw is not None and (not isinstance(tw, list) or len(tw) > DAYS_CHOICE_MAX):
-            raise plan.Error(_('tage_wahl must be a list of days.'))
+        tw = _days_choice(d)
         # impatient taps (or a script started twice): one fill at a time, the same request within FILL_REPEAT
         # seconds gets the answer of the first instead of filling again
         sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw, bool(d.get("new"))],
@@ -2294,9 +2306,7 @@ def route(c, method, p, q, d, own=None):
         return {"names": [n for x in names for n in bought.note(str(x)[:80], plan.today(), kept=True)]}
     if p == "/shopping/preview" and method == "POST":
         # preview in the background with progress (the AI classification can take a while) -> {job}
-        tw = d.get("days_choice")
-        if tw is not None and (not isinstance(tw, list) or len(tw) > DAYS_CHOICE_MAX):
-            raise plan.Error(_('tage_wahl must be a list of days.'))
+        tw = _days_choice(d)
         _notes_stored()
         return {"job": preview_start(d.get("start"), plan.days_limit(d.get("days")), tw)}
     m = re.match(r"^/shopping/preview/(\w+)$", p)
@@ -2308,9 +2318,7 @@ def route(c, method, p, q, d, own=None):
     if p == "/shopping/home" and method == "POST":
         return shopping.home(d.get("date"), d.get("home") is True, who)
     if p == "/shopping" and method == "POST":
-        tw = d.get("days_choice")
-        if tw is not None and (not isinstance(tw, list) or len(tw) > DAYS_CHOICE_MAX):
-            raise plan.Error(_('tage_wahl must be a list of days.'))
+        tw = _days_choice(d)
         _notes_stored()
         if d.get("only_days"):
             return shopping.compute([], d.get("start"), plan.days_limit(d.get("days")),
