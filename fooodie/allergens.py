@@ -84,10 +84,10 @@ _HUNG = re.compile(r"(?:^|[\W\d_])([^\W\d_]{2,15})[-‐‑–](?=\s?" + _AND + r
 
 
 def hung(text):
-    """The words a hanging one may mean, for own words (“Him- und Brombeeren”: “Himbrombeeren” … “Himbeeren” …): it with every
-    end of the last word from four letters on, as only the entry tells which one is a word. The same in card.js (fooodieHung)."""
+    """Each hanging word with the last one, whose end it shares: “Him- und Brombeeren” -> {("Him", "Brombeeren")}. Which end that
+    is, only an entry tells (preferences._in_hung). The same in card.js (fooodieHung)."""
     t = INVISIBLE.sub("", unicodedata.normalize("NFC", str(text or "")))
-    return list(dict.fromkeys(m[1] + m[2][i:] for m in _HUNG.finditer(t) for i in range(len(m[2]) - 3)))
+    return {(m[1], m[2]) for m in _HUNG.finditer(t)}
 
 
 SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)

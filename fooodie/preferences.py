@@ -537,9 +537,13 @@ def _norm(t):
     return _norm_lines((t or "").replace("\n", "")).strip()
 
 
+_ACCENTS = re.compile("[\u00a8\u00af\u00b4\u00b8\u02d8-\u02dd]")
+
+
 def _norm_lines(t):
     """_norm for several lines at once."""
-    t = unicodedata.normalize("NFKD", unicodedata.normalize("NFC", t).lower())        # (“ﬁ” as one character, from a PDF, is “fi”)
+    # (“ﬁ” as one character, from a PDF, is “fi”; an accent of its own, “M&M´s”, goes: NFKD would make a space of it)
+    t = unicodedata.normalize("NFKD", _ACCENTS.sub("", unicodedata.normalize("NFC", t).lower()))
     for a, b in (("ß", "ss"), ("œ", "oe"), ("æ", "ae")):
         t = t.replace(a, b)
     return re.sub(r" {2,}", " ", re.sub(r"[^a-z0-9 \n]", "", t))              # (“Creme - fraiche” is “Creme fraiche”)
@@ -585,11 +589,32 @@ def _step_text(step):
     Pots (“Töpfen”) are written out: without the dots they would read like Topfen, the curd cheese."""
     def make():
         whole = allergens.POTS.sub("toepfen", unicodedata.normalize("NFC", step))
-        parts = "\n".join([*allergens.step_parts(whole), *allergens.hung(whole)]) + "\n"
+        parts = "\n".join(allergens.step_parts(whole)) + "\n"
         spaced = _norm_lines(re.sub(r"[^\w\n]|_", " ", parts + whole.replace("\n", " ")))
         left_out = _norm_lines(parts + whole.replace("\n", ""))
         return allergens.own_food(spaced.replace("\n", " |\n") + " |\n| " + left_out.replace("\n", "\n| "))
     return _own_food.get(step, len(step), make)
+
+
+_hung_words = kept.Kept(4_000_000)
+
+
+def _hung(text):
+    """The hanging words of a line or step (allergens.hung) -> {the word: {the last words whose end it shares}}, as _norm writes them."""
+    def make():
+        res: dict[str, set[str]] = {}
+        for word, last in allergens.hung(text):
+            res.setdefault(_norm(word), set()).add(_norm(last))
+        return res
+    return _hung_words.get(text, lambda res: len(text) + 400 * sum(map(len, res.values())), make)
+
+
+def _in_hung(own, text):
+    """Whether an own word is meant by a hanging one: “Himbeeren” in “Him- und Brombeeren” – it starts with “him”, and the last word
+    has the rest of it (its stem, at least four letters: “Rote” is not in “Rot- oder Weißkohl”). Same: card.js, _myHung."""
+    full = getattr(own, "full", "")
+    words = _hung(text) if len(full) > 5 else {}
+    return any(full[i:max(len(own), i + 4)] in last for i in range(2, len(full) - 3) for last in words.get(full[:i], ()))
 
 
 def enter(who, kind, value):
@@ -758,7 +783,6 @@ def _recipe_texts(recipe):
         parts.add(_norm(z))
         for t in ingredients.split(z):
             parts.add(_norm(t["name"]))
-        parts.update(map(_norm, allergens.hung(z)))
     return parts
 
 
@@ -783,6 +807,8 @@ def hits(recipe, entries=None):
     def found(kind, m, group):
         # (a heading names what is made, like a step: “Für den Kuchen”)
         if any(m.in_step(z) if ingredients.is_heading(z) else m.hits(z) for z in lines) if group else any(m in t for t in texts):
+            return True
+        if not group and any(_in_hung(m, str(z)) for z in (lines + steps if kind == "allergy" else lines)):
             return True
         return kind == "allergy" and (unread or any(m.in_step(s) if group else allergens.word_in_food(m, _step_text(s), getattr(m, "full", ""))
                                                     for s in steps))

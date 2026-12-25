@@ -59,7 +59,10 @@ OWN = (("Himbeeren", "200 g Him- und Brombeeren", True), ("Johannisbeeren", "Rot
        ("Süßkartoffel", "Süß- und Salatkartoffeln", True), ("Knoblauch", "Knob- und Bärlauch", True), ("Himbeeren", "Him\u00ad- und Brombeeren", True),
        ("Pfirsich", "2 P\ufb01rsiche", True), ("Koriander", "\uff2boriander", True), ("Rosenkohl", "rosen-/Blumenkohl", True),
        ("Himbeeren", "Erd- und Brombeeren", False), ("Johannisbeeren", "Johannis-Brot und Brombeeren", False), ("Himbeeren", "Him- und Brombeer-Eis", False),
-       ("Rosenkohl", "Rosen- und Kohl", True), ("Rosenkohl", "Rosen und Blumenkohl", False))
+       ("Rosenkohl", "Rosen- und Kohl", True), ("Rosenkohl", "Rosen und Blumenkohl", False), ("Rotkohl", "Rot- und Weißkohl", True),
+       ("Rotkohl", "Rot- und Kokosöl", False), ("Rote", "Rot- oder Weißkohl", False), ("Ente", "Zitronen- oder Limettensaft", False),
+       ("Reis", "Kräuter- oder Weißweinessig", False), ("Reh", "500 g Rinder- und Schweinehack", False), ("Kakao", "Paprika- und Karottenstreifen", False),
+       ("Chili", "Lauch- und Petersilie", False), ("M&M's", "100 g M&M\u00b4s", True), ("M&M\u00b4s", "100 g M&M's", True))
 
 
 def seconds(work):
@@ -112,7 +115,10 @@ class Found(unittest.TestCase):
         for value, text, there in OWN:
             for recipe in ({"ingredients": [text]}, {"ingredients": [], "steps": [text + " zugeben."]}):
                 self.assertEqual(preferences.hits(recipe, own(value))["allergy"], {"A"} if there else set(), (value, recipe))
-        self.assertLess(seconds(lambda: preferences._step_text("aa-, " * 4000 + "b" * 30)), 2)
+        chain = " ".join("a%c%c-" % (97 + i // 26 % 26, 97 + i % 26) for i in range(5000)).replace(" ", "/") + "b" * 30
+        entries = [e for i in range(100) for e in own("aa%c%cbbbbbb" % (99 + i // 26, 97 + i % 26))]
+        with mock.patch.object(preferences, "_hung_words", kept.Kept(4_000_000)):
+            self.assertLess(seconds(lambda: preferences.hits({"ingredients": [], "steps": [chain + str(i) for i in range(10)]}, entries)), 5)
 
     @unittest.skipUnless(NODE, "node is missing")
     def test_the_card_finds_the_same(self):

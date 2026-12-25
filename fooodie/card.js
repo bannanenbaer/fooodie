@@ -5312,16 +5312,18 @@ class AppleFooodieCard extends HTMLElement {
   // does a step name one of my allergies? (as preferences.hits: allergens.Group.in_step, own words as allergens.word_in_step)
   _stepAllergy(step) {
     const ready = new Map();        // the step for own words, made once and not for every entry
+    const hung = this._myHung(step);
     return (this._vl || []).some((v) => {
       if (v.kind !== "allergy") return false;
       if (v.match) return fooodieAllergenHit(v, step, true);
+      if (hung(v)) return true;
       const stem = this._myStem(v.value);
       if (!stem) return false;
       const full = this._myNorm(v.value).trim();
       // as preferences._step_texts: its parts and the whole; other characters as a space, and left out as in _myNorm (“E-120” is “e120” there)
       if (!ready.has(v.tools)) {
         const tools = v.tools && new RegExp(v.tools, "g");
-        ready.set(v.tools, [...fooodieStepParts(step), ...fooodieHung(step), String(step).normalize("NFC")].map((part) => {
+        ready.set(v.tools, [...fooodieStepParts(step), String(step).normalize("NFC")].map((part) => {
           const s = part.replace(/t\u00f6pfen/gi, "toepfen");
           const own = " " + `${this._myNorm(s.replace(/[^\p{L}\p{N}]/gu, " "))} | ${this._myNorm(s)}`.split(" ").filter(Boolean).join(" ") + " ";
           const food = fooodieStepFood(own);
@@ -5337,7 +5339,7 @@ class AppleFooodieCard extends HTMLElement {
       });
     });
   }
-  _myNorm(t) { return (t || "").normalize("NFC").toLowerCase().normalize("NFKD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[^a-z0-9 ]/g, "").replace(/ {2,}/g, " ").trim(); }
+  _myNorm(t) { return (t || "").normalize("NFC").toLowerCase().replace(/[\u00a8\u00af\u00b4\u00b8\u02d8-\u02dd]/g, "").normalize("NFKD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[^a-z0-9 ]/g, "").replace(/ {2,}/g, " ").trim(); }
   _myStem(t) {                                          // a single one shorter for each accent (not ä, ö, ü), not under 5: preferences._stem
     const n = this._myNorm(t);
     const accents = ((t || "").toLowerCase().normalize("NFD").replace(/([aou])\u0308/g, "$1").match(/[\u0300-\u036f]/g) || []).length;
@@ -5345,12 +5347,27 @@ class AppleFooodieCard extends HTMLElement {
   }
   // the names the recipes show instead of a brand entered as an own word (brands.products), as whole words
   _myAlso(v) { return (v.also || []).map((x) => this._myNorm(x)); }
+  // is an own word meant by a hanging one, “Himbeeren” in “Him- und Brombeeren”? (preferences._in_hung)
+  _myHung(text) {
+    const words = new Map();
+    for (const pair of fooodieHung(text)) {
+      const [word, last] = pair.map((x) => this._myNorm(x));
+      words.set(word, (words.get(word) || new Set()).add(last));
+    }
+    return (v) => [v.value, ...(v.also || [])].some((name, n) => {
+      const full = this._myNorm(name), stem = n ? full.length : this._myStem(name).length;
+      for (let i = 2; words.size && full.length > 5 && i < full.length - 3; i++) {
+        if ([...(words.get(full.slice(0, i)) || [])].some((last) => last.includes(full.slice(i, Math.max(stem, i + 4))))) return true;
+      }
+      return false;
+    });
+  }
   _myHits(ingredient) {
-    const z = [ingredient, ...fooodieHung(ingredient)].map((x) => this._myNorm(x)).join("|");
+    const z = this._myNorm(ingredient), hung = this._myHung(ingredient);
     let kind = null;
     for (const v of this._vl || []) {
       const stem = this._myStem(v.value);
-      const hit = v.match ? fooodieAllergenHit(v, ingredient) : (stem && z.includes(stem)) || this._myAlso(v).some((x) => z.includes(x));
+      const hit = v.match ? fooodieAllergenHit(v, ingredient) : (stem && z.includes(stem)) || this._myAlso(v).some((x) => z.includes(x)) || hung(v);
       if (hit) { if (v.kind === "allergy") return "allergy"; kind = "dislike"; }
     }
     return kind;
@@ -5853,13 +5870,12 @@ const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot 
 const fooodieStepFood = (t) => t.replace(/ (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )/g, " $1$2 wraps")
   .replace(/ (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))?|fonds?(?= (?:$|(?:et|avec|puis) )))(?= )/g, " $1");
 // a step in parts, at the separators and at the end of a sentence (allergens.step_parts)
-// what a hanging word may mean, for own words: “Him- und Brombeeren” (allergens.hung)
+// each hanging word with the last one, for own words: “Him- und Brombeeren” (allergens.hung)
 const FOOODIE_HUNG = (() => {
   const and = "(?:[,/&+]|(?:und|oder|bzw|sowie|en|of|u(?=\\.))\\b\\.?)";
   return new RegExp("(?:^|[^\\p{L}])(\\p{L}{2,15})[‐‑–\\-](?=\\s?" + and + "(?:\\s|" + and + "|\\p{L}{2,15}[‐‑–\\-]){0,12}(\\p{L}{4,30})(?![\\p{L}‐‑–\\-]))", "giu");
 })();
-const fooodieHung = (text) => [...new Set([...String(text || "").normalize("NFC").replace(FOOODIE_INVISIBLE, "").matchAll(FOOODIE_HUNG)]
-  .flatMap((m) => Array.from({ length: m[2].length - 3 }, (_x, i) => m[1] + m[2].slice(i))))];
+const fooodieHung = (text) => [...String(text || "").normalize("NFC").replace(FOOODIE_INVISIBLE, "").matchAll(FOOODIE_HUNG)].map((m) => [m[1], m[2]]);
 const fooodieStepParts = (text) => String(text || "").normalize("NFC").replace(/\b(ste?|k?gr?|in(?=\. pans?\b))\./gi, "$1")
   .split(/[+,;/&|()[\]\n]|[.!?:…]["”“’»')]*(?=\s|$)|\s[-–—]+\s/);
 // step: running text of the method, tools and shapes with a food's name do not count (as allergens.Group.in_step)
