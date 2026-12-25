@@ -2,6 +2,28 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.3.6 – de kookmodus blijft open als de wifi wegvalt
+
+### Kookmodus
+- **Opgelost: de kookmodus sloot zichzelf als de verbinding even weg was.** Recept en stap blijven nu op het scherm, je kunt verder bladeren en lopende wekkers tellen door.
+- **Na het herladen van de pagina** gaat het verder met hetzelfde recept, dezelfde stap en dezelfde wekkers, in dezelfde browser en tot 90 minuten na de laatste aanraking. Alleen een notitie die nog niet is opgeslagen gaat verloren.
+- **Een lopende wekker stopt pas na een tweede tik.** Gaat hij af, dan is één tik genoeg; een herhalende wekker houdt dan zijn volgende tijden.
+- **Getypte notities die nog niet zijn opgeslagen** blijven staan als je verder bladert.
+- **Voor wandtablets:** de browsergebeurtenis `fooodie-cooking` vertelt een script wanneer de kookmodus opent en sluit (zie de documentatie).
+
+### Allergieën
+- **Meer gerechten en levensmiddelen worden herkend,** en het plan toont „niet voor iedereen geschikt” bovenaan de dag, ook bij voorgerechten, bijgerechten en desserts.
+- **⚠ Fooodie kan toch een allergeen missen: lees altijd zelf de verpakking. Wij aanvaarden geen verantwoordelijkheid.**
+
+### Boodschappen
+- **De lijst sorteren verandert geen hoeveelheid meer.** Enkelvoud en meervoud worden opgeteld, en een regel met twee eenheden houdt ze allebei.
+
+### Recepten, foto's en planning
+- **Stapafbeeldingen volgen hun stap** als je stappen toevoegt, verwijdert of verplaatst. Is de netwerkmap niet bereikbaar, dan zegt Fooodie dat en verandert er niets.
+- **Duidelijkere meldingen** als op een receptpagina ingrediënten of stappen ontbreken, of als een foto niet kan worden opgeslagen.
+- **Wat het laatste bezoek op het scherm liet staan,** wordt met het actuele plan vergeleken voordat er iets verandert.
+- **De tv-weergave** laadt ook zonder planningsronde, en de kalender toont zeven dagen gelijkmatig.
+
 ## 0.9.3.5 – de app start weer na de update
 
 - **Opgelost: na de update naar 0.9.3.4 startte de app niet** al vanaf enkele tientallen recepten en probeerde het steeds opnieuw. De beveiliging van de app (AppArmor) weigerde de database een tijdelijk bestand dat ze nodig heeft om de recepten opnieuw op te bouwen.

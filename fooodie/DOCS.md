@@ -102,11 +102,15 @@ through the sidebar. The voice assistant always needs `fooodie_post`.
 the page (`window`), with `detail.active` (`true`/`false`) and `detail.recipe_id` – for a script on a wall tablet that hides
 its bars or keeps its screen on meanwhile. Opened from the sidebar, Fooodie runs in a frame: there the event is sent on the
 surrounding Home Assistant page (`window.parent`), too, so a script on that page hears it – as long as both have the same
-address (origin), as with Ingress. Leaving or reloading the page closes it as well. The closing event cannot be guaranteed,
-though: a browser that is killed, crashes or discards the tab in the background sends nothing, and a script on the page is gone
-with it. A script that changes something outside the page (a kiosk app's bars, the tablet's screen setting) should therefore
-reset it whenever the page loads and, if possible, set a generous time limit on the device itself. The event is not repeated
-while cooking mode stays open.
+address (origin), as with Ingress. Opening another page of Home Assistant closes it as well. A lost connection does not:
+cooking mode stays on the screen, you can go on paging and running timers count on, and after a reload of the page it goes on
+with the same recipe, step and timers (in the same browser, unless the screen was not touched for 90 minutes; a note not saved
+yet is lost). The event therefore also comes without a change: once when a page with Fooodie has loaded (is cooking mode going
+on there or not?) and after every reconnect to Home Assistant – so a script that passes the state on catches up on what got
+lost meanwhile. The closing event cannot be guaranteed: nothing is sent when the tab is closed, Home Assistant is left for
+another address, or the browser is killed, crashes or discards the tab in the background. A script that changes something
+outside the page (a kiosk app's bars, the tablet's screen setting) should therefore, if possible, set a generous time limit on
+the device itself.
 
 Device keys are retired: dashboard cards no longer confirm their device, the app removes all device keys of earlier
 versions when it starts, and the card deletes its stored key from the browser.
