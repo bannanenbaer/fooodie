@@ -97,11 +97,11 @@ class Ha(unittest.TestCase):
                 if payload["name"] == "Reis":
                     raise OSError("down")
                 if payload["name"] == "Brot":
-                    items.append({"name": "Brot", "store": "B"})
+                    items.append({"name": "Brot"})
             return None
         with mock.patch.object(ha, "call_service", side_effect=call_service), self.assertRaises(OSError):
             ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": pending + ["Brot", "500 g Hackfleisch", "Reis"]})
-        self.assertEqual([p for s, p in calls if s == "check_item"], [{"name": "Brot", "store": "B"}])   # not the Hackfleisch
+        self.assertEqual([p for s, p in calls if s == "check_item"], [{"name": "Brot"}])   # not the Hackfleisch
         # a check-off failing does not stop the others; the list not readable again: nothing checked off
         calls.clear()
         items[:] = [{"name": "Kaffee"}]
@@ -126,7 +126,8 @@ class Ha(unittest.TestCase):
             ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Tee", "Reis"]})
         self.assertFalse([c for c in calls if c[0] == "check_item"])          # not readable again: nothing checked off
         # the add that failed may have arrived: checked off too – but two of that text (another store): left alone
-        for there, want in (([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}], [{"name": "Reis", "store": "A"}]),
+        for there, want in (([{"name": "Kaffee"}, {"name": "Reis"}], [{"name": "Reis"}]),
+                            ([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}], []),                       # (CodeRabbit)
                             ([{"name": "Kaffee"}, {"name": "Reis", "note": "glutenfrei"}], []),            # someone's change (Copilot)
                             ([{"name": "Kaffee"}, {"name": "Reis", "for_whom": "Anna"}], []),
                             ([{"name": "Kaffee"}, {"name": "Reis", "quantity": "2x"}], []),                   # (CodeRabbit)
