@@ -290,6 +290,31 @@ await pass(6 * 3600e3); got.length = 0; await pass(3600e3); out.over = [got.leng
 """)
         self.assertEqual(r, {"two": [[7, 8], 0], "busy": 1, "later": 0, "refused": 0, "hour": True, "over": [0, 0, None]})
 
+    def test_an_end_said_late_closes_nothing_opened_again(self):
+        r = go(r"""
+const c = await start(), real = c._api, got = []; let answer = null, wait = 0;
+c._api = async (p, b) => {
+  if (!b || !p.startsWith("assist")) return real(p, b);
+  got.push(b.action + " " + b.recipe_id);
+  if (b.action === "close" && wait) await new Promise((ok) => setTimeout(ok, wait));
+  if (b.action === "close" && answer) throw answer;
+  return {};
+};
+const again = async (id) => { recipe.id = id; await c._cooking_mode({ id }, "", null); await settle(); };
+const left = () => { const k = Object.keys(store).find((x) => x.includes("cookend")); return k ? JSON.parse(store[k]).all.map((x) => x.recipe_id) : []; };
+answer = new Error("lost"); await tap(c, "✕"); await again(8); await tap(c, "✕"); out.both = left();
+answer = null; wait = 1000; got.length = 0; for (const f of ready) f(); await settle(); await again(8); await pass(120e3);
+out.sent = [...got]; out.none = left();
+wait = 0; answer = new Error("lost"); await tap(c, "✕"); out.eight = left(); answer = null; await again(8);
+out.opened = left();         // a second tab finds nothing
+answer = new Error("lost"); await tap(c, "✕"); wait = 1000; answer = null; for (const f of ready) f(); await settle();
+c._cookEnds((all) => [...all, { recipe_id: 9, step: 0, at: now }]); await pass(1100); out.other_tab = left();          // ended there meanwhile: stays
+await pass(120e3); out.end = left();
+""")
+        self.assertEqual(r["both"], [7, 8])
+        self.assertEqual((r["sent"], r["none"]), (["close 7", "open 8"], []))
+        self.assertEqual((r["eight"], r["opened"], r["other_tab"], r["end"]), ([8], [], [9], []))
+
     def test_whose_answer_an_error_is(self):
         r = go(r"""
 const c = make("c"), errors = [{ status_code: 404, body: { error: "gone", code: "x" } }, { status_code: 404, body: "404: Not Found" }]; out.own = [];
