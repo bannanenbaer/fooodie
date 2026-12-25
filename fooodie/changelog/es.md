@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
+
+- **El origen de una receta solo se convierte en enlace si es una dirección web** (http:// o https://). Lo demás se conserva y se muestra como texto.
+
 ## 0.9.3.6 – el modo cocina sigue abierto cuando se corta el wifi
 
 ### Modo cocina
