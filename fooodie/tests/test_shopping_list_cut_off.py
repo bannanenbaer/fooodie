@@ -784,6 +784,11 @@ class Einkaufsliste(Writing):
         ha._store_added(ha.EINKAUFSLISTE, ["Zwiebeln"], ["3 Zwiebel", "6 Zwiebel"], ["3 Zwiebel"])
         self.write()
         self.assertEqual(self.names(), ["10 Zwiebeln", "3 Zwiebel"])
+        long = {"name": "Zwiebel (" + "x" * 500 + ")", "quantity": "9"}              # too long to be read: nobody's product
+        self.there = [long]
+        ha._store_added(ha.EINKAUFSLISTE, [], ["3 Zwiebel", "6 Zwiebel"], ["3 Zwiebel"])
+        self.write()
+        self.assertEqual(self.there, [long, {"name": "Zwiebel", "quantity": "3"}])
 
     def test_cut_off_once_the_new_amount_is_there(self):
         """Ticked off since, nothing comes back; cut off while the list is put back, the old amount does."""
