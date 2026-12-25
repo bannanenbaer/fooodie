@@ -13,6 +13,7 @@ import db
 import mealie
 import plan
 import recipe_import
+import recipe_print
 from tests.test_card_startup import NODE, run
 
 P = plan.voters()[0]
@@ -112,6 +113,13 @@ class Source(unittest.TestCase):
         self.assertEqual(api.handle(self.me, "POST", "/recipe/%d/accept" % pid, {}, {"title": "Dal"})[0], 200)
         self.assertEqual(stored(pid), "javascript:alert(1)")                                      # accept keeps it (not deleted)
         self.assertIsNone(db.recipe(pid)["source"])                                               # but it is never a link
+
+    def test_the_printed_sheet_shows_the_source_as_text(self):
+        """Druck and PDF are a display surface: the source is printed as typed (a web address or plain words), never lost."""
+        for s in NOT_WEB + WEB:                                        # the footer is escaped text, never a link
+            with self.subTest(s):
+                rid = db.save_recipe(dict(RECIPE, source=s))
+                self.assertEqual(recipe_print.sheet(db.recipe(rid))["source"], db.source_stored(s))
 
     def test_a_very_long_source_is_read_at_once(self):
         start = time.thread_time()
