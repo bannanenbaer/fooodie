@@ -10,6 +10,7 @@ import re
 import threading
 import time
 
+import ha
 import shopping
 import db as db
 import pantry
@@ -51,10 +52,14 @@ def detect(code, look_up=None):
             p = (look_up or pantry.product)(ean)
         except OSError:            # without network: unknown
             p = {"ean": ean, "name": "", "brand": "", "ingredient": "", "amount": 1, "unit": "stk", "shelf_life_days": None}
-        # remember – also unknown ones (empty name), so that they show up in the app for naming later
-        db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
-              ean, p.get("name") or "", p.get("brand") or "", p.get("ingredient") or "", p.get("amount") or 1,
-              p.get("unit") or "stk", p.get("shelf_life_days"), time.time())
+        with db.transaction():
+            meanwhile = db.one("SELECT * FROM products WHERE ean=?", ean)
+            if meanwhile and (meanwhile.get("name") or meanwhile.get("ingredient")):
+                p = meanwhile          # someone named it or checked it in while the look-up waited: that stays
+            else:      # remember – also unknown ones (empty name), so that they show up in the app for naming later
+                db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
+                      ean, p.get("name") or "", p.get("brand") or "", p.get("ingredient") or "", p.get("amount") or 1,
+                      p.get("unit") or "stk", p.get("shelf_life_days"), time.time())
     # (cut: a name stored before it was cut when read, F89)
     name, ingredient = (p.get("name") or "").strip()[:120], (p.get("ingredient") or "").strip().lower()
     if ingredient and ingredients.entry(ingredient):
@@ -70,7 +75,7 @@ def detect(code, look_up=None):
 
 
 def _names(texts):
-    return {t["name"] for x in texts for t in ingredients.split(x)}
+    return {t["name"] for x in texts if not ha.too_long(x) for t in ingredients.split(x)}
 
 
 def already_on_it(pending, text):

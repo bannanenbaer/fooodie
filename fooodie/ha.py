@@ -145,7 +145,7 @@ LONG = 400                # characters of an entry that are read (as ingredients
 _read: contextvars.ContextVar[dict[tuple[str, str], Any] | None] = contextvars.ContextVar("ha_read", default=None)
 
 
-def _long(text):
+def too_long(text):
     """Too long to be read: nobody's product, never changed, merged, ticked off or taken off by the app (scan 2026-12-24 F4)."""
     return len(str(text or "")) > LONG
 
@@ -191,7 +191,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
             if before.get("added") and 0 <= time.time() - before["when"] < CUT_OFF_TIME else []
         names = [str(x.get("name") or "") for x in pending if x not in late]
         carried = [external_label(x) for x in late]
-        new = items([label for label in (external_label(x) for x in pending if x not in late) if label and not _long(label)])
+        new = items([label for label in (external_label(x) for x in pending if x not in late) if label and not too_long(label)])
         # Keep entries created outside Fooodie intact. The external service API mutates by name, not stable IDs.
         present = {value for item in pending if item not in late for value in (str(item.get("name") or "").strip().casefold(),
                                                             external_label(item).casefold()) if value}
@@ -250,10 +250,10 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
     known = _written(entity)
     # – as does one too long to be read (no text of the app is known for it: shortened, it is read like a new one)
     known = {e["uid"]: known.get(e["uid"]) or _as_written(e["summary"]) for e in pending}
-    own = {e["uid"]: known[e["uid"]] for e in pending if _long(e["summary"]) or _own_words(known[e["uid"]], e["summary"])}
+    own = {e["uid"]: known[e["uid"]] for e in pending if too_long(e["summary"]) or _own_words(known[e["uid"]], e["summary"])}
     # just sorted: one with a note goes along to its section, and is still someone's for the next fill
     noted_by_hand = {e["summary"]: own.pop(e["uid"]) for e in pending
-                     if sorting and e["uid"] in own and _notes(e["summary"]) and not _long(e["summary"])}
+                     if sorting and e["uid"] in own and _notes(e["summary"]) and not too_long(e["summary"])}
     everything = pending
     # what an earlier write could not take off or put back is not counted, nor what it added and the list shows only now
     unsure = _unsure(entity)                                                                       # (both Copilot)
@@ -263,7 +263,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
     right = {u: x[1] for u, x in left.items() if x[1] and there.get(u) == x[0]}
     texts_there = [_key(e["summary"]) for e in everything]
     maybe = [{**e, "summary": right.get(e["uid"], e["summary"])} for e in everything
-             if e["uid"] not in own or (texts_there.count(_key(e["summary"])) > 1 and not _long(e["summary"]))]        # (the copy of a sort that was cut off)
+             if e["uid"] not in own or (texts_there.count(_key(e["summary"])) > 1 and not too_long(e["summary"]))]       # (the copy of a sort that was cut off)
     shown = _shown_late(unsure, maybe, fill, own) if fill else {}
     # (what is known to be of the write that was cut off is no one's: not “grown meanwhile” below)
     shown = {u: x for u, x in shown.items() if u not in left or left[u][0] != there[u] or (u in right and not x[1])}
@@ -276,7 +276,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
     noted_by_hand |= {texts[e["uid"]]: noted_by_hand[e["summary"]] for e in everything if e["uid"] in texts and e["summary"] in noted_by_hand}
     own = {u: x for u, x in own.items() if u not in gone}                     # (of someone's own and its copy, the copy goes)
     pending = [e for e in everything if e["uid"] not in own]
-    with shopping.beside(e["summary"] for e in everything if e["uid"] in own and not _long(e["summary"])):
+    with shopping.beside(e["summary"] for e in everything if e["uid"] in own and not too_long(e["summary"])):
         new = items([texts.get(e["uid"], e["summary"]) for e in pending if e["uid"] not in gone])
     # one that turned up after a failed write, and these meals do not bring it: it stays, whoever it is from – as does an
     # amount grown meanwhile that they leave as it was before (review)
@@ -547,7 +547,7 @@ def _own_words(was, now):
 def _as_written(text):
     """The text the app would write for an entry with a note in brackets; None without one, or when it is not one product."""
     import ingredients
-    if _long(text) or not _notes(text):
+    if too_long(text) or not _notes(text):
         return None
     new = ingredients.summarize([x for z in ingredients.entry_lines(text) for x in ingredients.split(z)])
     return new[0]["text"] if len(new) == 1 else None
@@ -727,7 +727,7 @@ def _alike(text, stored):
     """Whether a list may have stored text this way: no other product (“Salz und Pfeffer” is not “2 Salz”, “Zwiebeln” not
     “4 Rote Zwiebeln”, Copilot) and no note of someone (“Milch (laktosefrei)”)."""
     words = _words(stored)
-    return not _long(stored) and bool(words) and words == _words(text) and _notes(stored) <= _notes(text)
+    return not too_long(stored) and bool(words) and words == _words(text) and _notes(stored) <= _notes(text)
 
 
 def _notes(text):
@@ -737,7 +737,7 @@ def _notes(text):
 
 def _count(entry, text):
     """How often entry stands for text: “3 Rote Zwiebeln” three times for “Rote Zwiebeln”; 0: another one."""
-    if _long(entry) or _long(text):
+    if too_long(entry) or too_long(text):
         return 0
     m = re.fullmatch(r"(?:(\d+)(?:\s*[x×])?\s+)?" + re.escape(_key(text)), _key(entry))
     return int(m.group(1) or 1) if m else 0
@@ -746,7 +746,7 @@ def _count(entry, text):
 def _is_sum(old, text, now):
     """Whether now may be the entry old with the amount of text added: still that product, the amount in the list's own
     spelling – or the same text counted (“2 Rote Zwiebeln”, then “3 Rote Zwiebeln”). Asked for a changed entry only."""
-    if _long(now):                       # someone wrote more to it than is read here: theirs
+    if too_long(now):                       # someone wrote more to it than is read here: theirs
         return False
     if 0 < _count(old, text) == _count(now, text) - 1:
         return True
@@ -756,7 +756,7 @@ def _is_sum(old, text, now):
 def _reads_same(a, b, parts=_parts):
     """The same product and amount, perhaps spelled differently (“500 Gramm Mehl”, “500 g Mehl”). parts: one that keeps what
     it read, for who compares many."""
-    if _long(a) or _long(b) or _key(a) == _key(b):
+    if too_long(a) or too_long(b) or _key(a) == _key(b):
         return _key(a) == _key(b)
     first, second = parts(a), parts(b)
     # (of two products, “Salz und Pfeffer”, no amount is read)
@@ -1139,7 +1139,7 @@ def shopping_tick_off(entity, ingredient, name=None):
     if entity == EINKAUFSLISTE:
         for item in external_items():
             label = external_label(item)
-            if _long(label):
+            if too_long(label):
                 continue
             parts = ingredients.split(label)
             if any(t["name"] == ingredient for t in parts) or _name_matches(label, name):
@@ -1152,7 +1152,7 @@ def shopping_tick_off(entity, ingredient, name=None):
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
     for e in pending:
-        if _long(e["summary"]):
+        if too_long(e["summary"]):
             continue
         parts = ingredients.split(e["summary"])
         if any(t["name"] == ingredient for t in parts) or _name_matches(e["summary"], name):

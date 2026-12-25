@@ -4,6 +4,7 @@
 
 """Security scan of 2026-12-24, shopping list, pantry, printing and the app's server: entries of any length and number on
 the family's list, text of strangers in the pantry and in prompts, and callers who keep slots and memory for themselves."""
+import datetime as dt
 import io
 import json
 import os
@@ -16,6 +17,7 @@ from unittest import mock
 
 import ai
 import api
+import bought
 import db
 import ha
 import pantry
@@ -24,6 +26,7 @@ import printer
 import read
 import recipe_import
 import recipe_print
+import reminders
 import runtime
 import scanner
 import shopping
@@ -298,6 +301,31 @@ class Pantry(Data):
         with mock.patch("time.sleep", side_effect=lambda _s: slots.release("a")):
             self.assertEqual(api._in_turn(slots, lambda: "made", "a", 5), "made")
         self.assertTrue(slots.acquire("a"))
+
+
+    def test_a_product_named_while_the_look_up_waits(self):
+        def look_up(ean):
+            scanner.set_name(ean, "Hafermilch")
+            raise OSError("busy")
+        info = scanner.detect("4006381333931", look_up)
+        self.assertEqual((info["name"], info["known"]), ("Hafermilch", True))
+        self.assertEqual(db.one("SELECT name FROM products")["name"], "Hafermilch")
+        self.assertEqual(scanner.unknown(), [])
+
+    def test_an_entry_too_long_to_be_read_is_nobodys_product(self):
+        """Neither bought when it is ticked off, nor “already on the list” for a scan, nor in the reminder."""
+        entry = "1 l Milch, " + "x" * 500
+        self.assertFalse(scanner.already_on_it([entry], "Milch"))
+        self.assertTrue(scanner.already_on_it(["1 l Milch"], "Milch"))
+        for minute, ticked in ((0, []), (5, [entry, "500 g Reis"])):
+            bought.watch(dt.datetime(2026, 12, 11, 9, minute), lambda t=ticked: t, list)
+        self.assertEqual([r["name"] for r in db.rows("SELECT name FROM bought")], ["reis"])
+        rid = db.save_recipe({"title": "Pudding", "servings": 4, "ingredients": ["1 l Milch"], "steps": ["Kochen."]})
+        plan.suggest("2026-12-12", rid, A)        # a Saturday
+        db.run("INSERT INTO shopped (date, recipe_id) VALUES ('2026-12-12', ?)", rid)
+        friday = dt.date(2026, 12, 11)
+        self.assertEqual(reminders.missing_shopping(friday, ["1 l Milch"])[0]["ingredients"], ["1 l Milch"])       # still to buy
+        self.assertEqual(reminders.missing_shopping(friday, [entry]), [])
 
 
 class Printing(Data):

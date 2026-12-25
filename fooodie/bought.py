@@ -14,6 +14,7 @@ import re
 import time
 
 import db as db
+import ha
 import ingredients
 import ingredients_ai
 import plan
@@ -105,7 +106,8 @@ def watch(now, ticked, open_list):
     if now.minute % WATCH_MINUTES:
         return
     still = set(open_list())             # read first: a failed read changes nothing (and loses no tick)
-    done = set(ticked()) - still         # the same text open again (a new line): not bought yet
+    # the same text open again (a new line): not bought yet; one too long to be read is nobody's product (ha.too_long)
+    done = {t for t in ticked() if not ha.too_long(t)} - still
     with db.transaction():               # noted and the new picture together – never noted twice
         skip = {r["text"] for r in db.rows("SELECT text FROM list_skip")}     # ticked off by a scan meanwhile
         before = {r["text"] for r in db.rows("SELECT text FROM list_done")}
