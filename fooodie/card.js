@@ -3807,12 +3807,13 @@ class AppleFooodieCard extends HTMLElement {
     e.append(k);
     k.tabIndex = -1; k.focus({ preventScroll: true });
     let i = 0, allIngredients = !!(kept && kept.all), lock = null, clock = null, factor = 1;
-    let unsubscribe = null, sessionOpen = true, listAsked = 0;   // listAsked: when the list applied last was asked for
+    let unsubscribe = null, askClock = null, sessionOpen = true, listAsked = 0;   // listAsked: when the list applied last was asked for
     const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
     const stopCooking = () => {
       if (!sessionOpen) return;
       sessionOpen = false;
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+      clearTimeout(askClock);
       sent.sync = null;
       if (page.card === this) page.card = null;
       this._cookEnded(r.id, i);
@@ -4195,18 +4196,41 @@ class AppleFooodieCard extends HTMLElement {
     told(true);
     keep();
     if (!this.isConnected) this._cookHold();           // taken out while the recipe loaded
+    // “next step” said to the voice assistant: the page follows
+    const follow = (data) => {
+      if (!sessionOpen || !data || Number(data.recipe_id) !== Number(r.id) || (data.who && data.who !== this._who)) return;
+      if (data.action === "end") { end_date(); return; }
+      const target = Number(data.step);
+      if (Number.isInteger(target) && target >= 0 && target <= n && target !== i) { i = target; draw(); }
+    };
+    // Home Assistant lets only administrators follow this event: everybody else's card asks Fooodie itself
+    let since = null, missed = 0, asked = i;
+    const ask = async () => {
+      if (!sessionOpen) return;
+      let pause = 2000;
+      try {
+        if (!document.hidden) {
+          const x = await this._api(`assist/cooking?since=${since === null ? "" : since}`);
+          if (!sessionOpen || !x || !x.on || !Number.isInteger(x.last)) return;       // no voice assistant: nothing to wait for
+          since = x.last;
+          // after a time without a connection: paged here meanwhile, this page is right (it has told Fooodie so)
+          if (!missed || asked === i) (x.events || []).forEach(follow);
+          if (missed && asked !== i && sessionOpen) syncCooking("step", i);
+          missed = 0; asked = i;
+        }
+      } catch (e) {
+        const status = Number(e && e.status) || 0;                     // an older Fooodie, or not for this person
+        if (status >= 400 && status < 500 && ![401, 408, 429].includes(status) && e.own !== false) return;
+        missed += 1; pause = Math.min(30000, 2000 * 2 ** missed);
+      }
+      if (sessionOpen) askClock = setTimeout(ask, pause);
+    };
     const connection = this._h && this._h.connection;
-    if (connection && connection.subscribeEvents) {
-      connection.subscribeEvents((event) => {
-        const data = event && event.data;
-        if (!sessionOpen || !data || Number(data.recipe_id) !== Number(r.id) || (data.who && data.who !== this._who)) return;
-        if (data.action === "end") { end_date(); return; }
-        const target = Number(data.step);
-        if (Number.isInteger(target) && target >= 0 && target <= n && target !== i) { i = target; draw(); }
-      }, "fooodie_cooking_step").then((off) => {
+    if (connection && connection.subscribeEvents && !(this._h.user && this._h.user.is_admin === false)) {
+      connection.subscribeEvents((event) => follow(event && event.data), "fooodie_cooking_step").then((off) => {
         if (sessionOpen) unsubscribe = off; else off();
-      }).catch(() => {});
-    }
+      }).catch(ask);
+    } else ask();
   }
 
   // ---------- pantry

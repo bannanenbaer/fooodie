@@ -1672,6 +1672,10 @@ def route(c, method, p, q, d, own=None):
         return assist_answer(d, c=c)
     if p == "/assist/cooking" and method == "POST":    # confirmed device: checked above for every POST
         return assist.ui_cooking(safe, d)
+    if p == "/assist/cooking":                         # what was said meanwhile: only to somebody known
+        if not safe:
+            raise plan.Error(_("This device is not confirmed yet: open “Fooodie” in the sidebar once – then this works here too."))
+        return {"on": settings.value("voice_assistant") == "on", **assist.heard(safe, q.get("since"))}
     if p == "/assist/setup" and method == "POST":
         plan.check_admin(c.sidebar_who or "")
         try:

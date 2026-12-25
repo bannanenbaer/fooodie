@@ -11,6 +11,7 @@ slots, language and the run id via rest_command.fooodie_post to /assist; HA read
 Who is speaking: a speaker does not know the person – it counts as the household (may suggest, swap, fill the shopping list).
 The person only counts if HA records it in the trace of this automation; a user id sent along could be forged.
 """
+import collections
 import datetime as dt
 import difflib
 import io
@@ -37,6 +38,10 @@ OWN_SESSIONS = 50              # voice sessions one person, or the household, ca
 # its device itself, so the device alone never decides whose session it is
 _cook: dict[str | tuple[str, str | None], dict[str, Any]] = {}
 _lock = threading.Lock()
+# what was said about an open cooking page, for cards that ask (heard): Home Assistant lets only administrators follow
+# an app's own events. Numbered from the time of the start, so that the numbers go on after a restart.
+_said: collections.deque[tuple[int, str | None, dict[str, Any]]] = collections.deque(maxlen=50)
+_said_from = int(time.time())
 _state = {"running": False, "message": "", "languages": []}
 
 
@@ -306,14 +311,26 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
 
 
 def _cooking_event(action, recipe_id, step_index, who=None):
-    """Best-effort event for a visible cooking page."""
+    """Tell a visible cooking page: kept for the cards that ask, and as an event (best effort)."""
+    data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
+    if who:
+        data["who"] = who
+    with _lock:
+        _said.append(((_said[-1][0] if _said else _said_from) + 1, who or None, data))
     with runtime.keep_going():            # visual sync must not break voice answers
         import ha
         if ha.available():
-            data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
-            if who:
-                data["who"] = who
             ha.fire_event("fooodie_cooking_step", data)
+
+
+def heard(who, since):
+    """What was said about cooking pages after number “since” (empty: nothing yet, only the number to go on from) – for this
+    confirmed person: their own and what the household said, nobody else's."""
+    after = int(since) if since else None
+    with _lock:
+        said = list(_said)
+    return {"last": said[-1][0] if said else _said_from,
+            "events": [data for number, person, data in said if after is not None and number > after and person in (None, who)]}
 
 
 def _ui_key(who):

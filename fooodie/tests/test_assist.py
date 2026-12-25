@@ -10,11 +10,13 @@ import time
 import unittest
 from unittest import mock
 
+import api
 import assist as A
 import assist_sentences as S
 import db as db
 import i18n
 import plan
+import settings
 
 P = os.environ["FOOODIE_VOTERS"].split(",")[0]
 
@@ -114,6 +116,27 @@ class Answer(Reason):
         self.assertNotIn("ui:" + P, A._cook)
         with self.assertRaises(A.Error):
             A.ui_cooking(P, dict(close, ago="x"))
+
+    def test_a_card_asks_what_was_said(self):
+        """Home Assistant lets only administrators follow the event: everybody else's card asks, and hears only its own person."""
+        def heard(since="", who=P):
+            return api.handle(api.Caller(safe_who=who), "GET", "/assist/cooking", {"since": since}, {})
+        status, first = heard()
+        self.assertEqual((status, first["events"], first["on"]), (200, [], False))
+        on = mock.patch.dict(settings.current, {"voice_assistant": "on"})
+        on.start()
+        self.addCleanup(on.stop)
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        self.ask(intent="next", device="kitchen", language="en")                 # (no Home Assistant to tell: kept all the same)
+        said = {"action": "step", "recipe_id": self.lasagne, "step": 1, "who": P}
+        _status, now = heard(str(first["last"]))
+        self.assertEqual(now, {"on": True, "last": first["last"] + 1, "events": [said]})
+        self.assertEqual(heard()[1]["events"], [])                               # a page just opened: nothing of before
+        self.assertEqual(heard(str(now["last"]))[1]["events"], [])
+        self.assertEqual(heard(str(first["last"]), "Sam")[1]["events"], [])       # somebody else's page is nobody's business
+        A._cooking_event("step", self.curry, 0)                                  # the household: whoever has it open
+        self.assertEqual([e["recipe_id"] for e in heard(str(now["last"]), "Sam")[1]["events"]], [self.curry])
+        self.assertEqual((heard("x")[0], heard(who=None)[0]), (400, 400))
 
     def test_household_voice_uses_only_unambiguous_open_page(self):
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
