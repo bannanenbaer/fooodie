@@ -877,8 +877,10 @@ class AiEnough(RuntimeError):
     """The AI has read AI_PER_DAY recipes today."""
 
 
+@contextlib.contextmanager
 def _ai_day():
-    """Count one more recipe for the AI to read; AiEnough if there were AI_PER_DAY today (as image_ai.PRO_DAY does)."""
+    """Count one more recipe for the AI to read; AiEnough if there were AI_PER_DAY today (as image_ai.PRO_DAY does).
+    None answered: it does not count – else an evening without the AI would use up the day."""
     today = time.strftime("%Y-%m-%d")
     with _ai_read_lock:
         n = _ai_read.get(today, 0)
@@ -886,18 +888,33 @@ def _ai_day():
             raise AiEnough(_('The AI has read enough recipes for today (%d) – please try again tomorrow.') % AI_PER_DAY)
         _ai_read.clear()
         _ai_read[today] = n + 1
+    try:
+        yield
+    except ai.NoAnswer:
+        with _ai_read_lock:
+            if _ai_read.get(today):
+                _ai_read[today] -= 1
+        raise
+
+
+AI_READS = 9000                   # characters of a recipe text that the AI gets, from about where the recipe starts
+
+
+def _for_ai(text):
+    i = recipe_text.start(text)
+    return text[i - 1500:] if i > 1500 else text
+
+
+def _ai_cut():
+    return _('The AI only read the beginning of the long text – part of the recipe may be missing.')
 
 
 def off_text_with_ai(text, title=None, steps_there=False):
     """steps_there: the page gave the steps already, only the ingredients are missing."""
-    _ai_day()
-    report(55, _('AI is reading the recipe …'))
-    t = text
-    i = recipe_text.start(t)
-    if i > 1500:
-        t = t[i - 1500:]
-    t = t[:9000]
-    res, source = ai.question_json(AI_PROMPT + t, check=lambda a: _usable(a, t, steps_there), change=_next_ai)
+    t = _for_ai(text)[:AI_READS]
+    with _ai_day():
+        report(55, _('AI is reading the recipe …'))
+        res, source = ai.question_json(AI_PROMPT + t, check=lambda a: _usable(a, t, steps_there), change=_next_ai)
     _usable(res, t, steps_there)
     r = _answer(res)
     if r is None:
@@ -1745,8 +1762,9 @@ def image_add(rid, data):
 AI_TEXT_MIN = 150                 # characters: a shorter text is no recipe, no AI is asked
 
 
-def _off_source(r, text, title):
-    """Complete or replace the structured data with the AI from the text."""
+def _off_source(r, text, title, own=False):
+    """Complete or replace the structured data with the AI from the text. own: a text or file someone gave to be read, not a
+    page with its comments below the recipe – the hint says when the AI did not get all of it."""
     if complete(r):
         return r, None
     if len(text or "") < AI_TEXT_MIN:
@@ -1754,6 +1772,8 @@ def _off_source(r, text, title):
     try:
         k = off_text_with_ai(text, (r or {}).get("title") or title, bool((r or {}).get("steps")))
         hint = _('Ingredients/steps read from the text by the AI (%s) – please check briefly.') % k["ai"]
+        if own and len(_for_ai(text)) > AI_READS:
+            hint = _ai_cut() + " " + hint
     except RuntimeError as e:
         k = recipe_text.read(text)      # no AI could: the text itself, if it is laid out clearly
         if not k and not isinstance(e, ai.Unusable):
@@ -1849,7 +1869,7 @@ def off_pasted(text, url=None):
     if not r and len(text) < 150:                   # pasted text is read by the AI only: say so, not just “too little”
         raise RuntimeError(_('No recipe found: a pasted text is read by the AI and needs at least 150 characters.'))
     read_so = r
-    r, hint = _off_source(read_so, text if not read_so else "", None)
+    r, hint = _off_source(read_so, text if not read_so else "", None, own=True)
     if own and read_so is own:
         hint = _('Read without AI – please check briefly.')
     r["source"] = url
@@ -1879,7 +1899,7 @@ def _unreadable():
 
 def off_images_with_ai(image_paths, left_out=None, counted=False):
     """Second try: the image model reads the photo itself (if text recognition delivers too little).
-    left_out: a list that gets the pictures that could not be opened. counted: this import counts for today already."""
+    left_out: a list that gets the pictures that could not be opened or are too many. counted: this import counts for today already."""
     import read
     report(70, _('Image model is reading the photo …'))
     pictures = []
@@ -1891,8 +1911,8 @@ def off_images_with_ai(image_paths, left_out=None, counted=False):
                 left_out.append(p)
     if not pictures:
         raise _unreadable()
-    if not counted:
-        _ai_day()
+    if left_out is not None:
+        left_out.extend(image_paths[4:])
 
     def usable(a):
         r = _answer(a)
@@ -1900,7 +1920,8 @@ def off_images_with_ai(image_paths, left_out=None, counted=False):
             raise ai.Unusable(_('incomplete: %s') % _('%d ingredients, %d steps') % (
                 _count((r or {}).get("ingredients")), len((r or {}).get("steps") or [])))
     try:
-        res, source = ai.question_json(IMAGE_PROMPT, images=pictures, check=usable, change=_next_ai)
+        with contextlib.nullcontext() if counted else _ai_day():
+            res, source = ai.question_json(IMAGE_PROMPT, images=pictures, check=usable, change=_next_ai)
         usable(res)
     except ai.Unusable as e:
         raise RuntimeError(_('No AI could read a complete recipe from the picture.')) from e
@@ -1963,15 +1984,19 @@ def _off_files(paths, url, away):
             photo = photo or p
     text = "\n\n".join(texts)
     try:
-        r, _x = _off_source(None, text, None)
+        r, said = _off_source(None, text, None, own=True)
         hint = _('Read by text recognition – please check briefly.')
+        if _ai_cut() in said:
+            hint = _ai_cut() + " " + hint
+        if photo and not read.ocr_available():         # the text is that of a PDF alone
+            hint = _('Not all pictures could be read – part of the recipe may be missing.') + " " + hint
     except AiEnough:
         raise
     except RuntimeError as e:
         if not images:
             raise RuntimeError(_('No recipe found in the PDF: %s') % e) from e
         left_out: list[str] = []
-        r, source = off_images_with_ai(images, left_out, counted=len(text) >= AI_TEXT_MIN)     # its text was with the AI
+        r, source = off_images_with_ai(images, left_out, counted=len(text) >= AI_TEXT_MIN and not isinstance(e, ai.NoAnswer))     # its text was with the AI
         hint = (_('Text recognition was not enough – the image model (%s) read the photo. Please check carefully, reading errors are possible.') % source)
         if left_out:
             hint = _('Not all pictures could be read – part of the recipe may be missing.') + " " + hint

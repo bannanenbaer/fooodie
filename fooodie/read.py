@@ -479,11 +479,11 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
                 _x, target, pixels = seen.get(id(x), (None, None, None)) if x is not None else (None, None, None)
                 if pixels is None:
                     seen[id(x)] = (x, None, 0)
-                    cost = _pdf_picture_cost(x) if x is not None else 0
-                    if cost is None or cost > left:
-                        continue
-                    left -= cost
-                    try:
+                    try:                         # (what the check unpacks is let go, too, when the picture is not taken)
+                        cost = _pdf_picture_cost(x) if x is not None else 0
+                        if cost is None or cost > left:
+                            continue
+                        left -= cost
                         with Image.open(io.BytesIO(images[k].data), formats=(*PICTURE_FORMATS, "JPEG2000", "TIFF")) as in_:
                             w, h = in_.size
                             if w * h > PDF_PIXEL or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
