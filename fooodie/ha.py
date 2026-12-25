@@ -306,11 +306,13 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
             shopping.taken_over(noted)
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
         # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
+        def note(entries):
+            _remember_left(entity, left_by(entries), unsure + [[*x, fill] for x in write.unsure()])
         with contextlib.suppress(Exception):
-            entries = left_by(write.take_back())
+            entries = write.take_back(note)
             # (Home Assistant itself is gone: what was noted before the last entry says more and stands, as if cut off)
             if not write.blind:
-                _remember_left(entity, entries, unsure + [[*x, fill] for x in write.unsure()])
+                note(entries)
         raise
     # all is on the list: what follows only tidies up – an amount reduced before that could not be put back (Copilot)
     wrong = write.texts()
@@ -318,7 +320,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
     # its note of it (else the next try added the same meals again, Copilot): the old ones go later (tidy)
     twice = write.settle()
     ticked = {u: [s, None, False] for u, s in write.ticked.items()}
-    if ticked:                           # noted before it is taken off: cut off here, it goes the next time (CodeRabbit)
+    if twice:                            # noted before it is taken off: cut off here, it goes the next time (CodeRabbit)
         others = _left_entries({u: s for u, s in twice.items() if u not in ticked}, write.known(), own)
         _remember_left(entity, write.to_do() | others | ticked | owed(), waiting)
     rest = dict(_take_off(entity, write.ticked, others=bool(write.seen), own=own, stay={}))        # (its other one is ticked off)
@@ -762,9 +764,13 @@ class _Write:
         if is_sum:
             # gets its new text at the end; when it holds another new text, or is someone else's: the sum
             self.holds[uid] = text if uid in self.before and uid not in self.holds else total
+            if self.holds[uid] == text and seen[uid] != self.before[uid]:
+                # someone set the amount since the list was read: theirs counts – with what the meals add to it, if they do
+                self.holds[uid] = seen[uid] if _reads_same(text, self.before[uid]) else total
             self.was.setdefault(uid, seen[uid])
         else:                                # it grew by something else: someone set the amount meanwhile – theirs counts
-            self.holds[uid] = self.was[uid] = total
+            # (or set it only between the last two looks)
+            self.holds[uid] = self.was[uid] = total if _grew_by(total, text, self.seen[uid]) else self.seen[uid]
 
     def late(self, text):
         """The add of text got no answer: when the list shows it now, it is this write's and goes again with the rest."""
@@ -963,10 +969,11 @@ class _Write:
                 self.found_twice += [text] if text not in self.found_twice else []
         return res
 
-    def take_back(self):
+    def take_back(self, note):
         """The write failed: its own entries come off again, an old one given a new text gets its old one back. One whose
         add was refused is left (it may be someone else's entry of the same text: rather once more on the list than one
-        less, Copilot); one without an answer: see late. -> what is still to be done, for _left_over."""
+        less, Copilot); one without an answer: see late. -> what is still to be done, for _left_over. note: called with it as
+        soon as a tick or new words on one of two are known, before the other one goes: cut off here, it goes the next time."""
         there = self._entries()
         # (not to be read: as it was at the last look – nothing is done now)
         self.blind = there is None
@@ -975,7 +982,11 @@ class _Write:
         self.seen = every = now
         doubles = self._doubles(now)
         if there is not None:            # a tick or new words on one of the two count for the other one here, too (review)
+            undone = self.undone()       # (before settle takes these off what is there)
             twice = self.settle()
+            old = {u: s for u, s in twice.items() if u not in self.ticked and u not in self.ours}      # (its new one has new words)
+            if self.ticked or old:
+                note(undone | _left_entries(old, self.before, self.own) | {u: [s, None, False] for u, s in self.ticked.items()})
             left = dict(_take_off(self.entity, self.ticked, others=bool(self.seen), own=self.own, stay={}))
             every = now = self.seen | {u: s for u, s in twice.items() if u not in self.ticked or u in left}
         # edited by someone since: stays – a sum has not got its new text yet, so whoever wrote that one, it is theirs (Copilot)
@@ -983,6 +994,7 @@ class _Write:
         back = {u: self.was[u] for u in self.summed if u in now and u not in self.ours}
         off = {u: s for u, s in now.items() if u in self.ours} | doubles
         if there is not None:
+            off |= old
             for uid, text in back.items():
                 _rename(self.entity, uid, now[uid], text)
             # (the other one of a ticked entry was asked for above: left, it goes by that)
