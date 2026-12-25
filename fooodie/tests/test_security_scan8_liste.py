@@ -456,8 +456,11 @@ class Bodies(Base):
         with mock.patch.object(self.server.api, "handle", handle):
             for _ in range(2):
                 self.assertEqual(self.as_key(new_key(A, "full"), "/api/import", raw=big)[0], 200)
+                end = time.monotonic() + 30                    # given back just after the answer was sent
+                while self.server._LARGE._held and time.monotonic() < end:
+                    time.sleep(0.01)
+                self.assertEqual(self.server._LARGE._held, {})
         self.assertEqual(seen, [[True, False, True, False]] * 2)
-        self.assertEqual(self.server._LARGE._held, {})
 
     def test_a_phone_that_lost_its_connection_holds_no_slot(self):
         # nothing arrives any more, and nothing says so: the slot was held for the whole BODY_TIME
