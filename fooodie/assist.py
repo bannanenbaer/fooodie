@@ -290,6 +290,7 @@ def ui_cooking(who, data):
     try:
         recipe_id = int(data.get("recipe_id"))
         step_index = int(data.get("step", 0))
+        ago = float(data.get("ago") or 0)
     except (TypeError, ValueError):
         raise Error(_("Invalid cooking page.")) from None
     r = _as_shown(db.recipe(recipe_id))
@@ -299,7 +300,10 @@ def ui_cooking(who, data):
     with _lock:
         if action == "close":
             current = _cook.get(key)
-            if current and current.get("ui") and current.get("recipe_id") == recipe_id:
+            # a close can come late (tried again after a lost connection): it ends nothing that was opened or turned
+            # after it. A few seconds to spare: a step sent just before the close may have been slow
+            later = current and current["ts"] > time.time() - max(0.0, ago) + 5
+            if current and not later and current.get("ui") and current.get("recipe_id") == recipe_id:
                 _cook.pop(key, None)
             return {"ok": True}
         if action not in ("open", "step"):
