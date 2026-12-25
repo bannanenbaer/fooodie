@@ -1186,9 +1186,11 @@ class AppleFooodieCard extends HTMLElement {
     clearTimeout(this._goneTimer);
     this._goneTimer = setTimeout(() => {
       if (this.isConnected) return;
-      this._cookOut = true;                                                     // (not ended by someone)
+      // a cooking mode still opening again: called off by this timer, not by someone (unless someone did before)
+      const out = this._cookStarting === this._cookRun || this._cookOut === this._cookRun;
       this._cookEnd(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
       if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
+      this._cookOut = out ? this._cookRun : null;            // whatever calls it off after this has another number
       if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
     }, 3000);
   }
@@ -3624,15 +3626,17 @@ class AppleFooodieCard extends HTMLElement {
     if (!under.length) this._to();
     const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes
     let r = r0;
-    this._cookStarting = run; this._cookOut = false;
+    this._cookStarting = run; this._cookOut = null;
     // the last start of the page counts, also between two cards; what is only opened again is behind each of them
     if (!kept) page.last = no || ++page.starts;
-    const last = page.last, refusals = fooodieRefusals(this._snapSource());
+    const last = page.last, source = this._snapSource(), refusals = fooodieRefusals(source);
     page.loading.add(this);
     if (kept) page.card = this;                      // no other card of this page goes on with it as well
     const refused = (x) => [401, 403].includes(Number(x && x.status));       // (one deleted meanwhile can still be cooked)
     let over = false;
     const fresh = this._api(`recipe/${r0.id}`);
+    // whenever it comes, also when this card is long gone: what the browser kept of this source is not opened again
+    fresh.catch((e) => { if (refused(e)) fooodieRefusedNow(source); });
     try {
       // going on: Fooodie may be out of reach still, then with the recipe as it was
       const x = await (kept ? Promise.race([fresh, new Promise((ok) => setTimeout(ok, 4000, null))]) : fresh);
@@ -3642,12 +3646,12 @@ class AppleFooodieCard extends HTMLElement {
     if (this._cookStarting === run) this._cookStarting = 0;
     this._cookLoaded();
     // access refused meanwhile, by whatever was asked (counted, too: the clock may have been set back)
-    if (kept && (fooodieRefusals(this._snapSource()) !== refusals || fooodieRefusedAt(this._snapSource()) >= kept.began)) over = true;
+    if (kept && (fooodieRefusals(source) !== refusals || fooodieRefusedAt(source) >= kept.began)) over = true;
     const late = page.last !== last || (kept && page.card !== this);      // another card was faster
     if (run !== this._cookRun || over || late) {      // (closed meanwhile, or no longer allowed)
       if (kept && page.card === this && !this._cookCleanup) {       // (not when this card is cooking something else by now)
         page.card = null;
-        if (over || (this.isConnected && !late && !this._cookOut)) { this._cookKeep(null); this._cookTell(false, r0.id); }
+        if (over || (!late && this._cookOut !== this._cookRun)) { this._cookKeep(null); this._cookTell(false, r0.id); }
         else {                                        // the card was taken out meanwhile: the next one goes on, or this one put back
           this._cookAsked = false;
           if (!late) this._cookResume();
@@ -3708,7 +3712,7 @@ class AppleFooodieCard extends HTMLElement {
     this._cookCleanup = end_date;
     const began = Date.now();
     // (not after a refusal, counted, too: the clock may have been set back)
-    const keep = (left) => fooodieRefusals(this._snapSource()) === refusals && this._cookKeep({ began, recipe: r, date, step: i, all: allIngredients,
+    const keep = (left) => fooodieRefusals(source) === refusals && this._cookKeep({ began, recipe: r, date, step: i, all: allIngredients,
       timers: timers.filter((t) => t.id).map((t) => ({ id: t.id, key: t.key, label: t.label, seconds: t.min * 60, end: t.end })) }, left);
     const closed = this._cookOpened(r.id, keep);
     const keyBtn = (ev) => {

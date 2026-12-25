@@ -218,7 +218,8 @@ await tap(d, "✕"); store[mine] = JSON.stringify({ ...JSON.parse(open), left: f
 await start(); let d = await reload({ after: 91 * 60e3 }); out.late = [see(d), Object.keys(store).filter((k) => k.includes("cooking:")).length];
 await d._cooking_mode({ id: 7 }, "", null); await settle(); refuse = 403;
 d = await reload(); out.refused = [see(d), said.at(-1), window.__fooodieCook.card, Object.keys(store).filter((k) => k.includes("cooking:")).length];
-refuse = 0; await d._cooking_mode({ id: 7 }, "", null); await settle(); recipe.steps = ["Nur noch einer."]; await tap(d, "Next"); await tap(d, "Next");
+refuse = 0; now += 1000; await d._cooking_mode({ id: 7 }, "", null); await settle(); recipe.steps = ["Nur noch einer."];
+await tap(d, "Next"); await tap(d, "Next");
 d = await reload(); out.shorter = see(d)[0];
 """)
         self.assertEqual(r, {"late": [None, 0], "refused": [None, [False, 7], None, 0], "shorter": "Done!"})
@@ -400,7 +401,7 @@ for (const [name, steps, how] of [["plan", recipe.steps, 0], ["none", [], 0], ["
 for (const status of [0, 403]) {
   const c = await start(); let answer;
   const slow = new Promise((ok, no) => { answer = () => (status ? no(Object.assign(new Error("no"), { status })) : ok(recipe)); });
-  const d = await reload({ card: { _api: (p) => (p === "recipe/7" ? slow : p === "recipe/8" ? { ...recipe, id: 8 } : api(p)) } });
+  const d = await reload({ card: { _api: (p) => (p === "recipe/7" ? slow : p === "recipe/8" ? Promise.resolve({ ...recipe, id: 8 }) : api(p)) } });
   await d._cooking_mode({ id: 8 }, "", null); answer(); await settle();
   const e = make("e"); d.remove(); dash.append(e); await pass(5e3);
   out[status] = [see(d) && see(d)[0], d.isConnected, see(e), e._busy(), said.at(-1), Object.keys(store).filter((k) => k.includes("cooking:")).length];
@@ -456,6 +457,30 @@ await start(); const d = await reload({ card: { _api: (p) => (p.startsWith("reci
 d._cookEnd(); await pass(9e3); out.ended = [see(d), said.at(-1)];
 """)
         self.assertEqual(r, {**{n: ["Step 1 of 3", [True, 7]] for n in ("2500", "3500", "10000")}, "ended": [None, [False, 7]]})
+
+    def test_ended_by_someone_after_the_card_was_out_it_stays_closed(self):
+        """Out for 3.5 s, put back, then another window was closed there – or it was ended before the card went (CodeRabbit)."""
+        r = go(r"""
+const slow = { card: { _api: (p) => (p.startsWith("recipe/") ? new Promise(() => {}) : api(p)) } };
+const kept = () => Object.keys(store).filter((k) => k.includes("cooking:")).length;
+for (const how of ["after", "before", "twice"]) {
+  await start(); const d = await reload(slow); await pass(100); if (how === "before") d._cookEnd();
+  d.remove(); await pass(3500); if (how === "twice") { d._cookRun += 1; }
+  dash.append(d); await pass(100); if (how === "after") d._cookEnd(); await pass(9e3); out[how] = [see(d), said.at(-1), kept()];
+}
+""")
+        self.assertEqual(r, {n: [None, [False, 7], 0] for n in ("after", "before", "twice")})
+
+    def test_a_refusal_that_comes_after_the_card_has_gone_counts(self):
+        """The 403 arrives when nobody waits for it any more: out of reach later, the recipe is not opened from storage (CodeRabbit)."""
+        r = go(r"""
+let deny; const wait = new Promise((_, f) => { deny = f; });
+await start(); const d = await reload({ card: { _api: (p) => (p.startsWith("recipe/") ? wait : api(p)) } });
+await pass(100); d.remove(); await pass(5e3); deny(Object.assign(new Error("no"), { status: 403 })); await settle(); offline = true; now += 1000;
+const e = make("e"); dash.append(e); await settle(); await pass(9e3);
+out.e = [see(e), said.at(-1), Object.keys(store).filter((k) => k.includes("cooking:")).length];
+""")
+        self.assertEqual(r, {"e": [None, [False, None], 0]})
 
     def test_brought_back_from_the_browsers_cache_it_is_this_tabs_again(self):
         r = go(r"""
