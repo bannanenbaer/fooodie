@@ -484,6 +484,39 @@ for (const how of ["reload", "replaced", "window"]) {
 """)
         self.assertEqual(r, {n: [None, False] for n in ("reload", "replaced", "window")})
 
+    def test_ended_while_it_opens_again_fooodie_hears_of_it(self):
+        """The voice assistant must not go on with the closed recipe (CodeRabbit); offline: heard later, no access: not asked."""
+        r = go(r"""
+const slow = { card: { _api: (p, b) => (p.startsWith("recipe/") ? new Promise(() => {}) : api(p, b)) } };
+const begin = async () => { const c = await start(); await tap(c, "Next"); };
+await begin(); let d = await reload(slow); posts.length = 0; d._cookEnd(); await settle(); d._cookEnd();
+await pass(9e3); out.end = posts.splice(0);
+await begin(); d = await reload(slow); offline = true; posts.length = 0; d._cookEnd(); await settle(); out.offline = posts.splice(0);
+offline = false; d = await reload(); await pass(1e3); out.later = posts.splice(0);
+await begin(); d = await reload(slow); posts.length = 0; d.remove(); await pass(3500); out.gone = posts.splice(0); dash.append(d); await pass(9e3);
+d._cookEnd(); await pass(1e3); await begin(); refuse = 403; posts.length = 0; d = await reload(); await pass(9e3); out.refused = [see(d), posts.length];
+""")
+        self.assertEqual(r, {"end": [["close", 1, "there"]], "offline": [["close", 1, "lost"]], "later": [["close", 1, "there"]], "gone": [],
+                             "refused": [None, 0]})
+
+    def test_fooodie_hears_of_every_end(self):
+        """Another page opened from the sidebar, the page gone for 90 minutes – and an end answered late does not end the next start."""
+        r = go(r"""
+await start(); posts.length = 0;
+globalThis.parent = { document: {}, location: { pathname: "/home" }, dispatchEvent() {} }; fire("pagehide", { persisted: false });
+out.left = [posts.splice(0), Object.keys(store).filter((k) => k.includes("cooking:")).length]; globalThis.parent = globalThis;
+await settle(); await start(); posts.length = 0; const d = await reload({ after: 91 * 60e3 }); out.late = [see(d), posts.splice(0)];
+await start(); posts.length = 0; fire("pagehide", { persisted: false }); on = {}; globalThis.location = { pathname: "/home/hall" };
+await reload();                                                       // the tablet comes up on another page
+now += 91 * 60e3; globalThis.location = { pathname: "/home/kitchen" }; const k = make("k"); dash.append(k); await settle();
+out.back = [see(k), posts.splice(0)]; await pass(1e3);
+let answer; const slow = make("slow", { _api: (p, b) => (b && b.action === "close" ? new Promise((ok) => { answer = ok; }) : api(p, b)) });
+dash.append(slow); await settle(); await slow._cooking_mode({ id: 7 }, "", null); await settle(); await tap(slow, "✕"); await pass(100);
+await slow._cooking_mode({ id: 7 }, "", null); await settle(); posts.length = 0; answer({}); await settle(); out.again = posts.splice(0);
+""")
+        self.assertEqual(r, {"left": [[["close", 0, "there"]], 0], "late": [None, [["close", 0, "there"]]],
+                             "back": [None, [["close", 0, "there"]]], "again": [["open", 0, "there"]]})
+
     def test_a_window_opened_while_it_opens_again_is_underneath(self):
         r = go(r"""
 let come; const wait = new Promise((ok) => { come = () => ok(recipe); });
