@@ -3526,7 +3526,9 @@ class AppleFooodieCard extends HTMLElement {
         if (sent.end !== x || sent.sync) return;                         // asked anew each time: opened here again meanwhile?
         if (!this._cookEnds().some((o) => o.recipe_id === r.recipe_id && o.at === r.at)) continue;      // or in another tab
         const heard = Date.now() - r.at >= 6 * 3600e3                    // Fooodie itself forgets it after 6 hours
-          || await this._api("assist/cooking", { action: "close", recipe_id: r.recipe_id, step: r.step }).then(() => true, (e) => {
+          // ago (seconds): opened since then, by whichever card or device of this person, it stays open
+          || await this._api("assist/cooking", { action: "close", recipe_id: r.recipe_id, step: r.step,
+            ago: Math.max(0, Math.round((Date.now() - r.at) / 1000)) }).then(() => true, (e) => {
             const status = Number(e && e.status) || 0;                   // refused for good – not: too many at once, no session
             return status >= 400 && status < 500 && ![401, 408, 429].includes(status) && e.own !== false;
           });
