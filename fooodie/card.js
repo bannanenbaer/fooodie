@@ -3457,9 +3457,11 @@ class AppleFooodieCard extends HTMLElement {
   // someone closed or left what was still opening again (_cookWaits): the browser forgets it at once – the page may be
   // loaded anew, or another card come, before the recipe has answered
   _cookCalledOff() {
-    if (!this._cookWaits || this._cookOut) return;
-    this._cookWaits = false;
-    if (fooodieCook().card === this) this._cookKeep(null);
+    const x = this._cookWaits;
+    if (!x || this._cookOut) return;
+    this._cookWaits = null;
+    if (fooodieCook().card !== this) return;
+    this._cookKeep(null); this._cookEnded(x.recipe.id, x.step || 0);       // Fooodie knows it from before the reload
   }
   // for anything around the card (a wall tablet that hides its bars, another card): “fooodie-cooking” on the window when
   // cooking mode opens and closes; also on the page around the frame Home Assistant shows Fooodie in
@@ -3635,7 +3637,7 @@ class AppleFooodieCard extends HTMLElement {
     if (!under.length) this._to();
     const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes
     let r = r0;
-    this._cookStarting = run; this._cookWaits = !!kept;
+    this._cookStarting = run; this._cookWaits = kept;
     // the last start of the page counts, also between two cards; what is only opened again is behind each of them
     if (!kept) page.last = no || ++page.starts;
     const last = page.last, source = this._snapSource(), refusals = fooodieRefusals(source);
@@ -3657,7 +3659,7 @@ class AppleFooodieCard extends HTMLElement {
     // access refused meanwhile, by whatever was asked (counted, too: the clock may have been set back)
     if (kept && (fooodieRefusals(source) !== refusals || fooodieRefusedAt(source) >= kept.began)) over = true;
     const late = page.last !== last || (kept && page.card !== this);      // another card was faster
-    const waits = this._cookWaits; if (kept) this._cookWaits = false;            // false: someone called it off
+    const waits = this._cookWaits; if (kept) this._cookWaits = null;             // null: someone called it off
     if (run !== this._cookRun || over || late) {      // (closed meanwhile, or no longer allowed)
       if (kept && page.card === this && !this._cookCleanup) {       // (not when this card is cooking something else by now)
         page.card = null;
