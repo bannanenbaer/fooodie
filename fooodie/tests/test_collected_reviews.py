@@ -70,6 +70,11 @@ class BrandAllergy(unittest.TestCase):
                 self.assertEqual(preferences.hits({"ingredients": [line], "steps": []}, entries)["allergy"], {"Anna"})
 
     def test_the_card_gets_the_names_and_an_unknown_kind_is_shown(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        k = mock.patch.object(preferences, "KEY", os.path.join(folder.name, "v.key"))
+        k.start()
+        self.addCleanup(k.stop)
         preferences.enter(A, "allergy", "Nutella")
         preferences.enter(A, "dislike", "Koriander")
         owned = preferences.listing(A)["owned"]
@@ -109,7 +114,12 @@ class StepPictures(Base):
         for before, now, origin in (
                 ("ABC", ["N", "A", "b", "C"], [None, 0, 1, 2]),                  # one added, another reworded
                 ("ABC", ["C", "A", "b"], [2, 0, 1]), ("ABC", ["b", "A", "C"], [None, 0, 2]), ("AB", ["B", "A"], [1, 0]),
-                (["A\nmore", "B"], ["A", "more", "B"], [0, None, 1]), ("AA", ["A", "A", "A"], [0, 1, None]),
+                (["A\nmore", "B"], ["A", "more", "B"], [0, None, 1]),
+                (["A\nB", "A"], ["A", "B", "A"], [0, None, 1]), (["A\nB", "A"], ["A"], [1]),       # CodeRabbit: the same first line
+                (["A\nB", "A"], ["A", "A\nB"], [1, 0]),
+                ("MB", ["m", "B", "C", "B"], [0, 1, None, None]), ("UUS", ["u", "U", "S"], [0, 1, 2]),              # the same step twice
+                (["A\nB", "A\nC"], ["A", "B", "A", "C"], [0, None, 1, None]),
+                ("AA", ["A", "A", "A"], [0, 1, None]),
                 ("ABCD", ["A", "x", "D"], [0, None, 3]), ("A", [], []), ("", ["A"], [None])):
             with self.subTest(before=before, now=now):
                 self.assertEqual(api._step_origins(list(before), now), origin)
@@ -120,19 +130,126 @@ class StepPictures(Base):
             status, _answer = api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Neu.", "Eins."]})
         self.assertEqual((status, db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)), (503, before))
 
-    def test_a_missing_picture_beside_an_empty_share(self):
-        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
-        for empty, answer in ((True, 503), (False, 200)):                    # an empty share is perhaps away; else it is gone
-            with self.subTest(empty=empty), mock.patch.object(recipe_import, "nas_empty", return_value=empty):
-                self.assertEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {},
-                                            {"steps": ["Neu.", "Eins.", "Zwei.", "Drei."]})[0], answer)
-        self.assertEqual(self.edit(title="x"), [False, False, False, True])
+    def test_a_missing_picture_with_a_nas(self):
+        """Perhaps the share is just away, whatever lies in its place (CodeRabbit on #238); without a NAS it is gone."""
         share = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, share, True)
-        with mock.patch.object(recipe_import, "nas_images", return_value=share):
-            self.assertTrue(recipe_import.nas_empty())
-            with open(os.path.join(share, "1.jpg"), "wb"):
-                self.assertFalse(recipe_import.nas_empty())
+        os.mkdir(os.path.join(share, "images"))
+        with open(os.path.join(share, "images", "other.txt"), "wb"):
+            pass
+        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
+        before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}):
+            status, answer = api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Neu.", "Eins.", "Zwei.", "Drei."]})
+            self.assertEqual((status, "Schritt 1 " in answer["error"]), (503, True))
+            self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid), before)
+            self.assertEqual(self.edit(steps=["Eins, anders.", "Zwei.", "Drei."]), [True, False, True])          # none moves
+            self.assertEqual(self.edit(steps=["Zwei.", "Drei."]), [False, True])                 # lost for good: without its step it goes
+            self.assertEqual(self.colour(1), "blue")
+
+    def test_a_step_that_goes_while_its_picture_is_away(self):
+        """Its old picture may still be on the share under the number another step gets: that one lies on the VM, looked at first."""
+        for place in (False, True):                          # no picture folder at all, and the empty place of a share that is away
+            with self.subTest(place=place):
+                share = tempfile.mkdtemp()
+                self.addCleanup(shutil.rmtree, share, True)
+                there = os.path.join(share, "images")
+                if place:
+                    os.mkdir(there)
+                rid = self.rid = self.recipe(steps=["Eins.", "Zwei."])
+                first, second = ("%d_s%d.jpg" % (rid, i) for i in (0, 1))
+                db.run("UPDATE recipes SET step_images='[7, 8]' WHERE id=?", rid)
+                recipe_import.write_safely(os.path.join(self.images, second), jpg("blue"))
+                before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", rid)
+                with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}), mock.patch.object(recipe_import, "nas_needed", return_value=True):
+                    with mock.patch.object(db, "save_recipe", side_effect=OSError("disk full")), mock.patch("traceback.print_exc"):
+                        self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % rid, {}, {"steps": ["Zwei."]})[0], 500)
+                    self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", rid), before)
+                    self.assertFalse(os.path.exists(os.path.join(self.images, first)))      # not left as the first step's picture
+                    self.assertEqual(self.colour(1), "blue")
+                    self.assertEqual(self.edit(steps=["Zwei."]), [True])
+                    os.makedirs(there, exist_ok=True)                                       # the share is back, with its old one
+                    with open(os.path.join(there, first), "wb") as f:
+                        f.write(jpg("red"))
+                    self.assertEqual(recipe_import.image_find(first), os.path.join(self.images, first))
+                self.assertEqual(self.colour(0), "blue")
+
+    def test_a_picture_not_to_be_read_for_a_moment_is_kept(self):
+        """The share answers again before the save fails: the picture of the step that was to go is still there."""
+        share = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, share, True)
+        os.mkdir(os.path.join(share, "images"))
+        first = "%d_s0.jpg" % self.rid
+        os.replace(os.path.join(self.images, first), os.path.join(share, "images", first))
+        read = recipe_import.picture_data
+
+        def now(name):
+            if name == first:
+                raise OSError("input/output error")
+            return read(name)
+
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}):
+            with mock.patch.object(recipe_import, "picture_data", side_effect=now), mock.patch("traceback.print_exc"), \
+                    mock.patch.object(db, "save_recipe", side_effect=OSError("disk full")):
+                self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Drei."]})[0], 500)
+            self.assertEqual(recipe_import.image_find(first), os.path.join(share, "images", first))
+
+    def test_a_failed_save_needs_no_room_to_put_the_pictures_back(self):
+        """The old ones stay on the disk until the recipe is saved (CodeRabbit on #238): one file or several, on one place or
+        with the old one at the other."""
+        def full(*_a, **_k):
+            stop.start()                                      # from here on nothing can be written any more
+            raise OSError("disk full")
+
+        share = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, share, True)
+        there = os.path.join(share, "images")
+        os.mkdir(there)
+        for always in (False, True):
+            for steps in (["Drei.", "Zwei.", "Eins."], ["Zwei.", "Drei."]):
+                with self.subTest(always=always, steps=steps), mock.patch.dict(os.environ, {"FOOODIE_NAS": share}), \
+                        mock.patch.object(recipe_import, "nas_needed", return_value=always):
+                    stop = mock.patch.object(recipe_import, "write_safely", side_effect=OSError("disk full"))
+                    before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)
+                    with mock.patch.object(db, "save_recipe", side_effect=full), mock.patch("traceback.print_exc"):
+                        self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": steps})[0], 500)
+                    stop.stop()
+                    self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid), before)
+                    self.assertEqual((self.colour(0), self.colour(2)), ("red", "blue"))
+                    self.assertEqual((sorted(os.listdir(self.images)), os.listdir(there)), (["%d_s%d.jpg" % (self.rid, i) for i in (0, 2)], []))
+
+    def test_a_commit_that_fails_leaves_the_pictures_as_they_were(self):
+        db.run("CREATE TABLE late_a (id INTEGER PRIMARY KEY)")
+        db.run("CREATE TABLE late_b (a INTEGER REFERENCES late_a(id) DEFERRABLE INITIALLY DEFERRED)")
+        db.run("PRAGMA foreign_keys=ON")
+        self.addCleanup(db.run, "DROP TABLE late_a")
+        self.addCleanup(db.run, "DROP TABLE late_b")
+        self.addCleanup(db.run, "PRAGMA foreign_keys=OFF")
+        save = db.save_recipe
+
+        def refused_at_the_end(*a):
+            db.run("INSERT INTO late_b VALUES (1)")           # looked at by the COMMIT only
+            return save(*a)
+
+        before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)
+        with mock.patch.object(db, "save_recipe", side_effect=refused_at_the_end), mock.patch("traceback.print_exc"):
+            self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Drei.", "Zwei.", "Eins."]})[0], 500)
+        self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid), before)
+        self.assertEqual((self.colour(0), self.colour(2)), ("red", "blue"))
+
+    def test_moved_pictures_leave_the_other_place(self):
+        share = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, share, True)
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}), mock.patch.object(recipe_import, "nas_needed", return_value=True):
+            os.mkdir(os.path.join(share, "images"))
+            self.assertEqual(self.edit(steps=["Drei.", "Zwei.", "Eins."]), [True, False, True])
+        self.assertEqual(os.listdir(self.images), [])          # an old one here would be the one shown
+        self.images = os.path.join(share, "images")
+        self.assertEqual((self.colour(0), self.colour(2)), ("blue", "red"))
+
+    def test_a_missing_picture_without_a_nas(self):
+        os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
+        self.assertEqual(self.edit(steps=["Neu.", "Eins.", "Zwei.", "Drei."]), [False, False, False, True])
 
     def test_moved_within_one_second_it_has_a_new_address(self):
         before = json.loads(db.one("SELECT step_images FROM recipes WHERE id=?", self.rid)["step_images"])
@@ -179,12 +296,22 @@ class StepPictures(Base):
             os.utime(name, (time.time() - 90000,) * 2)
         self.assertEqual(recipe_import.left_overs_away(self.images), 1)
         self.assertEqual((os.path.exists(old), os.path.exists(kept)), (False, True))
+        with open(old, "wb") as f:                       # the same where a folder cannot be held open
+            f.write(b"x")
+        os.utime(old, (time.time() - 90000,) * 2)
+        with mock.patch.object(recipe_import, "target_folder", return_value=None):
+            self.assertEqual(recipe_import.left_overs_away(self.images), 1)
+        self.assertFalse(os.path.exists(old))
         self.assertEqual(len([x for x in os.listdir(self.images) if x.endswith(".tmp")]), 2)
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": self.tmp}), mock.patch.object(server, "_pictures_to_nas"), \
                 mock.patch.object(server, "_backup"), mock.patch.object(recipe_import, "left_overs_away") as away, \
+                mock.patch.object(recipe_import, "IMAGES", os.path.join(self.tmp, "none")), \
                 mock.patch.object(server.time, "sleep", side_effect=SystemExit):
             self.assertRaises(SystemExit, server.nas_care)
-        away.assert_called_once()
+            away.assert_called_once_with(os.path.join(self.tmp, "images"))      # (no local folder there)
+            with mock.patch.dict(os.environ, {"FOOODIE_NAS": ""}), mock.patch.object(recipe_import, "IMAGES", self.images):
+                self.assertRaises(SystemExit, server.nas_care)                  # CodeRabbit: without a NAS, too
+            self.assertEqual(away.call_args_list[1:], [mock.call(self.images)])
 
     def test_a_site_that_wants_no_visits_is_left_alone_for_all_its_recipes(self):
         four = ["200 g Mehl", "1 Ei", "100 ml Milch", "1 Prise Salz"]
@@ -201,7 +328,7 @@ class StepPictures(Base):
                 raise SystemExit
 
         def page(url, _lines):
-            raise recipe_import.Locked("no") if "example.org" in url else RuntimeError("away")
+            raise recipe_import.Locked("no") if url.startswith("https://www.example.org/") else RuntimeError("away")
         with mock.patch("time.sleep", side_effect=slept), mock.patch("time.monotonic", side_effect=lambda: clock[0]), \
                 mock.patch.object(api, "_imports_busy", return_value=False), mock.patch("recipe_import.groups_by_page", side_effect=page):
             self.assertRaises(SystemExit, api.groups_catch_up)
@@ -226,6 +353,9 @@ class Fetched(unittest.TestCase):
             r = c.return_value.getresponse.return_value
             r.status, r.read1.side_effect, r.length = 200, [b"half", b""], 7
             self.assertRaises(http.client.IncompleteRead, net.request, "https://a.example/")
+            r.read1.side_effect = [b"who", b"le", TimeoutError("the server keeps the line open")]      # nothing more is asked for
+            r.length = 5
+            self.assertEqual(net.request("https://a.example/")[2], b"whole")
 
     def test_only_a_success_is_a_page(self):
         for status, good in ((200, True), (300, False), (304, False), (404, False)):

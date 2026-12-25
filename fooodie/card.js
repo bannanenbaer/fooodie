@@ -366,6 +366,7 @@ const FOOODIE_DE = {
 "read only": "nur lesen",
 "never": "nie",
 "tap to stop": "antippen zum Beenden",
+"tap twice to stop": "zweimal antippen zum Beenden",
 "Timers": "Timer",
 "⏱ Timers": "⏱ Timer",
 "⏱ Timer": "⏱ Timer",
@@ -390,6 +391,7 @@ const FOOODIE_DE = {
 "Start timer": "Timer starten",
 "{0} more": "noch {0}",
 "Stop": "Beenden",
+"Stop?": "Beenden?",
 "Running timers": "Laufende Timer",
 "No speakers found in Home Assistant.": "Keine Lautsprecher in Home Assistant gefunden.",
 "Nobody may plan yet.": "Noch darf niemand planen.",
@@ -479,7 +481,7 @@ const FOOODIE_DE = {
 "‹ Back": "‹ Zurück",
 "← Dishes": "← Gerichte",
 "⏰ Time's up!": "⏰ Zeit ist um!",
-"Timer for step {0} – tap to stop": "Timer für Schritt {0} – antippen zum Stoppen",
+"Timer for step {0}": "Timer für Schritt {0}",
 "⏳ reading": "⏳ wird gelesen",
 "⏳ still open – missing {0}": "⏳ noch offen – es fehlen {0}",
 "⏳ waiting": "⏳ wartet",
@@ -1025,14 +1027,18 @@ class AppleFooodieCard extends HTMLElement {
   // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile.
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
-  _timerStop(id, key) {
+  // series: a repeating timer ends as a whole (one that rings: only this ringing, its next time stays)
+  _timerStop(id, key, series = false) {
     const page = this._timerPage(), pending = page.stopping.get(id);
     if (pending) return pending.p;                      // already on its way (another card): that stop and what it keeps
     // as the page's bar knows it, before it is hidden: shown again at once if the stop never gets through
     const w = page.owner && page.owner._tw, known = w && w.list.find((t) => t.id === id);
     const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
     this._timerAnswered(id);
-    const go = (tries) => this._api(`timers/${id}/stop`, {}).then(() => true, () => {
+    const go = (tries) => this._api(`timers/${id}/stop`, series ? { series } : {}).then((r) => {
+      for (const x of (r && r.stopped) || []) this._timerAnswered(x);   // a series: an earlier time of it that still rings, too
+      return true;
+    }, () => {
       if (tries <= 1) return false;                     // never got through: shown again with the next list
       return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
     });
@@ -1059,6 +1065,31 @@ class AppleFooodieCard extends HTMLElement {
     const stopping = page.stopping;                    // a stop still on its way: hidden however long it takes
     for (const [id, at] of gone) if (now - at > 60e3 && !stopping.has(id)) gone.delete(id);
     return (list || []).filter((t) => !gone.has(t.id));
+  }
+  // a running timer ends only with a second tap within 5 s: one slip of the finger must not cost it (one that rings is
+  // answered with one tap). A second tap at once is the same slip (a double tap) and counts as none; a key held down
+  // presses once (its first repeat may come later than that, see held).
+  _twoTaps(repaint) {
+    let open = null, last = 0, back = null;
+    const close = () => { clearTimeout(back); open = null; };
+    return {
+      held: (button) => { button.addEventListener("keydown", (e) => { if (e.repeat && e.key === "Enter") e.preventDefault(); }); return button; },
+      asks: (id) => open !== null && open === id,
+      tap: (id) => {
+        const now = Date.now(), quick = now - last < 400; last = now;
+        if (open === id) { if (quick) return false; close(); return true; }
+        close(); open = id; back = setTimeout(() => { close(); repaint(); }, 5000);
+        repaint(); return false;
+      },
+    };
+  }
+  // the button of a timer in the bar of cooking mode
+  _timerChip(t, sure, stop, left) {
+    if (!t.chip) t.chip = sure.held(this._button("", () => { if (t.alarm || sure.tap(t)) stop(t); }, "button c-chip"));
+    const asks = !t.alarm && sure.asks(t);
+    t.chip.title = `${t.step != null ? T`Timer for step ${t.step + 1}` : t.label} – ${T(t.alarm ? "tap to stop" : "tap twice to stop")}`;
+    t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step != null ? t.step + 1 : t.label} · ${asks ? T("Stop?") : left}`;
+    t.chip.classList.toggle("red", asks); t.chip.classList.toggle("alarm", !!t.alarm);
   }
   _timerClock(r) {                                       // 9:05, or 1:02:05 from an hour on (a daily timer: 23:40:00)
     const two = (n) => String(n).padStart(2, "0");
@@ -2492,6 +2523,7 @@ class AppleFooodieCard extends HTMLElement {
     } else {
       about.append(this._el("div", "hero-name", t.searches ? T("🔎 Searching for a recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
       if (this._may) about.append(this._el("div", "hero-meta", T("Tap to suggest something")));
+      about.append(...this._dayWarning(t, g));            // every suggestion rejected: its starter or dessert is still there
     }
     h.append(about);
     h.addEventListener("click", () => this._click(t));
@@ -2534,6 +2566,7 @@ class AppleFooodieCard extends HTMLElement {
       const tx = this._el("div", "text");
       tx.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
       if (this._may && !t.searches) tx.append(this._el("div", "meta", T("Tap to suggest something")));
+      tx.append(...this._dayWarning(t, g));
       z.append(tx, this._el("div", "arrow plus", this._may ? "＋" : ""));
     }
     z.addEventListener("click", () => this._click(t));
@@ -2636,7 +2669,7 @@ class AppleFooodieCard extends HTMLElement {
       else if (this._rcache[g.recipe_id]) render_view(this._rcache[g.recipe_id]);
       else this._api(`recipe/${g.recipe_id}`).then((r) => { this._rcache[g.recipe_id] = r; render_view(r); }).catch(() => {});
     } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)), ...this._dayWarning(t, g));
-    else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")));
+    else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")), ...this._dayWarning(t, g));
     // nothing to vote on: no heading for it (the menu and the buttons follow)
     if (t.suggestions.length) d.append(this._el("h4", null, t.suggestions.length > 1 ? T("Suggestions and votes") : T("Vote")));
     d.append(this._details(t, true));
@@ -3492,7 +3525,8 @@ class AppleFooodieCard extends HTMLElement {
       if (!drop(t)) return;
       paintTimers();
       t.stopped = true;                                 // not answered by the server yet: stopped there once its id comes
-      if (t.id) this._timerStop(t.id, t.key);
+      const all = !t.alarm;                             // a running one: with it goes an earlier time that still rings
+      if (t.id) this._timerStop(t.id, t.key, all).then(() => { if (all) sync(); });
     };
     // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
     // restart. This list mirrors it – counted here from the rest it reports (no clock of the server needed).
@@ -3509,6 +3543,7 @@ class AppleFooodieCard extends HTMLElement {
           timers.push(t);
         }
         t.end = asked + s.rest * 1000;                  // counted from the question: never later than the server
+        if (t.alarm && restOf(t) > 2) t.alarm = false;  // the clock of this device had jumped ahead: it still runs
         if (s.recipe_id === r.id && s.step != null) { t.step = s.step; t.key = this._timerKey(s); }   // its step (a hand-over lacks it)
       }
       // answered on another device – not one whose id came after this list was asked for (that list cannot know it)
@@ -3544,6 +3579,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     sync();
     const syncClock = setInterval(sync, 5000);
+    const sure = this._twoTaps(() => paintTimers());
     const paintTimers = () => {
       if (stepTimer) {
         const t = timers.find((x) => x.step === stepTimer.step);
@@ -3554,12 +3590,7 @@ class AppleFooodieCard extends HTMLElement {
       k.classList.toggle("alarming", timers.some((x) => x.alarm));
       if (!timerBar) return;
       for (const t of timers) {                 // one chip per timer, kept while it runs: a focused chip stays focused
-        if (!t.chip) {
-          t.chip = this._button("", () => stopTimer(t), "button c-chip");
-          t.chip.title = t.step != null ? T`Timer for step ${t.step + 1} – tap to stop` : `${t.label} – ${T("tap to stop")}`;
-        }
-        t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step != null ? t.step + 1 : t.label} · ${clockOf(t)}`;
-        t.chip.classList.toggle("alarm", t.alarm);
+        this._timerChip(t, sure, stopTimer, clockOf(t));
         if (t.chip.parentNode !== timerBar) timerBar.append(t.chip);
       }
     };
@@ -3614,6 +3645,7 @@ class AppleFooodieCard extends HTMLElement {
         });
     };
     let drawn = null;                    // the step shown now
+    const notes = {};                    // step -> its note field: what is typed and not saved yet stays when paging
     const draw = () => {
       factor = this._factor(r);          // the servings in the header may have changed since (another card, the server's answer)
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
@@ -3624,7 +3656,9 @@ class AppleFooodieCard extends HTMLElement {
       const buttons = () => [...k.querySelectorAll("button, summary")].filter((b) => !b.closest(".cook-sheet, .c-timers"));
       const at = inside && drawn === i ? buttons().indexOf(this.shadowRoot.activeElement) : -1, atClass = at < 0 ? "" : this.shadowRoot.activeElement.className;
       // the same step drawn anew (servings changed by another card or the server's answer): the note being typed stays (Copilot)
-      const note = drawn === i ? k.querySelector(".notes textarea") : null;
+      const typed = k.querySelector(".notes textarea");
+      if (typed) notes[drawn] = typed;
+      const note = notes[i] || null;
       const noteAt = note && note === this.shadowRoot.activeElement ? [note.selectionStart, note.selectionEnd] : null;
       // and what was scrolled stays where it was read
       const parts = [".c-middle", ".c-sheet", ".c-ingr"], where = drawn === i ? parts.map((x) => (k.querySelector(x) || {}).scrollTop || 0) : [];
@@ -4321,11 +4355,16 @@ class AppleFooodieCard extends HTMLElement {
       f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
     }
     f.append(go);
-    // running timers (drawn again from the server every 5 s): stopping a repeating timer here ends it as a whole
+    // running timers (drawn again from the server every 5 s): a repeating timer that runs ends as a whole here
     const head = this._el("h4", null, T("Running timers"));
     const list = this._el("div", "list");
     f.append(head, list);
     let shown = [], listAt = 0;                      // the list and when it was asked for
+    const paintStops = () => list.querySelectorAll("[data-timer]").forEach((b) => {
+      const asks = sure.asks(b.dataset.timer); b.textContent = T(asks ? "Stop?" : "Stop"); b.classList.toggle("red", asks);
+    });
+    const sure = this._twoTaps(paintStops);
+    sure.held(go);                       // the focus goes there once a timer is stopped: a key still held starts no new one
     const line = (t) => {
       const rest = Math.max(0, Math.round(t.rest - (Date.now() - listAt) / 1000));
       const more = t.every && t.times && rest > 0 ? " · " + T`${t.times} more` : "";
@@ -4342,10 +4381,12 @@ class AppleFooodieCard extends HTMLElement {
       list.replaceChildren(); head.hidden = !shown.length;
       for (const t of shown) {
         const z = this._el("div", "line"); const text = this._el("div", "text", line(t)); text.dataset.id = t.id;
-        z.append(text, this._button(T("Stop"), async () => {
-          // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
+        z.append(text, sure.held(this._button(T("Stop"), async () => {
+          const runs = t.rest - (Date.now() - listAt) / 1000 > 0;
+          if (runs && !sure.tap(String(t.id))) return;   // still running: asked first
+          // … then a repeating timer ends as a whole. One that rings: one tap, and only this ringing – its next time stays
           const askedStop = Date.now();
-          const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
+          const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: runs && !!t.every }), false);
           if (!r) return;
           for (const id of new Set([t.id, ...(r.stopped || [])])) this._timerAnswered(id);   // every time this stop ended: a late list cannot bring one back
           if (this._tw && this._tw.at <= askedStop) {     // the bar: what the server no longer has stops ringing at once
@@ -4354,11 +4395,12 @@ class AppleFooodieCard extends HTMLElement {
           }
           if (o.started) o.started(r.timers || [], askedStop, { stopped: r.stopped || [t.id] });   // a series: all its times   // cooking mode stops ringing it at once too
           fill(r.timers || [], askedStop);
-        }, "button small"));
+        }, "button small")));
         z.lastChild.dataset.timer = String(t.id);
         list.append(z);
         if (focused === String(t.id)) z.lastChild.focus();
       }
+      paintStops();                                      // drawn again while one asks: it goes on asking
       // its timer is gone (stopped here or elsewhere): the keyboard stays in the window, on Start
       if (focused && !shown.some((t) => String(t.id) === focused)) go.focus();
     };
@@ -5292,7 +5334,11 @@ class AppleFooodieCard extends HTMLElement {
     });
   }
   _myNorm(t) { return (t || "").normalize("NFC").toLowerCase().normalize("NFD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[^a-z0-9 ]/g, "").replace(/ {2,}/g, " ").trim(); }
-  _myStem(t) { const n = this._myNorm(t); return n.length > 4 ? n.slice(0, Math.max(4, n.length - 2)) : n; }
+  _myStem(t) {                                          // a single one shorter for each accent (not ä, ö, ü), not under 5: preferences._stem
+    const n = this._myNorm(t);
+    const accents = ((t || "").toLowerCase().normalize("NFD").replace(/([aou])\u0308/g, "$1").match(/[\u0300-\u036f]/g) || []).length;
+    return n.length > 4 ? n.slice(0, Math.max(4, Math.min(n.length - 2, n.includes(" ") ? n.length : Math.max(5, n.length - 2 - accents)))) : n;
+  }
   // the names the recipes show instead of a brand entered as an own word (brands.products), as whole words
   _myAlso(v) { return (v.also || []).map((x) => this._myNorm(x)); }
   _myHits(ingredient) {
@@ -5786,7 +5832,8 @@ const fooodieWritten = (text) => {
 const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot compile it
   const parts = [];
   const end = "(?:e|n|s|en|er|es|ns|ern|nen)?(?= )";
-  if (m.skip.length) parts.push(" (?:" + m.skip.map(esc).join("|") + ")" + end);
+  const pan = (w) => esc(w) + (w.endsWith(" pan") ? "(?! (?:fried|fry|seared|roasted|toasted|cooked|grilled|browned|crisped|crisp|sauteed|charred|braised) )" : "");   // allergens._pan
+  if (m.skip.length) parts.push(" (?:" + m.skip.map(pan).join("|") + ")" + end);
   if ((m.suffix || []).length) parts.push("(?:" + m.suffix.map(esc).join("|") + ")" + end);
   if ((m.inner || []).length) parts.push(m.inner.map(esc).join("|"));
   return parts.length ? new RegExp(parts.join("|"), "g") : null;
@@ -7319,8 +7366,10 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-timer { font-size:18px; padding:12px 20px; } .c-timer.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
-.c-timers { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:flex-end; } .c-timers:empty { display:none; }
-.c-bottom .c-chip { padding:8px 12px; font-size:15px; font-variant-numeric:tabular-nums; background-color: rgba(255,159,10,.22); border-color: rgba(255,159,10,.5); }
+.c-timers { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:flex-end; min-width:0; } .c-timers:empty { display:none; }
+@media (max-width: 520px) { .cook:not(.rotated) .c-bottom { flex-wrap:wrap; } .cook:not(.rotated) .c-timers { order:-1; flex:0 0 100%; } }
+.c-bottom .c-chip { max-width:100%; white-space:normal; overflow-wrap:anywhere; padding:8px 12px; font-size:15px; font-variant-numeric:tabular-nums; background-color: rgba(255,159,10,.22); border-color: rgba(255,159,10,.5); }
+.c-bottom .c-chip.red { background-color: rgba(255,69,58,.35); border-color: rgba(255,69,58,.7); }
 .c-bottom .c-chip.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 .c-close { flex:0 0 52px; width:52px; min-height:48px; padding:0; border-radius:16px; font-size:20px; }
 .c-large:disabled { opacity:.35; }

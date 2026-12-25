@@ -193,6 +193,14 @@ def word_in_food(stem, t, full=""):
     return stem in t if len(stem) > 4 else " " + stem in t or len(stem) == 4 and stem + " " in t
 
 
+# “2 fish cake pan-fried” is fried in a pan, no “cake pan”: an exclusion that ends with a pan leaves it alone (the same in card.js)
+_PAN_FRIED = "(?! (?:fried|fry|seared|roasted|toasted|cooked|grilled|browned|crisped|crisp|sauteed|charred|braised) )"
+
+
+def _pan(w):
+    return re.escape(w) + (_PAN_FRIED if w.endswith(" pan") else "")
+
+
 def _longest_first(words):
     return sorted(set(words), key=lambda w: (-len(w), w))
 
@@ -221,7 +229,7 @@ class Group:
         end = "(?:e|n|s|en|er|es|ns|ern|nen)?(?= )"
         parts = []
         if self.skip:
-            parts.append(" (?:%s)%s" % ("|".join(map(re.escape, self.skip)), end))
+            parts.append(" (?:%s)%s" % ("|".join(map(_pan, self.skip)), end))
         if self.suffix:
             parts.append("(?:%s)%s" % ("|".join(map(re.escape, self.suffix)), end))
         if self.inner:
@@ -352,7 +360,7 @@ GROUPS = {g.key: g for g in (
            "latticini", "melk", "zuivel", "lactose", "Laktose"),
           ("milk", "milch", "leche", "latte", "melk", "cream", "sahne", "rahm", "creme", "crema", "panna",
            "schlagobers", "slagroom", "kookroom", "butter", "beurre", "mantequilla", "burro", "boter", "cheese",
-           "kase", "fromage", "queso", "formaggi", "kaas", "parmesan", "parmigian", "grana padano", "mozzarella",
+           "kase", "fromage", "queso", "formaggi", "kaas", "parmesan", "parmezaan", "parmigian", "grana padano", "mozzarella",
            "ricotta", "mascarpone", "gouda", "emmental", "cheddar", "gruyere", "pecorino", "camembert",
            "gorgonzola", "raclette", "halloumi", "burrata", "provolone", "manchego", "roquefort", "requeson",
            "quark", "joghurt", "jogurt", "yoghurt", "yogur", "yaourt", "kefir", "skyr", "whey", "molke", "schmand",

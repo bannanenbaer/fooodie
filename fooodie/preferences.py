@@ -546,8 +546,11 @@ def _norm_lines(t):
 
 
 def _stem(t):
+    """The start of a word that is looked for; a single one shorter for each accent, as other languages write it
+    without (“Champiñón”, “Champignons”), but not under 5 letters: “plat” of “plátano” is a French plate. Same: card.js, _myStem."""
+    accents = len(re.findall(r"[\u0300-\u036f]", re.sub(r"(?<=[aou])\u0308", "", unicodedata.normalize("NFD", (t or "").lower()))))
     t = _norm(t)
-    return t[:max(4, len(t) - 2)] if len(t) > 4 else t
+    return t[:max(4, min(len(t) - 2, len(t) if " " in t else max(5, len(t) - 2 - accents)))] if len(t) > 4 else t
 
 
 class _Own(str):

@@ -208,6 +208,9 @@ def _is_ingredient(line):
     return any(m and not _NO_FOOD.fullmatch(m.group(1)) for m in map(_COUNTED.match, [z, *ingredient_lines(z)]))
 
 
+_SAME = {"möhre": "karotte"}         # two names of one food that the catalogue keeps apart
+
+
 def _unlisted(steps, listed):
     """Do the steps name an allergen that no ingredient holds (“Für den Dip 2 Handvoll Erdnüsse zerstoßen”)? However the amount is written:
     the shopping list and every check that looks at the ingredients only would miss it."""
@@ -215,13 +218,14 @@ def _unlisted(steps, listed):
         return True
     # any other food with an amount in the middle of a step (“Dann 200 g Erdbeeren unterheben”); water is on no list. What belongs to an
     # allergen group has been looked at above, whatever its language (“Add 200 g flour” with Mehl listed)
-    known = {hit[0] for hit in map(ingredients.catalog_hits, " ".join(listed).lower().split()) if hit}
+    known = {_SAME.get(hit[0], hit[0]) for hit in map(ingredients.catalog_hits, " ".join(listed).lower().split()) if hit}
     foods = {m.group(1).lower() for s in steps for m in _MEASURED.finditer(s)}
     # the word behind the amount, or the one behind that (“200 g frische Erdbeeren”, not “200 g Mehl und Butter”)
     hits = [ingredients.catalog_hits(f.split()[0]) or ingredients.catalog_hits(f) for f in foods
             if not any(g.hits(f) for g in allergens.PLAIN.values())]
     # (a kind of it is the same: “Tomaten” with Kirschtomaten listed, “Zitronensaft” with a Zitrone)
-    return any(h and h[0] not in _WATER and not any(h[0] in name or name in h[0] for name in known) for h in hits)
+    named = [_SAME.get(h[0], h[0]) for h in hits if h and h[0] not in _WATER]
+    return any(not any(n in name or name in n for name in known) for n in named)
 
 
 def _steps(lines):

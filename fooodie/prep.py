@@ -199,7 +199,8 @@ _NOTE = re.compile(r"\([^)]*\)")
 _ALT_NOTE = re.compile(r"\([^)]*\b(?:alternativ\w*|oder|statt|anstelle|ersatz\w*|or|instead|substitute\w*)\b[^)]*\)", re.I)
 # … only another product to take instead (“or capers in oil”), nothing about this one (“in oil”, “green or black olives in oil”)
 _OTHER_PRODUCT = re.compile(r"\(\s*(?:alternativ\w*|oder|or)\b(?![^)]*\b(?:both|beide\w*)\b)"
-                            r"(?=:?\s+(?:(?!(?:in|mit|with|ohne|without|and|und|plus|samt|no|not|nicht|kein\w*|like|wie|using|\w*stuffed|gefüllt\w*)\b)"
+                            r"(?=:?\s+(?:(?!(?:in|mit|with|ohne|without|no|not|nicht|kein\w*|like|wie|using|\w*stuffed|gefüllt\w*|"
+                            r"(?:and|und|plus|samt|nebst|sowie)\b(?=[^)]*,))\b)"          # “garlic and onions, in oil” – not “garlic and herb olives in oil”
                             r"[\w-]+\s+){0,4}" + _LIES_IN_LIQUID.pattern + ")", re.I)
 # … or after it (“1 Dose Mais, alternativ Kichererbsen”, “Mais oder Kichererbsen”)
 _ALT_TAIL = re.compile(r"(?:,\s*|\s+)(?:alternativ\w*|oder|statt|anstelle|ersatzweise|or|instead)\b.*$", re.I)
