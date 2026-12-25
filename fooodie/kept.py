@@ -17,13 +17,13 @@ class Kept:
         self._lock = threading.Lock()
 
     def get(self, key, size, make):
-        """The result for key, made with make() if it is not there; size: the characters it stands for."""
+        """The result for key, made with make() if it is not there; size: the characters it stands for, or how to count them."""
         with self._lock:
             if key in self._items:
                 self._items.move_to_end(key)
                 return self._items[key][1]
         value = make()
-        size += ENTRY
+        size = (size(value) if callable(size) else size) + ENTRY
         with self._lock:
             if size <= self._limit and key not in self._items:
                 self._items[key] = (size, value)
