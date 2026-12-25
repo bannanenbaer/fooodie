@@ -149,8 +149,20 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
         # what a fill that was cut off had put on is not counted, but stays – it may be someone's, typed since: only a larger
         # amount of the same thing takes its place (review)
         before = _kept(entity, "list_left_over") if fill else {}
-        late = _of_ours(pending, before["names"], before["added"]) \
-            if before.get("added") and 0 <= time.time() - before["when"] < CUT_OFF_TIME else []
+        if not (before.get("added") and 0 <= time.time() - before["when"] < CUT_OFF_TIME):
+            back = before.get("back") or []      # (of an old note only what is still to be put back counts, review)
+            before = {"names": before["names"] if back else [], "added": back, "back": back}
+        # taken off for a larger amount that never got there: on it again first, however long ago, then it is one like the
+        # others (CodeRabbit). An entry that was there before the write is not that amount.
+        lost = [t for t in before.get("back", []) if not any(_within(t, external_label(x)) for x in pending
+                                                             if str(x.get("name") or "") not in before["names"])]
+        for text in lost:
+            call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
+        if lost:
+            pending = external_items()
+        if before.get("back"):                   # done: ticked off from here on, it does not come back
+            _store_added(entity, before["names"], before["added"])
+        late = _of_ours(pending, before["names"], before["added"])
         names = [str(x.get("name") or "") for x in pending if x not in late]
         carried = [external_label(x) for x in late]
         new = items([external_label(item) for item in pending if external_label(item) and item not in late])
@@ -171,27 +183,37 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
                 if same and not covered:
                     same, counts = _external_again(same, pending)
                     covered = any(map(enough, counts))
+                    same = [x for x in same if _within(external_label(x), text)]     # (“500 g” beside “1 Tasse”: both stay)
                 if not covered:
                     added.append(text)           # before the call: one that times out may have arrived all the same
                     if fill:                     # noted, too: the app itself may be gone before the end
-                        _store_added(entity, names, carried + added)
+                        _store_added(entity, names, carried + added, [external_label(x) for x in same])
                     for item in same:            # (refused: both stay – more, never less)
                         replaced.append(item)
                         with contextlib.suppress(Exception):
                             call_service(EINKAUFSLISTE, "check_item", {"name": item["name"]})
                     call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
+                    if same:                     # its new amount is there
+                        _store_added(entity, names, carried + added)
                 written(text)
             # (the fresh things alone say nothing about the rest of a fill that was cut off: that stays noted)
             still_open = [external_label(x) for x in late if fill == "fresh" and x not in replaced]
             shopping.taken_over(lambda: _store_added(entity, names if still_open else [], still_open) if fill else None)
         except Exception:                # the list as before (the app keeps nothing of it either – shopping.deferred)
-            if _check_off_new([{"name": x} for x in names], added) and fill:         # (else the note stands for the next fill)
-                with contextlib.suppress(sqlite3.Error):
-                    _store_added(entity, names, carried)
+            def noted_back(texts, back):
+                if fill:
+                    with contextlib.suppress(sqlite3.Error):
+                        _store_added(entity, names, texts, back)
+            back = [external_label(x) for x in replaced]
+            if back:                             # cut off from here on, they are put back by the next fill
+                noted_back(carried + added, back)
+            stays = carried if _check_off_new([{"name": x} for x in names], added) else carried + added
             for item in replaced:                # its new amount did not get there: as it was
                 with contextlib.suppress(Exception):
                     if not any(x.get("name") == item["name"] for x in external_items()):
                         call_service(EINKAUFSLISTE, "add_item", {"name": external_label(item), "added_by": "Fooodie"})
+                    back.remove(external_label(item))
+            noted_back(stays, back)
             raise
         return new
     z = state(entity) or {}
@@ -463,11 +485,12 @@ def _store_left(entity, entries, unsure, writing=None):
            json.dumps({"entity": entity, "entries": entries, "unsure": unsure, "writing": writing}, ensure_ascii=False))
 
 
-def _store_added(entity, names, added):
-    """What a fill of the Einkaufsliste puts on it (added) next to the names that were there: cut off, the next one goes by it."""
+def _store_added(entity, names, added, back=()):
+    """What a fill of the Einkaufsliste puts on it (added) next to the names that were there: cut off, the next one goes by it.
+    back: entries it takes off, to be put on again unless their larger amount is there."""
     import db
     db.run("INSERT OR REPLACE INTO remembered VALUES ('_system',?,?)", "list_left_over:" + entity,
-           json.dumps({"entity": entity, "names": names, "added": added, "when": int(time.time())}, ensure_ascii=False))
+           json.dumps({"entity": entity, "names": names, "added": added, "back": list(back), "when": int(time.time())}, ensure_ascii=False))
 
 
 def _written(entity):
@@ -670,6 +693,17 @@ def _unit(text):
     unit = " ".join(str(x[1] or "") for x in _parts(text)).strip()
     more = len(re.findall(r"[^\W\d_]+", text)) > sum(len(re.findall(r"[^\W\d_]+", x[0] or "")) for x in _parts(text))
     return unit or ("?" if more else "")
+
+
+def _within(text, other):
+    """Whether an entry of the list is contained in another one of the same thing: each of its amounts in one of the same unit,
+    at least as large. One without an amount is in any; units that cannot be compared (g and cups) are not."""
+    import ingredients
+    if _words(text) != _words(other):
+        return False
+    lines = ingredients.entry_lines(other)
+    return not any(c.isnumeric() for c in text) or all(any(_unit(a) == _unit(b) != "?" and _amount(a) <= _amount(b) for b in lines)
+                                                        for a in ingredients.entry_lines(text))
 
 
 def _words(text):
