@@ -525,10 +525,13 @@ def choose_format(info, has_ps=False):
 
 
 class Document:
-    """What is printed: pdf() always, ps() if there is a PostScript form, pages(dpi) as Pillow pictures for raster."""
+    """What is printed: pdf() always, ps() if there is a PostScript form, pages(dpi) as Pillow pictures for raster.
+    turn(make): makes the raster data when its turn has come – from drawing the pages until they are encoded, so the big
+    page pictures of only a few jobs are in memory at once (F51, F52)."""
 
-    def __init__(self, pdf, pages, ps=None):
+    def __init__(self, pdf, pages, ps=None, turn=None):
         self.pdf, self.pages, self.ps = pdf, pages, ps
+        self.turn = turn or (lambda make: make())
 
 
 def send(address, doc):
@@ -559,11 +562,12 @@ def send(address, doc):
     elif fmt == "application/postscript":
         data, way = doc.ps(), "ipp-ps"
     else:
-        pictures = doc.pages(how["dpi"])
-        if fmt == "image/pwg-raster":
-            data = pwg_raster(pictures, how["dpi"], how["color"], duplex, info.get("sheet_back") or "normal")
-        else:
-            data = urf_raster(pictures, how["dpi"], how["color"], duplex)
+        def raster():
+            pictures = doc.pages(how["dpi"])
+            if fmt == "image/pwg-raster":
+                return pwg_raster(pictures, how["dpi"], how["color"], duplex, info.get("sheet_back") or "normal")
+            return urf_raster(pictures, how["dpi"], how["color"], duplex)
+        data = doc.turn(raster)
         way = "ipp-pwg" if fmt == "image/pwg-raster" else "ipp-urf"
     p = info["path"]
     request = _ipp_request(0x0002, "ipp://%s:%d%s" % (host, port, p), fmt=fmt, job=job) + data
@@ -583,14 +587,15 @@ def send(address, doc):
     return way
 
 
-def print_list(address, title, items, date_text=None):
-    """Print the shopping list on the printer at address -> how it was sent (see send)."""
+def print_list(address, title, items, date_text=None, turn=None):
+    """Print the shopping list on the printer at address -> how it was sent (see send). turn: see Document."""
     date_text = date_text if date_text is not None else datetime.date.today().strftime("%d.%m.%Y")
 
     def pictures(dpi):
         import recipe_print
         return recipe_print.list_pages(title, items, date_text, dpi)
-    return send(address, Document(lambda: pdf(title, items, date_text), pictures, lambda: postscript(title, items, date_text)))
+    return send(address, Document(lambda: pdf(title, items, date_text), pictures, lambda: postscript(title, items, date_text),
+                                  turn))
 
 
 # ---------------------------------------------------------------- find printers in the home network
@@ -624,8 +629,12 @@ def _open(host, port, timeout):
         return False
 
 
+FIND_TIME = 25               # seconds the printers found may take to say what they are, all together (F29)
+
+
 def find(own=None, timeout=0.6):
-    """Printers in the home network -> [{"address", "name", "ports"}] (IPP first, then port 9100)."""
+    """Printers in the home network -> [{"address", "name", "ports"}] (IPP first, then port 9100). They are asked side by
+    side; one that has not said what it is after FIND_TIME counts as one without an answer."""
     hosts = [str(h) for net in _networks(own) for h in net.hosts()]
     found: dict[str, list[int]] = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
@@ -635,8 +644,12 @@ def find(own=None, timeout=0.6):
             if job.result():
                 found.setdefault(h, []).append(p)
     res = []
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=16)
+    asked = {h: ex.submit(ipp_info, h) for h, ports in found.items() if IPP_PORT in ports}
+    done = concurrent.futures.wait(asked.values(), timeout=FIND_TIME).done
+    ex.shutdown(wait=False, cancel_futures=True)       # those still asked end by their own deadline, at most 16 at a time
     for h, ports in sorted(found.items(), key=lambda x: ipaddress.ip_address(x[0])):
-        info = ipp_info(h) if IPP_PORT in ports else None
+        info = asked[h].result() if h in asked and asked[h] in done else None
         if IPP_PORT in ports and not info and RAW_PORT not in ports:
             continue                          # port 631 open, but no printer (e.g. a CUPS-less server)
         res.append({"address": h, "name": (info or {}).get("name") or "", "ports": sorted(ports)})

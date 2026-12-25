@@ -135,6 +135,7 @@ class NasFolder(unittest.TestCase):
                     mock.patch.object(recipe_import, "write_folder", return_value=os.path.join(nas, "images")), \
                     mock.patch.object(recipe_import, "target_folder", side_effect=[None, 12]), \
                     mock.patch.object(recipe_import, "write_safely") as write, mock.patch("os.close") as close, \
+                    mock.patch.object(recipe_import, "left_overs_away"), \
                     mock.patch.object(server, "_backup"), mock.patch("time.sleep", side_effect=stop):
                 with self.assertRaises(RuntimeError):
                     server.nas_care()

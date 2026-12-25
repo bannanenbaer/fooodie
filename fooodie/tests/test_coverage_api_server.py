@@ -372,12 +372,12 @@ class Recipes(Base):
             api._recipe_document(424242, None)
         rid = self.recipe(image=1)
         os.makedirs(self.images)
-        write(os.path.join(self.images, "%d.jpg" % rid), b"picture")
+        write(os.path.join(self.images, "%d.jpg" % rid), picture := jpeg())
         with mock.patch("recipe_print.sheet", return_value="SHEET") as sh, mock.patch("recipe_print.pdf", return_value=b"%PDF") as pdf:
             s, doc = api._recipe_document(rid, 4)
             self.assertEqual((doc.pdf(), doc.pdf()), (b"%PDF", b"%PDF"))
         self.assertEqual(s, "SHEET")
-        self.assertEqual(sh.call_args[0][2], b"picture")
+        self.assertEqual(sh.call_args[0][2], picture)
         pdf.assert_called_once()           # made once, only when needed
 
 

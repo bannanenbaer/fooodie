@@ -299,7 +299,7 @@ class FakePage:
     def __init__(self, text, images=()):
         self._text, self._images = text, images
 
-    def extract_text(self):
+    def extract_text(self, visitor_operand_before=None):
         return self._text
 
     @property

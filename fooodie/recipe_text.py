@@ -49,6 +49,8 @@ _DISH_EN = re.compile(r"\brecipe for (?:an?[ \t]+|the[ \t]+)?([A-Za-z][\w' -]{2,
 _NO_DISH = re.compile(r"^(?:Portion|Person|Tag|Woche|Familie|Topf|Pfanne|Abend|Rezept)", re.I)
 PARTS_MAX = 40                   # ingredients in one line; more is no list (each part is looked up)
 TEXT_MAX = 60000                 # characters looked at (a recipe has a few thousand)
+TEXT_LIMIT = 200_000             # characters of a text taken in at all: a whole page with its comments, copied, fits
+DATA_LIMIT = 2_000_000           # the same for recipe data (JSON, with all the ratings of a page)
 _WORDS = {k: re.compile(r"(?<![\w-])(?:" + v + r")(?![\w-])", re.I) for k, v in {
     "de": "und|der|das|mit|ein|eine|den|dem|dann|nicht|lassen|geben|auf|bis|zum|für",
     "en": "and|the|with|then|until|for|into|add|of|over|from|your|it|to|heat",
@@ -208,6 +210,9 @@ def _is_ingredient(line):
     return any(m and not _NO_FOOD.fullmatch(m.group(1)) for m in map(_COUNTED.match, [z, *ingredient_lines(z)]))
 
 
+_SAME = {"möhre": "karotte"}         # two names of one food that the catalogue keeps apart
+
+
 def _unlisted(steps, listed):
     """Do the steps name an allergen that no ingredient holds (“Für den Dip 2 Handvoll Erdnüsse zerstoßen”)? However the amount is written:
     the shopping list and every check that looks at the ingredients only would miss it."""
@@ -215,13 +220,14 @@ def _unlisted(steps, listed):
         return True
     # any other food with an amount in the middle of a step (“Dann 200 g Erdbeeren unterheben”); water is on no list. What belongs to an
     # allergen group has been looked at above, whatever its language (“Add 200 g flour” with Mehl listed)
-    known = {hit[0] for hit in map(ingredients.catalog_hits, " ".join(listed).lower().split()) if hit}
+    known = {_SAME.get(hit[0], hit[0]) for hit in map(ingredients.catalog_hits, " ".join(listed).lower().split()) if hit}
     foods = {m.group(1).lower() for s in steps for m in _MEASURED.finditer(s)}
     # the word behind the amount, or the one behind that (“200 g frische Erdbeeren”, not “200 g Mehl und Butter”)
     hits = [ingredients.catalog_hits(f.split()[0]) or ingredients.catalog_hits(f) for f in foods
             if not any(g.hits(f) for g in allergens.PLAIN.values())]
     # (a kind of it is the same: “Tomaten” with Kirschtomaten listed, “Zitronensaft” with a Zitrone)
-    return any(h and h[0] not in _WATER and not any(h[0] in name or name in h[0] for name in known) for h in hits)
+    named = [_SAME.get(h[0], h[0]) for h in hits if h and h[0] not in _WATER]
+    return any(not any(n in name or name in n for name in known) for n in named)
 
 
 def _steps(lines):
@@ -328,7 +334,15 @@ def is_data(text):
 
 
 def draft(text):
-    """What the form for own recipes starts with when no AI could read the text: nothing of it is lost."""
+    """What the form for own recipes starts with when no AI could read the text: nothing of it is lost – what comes after
+    TEXT_MAX is not looked at any closer, its lines follow as steps."""
+    end = len(text) if len(text) <= TEXT_MAX else text.rfind("\n", 0, TEXT_MAX) + 1 or TEXT_MAX
+    d = _draft(text[:end])
+    d["steps"] += [_bare(z) for z in without_refs(text[end:]).replace("\r", "").split("\n") if z.strip()]
+    return d
+
+
+def _draft(text):
     r = read(text)
     if r:
         return r
@@ -338,7 +352,7 @@ def draft(text):
         steps = [_NUMBERED.sub("", _bare(z)) for z in rest if z.strip()]
         return {"title": title_of(before), "ingredients": [_bare(z) for z in listed if z.strip()], "steps": steps,
                 "servings": servings_in([head, *before])}
-    lines = [_bare(z) for z in without_refs(text[:TEXT_MAX]).replace("\r", "").split("\n") if z.strip()]
+    lines = [_bare(z) for z in without_refs(text).replace("\r", "").split("\n") if z.strip()]
     return {"title": "", "ingredients": [], "steps": lines, "servings": None}
 
 

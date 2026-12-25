@@ -1,0 +1,566 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Security scan of 2026-12-24, import: pictures, PDFs, pages and pasted texts from outside must not cost gigabytes of
+memory or hours of time, and nothing of an import stays behind."""
+import base64
+import contextlib
+import http.client
+import io
+import json
+import os
+import runpy
+import shutil
+import socket
+import sys
+import tempfile
+import threading
+import time
+import tracemalloc
+import types
+import unittest
+from unittest import mock
+
+import api
+import db as db
+import net
+import plan
+import read
+import recipe_import
+import recipe_search
+import recipe_text
+from PIL import Image
+from tests import test_recipe_import_browser as browser
+from tests.test_recipe_import_browser import Base, FakePage, fake_playwright
+
+A = "Alex Example"
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MASK = "/SMask"
+
+
+def picture(size=(400, 300), kind="JPEG", **kw):
+    b = io.BytesIO()
+    Image.new("RGB", size, "red").save(b, kind, **kw)
+    return b.getvalue()
+
+
+def scans(data, more):
+    """A progressive JPEG with its last scan repeated."""
+    return data[:-2] + data[data.rindex(b"\xff\xda"):-2] * more + b"\xff\xd9"
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="fooodie_s8_")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def file(self, name, data):
+        path = os.path.join(self.tmp, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+
+
+class Pictures(Folder):
+    """F12, F13, F15, F37, F46, F78"""
+
+    def refused(self, data):
+        path = self.file("p.jpg", data)
+        self.assertRaisesRegex(ValueError, "too large", recipe_import.image_small, data, 1600)
+        self.assertRaisesRegex(ValueError, "too large", read.jpeg_b64, path)
+        self.assertRaisesRegex(ValueError, "too large", read._prepare, path, os.path.join(self.tmp, "o.png"))
+
+    def test_thousands_of_scans_are_refused_at_once(self):
+        start = time.monotonic()
+        self.refused(scans(picture(progressive=True), 100_000))
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_an_ordinary_progressive_picture_is_read(self):
+        for data in (picture(progressive=True), scans(picture(progressive=True), 20), picture((4000, 3000), progressive=True)):
+            self.assertEqual(max(recipe_import.image_small(data, 400).size), 400)
+
+    def test_a_large_progressive_picture_is_refused_for_its_coefficients(self):
+        with mock.patch.object(read, "JPEG_COEFFICIENTS", 1_000_000):
+            self.refused(picture((1000, 1000), progressive=True, subsampling=0))        # 6 MB of coefficients
+            self.assertTrue(recipe_import.image_small(picture((1000, 1000), subsampling=0), 400))          # baseline: none
+            self.assertTrue(recipe_import.image_small(picture((700, 400), progressive=True), 400))         # 0.84 MB (4:2:0)
+
+    def test_large_progressive_photos_of_cameras_pass(self):
+        def frame(width, height, sampling):                # only the header of a progressive picture, 4:4:4 or 4:2:0
+            return b"\xff\xd8\xff\xc2\x00\x11\x08" + height.to_bytes(2, "big") + width.to_bytes(2, "big") \
+                + bytes([3, 1, sampling, 0, 2, 0x11, 1, 3, 0x11, 1]) + b"\xff\xda\x00\x0c\x03" + bytes(40)
+        read.jpeg_check(frame(6000, 4000, 0x11))           # 24 MP in full colour and 48 MP: 144 MB each
+        read.jpeg_check(frame(8000, 6000, 0x22))
+        self.assertRaises(ValueError, read.jpeg_check, frame(6400, 4000, 0x11))
+        self.assertRaises(ValueError, read.jpeg_check, frame(8400, 6000, 0x22))
+
+    def test_a_scan_with_only_some_colours_counts_like_progressive(self):
+        data = bytearray(picture((1000, 1000), subsampling=0))
+        at = data.index(b"\xff\xda") + 4
+        self.assertEqual(data[at], 3)
+        data[at] = 1                                       # not progressive, but one scan for each colour
+        with mock.patch.object(read, "JPEG_COEFFICIENTS", 1_000_000):
+            self.assertRaises(ValueError, read.jpeg_check, bytes(data))
+
+    def test_a_phone_photo_of_50_megapixels_with_a_video_behind_it_is_read(self):
+        data = picture((8160, 6144)) + b"\xff\xda\x00\x02" * 200_000
+        self.assertEqual(recipe_import.image_small(data, 1600).size, (1600, 1205))
+        self.assertTrue(read.jpeg_b64(self.file("phone.jpg", data)))
+
+    def test_a_phone_photo_with_a_second_picture_is_as_large_as_a_jpeg_may_be(self):
+        b = io.BytesIO()
+        Image.new("RGB", (400, 300), "red").save(b, "MPO", save_all=True, append_images=[Image.new("RGB", (40, 30))])
+        with mock.patch.object(read, "FULL_DECODE_PIXELS", 100_000):
+            self.assertEqual(recipe_import.image_open(b.getvalue(), 200).format, "MPO")
+
+    def test_the_marker_walk_is_quick_on_odd_data(self):
+        start = time.monotonic()
+        read.jpeg_check(b"\xff\xd8" + b"\xff" * 5_000_000 + b"\0")
+        self.assertRaises(ValueError, read.jpeg_check, b"\xff\xd8" + b"\xff\x01" * 5_000_000)
+        self.assertRaises(ValueError, read.jpeg_check, b"\xff\xd8" + b"\xff\xfe\x00\x02" * 5_000_000)
+        read.jpeg_check(b"\xff\xd8\xff\xc0\x00")                     # cut off: the picture library says so
+        read.jpeg_check(b"no picture")
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_only_the_usual_formats_are_opened(self):
+        for kind in ("PNG", "WEBP", "GIF", "BMP"):
+            with self.subTest(kind):
+                self.assertTrue(recipe_import.image_small(picture(kind=kind), 400))
+        for kind in ("TIFF", "ICO", "PPM", "TGA"):
+            with self.subTest(kind):
+                data = picture((200, 200), kind)
+                self.assertRaises(OSError, recipe_import.image_small, data, 400)
+                self.assertRaises(OSError, read.jpeg_b64, self.file("x", data))
+
+    def test_what_the_picture_library_calls_a_bomb_is_too_large(self):
+        with mock.patch.object(Image, "MAX_IMAGE_PIXELS", 1000):
+            self.assertRaisesRegex(ValueError, "too large", read.open_picture, picture())
+
+    def test_the_person_is_told(self):
+        bad = self.file("bad.jpg", scans(picture(progressive=True), 200))
+        with mock.patch.object(recipe_import, "report"):
+            with mock.patch.object(read, "ocr_available", return_value=True):
+                self.assertRaisesRegex(RuntimeError, "JPEG", recipe_import.off_files, [bad])
+            with mock.patch.object(read, "ocr_available", return_value=False):
+                self.assertRaisesRegex(RuntimeError, "JPEG", recipe_import.off_files, [bad])
+            with mock.patch.object(read, "ocr_available", return_value=True), \
+                    mock.patch.object(read, "ocr_image", side_effect=OSError(28, "no space left")):
+                self.assertRaisesRegex(OSError, "no space", recipe_import.off_files, [bad])           # not the picture's fault
+
+    def test_a_picture_left_out_is_named_in_the_hint(self):
+        good, bad = self.file("good.jpg", picture()), self.file("bad.jpg", scans(picture(progressive=True), 200))
+        answer = {"recipe_found": True, "title": "Dal", "ingredients": ["200 g Linsen", "1 Zwiebel"], "steps": ["Kochen."]}
+        hints = []
+        for files in ([good, bad], [good]):
+            with mock.patch.object(recipe_import, "report"), mock.patch.object(read, "ocr_available", return_value=False), \
+                    mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")):
+                hints.append(recipe_import.off_files(files)["hint"])
+        self.assertTrue(hints[0].endswith(hints[1]) and len(hints[0]) > len(hints[1]))
+        with mock.patch.object(recipe_import, "report"), mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")):
+            self.assertEqual(recipe_import.off_images_with_ai([good, bad])[0]["title"], "Dal")
+
+
+class Stream(dict):
+    """A picture object of pypdf: its dictionary, and its data with the PDF's own filters undone (kept, as pypdf does)."""
+    def __init__(self, size, raw=b"", **more):
+        super().__init__({"/Width": size[0], "/Height": size[1], **{"/" + k: v for k, v in more.items()}})
+        self.raw, self.decoded_self = raw, None
+
+    def get_data(self):
+        self.decoded_self = self.raw
+        return self.raw
+
+
+class Reference:
+    def __init__(self, target):
+        self.target = target
+
+    def get_object(self):
+        return self.target
+
+
+class PdfPage(dict):
+    def __init__(self, pictures, opened):
+        super().__init__({"/Resources": {"/XObject": pictures}})
+        page = self
+
+        class Images:
+            def keys(self):
+                return list(pictures)
+
+            def __getitem__(self, name):
+                opened.append(name)
+                return types.SimpleNamespace(data=page["/Resources"]["/XObject"][name].raw)
+        self.images = Images()
+
+
+class PdfPictures(Folder):
+    """F14, F21, F77"""
+
+    def read(self, *pages, best_only=False):
+        opened = []
+        with mock.patch.dict(sys.modules, {"pypdf": types.SimpleNamespace(PdfReader=mock.Mock)}):
+            found = read._pdf_images_pure(mock.Mock(pages=[PdfPage(p, opened) for p in pages]), self.tmp, Image, best_only)
+        return found, opened
+
+    def test_the_same_picture_is_decoded_once(self):
+        same = Stream((400, 300), picture())
+        found, opened = self.read(*[{"/I%d" % i: same for i in range(20)}] * 6)
+        self.assertEqual((len(found), len(opened)), (1, 1))
+        self.assertIsNone(same.decoded_self)                          # pypdf does not keep it either
+
+    def test_a_picture_smaller_than_another_still_is_the_picture_of_its_own_page(self):
+        large, small = Stream((800, 600), picture((800, 600))), Stream((400, 300), picture())
+        found, opened = self.read({"/A": large, "/B": small}, {"/B": small})
+        self.assertEqual((len(found), opened), (2, ["/A", "/B", "/B"]))
+        best, _opened = self.read({"/A": large, "/B": small}, {"/B": small}, best_only=True)
+        with Image.open(best) as im:
+            self.assertEqual(im.size, (800, 600))
+
+    def test_all_pictures_together_have_a_limit(self):
+        with mock.patch.object(read, "PDF_PIXELS", 3 * 400 * 300):
+            _found, opened = self.read({"/I%d" % i: Stream((400, 300), picture()) for i in range(9)})
+        self.assertEqual(len(opened), 3)
+        self.assertEqual(read.PDF_PIXELS, 6 * read.PDF_PIXEL)            # a full-page scan on every page still fits
+
+    def test_soft_masks_count_and_have_none_of_their_own(self):
+        gray = Stream((400, 300), b"\0" * 120_000)
+        self.assertEqual(read._pdf_picture_cost(Stream((400, 300), SMask=Reference(gray))), 240_000)
+        found, opened = self.read({"/A": Stream((400, 300), picture(), SMask=Reference(gray))})
+        self.assertEqual((len(found), len(opened), gray.decoded_self), (1, 1, None))
+        chain = Stream((400, 300), SMask=Stream((400, 300), SMask=gray))
+        huge = Stream((400, 300), SMask=Stream((8000, 8000)))
+        unknown = Stream((400, 300), SMask={})
+        for x in (chain, huge, unknown, Stream((8000, 8000)), {}):
+            self.assertIsNone(read._pdf_picture_cost(x))
+        self.assertEqual(self.read({"/A": chain, "/B": huge}), ([], []))
+
+    def test_the_data_is_looked_at_before_pypdf_decodes_it(self):
+        bad = scans(picture(progressive=True), 200)
+        with mock.patch("runtime.traceback.print_exc") as printed:
+            self.assertEqual(self.read({"/A": Stream((400, 300), bad)}), ([], []))
+        printed.assert_not_called()                                    # an expected refusal
+        self.assertIsNone(read._pdf_picture_cost(Stream((400, 300), SMask=Stream((400, 300), bad))))
+        tiff = picture(kind="TIFF")
+        self.assertIsNone(read._pdf_picture_cost(Stream((400, 300), tiff, Filter="/LZWDecode")))
+        self.assertEqual(read._pdf_picture_cost(Stream((400, 300), tiff, Filter=["/CCITTFaxDecode"])), 120_000)     # a fax page
+        self.assertEqual(read._pdf_picture_cost(Stream((10, 10), b"\0" * 8_000_000)), 2_000_000)         # more than it says
+
+
+class PdfText(Folder):
+    """F22, F82"""
+
+    def test_the_text_of_a_page_has_a_limit(self):
+        def page(shown, text="Zutaten " * 30, in_a_form=False):
+            def extract_text(visitor_operand_before):
+                visitor_operand_before(b"q", None, None, None)
+                visitor_operand_before(b"Tf", ["/F1", 12], None, None)
+                with contextlib.suppress(RuntimeError) if in_a_form else contextlib.nullcontext():
+                    visitor_operand_before(b"TJ", [[b"a" * shown, -20, "b"]], None, None)
+                return text
+            return types.SimpleNamespace(extract_text=extract_text)
+        self.assertTrue(read._page_text(page(20_000)).startswith("Zutaten"))
+        for bad in (page(200_000), page(200_000, in_a_form=True), page(10, "x" * (recipe_text.TEXT_LIMIT + 1))):
+            self.assertRaisesRegex(RuntimeError, "200000", read._page_text, bad)
+
+    def test_the_helper_programs_print_two_megabytes_at_most(self):
+        run = [sys.executable, "-c", "print('x' * 3000000)"]
+        with mock.patch("shutil.which", return_value=None):
+            self.assertRaises(read.OutputTooLarge, read._run, run)
+        with mock.patch.object(read, "ocr_available", return_value=True), \
+                mock.patch.object(read, "_run", side_effect=read.OutputTooLarge("pdftotext")):
+            self.assertRaisesRegex(RuntimeError, "200000", read.pdf_text, "x.pdf")
+
+
+class Drip:
+    """A web server of one connection: it sends `first`, then `again` over and over until the other side hangs up."""
+    def __init__(self, test, first, again=b"", times=10 ** 9, pause=0.0):
+        srv = socket.create_server(("127.0.0.1", 0))
+        test.addCleanup(srv.close)
+
+        def serve():
+            with contextlib.suppress(OSError):
+                c, _addr = srv.accept()
+                with c:
+                    c.recv(65536)
+                    c.sendall(first)
+                    for _i in range(times):
+                        c.sendall(again)
+                        if pause:
+                            time.sleep(pause)
+        self.url = "http://recipe.example:%d/" % srv.getsockname()[1]
+        self.thread = threading.Thread(target=serve, daemon=True)
+        self.thread.start()
+
+
+class Network(unittest.TestCase):
+    """F23, F28, F38"""
+
+    def test_a_dripping_chunk_size_ends_at_the_deadline(self):
+        drip = Drip(self, b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n1;", b"x", pause=0.1)
+        start = time.monotonic()
+        with mock.patch.object(net, "resolve", return_value=["127.0.0.1"]), \
+                self.assertRaises((OSError, http.client.HTTPException)):
+            net.request(drip.url, deadline=1)
+        self.assertLess(time.monotonic() - start, 20)
+        drip.thread.join(20)
+        self.assertFalse(drip.thread.is_alive())
+
+    def test_the_deadline_also_counts_between_two_reads(self):
+        clock = [0.0]
+
+        def read1(_most):
+            clock[0] += 1000
+            return b"x"
+        with mock.patch.object(net, "resolve", return_value=["192.0.2.1"]), mock.patch.object(net, "_FixedHTTP") as c, \
+                mock.patch.object(net.threading, "Timer"), \
+                mock.patch.object(net, "time", types.SimpleNamespace(monotonic=lambda: clock[0])):
+            c.return_value.getresponse.return_value.length = None
+            c.return_value.getresponse.return_value.read1.side_effect = read1
+            self.assertRaisesRegex(TimeoutError, "too long", net.request, "http://a.example/")
+        self.assertEqual(clock, [1000])                                # not read a second time
+
+    def test_tiny_chunks_take_no_more_memory_than_their_content(self):
+        n = 100_000
+        drip = Drip(self, b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n" + b"2\r\nab\r\n" * n + b"0\r\n\r\n",
+                    times=0)
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        with mock.patch.object(net, "resolve", return_value=["127.0.0.1"]):
+            content = net.request(drip.url)[2]
+            peak = tracemalloc.get_traced_memory()[1]
+        self.assertEqual(content, b"ab" * n)
+        self.assertLess(peak, 14 * 2 * n)              # the server's own copy (7 bytes a chunk) included; a list took 56 more
+
+    def test_https_keeps_its_socket_for_the_watchdog(self):
+        tls = mock.Mock()
+        c = net._FixedHTTPS("a.example", "192.0.2.1")
+        with mock.patch.object(net, "_open"), mock.patch.object(c._context, "wrap_socket", return_value=tls):
+            c.connect()
+        c.sock = None                                  # as http.client does once the headers are read
+        net._cut(c)
+        tls.shutdown.assert_called_once_with(socket.SHUT_RDWR)
+
+    def test_the_end_address_has_its_scheme_in_small_letters(self):
+        answers = [(301, [("Location", "HTTPS://b.example/Dal")], b""), (200, [], b"x")]
+        with mock.patch.object(net, "request", side_effect=answers) as asked:
+            self.assertEqual(net.fetch("http://a.example/")[2], "https://b.example/Dal")
+        self.assertEqual(asked.call_args[0][0], "https://b.example/Dal")
+
+    def test_an_address_that_cannot_be_read_is_internal(self):
+        self.assertTrue(net.internal("http://a\u2100b/"))              # urlsplit raises ValueError, with all of it in its text
+
+    def test_a_refused_address_ends_only_its_own_day(self):
+        hits = [{"url": u, "title": "T", "stars": 5, "votes": 9} for u in ("bad", "good")]
+        importer = mock.Mock(side_effect=[plan.Error("no link"), 7])
+        with mock.patch.object(recipe_search, "best_for", side_effect=[*hits, None]), \
+                mock.patch.object(recipe_search, "import_recipe", importer), mock.patch.object(recipe_search, "_wait", return_value=[]) as wait, \
+                mock.patch.object(recipe_search.plan, "ai_plan") as planned, mock.patch.object(recipe_search.classify, "trigger"), \
+                mock.patch("filters.trigger"), mock.patch.object(recipe_search, "report", None), mock.patch("runtime.traceback.print_exc"):
+            recipe_search._expiry(A, "2026-12-24", 3, [{"date": "2026-12-2%d" % i} for i in (4, 5, 6)])
+        self.assertEqual(wait.call_args[0][0], [7])
+        planned.assert_called_once()
+
+
+class Browser(Base):
+    """F39: what the import browser prints is read in pieces."""
+
+    def test_a_line_without_end_is_not_kept(self):
+        patch, p = browser.SeparateProcess.popen(self, "")
+        p.stdout, p.stderr = io.StringIO(json.dumps({"other": 1})), io.StringIO("x" * 1_000_000 + "\nlast words\n##5 no\n")
+        with patch, mock.patch.object(recipe_import, "separated", return_value=True), mock.patch.object(recipe_import, "report"), \
+                mock.patch("runtime.integration", return_value=False), mock.patch("builtins.print") as said, self.assertRaises(RuntimeError):
+            recipe_import.page_load("https://www.example.org/dal")
+        text = said.call_args[0][0]
+        self.assertTrue(text.endswith("x\nlast words"))
+        self.assertLess(len(text), 2 * recipe_import.LINE_READ)
+
+    def test_a_value_error_is_one_short_answer(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(recipe_import, "page_load_direct", side_effect=ValueError("x" * 1_000_000)), \
+                fake_playwright(FakePage())[0], mock.patch("sys.stdin", io.StringIO(json.dumps({"url": "u"}))), \
+                mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+            runpy.run_path(os.path.join(HERE, "browser_run.py"))
+        self.assertEqual(json.loads(out.getvalue()), {"error": "x" * 1000})
+        self.assertEqual(err.getvalue(), "")
+
+
+class Page(Base):
+    """F39, F40, F47: a page's scripts can replace what limits its texts inside the page."""
+
+    def test_an_address_resolved_by_the_page_is_checked(self):
+        for step in ("http://" + "a" * 1_000_000, {"href": "x"}, None):
+            page = mock.Mock(url="https://a.example/r")
+            page.evaluate.return_value = step
+            with self.subTest(str(step)[:20]), self.assertRaises(RuntimeError):
+                recipe_import._settle(page, {"https://a.example/r": "/x"}, None)
+            page.goto.assert_not_called()
+
+    def test_the_limits_are_applied_again_outside_the_page(self):
+        good = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": ["1 g x"] * 5000,
+                           "recipeInstructions": ["Kochen."] * 5000})
+        page = FakePage(text="Rezept " * 200_000, blocks=[5, "[" + "1," * 2_000_000 + "1]", good])
+        with fake_playwright(page)[0], mock.patch.object(net, "internal", return_value=False), \
+                mock.patch.object(net, "fetch", side_effect=OSError), mock.patch.object(recipe_import, "report"):
+            r = recipe_import.page_load_direct("https://www.example.org/dal")
+        self.assertEqual(len(r["text"]), recipe_import.TEXTS_MAX)
+        self.assertEqual([len(r["recipe"][k]) for k in ("ingredients", "steps", "step_image_urls")], [recipe_import.LINES_READ] * 3)
+        self.assertGreaterEqual(recipe_import.TEXTS_MAX, 1_000_000)               # cut without a word: no real page is
+        self.assertNotIn("document.body", recipe_import.PAGE_TEXT_JS)             # <img name="body"> would take its place
+        self.assertEqual(recipe_import._texts("abc", 5, 5), [])
+        self.assertEqual(recipe_import._texts(["abc", 1, "d", "e"], 3, 2), ["ab", "d"])
+
+
+class Pasted(unittest.TestCase):
+    """F2, F59, F64, F65, F68"""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="fooodie_s8_")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        db.reconnect(":memory:")
+        for p in (mock.patch.object(api, "UPLOADS", self.tmp), mock.patch.dict(os.environ, {"FOOODIE_VOTERS": A}),
+                  mock.patch.object(api, "import_queue")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def stored(self, jid):
+        return db.one("SELECT * FROM imports WHERE id=?", jid)
+
+    def test_a_text_too_long_is_refused_and_said(self):
+        for text in ("a" * (recipe_text.TEXT_LIMIT + 1), '{"a": "' + "a" * recipe_text.DATA_LIMIT + '"}'):
+            self.assertRaisesRegex(plan.Error, "Zeichen|characters", api.import_trigger, None, A, text=text)
+        self.assertEqual(db.rows("SELECT id FROM imports"), [])
+        self.assertTrue(api.import_trigger(None, A, text="a" * recipe_text.TEXT_LIMIT))
+        self.assertTrue(api.import_trigger(None, A, text='{"a": "' + "a" * recipe_text.TEXT_LIMIT + '"}'))
+
+    def test_half_an_emoji_does_not_stop_the_import(self):
+        self.assertEqual(self.stored(api.import_trigger(None, A, text="Lecker \ud83d Dal"))["text"], "Lecker  Dal")
+        self.assertRaises(plan.Error, api.import_trigger, None, A, text="@@DRAFT@@{}")
+
+    def test_half_an_emoji_hides_no_marker(self):
+        for text in ("\ud800@@FILES@@[]", " \udfff @@draft@@nojson", "@@\ud800FILES@@[]"):
+            self.assertRaises(plan.Error, api.import_trigger, None, A, text=text)
+        self.assertRaises(plan.Error, api.import_trigger, None, A, text="\ud800")
+        self.assertEqual(db.rows("SELECT id FROM imports"), [])
+        self.assertTrue(api.import_trigger(None, A, text="\ud800" + "a" * recipe_text.TEXT_LIMIT))
+
+    def test_an_unreadable_draft_does_not_hide_the_import(self):
+        jid = api.import_trigger(None, A, text="Kochen")
+        db.run("UPDATE imports SET status='error', text=?", api.DRAFT + "nojson")
+        answer = api.handle(api.Caller(safe_who=A), "GET", "/import/%d" % jid, {}, {})[1]
+        self.assertEqual((answer["status"], "draft" in answer), ("error", False))
+
+    def test_the_draft_keeps_all_of_a_long_text(self):
+        lines = ["Zeile %d mit Haselnüssen" % i for i in range(7000)]
+        lists = ["Dal", "Zutaten", "200 g Linsen", "Zubereitung"]
+        for text, steps in ((lines, lines), (lists + lines, lines), (["a" * 150_000], ["a" * 60_000, "a" * 60_000, "a" * 30_000])):
+            whole = "\n".join(text)
+            self.assertGreater(len(whole), 2 * recipe_text.TEXT_MAX)
+            jid = api.import_trigger(None, A, text=whole)
+            db.run("UPDATE imports SET status='error'")
+            for _again in range(2):                        # made, then kept
+                kept = api._import_draft(jid)["steps"]
+                self.assertEqual("".join(kept), "".join(steps))
+        self.assertEqual(recipe_text.draft("\n".join(lists + lines))["ingredients"], ["200 g Linsen"])
+
+    def test_no_files_stay_behind_without_an_import(self):
+        files = [{"data": base64.b64encode(b"%PDF-1.4 x").decode()}]
+        jid = api.import_trigger("https://a.example/\ud800", A, files=files)      # such an address is left out
+        self.assertIsNone(self.stored(jid)["url"])
+        kept = os.listdir(self.tmp)
+        with mock.patch.object(api.db, "run", side_effect=OSError("disk full")):
+            self.assertRaises(OSError, api.import_trigger, None, A, files=files)
+            self.assertRaises(OSError, api.import_trigger, None, A, text="Dal")
+        self.assertEqual(os.listdir(self.tmp), kept)
+
+    def test_folders_no_import_knows_go(self):
+        files = [{"data": base64.b64encode(b"%PDF-1.4 x").decode()}]
+        api.import_trigger(None, A, files=files)
+        [named] = os.listdir(self.tmp)
+        for name in ("orphan", "fresh"):
+            os.mkdir(os.path.join(self.tmp, name))
+        for name in ("orphan", named):
+            os.utime(os.path.join(self.tmp, name), (1000, 1000))
+        api._uploads_cleanup()
+        self.assertEqual(sorted(os.listdir(self.tmp)), sorted([named, "fresh"]))
+        shutil.rmtree(self.tmp)
+        api._orphans_remove()                                          # no uploads yet: nothing to do
+
+    def test_the_text_goes_when_nobody_needs_it_any_more(self):
+        ids = {}
+        for name, status, ts in (("done", "done", time.time()), ("failed", "error", time.time()), ("old", "error", 1000),
+                                 ("waiting", "waiting", 1000)):
+            ids[name] = api.import_trigger(None, A, text="Dal")
+            db.run("UPDATE imports SET status=?, ts=? WHERE id=?", status, ts, ids[name])
+        api._uploads_cleanup()
+        self.assertEqual({k: self.stored(i)["text"] for k, i in ids.items()},
+                         {"done": None, "failed": "Dal", "old": None, "waiting": "Dal"})
+
+    def test_the_draft_of_a_failed_text_is_made_once(self):
+        def ask(jid):
+            return api.handle(api.Caller(safe_who=A), "GET", "/import/%d" % jid, {}, {})[1]
+        failed, data = api.import_trigger(None, A, text="Oma sagt:\nKochen"), api.import_trigger(None, A, text='{"a": 1}')
+        self.assertNotIn("draft", ask(failed))
+        db.run("UPDATE imports SET status='error'")
+        with mock.patch.object(recipe_text, "draft", wraps=recipe_text.draft) as made:
+            first = ask(failed)
+            self.assertEqual(first["draft"]["steps"], ["Oma sagt:", "Kochen"])
+            self.assertEqual(ask(failed), first)
+        self.assertEqual(made.call_count, 1)
+        self.assertNotIn("text", first)
+        self.assertNotIn("draft", ask(data))
+
+    def test_an_address_with_a_line_break_is_no_link(self):
+        for bad in ("https://a.example/\nScan (kitchen): x", "https://a.example/\x1b[2J", "https://a.example/\u2028x", "https://a.example/" + "a" * 9000):
+            self.assertRaises(plan.Error, api.import_trigger, bad, A)
+        r = api.batch_import(["https://a.example/\nx", "https://a.example/dal"], A, report=False)
+        self.assertEqual((r["imports"], r["error_count"]), (1, 1))
+        self.assertTrue(api.import_trigger("https://a.example/Käse spätzle?x=1#y", A))
+
+    def test_step_pictures_of_pasted_data_share_one_limit(self):
+        text = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": ["200 g Linsen", "1 Zwiebel"], "recipeInstructions": [
+            {"@type": "HowToStep", "text": "Schritt %d kochen." % i, "image": "https://a.example/%d.jpg" % i} for i in range(20)]})
+        with mock.patch.object(net, "fetch", return_value=(b"x" * 8_000_000, "image/jpeg", "u")) as fetch, \
+                mock.patch.object(recipe_import, "report"):
+            r = recipe_import.off_pasted(text, "https://a.example/dal")
+        self.assertEqual(fetch.call_count, 4)                          # 32 MB, not 160
+        self.assertEqual((len(r["step_images"]), sum(1 for x in r["step_images"] if x)), (20, 4))
+
+    def test_the_address_of_the_page_goes_along_as_a_header_can_carry_it(self):
+        for url, sent in (("https://a.example/Käse 日本?x=%C3%A4&y=1#teil", "https://a.example/K%C3%A4se%20%E6%97%A5%E6%9C%AC?x=%C3%A4&y=1"),
+                          ("https://a.example/\ud800\r\nX: 1", "https://a.example/?%0D%0AX:%201"), ("https://a.example/dal", "https://a.example/dal")):
+            self.assertEqual(recipe_import._referer(url), {"Referer": sent})
+        self.assertEqual((recipe_import._referer(""), recipe_import._referer(None)), ({}, {}))
+        with mock.patch.object(net, "fetch", return_value=(b"x" * 2000, "image/jpeg", "u")) as fetch:
+            self.assertEqual(recipe_import._step_images_load(None, ["https://a.example/1.jpg"], "https://a.example/日本"), [b"x" * 2000])
+        self.assertEqual(fetch.call_args[0][1], {"Referer": "https://a.example/%E6%97%A5%E6%9C%AC"})
+
+    def test_a_photo_counts_once_for_the_day(self):
+        photo = os.path.join(self.tmp, "a.jpg")
+        with open(photo, "wb") as f:
+            f.write(picture())
+        with mock.patch.object(recipe_import, "AI_PER_DAY", 2), mock.patch.dict(recipe_import._ai_read, clear=True), \
+                mock.patch.object(recipe_import, "report"), mock.patch.object(read, "ocr_available", return_value=True), \
+                mock.patch.object(read, "ocr_image", side_effect=["x" * 200, "x", "x" * 200]), \
+                mock.patch.object(recipe_import.ai, "question_json", side_effect=RuntimeError("no answer")) as asked:
+            for calls in (2, 3):             # text and picture; too little text: only the picture
+                self.assertRaisesRegex(RuntimeError, "no answer", recipe_import.off_files, [photo])
+                self.assertEqual(asked.call_count, calls)
+                self.assertEqual(list(recipe_import._ai_read.values()), [calls - 1])
+            self.assertRaises(recipe_import.AiEnough, recipe_import.off_files, [photo])        # nor past it with the picture
+        self.assertEqual(asked.call_count, 3)
+
+    def test_the_ai_reads_so_many_recipes_a_day(self):
+        with mock.patch.object(recipe_import, "AI_PER_DAY", 2), mock.patch.dict(recipe_import._ai_read, {"2026-01-01": 2}, clear=True), \
+                mock.patch.object(recipe_import, "report"), mock.patch.object(read, "jpeg_b64", return_value="x"), \
+                mock.patch.object(recipe_import.ai, "question_json", side_effect=RuntimeError("no answer")) as asked:
+            for _i in range(2):
+                self.assertRaisesRegex(RuntimeError, "no answer", recipe_import.off_text_with_ai, "x" * 200)
+            self.assertRaisesRegex(RuntimeError, "2", recipe_import.off_text_with_ai, "x" * 200)
+            self.assertRaisesRegex(RuntimeError, "2", recipe_import.off_images_with_ai, ["a.jpg"])
+        self.assertEqual(asked.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

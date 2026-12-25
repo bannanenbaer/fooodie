@@ -44,7 +44,7 @@ def main():
         print(json.dumps({"ok": r}))
     except recipe_import.Locked as e:
         print(json.dumps({"locked": str(e)}))
-    except (PlaywrightError, RuntimeError, OSError, KeyError) as e:      # page errors, own messages, missing input
+    except (PlaywrightError, RuntimeError, OSError, KeyError, ValueError) as e:      # page errors, own messages, missing or odd input
         print(json.dumps({"error": str(e)[:1000]}))
 
 

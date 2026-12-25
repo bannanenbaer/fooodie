@@ -14,7 +14,7 @@ from unittest import mock
 
 import api
 import plan
-from tests.test_http_api import LOCAL, OUTSIDER, A, Base, new_key
+from tests.test_http_api import LOCAL, OUTSIDER, A, B, Base, new_key
 
 
 class ViewOnlyPeople(Base):
@@ -56,7 +56,7 @@ class Uploads(Base):
     def test_large_uploads_only_for_keys_of_people_who_may_plan(self):
         self.assertEqual(self.big({"X-Api-Key": new_key(OUTSIDER)}), b"413")         # a view-only device key (F25)
         self.assertEqual(self.big({"X-Api-Key": new_key(A)}), b"100")                # a planner's: go on
-        self.assertEqual(self.big({"X-Api-Key": new_key(A, "full")}), b"100")
+        self.assertEqual(self.big({"X-Api-Key": new_key(B, "full")}), b"100")      # (one per person)
 
 
 class FillLock(unittest.TestCase):
@@ -133,7 +133,8 @@ class Connections(Base):
         others = 0
         while srv._take("10.0.%d.%d" % divmod(others, 250)):
             others += 1
-        self.assertEqual(others + self.server.PER_ADDRESS, self.server.MAX_CONNECTIONS - self.server.SUPERVISOR_RESERVE)
+        self.assertEqual(others + self.server.PER_ADDRESS, self.server.MAX_CONNECTIONS - self.server.SUPERVISOR_RESERVE
+                         - self.server.PER_ADDRESS)                             # (as many are kept for Home Assistant Core)
         for _ in range(self.server.SUPERVISOR_RESERVE):
             self.assertTrue(srv._take(self.server.SUPERVISOR))      # the sidebar still gets in
         self.assertFalse(srv._take(self.server.SUPERVISOR))         # all slots in use
