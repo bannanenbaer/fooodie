@@ -253,6 +253,13 @@ def write_together(target, files, folder=None):
     if len(files) == 1:
         write_safely(os.path.join(target, files[0][0]), files[0][1], folder=folder)
         return
+    with _exchanged(target, files, folder):
+        pass
+
+
+@contextlib.contextmanager
+def _exchanged(target, files, folder):
+    """write_together, with the copies of the old files kept until the block has ended: an error in it puts them back."""
     at = {} if folder is None else {"dir_fd": folder}
     both = {} if folder is None else {"src_dir_fd": folder, "dst_dir_fd": folder}
     names = [os.path.join(target, name) if folder is None else name for name, _data in files]
@@ -272,6 +279,7 @@ def write_together(target, files, folder=None):
             # a share may do it and still answer with an error: with the new picture in its place all is done
             if not _holds(os.path.join(target, files[-1][0]), files[-1][1], folder):
                 raise
+        yield
     except BaseException:
         for name, old in kept:
             with contextlib.suppress(OSError):           # (not put back: it is still there as old)
@@ -396,42 +404,53 @@ def _store(name, data):
     store_together([(name, data)])
 
 
-def store_together(files, here=False):
-    """Store these picture files (name, bytes), all or none. here: on the VM in any case (it is looked at first), and
-    nothing on the share is removed: a file there could just not be read, and may be the only copy."""
+@contextlib.contextmanager
+def _opened(target):
+    """target_folder, closed again after the block."""
+    folder = target_folder(target)
+    try:
+        yield folder
+    finally:
+        if folder is not None:
+            os.close(folder)
+
+
+def store_together(files):
+    """Store these picture files (name, bytes), all or none."""
+    target = write_folder()
+    with PICTURES:
+        with _opened(target) as folder:
+            write_together(target, files, folder)
+        _only_in(target, files)
+
+
+@contextlib.contextmanager
+def stored_with(files, here=False):
+    """Store these picture files (name, bytes) together with what the block saves about them: an error in it puts the
+    files back as they were. Until it has ended every old one stays on the disk, in place or as a copy beside it – putting
+    it back writes nothing (CodeRabbit on #238). here: on the VM in any case (it is looked at first)."""
     if here:
         make_folder(IMAGES)
     target = IMAGES if here else write_folder()
     with PICTURES:
-        folder = target_folder(target)
-        try:
-            write_together(target, files, folder)
-        finally:
-            if folder is not None:
-                os.close(folder)
-        for d in [] if here else distinct_folders([target, nas_images(), IMAGES])[1:]:
-            for name, _data in files:
-                if os.path.lexists(os.path.join(d, name)):
-                    # in that folder opened once, without following a link (a part of the share swapped for one would
-                    # have the remove delete a file of that name elsewhere – Gemini 2.1)
-                    _remove_in(d, name)
+        with _opened(target) as folder, _exchanged(target, files, folder):
+            yield
+        _only_in(target, files)          # only now that all is saved: until then the old ones there are the ones to be shown
+
+
+def _only_in(target, files):
+    """The files just stored in target go at the other places: an old one there would hide them or be left over."""
+    for d in distinct_folders([target, nas_images(), IMAGES])[1:]:
+        for name, _data in files:
+            if os.path.lexists(os.path.join(d, name)):
+                # in that folder opened once, without following a link (a part of the share swapped for one would
+                # have the remove delete a file of that name elsewhere – Gemini 2.1)
+                _remove_in(d, name)
 
 
 # held while picture files are written, moved to the share or renamed – and with it what is stored about them (whether a
 # recipe takes a picture over, its version): one of them in between would remove the only copy (Copilot on #204)
 PICTURES = threading.RLock()
-
-
-def store_back(files, old, here=False):
-    """After store_together(files, here): the files as they were (old: those that could be read) – a new one where none was
-    goes. here: only on the VM; what the share has under that name could just not be read."""
-    were = {name for name, _data in old}
-    for d in distinct_folders([IMAGES] if here else [nas_images(), IMAGES]):
-        for name, _data in files:
-            if name not in were:
-                _remove_in(d, name)
-    if old:
-        store_together(old, here)
 
 
 def picture_data(name):
