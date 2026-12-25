@@ -38,7 +38,9 @@ LINES = (("milk", "For the rice: milk and sugar"), ("milk", "coconut - cream"), 
          ("peanuts", "Erd- u. Walnusskerne"), ("peanuts", "Erd- und Haselnussmus"),
          ("peanuts", "Erd- oder Walnussöl"),
          ("milk", "Ziegen-, Schaf- oder Mandelmilch"), ("milk", "Kuh- oder Kokosnussmilch"), ("milk", "H- oder Hafermilch"),
-         ("milk", "200 ml Schlag- oder Kokossahne"), ("gluten", "200 g Vollkorn- oder Reismehl"), ("peanuts", "50 g Erd- oder Cashewkerne"))
+         ("milk", "200 ml Schlag- oder Kokossahne"), ("gluten", "200 g Vollkorn- oder Reismehl"), ("peanuts", "50 g Erd- oder Cashewkerne"),
+         ("milk", "200 ml koe- of havermelk"), ("milk", "geiten- en/of amandelmelk"), ("milk", "halfvolle- of sojamelk"),
+         ("milk", "slag- of kokosroom"), ("gluten", "200 g volkoren- of rijstmeel"), ("milk", "\uff2dilch"))
 # compounds, not hanging words: every allergen in them is still found
 COMPOUNDS = (("eggs fish crustaceans soy shellfish peanuts", "2 EL Pad-Thai-Erdnuss-Sauce"), ("gluten soy peanuts", "Soy-Sauce-Erdnuss-Dip"),
              ("fish nuts", "Sea-Bass-Walnuss-Kruste"), ("fish peanuts", "Nam-Pla-Erdnuss-Dip"), ("fish nuts", "Loup-de-Mer-Walnuss"),
@@ -50,7 +52,14 @@ HARMLESS = (("milk", "400 ml Kokosmilch"), ("milk", "Kokos- und Hafermilch"), ("
             ("milk", "Kürbis-Ingwer-Kokosmilch-Suppe"), ("gluten", "Bio-Vollkorn-Reismehl"), ("milk", "Mango- und Kokosmilch"),
             ("milk", "Haselnuss- oder Mandelmilch"), ("gluten", "Soja- und Reismehl"), ("gluten", "Linsen- und Kichererbsenmehl"),
             ("peanuts", "Erd- und Genuss"), ("peanuts", "Erd- und Butternusskürbis"), ("milk", "Kuh- und Walnüsse"),
-            ("milk", "Schlag- und Hafermilch"), ("gluten", "Vollkorn- und Kokosmilch"), ("peanuts", "Pferd- und Walnüsse"))
+            ("milk", "Schlag- und Hafermilch"), ("gluten", "Vollkorn- und Kokosmilch"), ("peanuts", "Pferd- und Walnüsse"),
+            ("milk", "haver- of amandelmelk"), ("gluten", "rijst- en maismeel"))
+# own words, a text, and whether they are in it
+OWN = (("Himbeeren", "200 g Him- und Brombeeren", True), ("Johannisbeeren", "Rote Johannis-, Him- oder Brombeeren", True),
+       ("Süßkartoffel", "Süß- und Salatkartoffeln", True), ("Knoblauch", "Knob- und Bärlauch", True), ("Himbeeren", "Him\u00ad- und Brombeeren", True),
+       ("Pfirsich", "2 P\ufb01rsiche", True), ("Koriander", "\uff2boriander", True), ("Rosenkohl", "rosen-/Blumenkohl", True),
+       ("Himbeeren", "Erd- und Brombeeren", False), ("Johannisbeeren", "Johannis-Brot und Brombeeren", False), ("Himbeeren", "Him- und Brombeer-Eis", False),
+       ("Rosenkohl", "Rosen- und Kohl", True), ("Rosenkohl", "Rosen und Blumenkohl", False))
 
 
 def seconds(work):
@@ -99,6 +108,12 @@ class Found(unittest.TestCase):
                 self.assertEqual(preferences.hits(recipe, own(value))["allergy"], {"A"}, (value, recipe))
         self.assertEqual(preferences._norm(" Süß-\nKartoffel  x "), "susskartoffel x")
 
+    def test_own_words_written_together(self):
+        for value, text, there in OWN:
+            for recipe in ({"ingredients": [text]}, {"ingredients": [], "steps": [text + " zugeben."]}):
+                self.assertEqual(preferences.hits(recipe, own(value))["allergy"], {"A"} if there else set(), (value, recipe))
+        self.assertLess(seconds(lambda: preferences._step_text("aa-, " * 4000 + "b" * 30)), 2)
+
     @unittest.skipUnless(NODE, "node is missing")
     def test_the_card_finds_the_same(self):
         with open(os.path.join(HERE, "..", "card.js"), encoding="utf-8") as f:
@@ -111,14 +126,16 @@ class Found(unittest.TestCase):
         js = code + "class C {" + methods + "}\nconst c = new C(), specs = %s, tools = %s;" % (
             json.dumps({k: g.spec() for k, g in GROUPS.items()}), json.dumps(allergens.NOT_FOOD)) + """
 const out = %s.map(([k, t]) => { c._vl = [{ kind: "allergy", value: k, match: specs[k] }]; return [c._myHits(t) === "allergy", c._stepAllergy(t)]; });
+const own = %s.map(([value, t]) => { c._vl = [{ kind: "allergy", value, tools }]; return [c._myHits(t) === "allergy", c._stepAllergy(t + " zugeben.")]; });
 c._vl = [{ kind: "allergy", value: "platano", tools }, { kind: "allergy", value: "Kiwis" }];
 const mine = [c._myHits("2 plátanos"), c._stepAllergy("Couper les plátanos."), c._stepAllergy("Kiwi"), c._stepAllergy("Salz")];
 c._vl.push({ kind: "allergy", value: "milk", match: specs.milk });
 const start = Date.now(), none = %s.some((t) => c._stepAllergy(t));
-console.log(JSON.stringify([out, mine, none, Date.now() - start]));""" % (json.dumps(cases), json.dumps(slow))
+console.log(JSON.stringify([out, mine, none, Date.now() - start, own]));""" % (json.dumps(cases), json.dumps([x[:2] for x in OWN]), json.dumps(slow))
         r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
         self.assertEqual(r.returncode, 0, r.stderr)
-        out, mine, none, ms = json.loads(r.stdout)
+        out, mine, none, ms, own_words = json.loads(r.stdout)
+        self.assertEqual(own_words, [[there, there] for _value, _text, there in OWN])
         self.assertEqual(out, [[GROUPS[k].hits(t), GROUPS[k].in_step(t)] for k, t in cases])
         self.assertEqual((mine, none), (["allergy", True, True, False], False))
         self.assertLess(ms, 5000)

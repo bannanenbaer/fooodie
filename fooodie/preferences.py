@@ -539,7 +539,7 @@ def _norm(t):
 
 def _norm_lines(t):
     """_norm for several lines at once."""
-    t = unicodedata.normalize("NFD", unicodedata.normalize("NFC", t).lower())
+    t = unicodedata.normalize("NFKD", unicodedata.normalize("NFC", t).lower())        # (“ﬁ” as one character, from a PDF, is “fi”)
     for a, b in (("ß", "ss"), ("œ", "oe"), ("æ", "ae")):
         t = t.replace(a, b)
     return re.sub(r" {2,}", " ", re.sub(r"[^a-z0-9 \n]", "", t))              # (“Creme - fraiche” is “Creme fraiche”)
@@ -585,7 +585,7 @@ def _step_text(step):
     Pots (“Töpfen”) are written out: without the dots they would read like Topfen, the curd cheese."""
     def make():
         whole = allergens.POTS.sub("toepfen", unicodedata.normalize("NFC", step))
-        parts = "\n".join(allergens.step_parts(whole)) + "\n"
+        parts = "\n".join([*allergens.step_parts(whole), *allergens.hung(whole)]) + "\n"
         spaced = _norm_lines(re.sub(r"[^\w\n]|_", " ", parts + whole.replace("\n", " ")))
         left_out = _norm_lines(parts + whole.replace("\n", ""))
         return allergens.own_food(spaced.replace("\n", " |\n") + " |\n| " + left_out.replace("\n", "\n| "))
@@ -758,6 +758,7 @@ def _recipe_texts(recipe):
         parts.add(_norm(z))
         for t in ingredients.split(z):
             parts.add(_norm(t["name"]))
+        parts.update(map(_norm, allergens.hung(z)))
     return parts
 
 
