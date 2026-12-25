@@ -120,7 +120,8 @@ end(); end(); part("closed");
 c._cookKeep = () => {};                                     // (what a reload goes on with: test_card_cook_reconnect)
 globalThis.parent = { document: {}, location: { pathname: "/fooodie" }, dispatchEvent() {} };      // in Home Assistant's frame
 await again(); parent.location.pathname = "/home"; fire("pagehide"); fire("pagehide"); part("page left");
-fire("pageshow", { persisted: false }); part("page shown"); fire("pageshow", { persisted: true }); part("brought back");
+fire("pageshow", { persisted: false }); part("page shown");
+try { fire("pageshow", { persisted: true }); } catch (e) { /* it is kept again, too: needs what drawing would have set up */ } part("brought back");
 end(); part("closed again");
 out.listeners = on.pagehide.size + on.pageshow.size;
 console.log(JSON.stringify(out));

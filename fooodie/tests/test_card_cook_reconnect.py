@@ -421,6 +421,87 @@ slow._cooking_mode({ id: 7 }, "", null); out.loading = [d._busy(), slow._cookEls
 """)
         self.assertEqual(r, {"meanwhile": [True, False, 0], "after": [False, 1], "loading": [True, False], "gone": False})
 
+    def test_damaged_storage_is_as_none(self):
+        """Neither opening nor ✕ stops half-way over it."""
+        r = go(r"""
+const c = make("c"); dash.append(c); await settle();
+for (const all of ['{"x":1}', '5', '[null,3,{"at":1}]', 'null']) {
+  store[c._snapSource() + "cookend"] = `{"at":1,"all":${all}}`;
+  await c._cooking_mode({ id: 7 }, "", null); await settle(); const open = see(c)[0]; posts.length = 0; await tap(c, "✕"); await pass(1e3);
+  (out.ends = out.ends || []).push([open, see(c), posts.length]);
+}
+await c._cooking_mode({ id: 7 }, "", null); await settle(); const mine = Object.keys(store).find((x) => x.includes("cooking:"));
+const bad = JSON.stringify({ ...JSON.parse(store[mine]), timers: null }); fire("pagehide", { persisted: false }); on = {}; store[mine] = bad;
+const d = await reload(); out.timers = [see(d), said.at(-1), mine in store];
+""")
+        self.assertEqual(r, {"ends": [["Step 1 of 3", None, 1]] * 4, "timers": [None, [False, None], False]})
+
+    def test_nothing_is_kept_after_a_refusal_with_the_clock_set_back(self):
+        r = go(r"""
+const kept = () => Object.keys(store).filter((k) => k.includes("cooking:")).length;
+const c = await start(); out.open = kept(); now -= 3600e3; for (const j of jobs) j.at -= 3600e3;
+c._snapshot(c._snapSource(), null); fooodieRefusedNow(c._snapSource()); await tap(c, "Next"); await pass(60e3); out.after = [kept(), see(c)[0]];
+""")
+        self.assertEqual(r, {"open": 1, "after": [0, "Step 2 of 3"]})
+
+    def test_the_card_out_for_a_while_as_it_opens_again(self):
+        """However long it was out, it goes on; opened another window instead: that was someone's wish."""
+        r = go(r"""
+for (const ms of [2500, 3500, 10000]) {
+  const c = await start(), d = await reload({ card: { _api: (p) => (p.startsWith("recipe/") ? new Promise(() => {}) : api(p)) } });
+  await pass(100); d.remove(); await pass(ms); dash.append(d); await pass(9e3); out[ms] = [see(d) && see(d)[0], said.at(-1)];
+  d._cookEnd(); c._cookEnd(); await pass(5e3);
+}
+await start(); const d = await reload({ card: { _api: (p) => (p.startsWith("recipe/") ? new Promise(() => {}) : api(p)) } });
+d._cookEnd(); await pass(9e3); out.ended = [see(d), said.at(-1)];
+""")
+        self.assertEqual(r, {**{n: ["Step 1 of 3", [True, 7]] for n in ("2500", "3500", "10000")}, "ended": [None, [False, 7]]})
+
+    def test_brought_back_from_the_browsers_cache_it_is_this_tabs_again(self):
+        r = go(r"""
+const left = () => JSON.parse(store[Object.keys(store).find((k) => k.includes("cooking:"))]).left;
+const c = await start(); fire("pagehide", { persisted: true }); out.away = left(); fire("pageshow", { persisted: true }); out.back = [left(), see(c)[0]];
+""")
+        self.assertEqual(r, {"away": True, "back": [False, "Step 1 of 3"]})
+
+    def test_the_shopping_reminder_waits_for_the_cooking_mode_of_another_card(self):
+        r = go(r"""
+let search = "?fooodie=missing"; const shown = [], d = make("d"), other = make("other", { _c: { size: "week", get: "x" } });
+globalThis.URL = class { constructor() { this.pathname = this.search = this.hash = "";
+  this.searchParams = { get: () => (search ? "missing" : null), delete: () => { search = ""; } }; } };
+globalThis.history = { state: null, replaceState() {} };
+for (const x of [d, other]) { delete x._swipeLater;
+  Object.assign(x, { _plan: { voters: [x._who] }, _show: (n) => shown.push(n), _api: async () => ({ cards: [] }) }); }
+d._c = { size: "week" }; const c = await start(); dash.append(d); dash.append(other); await settle();
+await d._swipeCheck(); await other._swipeCheck(); out.meanwhile = [shown.length, search, d._swipeWaits, other._swipeWaits];
+await tap(c, "✕"); await pass(1e3); out.after = [shown, search, d._swipeWaits, other._swipeWaits];
+""")
+        self.assertEqual(r, {"meanwhile": [0, "?fooodie=missing", True, True], "after": [["missing"], "", False, False]})
+
+    def test_the_other_cards_go_on_when_nothing_comes_of_a_start(self):
+        """A vote waited for a recipe another card was loading: no steps, an error, the card gone – it comes at once (CodeRabbit)."""
+        r = go(r"""
+const polls = [], d = make("d"); dash.append(d); await settle(); delete d._swipeLater;
+Object.assign(d, { _plan: { voters: [d._who] }, _c: { size: "week" }, _api: async (p) => { if (p.startsWith("poll")) polls.push(p); return { cards: [] }; } });
+for (const how of ["no steps", "error", "gone", "cooking"]) {
+  let come; const slow = new Promise((ok) => { come = ok; });
+  const a = make("a", { _run: (f) => f().catch(() => null), _api: async (p) => { if (p !== "recipe/8") return api(p); await slow;
+    if (how === "error") throw new Error("no"); return { ...recipe, id: 8, steps: how === "no steps" ? [] : recipe.steps }; } });
+  dash.append(a); await settle(); polls.length = 0;
+  const tapped = a._cookFromPlan(8, ""); await d._swipeCheck(); const waits = [d._swipeWaits, polls.length];
+  if (how === "gone") { a.remove(); await pass(5e3); } else { come(); await tapped; await pass(1e3); }
+  out[how] = [...waits, polls.length, d._swipeWaits];
+  if (how === "cooking") { await tap(a, "✕"); await pass(1e3); out.closed = polls.length; }
+}
+""")
+        self.assertEqual(r, {**{n: [True, 0, 1, False] for n in ("no steps", "error", "gone")}, "cooking": [True, 0, 0, True], "closed": 1})
+
+    def test_a_tv_view_does_not_speak_for_the_page(self):
+        r = go(r"""
+dash.append(make("tv", { _c: { size: "tv" } })); await pass(5e3); out.tv = [...said]; dash.append(make("c")); await pass(5e3); out.card = said;
+""")
+        self.assertEqual(r, {"tv": [], "card": [[False, None]]})
+
     def test_a_card_of_another_size_does_not_say_closed(self):
         r = go(r"""
 const c = await start(); said.length = 0; await reload({ card: { _c: { size: "week" } } }); out.first = said.slice(1);
