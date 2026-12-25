@@ -24,6 +24,7 @@ from unittest import mock
 
 import api
 import db as db
+import ingredients
 import net
 import plan
 import read
@@ -223,6 +224,17 @@ class PdfPictures(Folder):
             _found, opened = self.read({"/I%d" % i: Stream((400, 300), picture()) for i in range(9)})
         self.assertEqual(len(opened), 3)
         self.assertEqual(read.PDF_PIXELS, 6 * read.PDF_PIXEL)            # a full-page scan on every page still fits
+
+    def test_what_is_not_taken_is_not_kept_either(self):
+        """pypdf holds what the check unpacked as long as the PDF is open: refused, past the budget or broken – all of it is let go."""
+        tiff, late = Stream((400, 300), b"II*\0" + b"x" * 100), Stream((400, 300), picture())
+        with mock.patch.object(read, "PDF_PIXELS", 0):
+            self.assertEqual(self.read({"/A": tiff, "/B": late})[1], [])
+        broken, mask = Stream((400, 300), picture()), Stream((400, 300))
+        mask.get_data = mock.Mock(side_effect=ValueError("broken"))
+        broken["/SMask"] = mask
+        self.assertEqual(self.read({"/A": broken})[1], [])
+        self.assertEqual([x.decoded_self for x in (tiff, late, broken)], [None] * 3)
 
     def test_soft_masks_count_and_have_none_of_their_own(self):
         gray = Stream((400, 300), b"\0" * 120_000)
@@ -493,7 +505,8 @@ class Pasted(unittest.TestCase):
             db.run("UPDATE imports SET status='error'")
             for _again in range(2):                        # made, then kept
                 kept = api._import_draft(jid)["steps"]
-                self.assertEqual("".join(kept), "".join(steps))
+                self.assertLessEqual(len(kept), 150)                  # as many as a recipe stores
+                self.assertEqual("".join(kept).replace(" / ", ""), "".join(steps))
         self.assertEqual(recipe_text.draft("\n".join(lists + lines))["ingredients"], ["200 g Linsen"])
 
     def test_no_files_stay_behind_without_an_import(self):
@@ -582,6 +595,56 @@ class Pasted(unittest.TestCase):
                 self.assertEqual(list(recipe_import._ai_read.values()), [calls - 1])
             self.assertRaises(recipe_import.AiEnough, recipe_import.off_files, [photo])        # nor past it with the picture
         self.assertEqual(asked.call_count, 3)
+
+    def test_without_an_answer_nothing_counts(self):
+        gone = recipe_import.ai.NoAnswer("none reachable")
+        with mock.patch.dict(recipe_import._ai_read, clear=True), mock.patch.object(recipe_import, "report"), \
+                mock.patch.object(read, "jpeg_b64", return_value="x"), mock.patch.object(recipe_import.ai, "question_json", side_effect=gone) as asked:
+            self.assertRaises(recipe_import.ai.NoAnswer, recipe_import.off_text_with_ai, "x" * 200)
+            self.assertEqual(list(recipe_import._ai_read.values()), [0])
+            asked.side_effect = lambda *a, **k: recipe_import._ai_read.clear() or (_ for _ in ()).throw(gone)      # midnight in between
+            self.assertRaises(recipe_import.ai.NoAnswer, recipe_import.off_text_with_ai, "x" * 200)
+            self.assertFalse(recipe_import._ai_read)
+            # the text got no answer, the picture does: counted once
+            photo = os.path.join(self.tmp, "a.jpg")
+            with open(photo, "wb") as f:
+                f.write(picture())
+            asked.side_effect = [gone, ({"recipe_found": True, "title": "Dal", "ingredients": ["1 Zwiebel", "2 Eier", "Salz"], "steps": ["Kochen."]}, "x")]
+            with mock.patch.object(read, "ocr_available", return_value=True), mock.patch.object(read, "ocr_image", return_value="x" * 200):
+                self.assertEqual(recipe_import.off_files([photo])["title"], "Dal")
+            self.assertEqual(list(recipe_import._ai_read.values()), [1])
+
+    def test_the_hint_says_what_was_not_read(self):
+        answer = {"recipe_found": True, "title": "Dal", "ingredients": ["1 Zwiebel", "2 Eier", "Salz"], "steps": ["Kochen."]}
+        photo, pdf, part = os.path.join(self.tmp, "a.jpg"), os.path.join(self.tmp, "a.pdf"), "part of the recipe may be missing"
+        with open(photo, "wb") as f:
+            f.write(picture())
+        with mock.patch.object(recipe_import, "report"), mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")), \
+                mock.patch.object(recipe_import, "_usable"), mock.patch.object(recipe_import, "_", lambda t: t), \
+                mock.patch.object(read, "ocr_available", return_value=False) as ocr, mock.patch.object(read, "pdf_image", return_value=None), \
+                mock.patch.object(read, "is_pdf", side_effect=lambda p: p == pdf), mock.patch.object(read, "pdf_text") as text:
+            text.return_value = ("wort " * 100, [])
+            self.assertNotIn(part, recipe_import.off_files([pdf])["hint"])
+            self.assertIn(part, recipe_import.off_files([pdf, photo])["hint"])                   # the photo was read by nobody
+            text.return_value = ("wort " * 3000, [])
+            self.assertIn("beginning of the long text", recipe_import.off_files([pdf])["hint"])
+            self.assertIn("beginning of the long text", recipe_import.off_pasted("wort " * 3000)["hint"])
+            self.assertNotIn(part, recipe_import._off_source(None, "wort " * 3000, None)[1])     # a page: its comments
+            self.assertNotIn(part, recipe_import.off_files([photo] * 4)["hint"])
+            self.assertIn(part, recipe_import.off_files([photo] * 5)["hint"])                    # four pictures go to the model
+            self.assertTrue(ocr.called)
+
+    def test_a_draft_is_saved_whole(self):
+        lines = ["Schritt %d" % i for i in range(300)] + ["wort " * 9000, "x" * 30_000, "Erdnuesse"]
+        steps = recipe_text.draft("\n".join(lines))["steps"]
+        self.assertLessEqual(len(steps), 150)
+        self.assertEqual(steps[:3], lines[:3])
+        kept = " ".join(db.text_list(steps, 150, ingredients.STEP_MAX)).replace(" / ", " ")
+        self.assertEqual(kept.replace(" ", ""), "".join(lines).replace(" ", ""))
+        text = "Dal\nZutaten\n" + "\n".join(["200 g Linsen", "3 Eier " + "sehr " * 80, "1 Zwiebel"]) + "\nZubereitung\nKochen."
+        d = recipe_text.draft(text)
+        self.assertEqual((d["ingredients"], d["steps"][1:]), (["200 g Linsen", "1 Zwiebel"], ["Kochen."]))
+        self.assertTrue(d["steps"][0].startswith("3 Eier sehr"))
 
     def test_the_ai_reads_so_many_recipes_a_day(self):
         with mock.patch.object(recipe_import, "AI_PER_DAY", 2), mock.patch.dict(recipe_import._ai_read, {"2026-01-01": 2}, clear=True), \

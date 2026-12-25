@@ -4,6 +4,7 @@
 
 """Recipes as text: a clearly structured pasted text is read without an AI, and the answer of an AI is brought into one
 form (ingredient lines, steps) or refused – never stored half-understood (a text taken apart into letters, lost amounts)."""
+import collections
 import re
 from decimal import Decimal
 
@@ -335,11 +336,25 @@ def is_data(text):
 
 def draft(text):
     """What the form for own recipes starts with when no AI could read the text: nothing of it is lost – what comes after
-    TEXT_MAX is not looked at any closer, its lines follow as steps."""
+    TEXT_MAX is not looked at any closer, its lines follow as steps, and what a recipe does not store as it is
+    (db.save_recipe: 200 ingredients of LINE_MAX, 150 steps of STEP_MAX) goes into fewer, longer steps."""
     end = len(text) if len(text) <= TEXT_MAX else text.rfind("\n", 0, TEXT_MAX) + 1 or TEXT_MAX
     d = _draft(text[:end])
     d["steps"] += [_bare(z) for z in without_refs(text[end:]).replace("\r", "").split("\n") if z.strip()]
+    fits = [z for z in d["ingredients"] if len(z) <= ingredients.LINE_MAX][:200]
+    left = collections.Counter(d["ingredients"]) - collections.Counter(fits)
+    steps: list[str] = []
+    for z in [*left.elements(), *d["steps"]]:
+        for part in _PARTS.findall(z):
+            if len(steps) > 100 and len(steps[-1]) + len(part) + 3 <= ingredients.STEP_MAX:
+                steps[-1] += " / " + part         # (not a new line: the form makes a step of each)
+            else:
+                steps.append(part)
+    d.update(ingredients=fits, steps=steps)
     return d
+
+
+_PARTS = re.compile(r".{1,%d}(?=\s|$)|.{1,%d}" % (ingredients.STEP_MAX, ingredients.STEP_MAX))      # a line in parts, between two words
 
 
 def _draft(text):

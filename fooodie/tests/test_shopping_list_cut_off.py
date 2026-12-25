@@ -8,6 +8,7 @@ import contextlib
 import json
 import os
 import pathlib
+import re
 import sqlite3
 import tempfile
 from unittest import mock
@@ -43,6 +44,20 @@ def amounts(texts):
         number, name = t.split()
         res[name] = res.get(name, 0) + int(number)
     return res
+
+
+class Apart(Todo):
+    """A list that adds amounts up, but only of entries with the same note: “2 Eier (vom Hof)” stays beside “3 Eier”."""
+    def __call__(self, domain, service, data=None, answer=False):
+        if service == "add_item":
+            amount, name = re.match(r"(?:(\d+) )?(.+)", data["item"]).groups()
+            for e in self.items:
+                there = re.match(r"(?:(\d+) )?(.+)", e["summary"]).groups()
+                if there[1] == name:
+                    self.count[service] = self.count.get(service, 0) + 1
+                    e["summary"] = "%d %s" % (int(there[0] or 1) + int(amount or 1), name)
+                    return None
+        return super().__call__(domain, service, data, answer)
 
 
 class Interrupted(Writing):
@@ -239,12 +254,84 @@ class Interrupted(Writing):
             self.fill(todo)
             self.assertEqual(amounts(todo.names()), DONE, tidy)
 
+    def apart(self, old, meal, cut_at, sort_first, sort_again=False, wrong=None):
+        """As the app fills: cut off right after the cut_at-th entry was put on (0: not at all), then the fill (again).
+        sort_first: it is a sort that is cut off; sort_again: another one before the fill. wrong: how the first new text
+        after that goes wrong."""
+        db.reconnect(":memory:")
+        shopping._unstored.clear()
+        todo, seen = Apart(*old), []
+
+        def call(domain, service, data=None, answer=False):
+            res = todo(domain, service, data, answer)
+            if service == "add_item" and todo.count[service] == cut_at:
+                raise CutOff
+            return res
+
+        def fill(pending):
+            parts = [*pending]
+            if not db.one("SELECT 1 FROM remembered WHERE name='meal'"):
+                parts += meal
+                shopping._write("INSERT INTO remembered VALUES ('Anna','meal','1')")
+            return shopping.compute(parts, days=0, remember=False)
+        with mock.patch.object(shopping.ai, "question_json", side_effect=RuntimeError("no AI")):
+            if cut_at:
+                with contextlib.suppress(CutOff), mock.patch.object(ha, "call_service", call), shopping.deferred():
+                    ha.shopping_list_new("todo.e", shopping.resort if sort_first else fill, fill=not sort_first, sorting=sort_first)
+                    self.fail("not cut off")
+                seen = ha.counted("todo.e", todo.items)
+                todo.on("update_item", todo.count.get("update_item", 0) + 1, wrong)
+            with mock.patch.object(ha, "call_service", todo):
+                if sort_again:
+                    with shopping.deferred():
+                        ha.shopping_list_new("todo.e", shopping.resort, sorting=True)
+                for _again in range(2):
+                    with shopping.deferred():
+                        ha.shopping_list_new("todo.e", fill, fill=True)
+        return sorted(todo.names()), seen
+
+    def test_a_list_that_adds_up_but_keeps_notes_apart(self):
+        """The app's own “(je 200 ml)” beside the old entry does not mean that the list adds nothing up."""
+        old, meal = ["1 Becher Sahne", "200 g Käse", "2 Eier"], ["1 Becher Sahne"]
+        want, _seen = self.apart(old, meal, 0, False)
+        self.assertIn("2 Eier", want)
+        for n in range(1, 5):
+            names, seen = self.apart(old, meal, n, False)
+            self.assertEqual(names, want, n)
+            self.assertIn("2 Eier", seen, n)
+
+    def test_an_entry_with_a_note_added_up_by_a_sort_that_was_cut_off(self):
+        for own in ("2 Eier (vom Hof)", "Ingwer (Bio)", "Milch (laktosefrei)"):
+            old = [own, "Brot"]
+            want, _seen = self.apart(old, ["500 g Mehl"], 0, True)
+            self.assertIn(own, want)
+            for cut_at in (1, 2, 3):
+                for how in ((False,), (True,), (False, "refuse"), (False, "ignore")):          # (tried again by the next fill)
+                    names, seen = self.apart(old, ["500 g Mehl"], cut_at, True, *how)
+                    self.assertEqual(names, want, (own, cut_at, how))
+                    self.assertIn(own, seen)
+
     def test_another_unit_beside_says_nothing(self):
         write = ha._Write("todo.e", [{"uid": "a", "summary": "500 ml Sahne"}], [])
         write.ours, write.holds = {"b"}, {"b": "3 Becher Sahne"}
         self.assertFalse(write.beside())
         write.holds = {"b": "200 ml Sahne"}
         self.assertTrue(write.beside())
+        write.holds = {"b": "2 ml Sahne (je 200 ml)"}
+        self.assertFalse(write.beside())
+
+    def test_the_unit_behind_an_x(self):
+        self.assertEqual([ha._unit(t) for t in ("3x Eier", "1 x Brot", "2x 400 g Tomaten", "2 Eier")], ["", "", "g", ""])
+
+    def test_a_long_list_is_read_once(self):
+        """What counts on a list of many entries, all still open for the write that was cut off: each text is read once."""
+        names = ["%d Ding%s" % (i % 9 + 1, "".join(chr(97 + int(c)) for c in "%03d" % i)) for i in range(60)]
+        there = [{"uid": "n%d" % i, "summary": t} for i, t in enumerate(names)]
+        writing = [[t + " (x)", False, {}, ha.time.time(), True, []] for t in reversed(names)]
+        ha._store_left("todo.e", {}, [], writing)
+        with mock.patch.object(ha, "_parts", side_effect=ha._parts) as read:
+            ha.counted("todo.e", there)
+        self.assertLess(read.call_count, 1000)
 
     def test_a_list_known_not_to_add_up(self):
         todo = Todo(*OLD)
@@ -606,6 +693,18 @@ class Einkaufsliste(Writing):
         self.cut()
         self.fill(meal=("Reis", "Reis"))
         self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
+
+    def test_the_integration_writes_an_x(self):
+        """“3x Reis” is as much as “3 Reis”: only more takes its place."""
+        for meal, there in ((("Reis",), ["1 Brot", "3x Reis"]), (("Reis", "Reis"), ["1 Brot", "6 Reis"])):
+            self.cut()
+            self.there[-1]["quantity"] = "3x"
+            self.fill(meal=meal)
+            self.assertEqual(self.names(), there)
+        self.cut()
+        self.there[-1]["quantity"] = "3x"
+        self.write("2 Reis")
+        self.assertEqual(self.names(), ["1 Brot", "3x Reis"])
 
     def test_its_new_amount_does_not_get_there(self):
         for checked in (True, False):
