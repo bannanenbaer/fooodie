@@ -122,6 +122,12 @@ class Caller:
         self.voice_changed = False      # a checked voice run changed something (assist_answer)
 
 
+def _placeholder(c, r):
+    """The placeholder recipe of an activity (leftovers, eating out) is changed like the activities themselves: by the admins (F45)."""
+    if r and r["status"] == "activity" and not may_configure(c):
+        raise plan.Error(_("Only Home Assistant administrators may change Fooodie's settings."))
+
+
 def may_configure(c):
     """Changing settings: only HA administrators in the sidebar. If HA does not tell, the app's admin list counts."""
     if not c.sidebar_who:
@@ -1925,7 +1931,9 @@ def route(c, method, p, q, d, own=None):
         # correct kind (main dish/cake …), effort, cost by hand – the AI then leaves it alone
         plan.check_who(who)
         try:
-            return classify.by_manual(int(d.get("id") or 0), {k: d.get(k) for k in ("kind", "effort", "cost")})
+            rid = int(d.get("id") or 0)
+            _placeholder(c, db.one("SELECT status FROM recipes WHERE id=?", rid))
+            return classify.by_manual(rid, {k: d.get(k) for k in ("kind", "effort", "cost")})
         except ValueError as e:
             raise plan.Error(str(e)) from e
     if p == "/rating" and method == "POST":
@@ -2069,9 +2077,8 @@ def route(c, method, p, q, d, own=None):
         if method != "POST":      # actions change something – never via GET (prefetching, link previews, fooodie_get …)
             raise plan.Error(_('Only via POST.'))
         plan.check_who(who)
-        if r["status"] == "activity" and act != "translate" and not may_configure(c):
-            # the placeholder of an activity (leftovers, eating out): changed like the activities themselves (F45)
-            raise plan.Error(_("Only Home Assistant administrators may change Fooodie's settings."))
+        if act != "translate":
+            _placeholder(c, r)
         if act == "accept":
             for k in ("title", "ingredients", "steps", "servings"):
                 if k in d:

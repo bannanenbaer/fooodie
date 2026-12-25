@@ -141,7 +141,9 @@ class Services(unittest.TestCase):
             self.assertEqual(providers.models(base), ["m"])
             providers._post(base, {})
             ai._post(base, {})
-        self.assertEqual(one.call_count, 3)
+            with mock.patch.dict(os.environ, {"OLLAMA_URL": base + "/"}):
+                self.assertEqual(settings._ollama_models(), [["m", "m"]])         # the list in the settings
+        self.assertEqual(one.call_count, 4)
         with mock.patch.object(net, "service", return_value=b'{"images": ["aGFsbG8="]}') as one, \
                 mock.patch.dict(os.environ, {"IMAGE_SERVER": base, "IMAGE_SERVER_KIND": "a1111"}):
             image_ai._own_server("soup")
@@ -354,6 +356,22 @@ class RecipeTranslation(unittest.TestCase):
             recipe_translate._count["day"] = "2026-01-01"                         # a new day
             recipe_translate.translate(RECIPE, "es", question=lambda p: {"title": "Sopa", "ingredients": ["1 cebolla"], "steps": ["Cocer."]})
 
+    def test_a_question_no_ai_answered_does_not_count(self):
+        def nobody(_prompt):
+            raise recipe_translate.ai.NoAnswer("none reachable")
+
+        def midnight(_prompt):
+            recipe_translate._count.update(day="2026-01-01", n=5)
+            nobody(_prompt)
+        with mock.patch.object(recipe_translate, "PER_DAY", 1):
+            for _ in range(3):
+                with self.assertRaisesRegex(recipe_translate.Error, "none reachable"):
+                    recipe_translate.translate(RECIPE, "es", question=nobody)
+            self.assertEqual(recipe_translate._count["n"], 0)
+            with self.assertRaises(recipe_translate.Error):
+                recipe_translate.translate(RECIPE, "es", question=midnight)
+        self.assertEqual(recipe_translate._count["n"], 5)               # the count of another day is not touched
+
     def test_a_huge_recipe_is_not_sent(self):
         with self.assertRaisesRegex(recipe_translate.Error, "30000"):
             recipe_translate.translate(dict(RECIPE, steps=["x" * 31000]), "es", question=lambda p: self.fail("asked"))
@@ -500,6 +518,8 @@ class Access(unittest.TestCase):
         self.assertEqual(code, 400)
         self.assertIn("Home", r["error"])
         self.assertEqual(db.recipe(rid)["title"], "Soup")
+        self.assertEqual(api.handle(guest, "POST", "/recipes/classification", {}, {"id": rid, "kind": "main"})[0], 400)
+        self.assertIsNone(db.one("SELECT classification FROM recipes WHERE id=?", rid)["classification"])
         admin = api.Caller(sidebar_who=P, sidebar_id="a", admin=True)
         self.assertEqual(api.handle(admin, "POST", "/recipe/%d/edit" % rid, {}, {"title": "Leftovers"})[0], 200)
 

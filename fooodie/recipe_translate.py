@@ -74,7 +74,7 @@ def _prompt(r, target, retry):
 
 
 def _count_one():
-    """One more question today – Error when the day's are used up (F24)."""
+    """One more question today -> the day – Error when the day's are used up (F24)."""
     today = time.strftime("%Y-%m-%d")
     with _lock:
         if _count["day"] != today:
@@ -82,6 +82,14 @@ def _count_one():
         if _count["n"] >= PER_DAY:
             raise Error(_("Enough recipes translated for today (%d). Try again tomorrow.") % PER_DAY)
         _count["n"] += 1
+    return today
+
+
+def _not_asked(day):
+    """No AI answered: that question does not count – else an evening without the AI would use up the day (as recipe_import._ai_day)."""
+    with _lock:
+        if _count["day"] == day and _count["n"]:
+            _count["n"] -= 1
 
 
 def translate(r, target, question=None):
@@ -99,12 +107,14 @@ def translate(r, target, question=None):
             raise ai.Unusable(str(wrong))
     question = question or (lambda p: ai.question_json(p, urgent=True, check=check)[0])
     for retry in (False, True):
-        _count_one()
+        day = _count_one()
         try:
             a = question(_prompt(r, target, retry))
         except ai.Unusable:            # every AI answered wrongly: once more with a hint
             continue
         except RuntimeError as e:
+            if isinstance(e, ai.NoAnswer):
+                _not_asked(day)
             raise Error(_("The AI could not translate the recipe: %s") % e) from e
         if not verify(r, a):
             return {"title": a["title"].strip(), "ingredients": [x.strip() for x in a["ingredients"]],
