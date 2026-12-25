@@ -105,9 +105,9 @@ surrounding Home Assistant page (`window.parent`), too, so a script on that page
 address (origin), as with Ingress. Opening another page of Home Assistant closes it as well. A lost connection does not:
 cooking mode stays on the screen, you can go on paging and running timers count on, and after a reload of the page it goes on
 with the same recipe, step and timers (in the same browser, unless the screen was not touched for 90 minutes; a note not saved
-yet is lost). The event therefore also comes without a change: once when a page with Fooodie has loaded (is cooking mode going
-on there or not?) and after every reconnect to Home Assistant – so a script that passes the state on catches up on what got
-lost meanwhile. The closing event cannot be guaranteed: nothing is sent when the tab is closed, Home Assistant is left for
+yet is lost). The event therefore also comes without a change: once when a page with a Fooodie card has loaded (is cooking mode
+going on there or not? If not, `recipe_id` is `null`; a TV view alone sends nothing) and after every reconnect to Home
+Assistant – so a script that passes the state on catches up on what got lost meanwhile. The closing event cannot be guaranteed: nothing is sent when the tab is closed, Home Assistant is left for
 another address, or the browser is killed, crashes or discards the tab in the background. A script that changes something
 outside the page (a kiosk app's bars, the tablet's screen setting) should therefore, if possible, set a generous time limit on
 the device itself.
