@@ -323,6 +323,10 @@ class Interrupted(Writing):
     def test_the_unit_behind_an_x(self):
         self.assertEqual([ha._unit(t) for t in ("3x Eier", "1 x Brot", "2x 400 g Tomaten", "2 Eier")], ["", "", "g", ""])
 
+    def test_an_x_is_no_word_of_someones_own(self):
+        for now, own in (("4x Salbeitee", False), ("4x Salbeitee (Bio)", True)):
+            self.assertIs(ha._own_words("4 Salbeitee", now), own, now)
+
     def test_a_long_list_is_read_once(self):
         """What counts on a list of many entries, all still open for the write that was cut off: each text is read once."""
         names = ["%d Ding%s" % (i % 9 + 1, "".join(chr(97 + int(c)) for c in "%03d" % i)) for i in range(60)]
@@ -736,7 +740,39 @@ class Einkaufsliste(Writing):
         self.assertEqual(self.names(), ["1 Brot", "4 Reis", "6 Reis"])             # by its name both would go
         self.assertIn("6 Reis", ha._kept(ha.EINKAUFSLISTE, "list_left_over")["added"])         # noted for the next fill
 
+    def test_a_thing_the_app_does_not_know_with_an_x(self):
+        """“4x Salbeitee” is the app's “4 Salbeitee”: taken off again when the write fails, and not counted when it is cut off."""
+        def writes_x(domain, name, data=None, answer=False):
+            if name == "add_item" and data["name"] == "2 Salz" and refused:
+                raise refused
+            res = self.call(domain, name, data, answer)
+            for x in self.there:
+                x["quantity"] = x["quantity"].rstrip("x") + "x"
+            return res
+        for refused, there in ((ValueError(), ["1x Brot"]), (CutOff(), ["1x Brot", "4x Salbeitee"])):
+            db.reconnect(":memory:")
+            self.there = [{"name": "Brot", "quantity": "1x"}]
+            with self.assertRaises(type(refused)):
+                self.write("4 Salbeitee", "2 Salz", call=writes_x)
+            self.assertEqual(self.names(), there)
+            refused = None
+            self.write("4 Salbeitee", "2 Salz", call=writes_x)
+            self.assertEqual(self.names(), ["1x Brot", "4x Salbeitee", "2x Salz"])
+
+    def test_renamed_meanwhile_it_covers_nothing(self):
+        for text, there in (("2 Reis", "3 Reis"), ("3 Reis", "3 Reis"), ("9 Reis", "9 Reis")):
+            for name, after in (("Tee", ["1 Brot", "3 Tee", text]), ("Reis", ["1 Brot", there])):        # (as it was: it covers what it did)
+                self.cut()
+
+                def items(pending, name=name, text=text):
+                    self.there[-1]["name"] = name
+                    return {"items": [*pending, text]}
+                with mock.patch.object(ha, "call_service", self.call):
+                    ha.shopping_list_new(ha.EINKAUFSLISTE, items, fill=True)
+                self.assertEqual(self.names(), after)
+
     def test_the_list_cannot_be_looked_at_again(self):
+        """Nothing is put on beside what may be the same, and the next try still knows what it is."""
         self.cut()
         reads = []
 
@@ -746,8 +782,11 @@ class Einkaufsliste(Writing):
                 if len(reads) == 2:
                     raise ValueError
             return self.call(domain, name, data, answer)
-        self.write("6 Reis", call=call)
-        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "6 Reis"])
+        with self.assertRaises(ValueError):
+            self.write("6 Reis", call=call)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+        self.write("6 Reis")
+        self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
 
     def test_one_that_could_not_be_checked_off(self):
         """Put on, the next one refused, and so is checking it off: the next fill still knows it."""
