@@ -436,7 +436,17 @@ out.twice = [see(c)[0], c.parentNode === body, on["location-changed"].size];
 await tap(c, "✕"); await pass(10); out.end = [on["location-changed"].size, body.kids.length];
 fire("pagehide", { persisted: true }); out.kept = ready.size; fire("pagehide", { persisted: false }); out.off = ready.size;
 """)
-        self.assertEqual(r, {"on": 1, "twice": ["Step 1 of 3", True, 1], "end": [0, 0], "kept": 1, "off": 0})
+        self.assertEqual(r, {"on": 2, "twice": ["Step 1 of 3", True, 1], "end": [0, 0], "kept": 2, "off": 0})       # (and the login's)
+
+    def test_nothing_is_saved_once_the_login_has_ended(self):
+        """The login's end takes what the browser kept (F85): cooking mode, still open, does not write it again."""
+        r = go(r"""
+const kept = () => Object.keys(store).filter((k) => k.startsWith("fooodie_snapshot:")).length;
+const c = await start(); out.before = kept(); for (const f of ready) f(connection, 2); out.over = kept();
+await tap(c, "Next"); await pass(60e3); fire("pagehide", { persisted: false }); out.after = [kept(), see(c)[0]];
+c._snapshot("fooodie_snapshot:Kiosk:x", { days: [] }); offline = true; await tap(c, "✕"); await pass(1e3); out.end = [kept(), c._cookEnds().length];
+""")
+        self.assertEqual(r, {"before": 1, "over": 0, "after": [0, "Step 2 of 3"], "end": [0, 1]})
 
     def test_a_refusal_ends_it_for_good(self):
         """No access any more: neither kept nor opened again, whenever the answer comes."""

@@ -778,12 +778,16 @@ const fooodieLogins = new WeakSet();
 function fooodieLoginWatch(connection) {
   if (!connection || !connection.addEventListener || fooodieLogins.has(connection)) return;
   fooodieLogins.add(connection);
-  connection.addEventListener("reconnect-error", (_connection, error) => {
+  const ended = (_connection, error) => {
     if (error !== 2) return;
+    window.__fooodieLoginOver = true;            // nothing is saved again until the page is loaded anew (cooking mode goes on)
     try {
       for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith("fooodie_snapshot:")) localStorage.removeItem(k); }
     } catch (e) { /* no storage */ }
-  });
+  };
+  connection.addEventListener("reconnect-error", ended);
+  // the connection belongs to the page around the frame of the sidebar entry: it must not keep a frame taken away
+  window.addEventListener("pagehide", (e) => { if (!e.persisted) { connection.removeEventListener("reconnect-error", ended); fooodieLogins.delete(connection); } });
 }
 
 class AppleFooodieCard extends HTMLElement {
@@ -1643,6 +1647,7 @@ class AppleFooodieCard extends HTMLElement {
         if (!k.startsWith(mine) || old) localStorage.removeItem(k);
       }
       if (state !== undefined) {
+        if (window.__fooodieLoginOver) return null;
         // a load that began before the one already saved (another card or tab finished later) keeps the newer plan
         let saved = null;
         try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { /* unreadable: replaced */ }
@@ -3560,9 +3565,10 @@ class AppleFooodieCard extends HTMLElement {
     const now = page.ends = change(all);
     if (now !== all) {
       try {
+        if (window.__fooodieLoginOver) throw new Error("login over");
         if (now.length) localStorage.setItem(key, JSON.stringify({ at: Date.now(), all: now })); else localStorage.removeItem(key);
         page.endsHere = false;
-      } catch (e) { page.endsHere = true; }                              // full or none: what this page knows counts
+      } catch (e) { page.endsHere = true; }                              // full, none, or the login over: what this page knows counts
     }
     return now;
   }
@@ -3577,7 +3583,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     const now = JSON.stringify([state.step, state.all, state.timers, this._cookTouched]), last = this._cookKept;
     if (!left && last && last.now === now && Date.now() - last.at < 30e3) return;
-    if (fooodieRefusedAt(this._snapSource()) >= state.began) return;
+    if (window.__fooodieLoginOver || fooodieRefusedAt(this._snapSource()) >= state.began) return;
     this._cookKept = { now, at: Date.now() };
     try {
       localStorage.setItem(this._cookKey(), JSON.stringify({ ...state, at: Date.now(), left, touched: this._cookTouched,
