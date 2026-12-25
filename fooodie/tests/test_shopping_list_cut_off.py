@@ -647,7 +647,7 @@ class Einkaufsliste(Writing):
                 self.down = self.stop is ConnectionResetError
                 raise self.stop
         elif name == "check_item":
-            self.there = [x for x in self.there if x["name"] != data["name"]]
+            self.there = [x for x in self.there if x["name"].casefold() != data["name"].casefold()]
         return {"service_response": {"items": [dict(x) for x in self.there]}} if answer else None
 
     def fill(self, fill=True, meal=("Reis", "Eier")):
@@ -758,6 +758,51 @@ class Einkaufsliste(Writing):
             refused = None
             self.write("4 Salbeitee", "2 Salz", call=writes_x)
             self.assertEqual(self.names(), ["1x Brot", "4x Salbeitee", "2x Salz"])
+
+    def test_the_new_amount_given_a_store_and_a_later_add_is_refused(self):
+        """“6 Reis” took the place of “3 Reis”; given a store, a note or a person since, it is someone's and stays."""
+        for own in ({"store": "Markt"}, {"note": "Bio"}, {"for_whom": "Oma"}):
+            self.cut()
+
+            def call(domain, name, data=None, answer=False, own=own):
+                if name == "add_item" and data["name"] == "2 Tee":
+                    self.there[-1].update(own)
+                    raise ValueError
+                return self.call(domain, name, data, answer)
+            with self.assertRaises(ValueError):
+                self.write("6 Reis", "2 Tee", call=call)
+            self.assertEqual(self.there, [{"name": "Brot", "quantity": "1"}, {"name": "Reis", "quantity": "6", **own}])
+
+    def test_someones_entry_of_the_same_text_beside_the_apps_own(self):
+        """“3 Reis” for Oma, put on meanwhile, does not hide the app's own one: both stay, and the next fill knows which is whose."""
+        for own in ({"store": "Markt"}, {"for_whom": "Oma"}):
+            db.reconnect(":memory:")
+            self.there = [{"name": "Brot", "quantity": "1"}]
+
+            def call(domain, name, data=None, answer=False):
+                if name == "add_item" and data["name"] == "2 Tee":
+                    raise ValueError
+                return self.call(domain, name, data, answer)
+
+            def items(pending, own=own):
+                self.there.append({"name": "Reis", "quantity": "3", **own})
+                return {"items": [*pending, "3 Reis", "2 Tee"]}
+            with mock.patch.object(ha, "call_service", call), self.assertRaises(ValueError):
+                ha.shopping_list_new(ha.EINKAUFSLISTE, items, fill=True)
+            self.assertEqual(self.names(), ["1 Brot", "3 Reis", "3 Reis"])
+            counted = []
+            with mock.patch.object(ha, "call_service", self.call):
+                ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending, counted=counted: counted.extend(pending) or {"items": pending}, fill=True)
+            self.assertEqual(counted, ["1 Brot", "3 Reis"])
+
+    def test_someones_entry_in_another_spelling(self):
+        """It is checked off by its name: “reis” of someone's would go, too."""
+        self.cut()
+        theirs = {"name": "reis", "quantity": "1", "store": "Markt"}
+        self.there.append(theirs)
+        self.write("6 Reis")
+        self.assertIn(theirs, self.there)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "1 reis", "6 Reis"])
 
     def test_renamed_meanwhile_it_covers_nothing(self):
         for text, there in (("2 Reis", "3 Reis"), ("3 Reis", "3 Reis"), ("9 Reis", "9 Reis")):
