@@ -194,6 +194,59 @@ class StepPictures(Base):
                 self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Drei."]})[0], 500)
             self.assertEqual(recipe_import.image_find(first), os.path.join(share, "images", first))
 
+    def test_a_failed_save_needs_no_room_to_put_the_pictures_back(self):
+        """The old ones stay on the disk until the recipe is saved (CodeRabbit on #238): one file or several, on one place or
+        with the old one at the other."""
+        def full(*_a, **_k):
+            stop.start()                                      # from here on nothing can be written any more
+            raise OSError("disk full")
+
+        share = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, share, True)
+        there = os.path.join(share, "images")
+        os.mkdir(there)
+        for always in (False, True):
+            for steps in (["Drei.", "Zwei.", "Eins."], ["Zwei.", "Drei."]):
+                with self.subTest(always=always, steps=steps), mock.patch.dict(os.environ, {"FOOODIE_NAS": share}), \
+                        mock.patch.object(recipe_import, "nas_needed", return_value=always):
+                    stop = mock.patch.object(recipe_import, "write_safely", side_effect=OSError("disk full"))
+                    before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)
+                    with mock.patch.object(db, "save_recipe", side_effect=full), mock.patch("traceback.print_exc"):
+                        self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": steps})[0], 500)
+                    stop.stop()
+                    self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid), before)
+                    self.assertEqual((self.colour(0), self.colour(2)), ("red", "blue"))
+                    self.assertEqual((sorted(os.listdir(self.images)), os.listdir(there)), (["%d_s%d.jpg" % (self.rid, i) for i in (0, 2)], []))
+
+    def test_a_commit_that_fails_leaves_the_pictures_as_they_were(self):
+        db.run("CREATE TABLE late_a (id INTEGER PRIMARY KEY)")
+        db.run("CREATE TABLE late_b (a INTEGER REFERENCES late_a(id) DEFERRABLE INITIALLY DEFERRED)")
+        db.run("PRAGMA foreign_keys=ON")
+        self.addCleanup(db.run, "DROP TABLE late_a")
+        self.addCleanup(db.run, "DROP TABLE late_b")
+        self.addCleanup(db.run, "PRAGMA foreign_keys=OFF")
+        save = db.save_recipe
+
+        def refused_at_the_end(*a):
+            db.run("INSERT INTO late_b VALUES (1)")           # looked at by the COMMIT only
+            return save(*a)
+
+        before = db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid)
+        with mock.patch.object(db, "save_recipe", side_effect=refused_at_the_end), mock.patch("traceback.print_exc"):
+            self.assertGreaterEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % self.rid, {}, {"steps": ["Drei.", "Zwei.", "Eins."]})[0], 500)
+        self.assertEqual(db.one("SELECT steps, step_images FROM recipes WHERE id=?", self.rid), before)
+        self.assertEqual((self.colour(0), self.colour(2)), ("red", "blue"))
+
+    def test_moved_pictures_leave_the_other_place(self):
+        share = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, share, True)
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": share}), mock.patch.object(recipe_import, "nas_needed", return_value=True):
+            os.mkdir(os.path.join(share, "images"))
+            self.assertEqual(self.edit(steps=["Drei.", "Zwei.", "Eins."]), [True, False, True])
+        self.assertEqual(os.listdir(self.images), [])          # an old one here would be the one shown
+        self.images = os.path.join(share, "images")
+        self.assertEqual((self.colour(0), self.colour(2)), ("blue", "red"))
+
     def test_a_missing_picture_without_a_nas(self):
         os.remove(os.path.join(self.images, "%d_s0.jpg" % self.rid))
         self.assertEqual(self.edit(steps=["Neu.", "Eins.", "Zwei.", "Drei."]), [False, False, False, True])
