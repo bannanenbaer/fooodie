@@ -725,8 +725,8 @@ function fooodieRefusedNow(source) {
 // ---------- cooking mode outlives a lost connection: Home Assistant builds its page anew after one, and a wall tablet
 // loads it again. One state for the page: card (the one cooking), starts (their number), last (the
 // number of the last one that came to cooking), loading (cards that load a recipe for it), said (what “fooodie-cooking”
-// said last), sync, end (closed, but Fooodie has not heard of it yet).
-function fooodieCook() { return window.__fooodieCook = window.__fooodieCook || { card: null, starts: 0, last: 0, loading: new Set(), said: null, sync: null, conn: null, end: null }; }
+// said last), sent (what each Fooodie is told, see _cookSent).
+function fooodieCook() { return window.__fooodieCook = window.__fooodieCook || { card: null, starts: 0, last: 0, loading: new Set(), said: null, conn: null, sent: {} }; }
 const COOK_REST = 90 * 60e3;       // not touched for so long: a page loaded anew no longer goes on with it
 // where cooking mode was opened: the page's path (Fooodie in Home Assistant's frame: the path around it)
 function fooodieCookPlace() {
@@ -3480,7 +3480,7 @@ class AppleFooodieCard extends HTMLElement {
     const again = () => {
       if (page.conn !== conn) return;
       if (page.said) this._cookSay(page.said.active, page.said.recipe_id);
-      if (page.sync) page.sync(); else if (page.end) page.end.send();
+      for (const s of Object.values(page.sent)) if (s.sync) s.sync(); else if (s.end) s.end.send();
     };
     conn.addEventListener("ready", again);
     // the connection belongs to the page around the frame of the sidebar entry: it must not keep a frame taken away
@@ -3515,15 +3515,15 @@ class AppleFooodieCard extends HTMLElement {
   // again until it is there, also by a page loaded anew – every recipe closed meanwhile. While cooking here again it
   // waits: Fooodie is told what is open now.
   _cookEnded(recipe_id, step) {
-    const page = fooodieCook();
+    const page = fooodieCook(), sent = this._cookSent();
     if (recipe_id) this._cookEnds((all) => [...all.filter((r) => r.recipe_id !== recipe_id), { recipe_id, step, at: Date.now() }].slice(-5));
     if (!this._cookEnds().length) return;
     let clock = null, pause = 30e3;
-    const x = page.end = {};
+    const x = sent.end = {};
     x.send = async () => {
       clearTimeout(clock);
       for (const r of this._cookEnds()) {
-        if (page.end !== x || page.sync) return;                         // asked anew each time: opened here again meanwhile?
+        if (sent.end !== x || sent.sync) return;                         // asked anew each time: opened here again meanwhile?
         if (!this._cookEnds().some((o) => o.recipe_id === r.recipe_id && o.at === r.at)) continue;      // or in another tab
         const heard = Date.now() - r.at >= 6 * 3600e3                    // Fooodie itself forgets it after 6 hours
           || await this._api("assist/cooking", { action: "close", recipe_id: r.recipe_id, step: r.step }).then(() => true, (e) => {
@@ -3531,27 +3531,30 @@ class AppleFooodieCard extends HTMLElement {
             return status >= 400 && status < 500 && ![401, 408, 429].includes(status) && e.own !== false;
           });
         // started again before this was answered: it may have got there after the start, so that is said once more
-        if (heard && page.sync && page.said.recipe_id === r.recipe_id) page.sync();
+        if (heard && sent.sync && page.said.recipe_id === r.recipe_id) sent.sync();
         if (heard) this._cookEnds((all) => all.filter((o) => !(o.recipe_id === r.recipe_id && o.at === r.at)));
       }
-      if (page.end !== x || page.sync) return;
-      if (!this._cookEnds().length) { page.end = null; return; }
+      if (sent.end !== x || sent.sync) return;
+      if (!this._cookEnds().length) { sent.end = null; return; }
       clearTimeout(clock); clock = setTimeout(x.send, pause); pause = Math.min(2 * pause, 600e3);
     };
     x.send();
   }
+  // what this page tells the card's Fooodie (cards may ask different ones, each hears its own): sync (says what is open
+  // now, while cooking), end (tells what was closed), ends (see _cookEnds)
+  _cookSent(source = this._snapSource()) { const all = fooodieCook().sent; return all[source] = all[source] || { sync: null, end: null, ends: [], here: false }; }
   // the ends Fooodie has not heard of, for all tabs of this person in this browser (without storage: of this page)
   _cookEnds(change = (all) => all) {
-    const page = fooodieCook(), key = `${this._snapSource()}cookend`;
-    let all = page.ends || [];
-    if (!page.endsHere) try { all = JSON.parse(localStorage.getItem(key) || "null")?.all; } catch (e) { /* no storage */ }
+    const sent = this._cookSent(), key = `${this._snapSource()}cookend`;
+    let all = sent.ends;
+    if (!sent.here) try { all = JSON.parse(localStorage.getItem(key) || "null")?.all; } catch (e) { /* no storage */ }
     all = Array.isArray(all) ? all.filter((r) => r && r.recipe_id) : [];       // (damaged: as if it were not there)
-    const now = page.ends = change(all);
+    const now = sent.ends = change(all);
     if (now !== all) {
       try {
         if (now.length) localStorage.setItem(key, JSON.stringify({ at: Date.now(), all: now })); else localStorage.removeItem(key);
-        page.endsHere = false;
-      } catch (e) { page.endsHere = true; }                              // full or none: what this page knows counts
+        sent.here = false;
+      } catch (e) { sent.here = true; }                              // full or none: what this page knows counts
     }
     return now;
   }
@@ -3575,7 +3578,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // a cooking mode this tab was in – or one whose page is gone (the tablet's app was started anew)
   _cookFound() {
-    const source = this._snapSource(), place = fooodieCookPlace(), now = Date.now(), over = [];
+    const source = this._snapSource(), place = fooodieCookPlace(), now = Date.now(), over = [], alive = [];
     let found = null;
     this._cookOther = false;                               // one for a card of another size on this page
     try {
@@ -3589,9 +3592,10 @@ class AppleFooodieCard extends HTMLElement {
         if (bad || !(now - x.touched < COOK_REST)) {
           localStorage.removeItem(key);
           // too long ago to go on: over then, and Fooodie has not heard of it
-          if (free) over.push({ recipe_id: x.recipe.id, step: x.step || 0, at: x.at });
+          if (free) over.push({ recipe_id: x.recipe.id, step: x.step || 0, at: x.at || 0 });
           continue;
         }
+        alive.push(x.recipe.id);
         if (free && x.place === place && x.size !== this._c.size) this._cookOther = true;
         if (free && x.place === place && x.size === this._c.size && !(found && found.touched > x.touched)) found = { ...x, key };
       }
@@ -3599,7 +3603,10 @@ class AppleFooodieCard extends HTMLElement {
         localStorage.setItem(this._cookKey(), localStorage.getItem(found.key)); localStorage.removeItem(found.key);
       }
     } catch (e) { /* no storage */ }
-    if (over.length) this._cookEnds((all) => [...all.filter((r) => !over.some((o) => o.recipe_id === r.recipe_id)), ...over].slice(-5));
+    const gone = over.filter((o) => !alive.includes(o.recipe_id));         // (still cooked in another tab: not over)
+    // the latest end of each recipe counts
+    if (gone.length) this._cookEnds((all) => [...all, ...gone].sort((a, b) => a.at - b.at)
+      .filter((r, j, l) => !l.slice(j + 1).some((o) => o.recipe_id === r.recipe_id)).slice(-5));
     return found;
   }
   // once per card, when it is first shown: goes on with the cooking mode this page was in. What is true now is said
@@ -3609,9 +3616,10 @@ class AppleFooodieCard extends HTMLElement {
     if (this._c.size === "tv") return;               // nobody cooks there: it does not speak for the page
     this._cookAsked = true;
     const page = fooodieCook(), c = page.card;
-    if (c && c._cookCleanup || [...page.loading].some((s) => s._cookStarting && s.isConnected)) return;     // cooking on this page
-    const x = this._cookFound();
-    if (!page.end) this._cookEnded();                     // closed or over before, not heard yet?
+    const cooking = c && c._cookCleanup || [...page.loading].some((s) => s._cookStarting && s.isConnected);        // on this page
+    const x = cooking ? null : this._cookFound();
+    if (!this._cookSent().end) this._cookEnded();         // closed or over before, not heard yet?
+    if (cooking) return;
     if (!x) {
       const none = () => { if (!page.said && !page.card) this._cookTell(false, null); };
       if (this._cookOther) setTimeout(none, 3000); else none();       // the card it belongs to may follow
@@ -3658,7 +3666,7 @@ class AppleFooodieCard extends HTMLElement {
     this._cookStarting = run; this._cookWaits = kept;
     // the last start of the page counts, also between two cards; what is only opened again is behind each of them
     if (!kept) page.last = no || ++page.starts;
-    const last = page.last, source = this._snapSource(), refusals = fooodieRefusals(source);
+    const last = page.last, source = this._snapSource(), refusals = fooodieRefusals(source), sent = this._cookSent(source);
     page.loading.add(this);
     if (kept) page.card = this;                      // no other card of this page goes on with it as well
     const refused = (x) => [401, 403].includes(Number(x && x.status));       // (one deleted meanwhile can still be cooked)
@@ -3707,7 +3715,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!sessionOpen) return;
       sessionOpen = false;
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
-      page.sync = null;
+      sent.sync = null;
       if (page.card === this) page.card = null;
       this._cookEnded(r.id, i);
     };
@@ -3748,10 +3756,10 @@ class AppleFooodieCard extends HTMLElement {
     const keep = (left) => fooodieRefusals(source) === refusals && this._cookKeep({ began, recipe: r, date, step: i, all: allIngredients,
       timers: timers.filter((t) => t.id).map((t) => ({ id: t.id, key: t.key, label: t.label, seconds: t.min * 60, end: t.end })) }, left);
     const told = (open) => {                         // Fooodie: this recipe is open – or no longer
-      page.sync = open ? () => syncCooking("open", i) : null;
+      sent.sync = open ? () => syncCooking("open", i) : null;
       if (!open) { this._cookEnded(r.id, i); return; }
       this._cookEnds((all) => all.filter((x) => x.recipe_id !== r.id));       // open again: its end is no longer true
-      page.sync();
+      sent.sync();
     };
     const closed = this._cookOpened(r.id, keep, told);
     const keyBtn = (ev) => {
