@@ -520,6 +520,7 @@ class SeparateProcess(Base):
         p.stdin = io.StringIO()
         p.stdin.close = lambda: None
         stderr_done = threading.Event()
+        p.stalled = []
 
         def errors():
             yield from stderr
@@ -529,6 +530,7 @@ class SeparateProcess(Base):
             def read(self, *a):
                 # like the real process: the progress lines come before the result
                 if not stderr_done.wait(5):
+                    p.stalled.append(True)          # this thread's error is only a crash to page_load: see separated
                     raise AssertionError("the progress lines were not read")
                 return super().read(*a)
         p.stdout = Out(stdout)
@@ -544,7 +546,10 @@ class SeparateProcess(Base):
                 mock.patch("os.killpg", side_effect=ProcessLookupError, create=True), \
                 mock.patch("signal.SIGKILL", 9, create=True), \
                 mock.patch.object(recipe_import, "report") as rep:
-            return recipe_import.page_load("https://www.example.org/dal", **kw), rep, p
+            try:
+                return recipe_import.page_load("https://www.example.org/dal", **kw), rep, p
+            finally:
+                self.assertEqual(p.stalled, [], "the progress lines were not read")
 
     def test_result_progress_and_pictures(self):
         import base64
