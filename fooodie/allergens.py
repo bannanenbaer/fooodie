@@ -56,13 +56,15 @@ def fold(t):
 
 # “Erd- und Walnüsse”, “Kuh- oder Hafermilch”: a hanging first word that names the allergen only with the end of the last one (F61).
 # Only these: other nuts are known without their end, and a compound (“Pad-Thai-Erdnuss-Sauce”) hangs nowhere
-_AND = r"(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)"
+# – in Dutch the same way: “koe- of havermelk”, “volkoren- en rijstmeel”
+_AND = r"(?:[,/&+]|(?:und|oder|bzw|sowie|en|of|u(?=\.))\b\.?)"
 _TO = r")[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND + r"|[a-zäöüß]{2,15}[-‐‑–]){0,12}"          # … up to the last word, which has the end
 _HANGING = re.compile(r"(?:^|[^a-zäöüß])(?:(erd" + _TO + r"(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:n[uü](?:ss|ß)[a-zäöüß]{0,12}|kerne?n?)(?![a-zäöüß]))"
                       r"|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer|h"
-                      + _TO + r"[a-zäöüß]{0,15}?milch(?![a-zäöüß]))"
-                      r"|(schlag" + _TO + r"[a-zäöüß]{0,15}?sahne(?![a-zäöüß]))"
-                      r"|(vollkorn" + _TO + r"[a-zäöüß]{0,15}?mehl(?![a-zäöüß])))", re.IGNORECASE)
+                      r"|koe(?:ien)?|geiten|schapen|(?:half)?volle|magere|karne|rauwe"
+                      + _TO + r"[a-zäöüß]{0,15}?(?:milch|melk)(?![a-zäöüß]))"
+                      r"|(schlag|slag" + _TO + r"[a-zäöüß]{0,15}?(?:sahne|room)(?![a-zäöüß]))"
+                      r"|(vollkorn|volkoren" + _TO + r"[a-zäöüß]{0,15}?(?:mehl|meel|bloem)(?![a-zäöüß])))", re.IGNORECASE)
 _WHOLE = ("Erdnuss", "Kuhmilch", "Schlagsahne", "Vollkornmehl")          # what each of the four is, written out
 
 
@@ -74,6 +76,18 @@ def _written_out(text):
         t = INVISIBLE.sub("", t) + "\n" + INVISIBLE.sub(" ", t)
     whole = [name for m in _HANGING.finditer(t) for name, found in zip(_WHOLE, m.groups(), strict=True) if found]
     return "\n".join([t, *whole])
+
+
+# any hanging word with the last one, for own words: “Him- und Brombeeren”
+_HUNG = re.compile(r"(?:^|[\W\d_])([^\W\d_]{2,15})[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND
+                   + r"|[^\W\d_]{2,15}[-‐‑–]){0,12}([^\W\d_]{4,30})(?![^\W\d_]|[-‐‑–]))", re.IGNORECASE)
+
+
+def hung(text):
+    """Each hanging word with the last one, whose end it shares: “Him- und Brombeeren” -> {("Him", "Brombeeren")}. Which end that
+    is, only an entry tells (preferences._in_hung). The same in card.js (fooodieHung)."""
+    t = INVISIBLE.sub("", unicodedata.normalize("NFC", str(text or "")))
+    return {(m[1], m[2]) for m in _HUNG.finditer(t)}
 
 
 SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)

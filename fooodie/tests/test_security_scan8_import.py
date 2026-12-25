@@ -634,6 +634,42 @@ class Pasted(unittest.TestCase):
             self.assertIn(part, recipe_import.off_files([photo] * 5)["hint"])                    # four pictures go to the model
             self.assertTrue(ocr.called)
 
+    def test_the_hint_says_what_was_left_out(self):
+        """A long text laid out clearly, pages of a PDF after the sixth, a photo with nothing to read beside one that has the recipe."""
+        answer = {"recipe_found": True, "title": "Dal", "ingredients": ["1 Zwiebel", "2 Eier", "Salz"], "steps": ["Kochen."]}
+        pictures, pages = "Not all pictures", "Not all pages"
+        photo, pdf = os.path.join(self.tmp, "a.jpg"), os.path.join(self.tmp, "a.pdf")
+        for path, data in ((photo, picture()), (pdf, b"%PDF-")):
+            with open(path, "wb") as f:
+                f.write(data)
+        clear = "Dal\nZutaten\n200 g Linsen\n1 Zwiebel\n2 Eier\nZubereitung\n" + "".join("%d. Schritt %s.\n" % (i, "gut kochen " * 60) for i in range(1, 99))
+        self.assertGreater(len(clear), recipe_text.TEXT_MAX)
+        self.assertTrue(recipe_text.read(clear))
+        with mock.patch.object(recipe_import, "report"), mock.patch.object(recipe_import, "_usable"), mock.patch.object(recipe_import, "_", lambda t: t), \
+                mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")) as asked, \
+                mock.patch.object(read, "pdf_image", return_value=None), mock.patch.object(read, "ocr_available", return_value=True), \
+                mock.patch.object(read, "ocr_image") as ocr, mock.patch.object(read, "_run") as run:
+            self.assertIn("beginning of the long text", recipe_import.off_pasted(clear)["hint"])
+            self.assertIn("without AI", recipe_import.off_pasted(clear[:5000])["hint"])
+            for n, left_out in ((6, False), (7, True)):
+                run.return_value = ("Zutaten Linsen Zwiebel Eier Salz\f" * n).encode()
+                self.assertEqual(pages in recipe_import.off_files([pdf])["hint"], left_out)
+            self.assertNotIn("Erdnuss", read.pdf_text(pdf)[0])
+
+            def scan(command, **_kw):                                # a scan of seven pages, and no text read from it
+                if command[0] == "pdftoppm":
+                    with open(command[-1] + "1.png", "wb") as f:
+                        f.write(picture(kind="PNG"))
+                return b"\f" * 7
+            run.side_effect = scan
+            ocr.return_value = ""
+            self.assertIn(pages, recipe_import.off_files([pdf])["hint"])
+            for words, left_out in (("Erdnuss dazu und alles gut mischen", False), (" \n", True)):
+                ocr.side_effect = ["wort " * 100, words]
+                self.assertEqual(pictures in recipe_import.off_files([photo, photo])["hint"], left_out)
+            asked.side_effect = recipe_import.ai.Unusable("no recipe")
+            self.assertRaisesRegex(RuntimeError, "No AI could read", recipe_import.off_pasted, clear)              # a draft keeps all of it
+
     def test_a_draft_is_saved_whole(self):
         lines = ["Schritt %d" % i for i in range(300)] + ["wort " * 9000, "x" * 30_000, "Erdnuesse"]
         steps = recipe_text.draft("\n".join(lines))["steps"]
