@@ -52,9 +52,9 @@ HARMLESS = (("milk", "400 ml Kokosmilch"), ("milk", "Kokos- und Hafermilch"), ("
 
 
 def seconds(work):
-    start = time.monotonic()
+    start = time.thread_time()              # the time of this thread: other work on the computer does not count
     work()
-    return time.monotonic() - start
+    return time.thread_time() - start
 
 
 def own(value):
