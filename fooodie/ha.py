@@ -80,7 +80,7 @@ def _external_again(entries, pending):
     there = external_items()
     now, before, ours = ([fields(x) for x in z] for z in (there, pending, entries))
     stay = [x for x in entries if fields(x) in now]
-    return ([x for x in stay if all(y in ours for y in now if y[0] == fields(x)[0])],
+    return ([x for x in stay if all(y in ours for y in now if _key(y[0]) == _key(x.get("name")))],
             stay or [x for x in there if fields(x) not in before and not any(fields(x)[2:])])
 
 
@@ -147,9 +147,9 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
     if entity == EINKAUFSLISTE:
         pending = external_items()
         # what a fill that was cut off had put on is not counted, but stays – it may be someone's, typed since: only a larger
-        # amount of the same thing takes its place (review). (With a store it is someone's: the app sets none)
+        # amount of the same thing takes its place (review)
         before = _kept(entity, "list_left_over") if fill else {}
-        late = [x for x in _of_ours(pending, before["names"], before["added"]) if not x.get("store")] \
+        late = _of_ours(pending, before["names"], before["added"]) \
             if before.get("added") and 0 <= time.time() - before["when"] < CUT_OFF_TIME else []
         names = [str(x.get("name") or "") for x in pending if x not in late]
         carried = [external_label(x) for x in late]
@@ -999,13 +999,15 @@ class _Write:
 def _of_ours(there, names, added):
     """The open entries that a write put on (the texts added): of a name that was not there before (names), and only where
     exactly one matches the text – with its amount: one changed since, “Brot”, now “2x Brot”, is someone's (CodeRabbit); the
-    integration keeps the amount apart and writes “1x” where there was none. One with a note or a person is someone's (Copilot)."""
+    integration keeps the amount apart and writes “1x” where there was none. One with a store, a note or a person is someone's:
+    the app sets none (Copilot, CodeRabbit)."""
     names = {str(n or "").strip().casefold() for n in names}
     found: list[dict] = []
-    fresh = [i for i in there if str(i.get("name") or "").strip().casefold() not in names]
+    fresh = [i for i in there if str(i.get("name") or "").strip().casefold() not in names
+             and not any(i.get(k) for k in ("store", "note", "for_whom"))]
     for text in dict.fromkeys(t.strip().casefold() for t in added):
         match = [i for i in fresh if _alike(text, external_label(i)) and _same_amount(text, external_label(i))]
-        if len(match) == 1 and match[0] not in found and not match[0].get("note") and not match[0].get("for_whom"):
+        if len(match) == 1 and match[0] not in found:
             found.append(match[0])
     return found
 
@@ -1023,12 +1025,9 @@ def _check_off_new(pending, added):
             if sum(_key(x.get("name")) == _key(item["name"]) for x in there) > 1:        # by its name another one would go, too
                 done = False
                 continue
-            data = {"name": item["name"]}
-            if item.get("store"):
-                data["store"] = item["store"]
             refused = True
             with contextlib.suppress(Exception):
-                call_service(EINKAUFSLISTE, "check_item", data)
+                call_service(EINKAUFSLISTE, "check_item", {"name": item["name"]})
                 refused = False
             done = done and not refused
         return done
