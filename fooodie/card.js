@@ -3588,11 +3588,12 @@ class AppleFooodieCard extends HTMLElement {
         let x = null;
         try { x = JSON.parse(localStorage.getItem(key)); } catch (e) { /* unreadable: goes */ }
         const bad = !x || !x.recipe || !Array.isArray(x.timers) || !(x.began > fooodieRefusedAt(source));
-        const free = !bad && (x.tab === fooodieTab() || x.left || now - x.at > 150e3);         // its page is gone
+        const free = !bad && (x.tab === fooodieTab() || x.left || Math.abs(now - x.at) > 150e3);         // its page is gone (clock set back: at lies ahead)
         if (bad || !(now - x.touched < COOK_REST)) {
           localStorage.removeItem(key);
           // too long ago to go on: over then, and Fooodie has not heard of it
           if (free) over.push({ recipe_id: x.recipe.id, step: x.step || 0, at: x.at || 0 });
+          else if (!bad) alive.push(x.recipe.id);          // still on the screen of another tab
           continue;
         }
         alive.push(x.recipe.id);
