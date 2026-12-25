@@ -271,15 +271,44 @@ await c._cooking_mode({ id: 7 }, "", null); await settle(); await pass(2 * 60e3)
         self.assertEqual((r["once"], r["reload"], r["kept"], r["again"]), (0, [["close", 0, "there"]], 0, [["open", 0, "there"]]))
         self.assertEqual(r["long"], [["close", 0, "there"]])
 
+    def test_which_ends_are_said_again(self):
+        """Two recipes closed in one outage, too many requests at once, and not for ever."""
+        r = go(r"""
+const c = await start(); const got = []; let answer = null; const real = c._api;
+c._api = async (p, b) => {
+  if (!b || b.action !== "close") return real(p, b);
+  got.push(b.recipe_id); if (answer) throw Object.assign(new Error("no"), answer); return {};
+};
+const again = async (id) => { recipe.id = id; await c._cooking_mode({ id }, "", null); await settle(); };
+const left = () => Object.keys(store).filter((k) => k.includes("cookend")).length;
+answer = {}; await tap(c, "✕"); await again(8); await tap(c, "✕"); got.length = 0; answer = null; for (const f of ready) f(); await settle();
+out.two = [[...got], left()];
+await again(7); answer = { status: 429, own: true }; await tap(c, "✕"); out.busy = left(); answer = null; await pass(31e3); out.later = left();
+await again(7); answer = { status: 400, own: true }; await tap(c, "✕"); out.refused = left();
+await again(7); answer = {}; got.length = 0; await tap(c, "✕"); await pass(3600e3); out.hour = got.length < 15;
+await pass(6 * 3600e3); got.length = 0; await pass(3600e3); out.over = [got.length, left(), window.__fooodieCook.end];
+""")
+        self.assertEqual(r, {"two": [[7, 8], 0], "busy": 1, "later": 0, "refused": 0, "hour": True, "over": [0, 0, None]})
+
+    def test_whose_answer_an_error_is(self):
+        r = go(r"""
+const c = make("c"), errors = [{ status_code: 404, body: { error: "gone", code: "x" } }, { status_code: 404, body: "404: Not Found" }]; out.own = [];
+c._c = { integration: true }; Object.assign(c, { _h: { callApi: async () => { throw errors.shift(); } } }); delete c._api;
+for (let n = 0; n < 2; n++) await c._api("recipe/7").catch((e) => out.own.push([e.status, e.own]));
+""")
+        self.assertEqual(r, {"own": [[404, True], [404, False]]})
+
     def test_no_window_opens_under_the_cooking_mode_of_another_card(self):
         r = go(r"""
 const c = await start(); c.remove(); const d = make("d"); dash.append(d); await pass(5e3);
 const polls = [];
 d._plan = { voters: [d._who] }; d._c = { size: "week" }; delete d._swipeLater;
 Object.assign(d, { _api: async (p) => { if (p.startsWith("poll")) polls.push(p); return { cards: [] }; } });
+const slow = make("slow", { _api: () => new Promise(() => {}) }); dash.append(slow); await settle();
 await d._swipeCheck(); out.meanwhile = [d._busy(), d._levelOpen(), polls.length]; await tap(c, "✕"); await pass(5e3); out.after = [d._busy(), polls.length];
+slow._cooking_mode({ id: 7 }, "", null); out.loading = [d._busy(), slow._cookElsewhere()]; slow.remove(); out.gone = d._busy();
 """)
-        self.assertEqual(r, {"meanwhile": [True, False, 0], "after": [False, 1]})
+        self.assertEqual(r, {"meanwhile": [True, False, 0], "after": [False, 1], "loading": [True, False], "gone": False})
 
     def test_a_card_of_another_size_does_not_say_closed(self):
         r = go(r"""

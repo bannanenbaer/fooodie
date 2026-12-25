@@ -3485,31 +3485,39 @@ class AppleFooodieCard extends HTMLElement {
     for (const c of this._timerPage().cards) if (c !== this && c.isConnected && c._h) { c._ts = 0; c._load(); }
   }
   // closed: Fooodie hears of it (voice: “next step” no longer means this recipe). Without a connection, later: tried
-  // again until it is there, also by a page loaded anew. Cooked here again meanwhile: nothing to say any more.
+  // again until it is there, also by a page loaded anew – every recipe closed meanwhile. While cooking here again it
+  // waits: Fooodie is told what is open now.
   _cookEnded(recipe_id, step) {
     const page = fooodieCook(), key = `${this._snapSource()}cookend`;
-    const done = (x) => {
-      if (page.end !== x) return;
-      page.end = null;
-      try { localStorage.removeItem(key); } catch (e) { /* no storage */ }
+    let all = [];
+    try { all = JSON.parse(localStorage.getItem(key) || "null")?.all || []; } catch (e) { /* no storage */ }
+    if (page.end && page.end.key === key) all = page.end.all;
+    if (recipe_id) all = [...all.filter((r) => r.recipe_id !== recipe_id), { recipe_id, step, at: Date.now() }].slice(-5);
+    if (!all.length) return;
+    let clock = null, pause = 30e3;
+    const x = page.end = { key, all };
+    const keep = () => {
+      try { if (x.all.length) localStorage.setItem(key, JSON.stringify({ at: Date.now(), all: x.all })); else localStorage.removeItem(key); } catch (e) { /* no storage */ }
+      if (!x.all.length) page.end = null;
     };
-    let x = { recipe_id, step, at: Date.now() };
-    try {
-      if (recipe_id) localStorage.setItem(key, JSON.stringify(x)); else x = JSON.parse(localStorage.getItem(key) || "null");
-    } catch (e) { if (!recipe_id) x = null; }
-    if (!x || !x.recipe_id) return;
-    let clock = null;
-    x.send = () => {
+    x.send = async () => {
       clearTimeout(clock);
+      if (page.end !== x || page.sync) return;
+      for (const r of [...x.all]) {
+        let heard = Date.now() - r.at >= 6 * 3600e3;                     // Fooodie itself forgets it after 6 hours
+        if (!heard) {
+          heard = await this._api("assist/cooking", { action: "close", recipe_id: r.recipe_id, step: r.step }).then(() => true, (e) => {
+            const status = Number(e && e.status) || 0;                   // refused for good – not: too many at once, no session
+            return status >= 400 && status < 500 && ![401, 408, 429].includes(status) && e.own !== false;
+          });
+        }
+        if (page.end !== x) return;
+        if (heard) { x.all = x.all.filter((o) => o !== r); keep(); }
+      }
       if (page.end !== x) return;
-      if (page.sync || !(Date.now() - x.at < 6 * 3600e3)) { done(x); return; }      // Fooodie itself forgets it after 6 hours
-      this._api("assist/cooking", { action: "close", recipe_id: x.recipe_id, step: x.step }).then(() => done(x), (e) => {
-        const status = Number(e && e.status) || 0;
-        if (status >= 400 && status < 500 && e.own !== false) done(x);
-        else if (page.end === x) { clearTimeout(clock); clock = setTimeout(x.send, 30e3); }
-      });
+      clearTimeout(clock); clock = setTimeout(x.send, pause); pause = Math.min(2 * pause, 600e3);
     };
-    page.end = x; x.send();
+    keep(); x.send();
   }
   // what a page loaded anew needs to go on: kept in this browser with the saved plans (same person, same source: it goes
   // with them when access ends). state null: cooking mode ended.
@@ -3993,7 +4001,6 @@ class AppleFooodieCard extends HTMLElement {
     };
     draw();
     page.sync = () => syncCooking("open", i);
-    if (page.end) page.end.send();                     // (an end not heard yet: no longer true)
     page.sync();
     keep();
     if (!this.isConnected) this._cookHold();           // taken out while the recipe loaded
