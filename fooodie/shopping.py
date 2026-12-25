@@ -155,7 +155,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
             # one group per recipe (F40); an entry of the list in the lines _entry reads it as
-            # – not one the app wrote for a recipe: its line was rewritten with that recipe alone (scan 2026-12-24 F87)
+            # – not one the app wrote for a recipe: its line was rewritten with that recipe alone, or stays as it is when the AI was away then (F87)
             own = for_remembered()
             lines_all = {"": [z for t in present or [] if t not in own for z in ingredients.entry_lines(t)]}
             days_all = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
