@@ -716,6 +716,99 @@ class Einkaufsliste(Writing):
         self.assertRaises(CutOff, self.fill, fill)
         self.stop = None
 
+    def test_amounts_that_cannot_be_compared_both_stay(self):
+        """“500 g” is not replaced by “1 Tasse”, nor by less in two units; by more of the same it is (CodeRabbit)."""
+        def call(domain, name, data=None, answer=False):
+            if name != "add_item":
+                return self.call(domain, name, data, answer)
+            thing, colon, amount = data["name"].partition(": ")
+            self.there.append({"name": thing, "quantity": amount} if colon else {"name": "Reis", "quantity": data["name"].removesuffix(" Reis")})
+        for old, new, there in (("500 g", "Reis: 1 Tasse", True), ("500 g", "Reis: 200 g + 2 Tassen", True), ("", "500 g Reis", False),
+                                ("500 g", "Reis: 600 g + 2 Tassen", False), ("500 g", "Reis: 600 g", False), ("3", "500 g Reis", True),
+                                ("½ Tasse", "100 g Reis", True)):
+            with self.subTest(old=old, new=new):
+                self.cut()
+                self.there[-1]["quantity"] = old
+                ha._store_added(ha.EINKAUFSLISTE, ["Brot"], [(old + " Reis").strip()])
+                self.write(new, call=call)
+                self.assertEqual({"name": "Reis", "quantity": old} in self.there, there)
+                self.assertEqual(len(self.there), 3 if there else 2)
+
+    def test_cut_off_between_the_old_and_the_new_amount(self):
+        """“3 Reis” is off, “6 Reis” never got there: the next fill puts it back, whatever its meals are (CodeRabbit)."""
+        for meal, there in ((("Tee",), ["1 Brot", "3 Reis", "3 Tee"]), (("Reis",), ["1 Brot", "3 Reis"]), (("Reis", "Reis"), ["1 Brot", "6 Reis"])):
+            for refused in (False, True):
+                with self.subTest(meal=meal, refused=refused):
+                    self.cut()
+
+                    def call(domain, name, data=None, answer=False, refused=refused):
+                        if name == "add_item":
+                            raise ValueError if refused else CutOff
+                        return self.call(domain, name, data, answer)
+                    self.assertRaises(ValueError if refused else CutOff, self.write, "6 Reis", call=call)
+                    self.assertEqual(self.names(), ["1 Brot"])              # (refused: neither the new one nor the old one back)
+                    self.fill(False)
+                    self.assertEqual(self.names(), ["1 Brot"])
+                    self.fill(meal=meal)
+                    self.assertEqual(self.names(), there)
+                    self.fill(meal=())                                         # once only
+                    self.assertEqual(self.names(), there)
+
+    def test_put_back_once_however_late_and_beside_someones_own(self):
+        """Put back, it is one to tick off; a day later it still comes back; someone's “10 Zwiebeln” is not its larger amount."""
+        def cut():
+            def call(domain, name, data=None, answer=False):
+                if name == "add_item":
+                    raise CutOff
+                return self.call(domain, name, data, answer)
+            self.assertRaises(CutOff, self.write, "6 Reis", call=call)
+        self.cut()
+        cut()
+        with mock.patch.object(ha, "call_service", self.call), self.assertRaises(ValueError):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, mock.Mock(side_effect=ValueError), fill=True)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+        self.there.pop()
+        self.write()
+        self.assertEqual(self.names(), ["1 Brot"])
+        self.cut()
+        cut()
+        self.there.append({"name": "Tee", "quantity": "4"})            # typed since: what an old note says is not known of it
+        kept, counted = ha._kept(ha.EINKAUFSLISTE, "list_left_over"), []
+        ha._store_added(ha.EINKAUFSLISTE, kept["names"], [*kept["added"], "4 Tee"], kept["back"])
+        with mock.patch.object(ha.time, "time", return_value=ha.time.time() + 2 * ha.CUT_OFF_TIME), \
+                mock.patch.object(ha, "call_service", self.call):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: counted.extend(pending) or {"items": pending}, fill=True)
+        self.assertEqual((self.names(), counted), (["1 Brot", "4 Tee", "3 Reis"], ["1 Brot", "4 Tee"]))
+        db.reconnect(":memory:")
+        self.there = [{"name": "Zwiebeln", "quantity": "10"}]
+        ha._store_added(ha.EINKAUFSLISTE, ["Zwiebeln"], ["3 Zwiebel", "6 Zwiebel"], ["3 Zwiebel"])
+        self.write()
+        self.assertEqual(self.names(), ["10 Zwiebeln", "3 Zwiebel"])
+
+    def test_cut_off_once_the_new_amount_is_there(self):
+        """Ticked off since, nothing comes back; cut off while the list is put back, the old amount does."""
+        self.cut()
+
+        def call(domain, name, data=None, answer=False):
+            if name == "add_item" and data["name"] == "2 Tee":
+                raise CutOff
+            return self.call(domain, name, data, answer)
+        self.assertRaises(CutOff, self.write, "6 Reis", "2 Tee", call=call)
+        self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
+        self.there.pop()
+        self.write()
+        self.assertEqual(self.names(), ["1 Brot"])
+        self.cut()
+
+        def back(domain, name, data=None, answer=False):
+            if name == "add_item" and data["name"] in ("2 Tee", "3 Reis"):
+                raise ValueError if data["name"] == "2 Tee" else CutOff
+            return self.call(domain, name, data, answer)
+        self.assertRaises(CutOff, self.write, "6 Reis", "2 Tee", call=back)
+        self.assertEqual(self.names(), ["1 Brot"])
+        self.write()
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+
     def test_what_someone_typed_since_is_not_lost(self):
         """An entry of the same text may be someone's: other meals leave it, the same one does not put it on again."""
         for own in ({}, {"store": "Markt"}, {"note": "Bio"}):
