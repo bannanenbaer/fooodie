@@ -736,7 +736,20 @@ class Einkaufsliste(Writing):
         self.assertEqual(self.names(), ["1 Brot", "4 Reis", "6 Reis"])             # by its name both would go
         self.assertIn("6 Reis", ha._kept(ha.EINKAUFSLISTE, "list_left_over")["added"])         # noted for the next fill
 
+    def test_renamed_meanwhile_it_covers_nothing(self):
+        for text, there in (("2 Reis", "3 Reis"), ("3 Reis", "3 Reis"), ("9 Reis", "9 Reis")):
+            for name, after in (("Tee", ["1 Brot", "3 Tee", text]), ("Reis", ["1 Brot", there])):        # (as it was: it covers what it did)
+                self.cut()
+
+                def items(pending, name=name, text=text):
+                    self.there[-1]["name"] = name
+                    return {"items": [*pending, text]}
+                with mock.patch.object(ha, "call_service", self.call):
+                    ha.shopping_list_new(ha.EINKAUFSLISTE, items, fill=True)
+                self.assertEqual(self.names(), after)
+
     def test_the_list_cannot_be_looked_at_again(self):
+        """Nothing is put on beside what may be the same, and the next try still knows what it is."""
         self.cut()
         reads = []
 
@@ -746,8 +759,11 @@ class Einkaufsliste(Writing):
                 if len(reads) == 2:
                     raise ValueError
             return self.call(domain, name, data, answer)
-        self.write("6 Reis", call=call)
-        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "6 Reis"])
+        with self.assertRaises(ValueError):
+            self.write("6 Reis", call=call)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+        self.write("6 Reis")
+        self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
 
     def test_one_that_could_not_be_checked_off(self):
         """Put on, the next one refused, and so is checking it off: the next fill still knows it."""
