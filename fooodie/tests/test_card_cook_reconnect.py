@@ -334,6 +334,81 @@ for (let n = 0; n < 2; n++) await c._api("recipe/7").catch((e) => out.own.push([
 """)
         self.assertEqual(r, {"own": [[404, True], [404, False]]})
 
+    def test_whose_answer_through_ingress_or_the_rest_command(self):
+        """A 404 of the proxy or of Home Assistant is no answer about the recipe on these ways either (CodeRabbit)."""
+        r = go(r"""
+const c = make("c"); out.own = []; delete c._api;
+Object.assign(c, { _personKey: () => "", _keyHeader: () => false, _withKey: (x) => x, _ingressBase: async () => null });
+const ask = () => c._api("recipe/7").catch((e) => out.own.push([e.status, e.own]));
+for (const [ok, content] of [[false, { error: "gone" }], [false, null]]) {
+  globalThis.fetch = async () => ({ ok, status: 404, json: async () => { if (!content) throw new Error("no JSON"); return content; } });
+  c._c = { direct: "." }; await ask();
+}
+c._c = {};
+for (const response of [{ status: 404, content: '{"error": "gone"}' }, { status: 404, content: "404: Not Found" },
+                        { status: 200, content: { failed: 404, error: "gone" } }]) {
+  c._h = { callWS: async () => ({ response }) }; await ask();
+}
+""")
+        self.assertEqual(r, {"own": [[404, True], [404, False], [404, True], [404, False], [404, True]]})
+
+    def test_the_last_tap_counts_however_slow_a_recipe_loads(self):
+        """Started from the plan, the recipe still loading: what is started after it, on another card, stays (CodeRabbit)."""
+        r = go(r"""
+let come; const slow = new Promise((ok) => { come = ok; }), page = () => window.__fooodieCook;
+const plan = (o = {}) => { const c = make("plan", { _run: (f) => f(), _api: (p) => (p === "recipe/8" ? slow : api(p)), ...o }); dash.append(c); return c; };
+const a = plan(), b = make("b"); dash.append(b); await settle();
+const first = a._cookFromPlan(8, ""); await settle(); out.meanwhile = [b._busy(), a._busy()];
+await b._cooking_mode({ id: 7 }, "", null); await settle(); come({ ...recipe, id: 8 }); await first; await settle();
+out.b = [see(a), see(b)[0], said.at(-1)]; await tap(b, "✕");
+await a._cookFromPlan(8, ""); await settle(); out.a = [see(a)[0], said.at(-1), page().loading.size]; await tap(a, "✕");
+// nothing comes of it: no mark stays
+out.told = [];
+const none = plan({ _message: (x) => out.told.push(x), _rcache: { 9: { id: 9, steps: [] } }, _run: async () => undefined });
+await none._cookFromPlan(9, ""); await none._cookFromPlan(5, ""); out.none = page().loading.size;
+const off = plan({ _api: () => slow }), taken = off._cookFromPlan(8, ""); off._cookEnd(); await taken; out.taken = [see(off), page().loading.size];
+// nor does it stop one still loading, here or on another card
+for (const [n, id] of [[0, 9], [1, 5]]) {
+  let on; const wait = new Promise((ok) => { on = ok; }), x = plan({ _message() {}, _rcache: { 9: { id: 9, steps: [] } },
+    _api: (p) => (p === "recipe/8" ? wait : api(p)) });
+  const tapped = x._cookFromPlan(8, ""); await (n ? none : x)._cookFromPlan(id, ""); on({ ...recipe, id: 8 }); await tapped; await settle();
+  out["other" + n] = see(x)[0]; await tap(x, "✕");
+}
+""")
+        self.assertEqual(r, {"meanwhile": [True, True], "b": [None, "Step 1 of 3", [True, 7]], "a": ["Step 1 of 3", [True, 8], 0],
+                             "told": ["This recipe has no steps."], "none": 0, "taken": [None, 0], "other0": "Step 1 of 3", "other1": "Step 1 of 3"})
+
+    def test_one_loaded_anew_does_not_take_the_place_of_a_start(self):
+        """Whatever is there first: the tap wins when a cooking mode comes of it, else the one before goes on."""
+        r = go(r"""
+for (const [name, steps, how] of [["plan", recipe.steps, 0], ["none", [], 0], ["recipe", recipe.steps, 1]]) {
+  let come; const slow = new Promise((ok) => { come = ok; });
+  body.kids = []; let c = await start(); c._cookEnd(); await c._cooking_mode({ id: 7 }, "", null); await settle();
+  const a = await reload({ card: { _c: { size: "week" }, _run: (f) => f(), _api: (p) => (p === "recipe/8" ? slow : api(p)) } });
+  const tapped = how ? a._cooking_mode({ id: 8 }, "", null) : a._cookFromPlan(8, ""), b = make("b"); dash.append(b); await settle();
+  const first = see(b); come({ ...recipe, id: 8, steps }); await tapped; await settle();
+  out[name] = [first && first[0], see(a) && see(a)[0], see(b) && see(b)[0], said.at(-1)];
+  for (const x of [a, b]) x._cookEnd();
+}
+""")
+        one = "Step 1 of 3"
+        self.assertEqual(r, {"plan": [one, one, None, [True, 8]], "none": [one, None, one, [True, 7]], "recipe": [None, one, None, [True, 8]]})
+
+    def test_what_opens_again_too_late_leaves_the_new_one_alone(self):
+        """Another recipe was opened on the same card while the old one still waited: refused or not, the new one stays."""
+        r = go(r"""
+for (const status of [0, 403]) {
+  const c = await start(); let answer;
+  const slow = new Promise((ok, no) => { answer = () => (status ? no(Object.assign(new Error("no"), { status })) : ok(recipe)); });
+  const d = await reload({ card: { _api: (p) => (p === "recipe/7" ? slow : p === "recipe/8" ? { ...recipe, id: 8 } : api(p)) } });
+  await d._cooking_mode({ id: 8 }, "", null); answer(); await settle();
+  const e = make("e"); d.remove(); dash.append(e); await pass(5e3);
+  out[status] = [see(d) && see(d)[0], d.isConnected, see(e), e._busy(), said.at(-1), Object.keys(store).filter((k) => k.includes("cooking:")).length];
+  await tap(d, "✕"); c._cookEnd(); await pass(5e3);
+}
+""")
+        self.assertEqual(r, {n: ["Step 1 of 3", True, None, True, [True, 8], 1] for n in ("0", "403")})
+
     def test_no_window_opens_under_the_cooking_mode_of_another_card(self):
         r = go(r"""
 const c = await start(); c.remove(); const d = make("d"); dash.append(d); await pass(5e3);
@@ -377,14 +452,24 @@ await pass(5e3); out.waits = see(d)[0]; await pass(5e3); out.late = [see(d), kep
 """)
         self.assertEqual(r, {"not_kept": 0, "old_one": [None, 0], "waits": "Step 1 of 3", "late": [None, 0, False]})
 
+    def test_refused_by_another_answer_while_it_opens_again(self):
+        """The recipe is slow, the plan is refused meanwhile: it is not opened from what the browser kept (CodeRabbit)."""
+        r = go(r"""
+await start(); now += 1000;
+const d = await reload({ card: { _api: (p) => (p.startsWith("recipe/") ? new Promise(() => {}) : api(p)) } });
+now -= 3600e3; fooodieRefusedNow(d._snapSource()); now += 3600e3; await pass(5e3);         // (the clock was set back)
+out.see = see(d); out.kept = Object.keys(store).filter((k) => k.includes("cooking:")).length; out.said = said.at(-1); out.card = window.__fooodieCook.card;
+""")
+        self.assertEqual(r, {"see": None, "kept": 0, "said": [False, 7], "card": None})
+
     def test_home_assistant_without_fooodie_yet(self):
-        """Its own 404 (Fooodie is not started) is no answer about the recipe."""
+        """Its own 404 (Fooodie is not started) is no answer about the recipe; and one deleted meanwhile is cooked to its end."""
         r = go(r"""
 const gone = (own) => Object.assign(new Error("no"), { status: 404, own });
 const not = (own) => ({ _api: async (p) => { if (p.startsWith("recipe/")) throw gone(own); return {}; } });
-await start(); let d = await reload({ card: not(false) }); out.starting = see(d)[0]; d = await reload({ card: not(true) }); out.deleted = see(d);
+await start(); let d = await reload({ card: not(false) }); out.starting = see(d)[0]; d = await reload({ card: not(true) }); out.deleted = see(d)[0];
 """)
-        self.assertEqual(r, {"starting": "Step 1 of 3", "deleted": None})
+        self.assertEqual(r, {"starting": "Step 1 of 3", "deleted": "Step 1 of 3"})
 
     def test_the_90_minutes_count_from_the_last_touch_or_key(self):
         r = go(r"""

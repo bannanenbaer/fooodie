@@ -723,9 +723,10 @@ function fooodieRefusedNow(source) {
 }
 
 // ---------- cooking mode outlives a lost connection: Home Assistant builds its page anew after one, and a wall tablet
-// loads it again. One state for the page: card (the one cooking), start (the one that loads a recipe for it), said (what
-// “fooodie-cooking” said last), sync, end (closed, but Fooodie has not heard of it yet).
-function fooodieCook() { return window.__fooodieCook = window.__fooodieCook || { card: null, start: null, said: null, sync: null, conn: null, end: null }; }
+// loads it again. One state for the page: card (the one cooking), starts (their number), last (the
+// number of the last one that came to cooking), loading (cards that load a recipe for it), said (what “fooodie-cooking”
+// said last), sync, end (closed, but Fooodie has not heard of it yet).
+function fooodieCook() { return window.__fooodieCook = window.__fooodieCook || { card: null, starts: 0, last: 0, loading: new Set(), said: null, sync: null, conn: null, end: null }; }
 const COOK_REST = 90 * 60e3;       // not touched for so long: a page loaded anew no longer goes on with it
 // where cooking mode was opened: the page's path (Fooodie in Home Assistant's frame: the path around it)
 function fooodieCookPlace() {
@@ -1349,8 +1350,8 @@ class AppleFooodieCard extends HTMLElement {
   // _busy: the same for a window nobody asked for: none under the cooking mode of another card (it covers the page)
   _busy() { return this._levelOpen() || this._cookElsewhere(); }
   _cookElsewhere() {
-    const page = fooodieCook(), c = page.card, s = page.start && page.start.card;
-    return !!(c && c !== this && c._cookCleanup) || !!(s && s !== this && s._cookStarting && s.isConnected);
+    const page = fooodieCook(), c = page.card;
+    return !!(c && c !== this && c._cookCleanup) || [...page.loading].some((s) => s !== this && s.isConnected);
   }
   _levelOpen() { const e = this.shadowRoot && this.shadowRoot.querySelector(".level"); return !!(e && e.children.length) || !!this._cookStarting || this._cookLoading > 0; }
 
@@ -1456,7 +1457,7 @@ class AppleFooodieCard extends HTMLElement {
       this._keyHeader(service, false);
       return this._api(path, data, "header");      // "header": no second fallback, but key_gone may still confirm once
     }
-    if (a.status !== 200) throw Object.assign(new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`), { status: a.status, code: content && content.code });
+    if (a.status !== 200) throw Object.assign(new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`), { status: a.status, code: content && content.code, own: !!(content && content.error) });
     // the device key expired or was deleted: forget it without a message, then this request once more (without it)
     if (content && typeof content === "object" && content.key_gone && restAgain !== true && !/^device(?:[?/]|$)/.test(path)) {
       if (key && this._personKey() === key && !this._reconfirm) {
@@ -1468,7 +1469,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     // Fooodie answers cards with 200 and “failed” – otherwise Home Assistant would write the whole payload into its log
     if (content && typeof content === "object" && content.failed) {
-      throw Object.assign(new Error(content.error || T`App not responding (${content.failed})`), { status: content.failed, code: content.code });
+      throw Object.assign(new Error(content.error || T`App not responding (${content.failed})`), { status: content.failed, code: content.code, own: true });
     }
     if (content && typeof content === "object" && "key_header" in content) this._keyHeader(service, !!content.key_header);
     return content;
@@ -1484,7 +1485,8 @@ class AppleFooodieCard extends HTMLElement {
         body: JSON.stringify({ who: this._who, ...data }), signal: stop.signal } : { cache: "no-store", headers: { "X-Language": FOOODIE_LANGUAGE }, signal: stop.signal });
       let content = null;
       try { content = await r.json(); } catch (e) { if (e && e.name === "AbortError") throw e; }    // an empty or non-JSON body: null
-      if (!r.ok) throw Object.assign(new Error((content && content.error) || T`App not responding (${r.status})`), { status: r.status, code: content && content.code });
+      if (!r.ok) throw Object.assign(new Error((content && content.error) || T`App not responding (${r.status})`),
+        { status: r.status, code: content && content.code, own: !!(content && content.error) });         // own: as in _api
       return content;
     } catch (e) {
       if (e && e.name === "AbortError") throw new Error(T`App not responding (${T("no response")})`);
@@ -3417,18 +3419,23 @@ class AppleFooodieCard extends HTMLElement {
   async _cookFromPlan(id, date) {
     const from = this.shadowRoot.activeElement;      // before loading: the button that was pressed
     this._cookLoading = (this._cookLoading || 0) + 1;      // a count: another start (or _cooking_mode) keeps its own mark
-    const gone = this._cookGone;
+    const gone = this._cookGone, page = fooodieCook();
+    const no = ++page.starts;                        // its place from the tap on: one after it, on any card, comes first
+    page.loading.add(this);
     let rz;
     try {
       rz = this._rcache[id] || await this._run(() => this._api(`recipe/${id}`), false);
     } finally {
       this._cookLoading -= 1;              // _cooking_mode, called right after, sets its own mark before it waits
+      this._cookLoaded();
     }
     if (gone !== this._cookGone) return;   // the card was taken away while the recipe loaded
-    if (rz && (rz.steps || []).length) this._cooking_mode(rz, date, from); else if (rz) this._message(T("This recipe has no steps."));
+    if (rz && !(rz.steps || []).length) this._message(T("This recipe has no steps."));      // (nothing came of it: others are not touched)
+    else if (rz && no > page.last) this._cooking_mode(rz, date, from, null, no);
     this._swipeLater();                    // no cooking mode came of it: what waited for it goes on
   }
 
+  _cookLoaded() { if (!this._cookStarting && !(this._cookLoading > 0)) fooodieCook().loading.delete(this); }
   // cooking mode ends – also one still loading its recipe: its answer coming later opens nothing (the card is gone for
   // good; it would hide the page's scroll bars for good – Gemini 3.4)
   _cookEnd() {
@@ -3571,7 +3578,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._cookAsked || !this._h || !this._c || !this.shadowRoot || !this.isConnected) return;
     this._cookAsked = true;
     const page = fooodieCook(), c = page.card;
-    if (c && (c._cookCleanup || (c._cookStarting && c.isConnected))) return;     // cooking on this page
+    if (c && c._cookCleanup || [...page.loading].some((s) => s._cookStarting && s.isConnected)) return;     // cooking on this page
     const x = this._cookFound();
     if (!page.said && !page.end) this._cookEnded();       // closed before the page was loaded anew, not heard yet?
     if (!x) {
@@ -3595,7 +3602,8 @@ class AppleFooodieCard extends HTMLElement {
   }
   // from: the control that started it, taken before anything is loaded (Tab pressed while waiting does not change it)
   // kept: what this page was in before it was loaded anew (_cookResume)
-  async _cooking_mode(r0, date, from = this.shadowRoot.activeElement, kept = null) {
+  // no: its place among the starts of the page, when it was tapped before the recipe was there (_cookFromPlan)
+  async _cooking_mode(r0, date, from = this.shadowRoot.activeElement, kept = null, no = 0) {
     this._cookCleanup?.();
     const page = fooodieCook();
     this._cookPlace = fooodieCookPlace();
@@ -3607,10 +3615,12 @@ class AppleFooodieCard extends HTMLElement {
     const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes
     let r = r0;
     this._cookStarting = run;
-    const mine = page.start = { card: this };        // the last start of the page counts, also between two cards
+    // the last start of the page counts, also between two cards; what is only opened again is behind each of them
+    if (!kept) page.last = no || ++page.starts;
+    const last = page.last, refusals = fooodieRefusals(this._snapSource());
+    page.loading.add(this);
     if (kept) page.card = this;                      // no other card of this page goes on with it as well
-    // a 404 of Home Assistant itself (Fooodie is not started yet) says nothing about the recipe
-    const refused = (x) => [401, 403].includes(Number(x && x.status)) || (Number(x && x.status) === 404 && x.own !== false);
+    const refused = (x) => [401, 403].includes(Number(x && x.status));       // (one deleted meanwhile can still be cooked)
     let over = false;
     const fresh = this._api(`recipe/${r0.id}`);
     try {
@@ -3620,10 +3630,12 @@ class AppleFooodieCard extends HTMLElement {
       else fresh.catch((e) => { if (refused(e) && run === this._cookRun) this._cookEnd(); });
     } catch (x) { over = !!kept && refused(x); /* else take what is there */ }
     if (this._cookStarting === run) this._cookStarting = 0;
-    const late = page.start !== mine;                // another card was faster
-    if (!late) page.start = null;
+    this._cookLoaded();
+    // access refused meanwhile, by whatever was asked (counted, too: the clock may have been set back)
+    if (kept && (fooodieRefusals(this._snapSource()) !== refusals || fooodieRefusedAt(this._snapSource()) >= kept.began)) over = true;
+    const late = page.last !== last || (kept && page.card !== this);      // another card was faster
     if (run !== this._cookRun || over || late) {      // (closed meanwhile, or no longer allowed)
-      if (kept && page.card === this) {
+      if (kept && page.card === this && !this._cookCleanup) {       // (not when this card is cooking something else by now)
         page.card = null;
         if (over || (this.isConnected && !late)) { this._cookKeep(null); this._cookTell(false, r0.id); }
         else this._cookAsked = false;                 // the card was taken out meanwhile: the next one goes on
