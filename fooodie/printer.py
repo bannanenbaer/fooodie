@@ -647,7 +647,7 @@ def find(own=None, timeout=0.6):
     ex = concurrent.futures.ThreadPoolExecutor(max_workers=16)
     asked = {h: ex.submit(ipp_info, h) for h, ports in found.items() if IPP_PORT in ports}
     done = concurrent.futures.wait(asked.values(), timeout=FIND_TIME).done
-    ex.shutdown(wait=False, cancel_futures=True)       # those still asked end by their own deadline, at most 16 at a time
+    ex.shutdown(wait=False, cancel_futures=True)       # those still asked end by their own deadline, at most 16 of a search
     for h, ports in sorted(found.items(), key=lambda x: ipaddress.ip_address(x[0])):
         info = asked[h].result() if h in asked and asked[h] in done else None
         if IPP_PORT in ports and not info and RAW_PORT not in ports:

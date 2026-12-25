@@ -881,9 +881,7 @@ def _sheet_picture(raw):
     try:
         with read.open_picture(raw) as in_:
             large = in_.width * in_.height > SHEET_PIXELS
-    except ValueError:
-        large = True
-    except OSError:                      # no picture: the sheet shows none there
+    except (ValueError, OSError):        # too large to be opened at all, or no picture: the sheet shows none there
         return None
     if not large and len(raw) <= SHEET_PICTURE:
         return raw
