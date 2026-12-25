@@ -72,9 +72,9 @@ class Pictures(Folder):
         self.assertRaisesRegex(ValueError, "too large", read._prepare, path, os.path.join(self.tmp, "o.png"))
 
     def test_thousands_of_scans_are_refused_at_once(self):
-        start = time.monotonic()
+        start = time.thread_time()
         self.refused(scans(picture(progressive=True), 100_000))
-        self.assertLess(time.monotonic() - start, 5)
+        self.assertLess(time.thread_time() - start, 5)
 
     def test_an_ordinary_progressive_picture_is_read(self):
         for data in (picture(progressive=True), scans(picture(progressive=True), 20), picture((4000, 3000), progressive=True)):
@@ -115,13 +115,13 @@ class Pictures(Folder):
             self.assertEqual(recipe_import.image_open(b.getvalue(), 200).format, "MPO")
 
     def test_the_marker_walk_is_quick_on_odd_data(self):
-        start = time.monotonic()
+        start = time.thread_time()
         read.jpeg_check(b"\xff\xd8" + b"\xff" * 5_000_000 + b"\0")
         self.assertRaises(ValueError, read.jpeg_check, b"\xff\xd8" + b"\xff\x01" * 5_000_000)
         self.assertRaises(ValueError, read.jpeg_check, b"\xff\xd8" + b"\xff\xfe\x00\x02" * 5_000_000)
         read.jpeg_check(b"\xff\xd8\xff\xc0\x00")                     # cut off: the picture library says so
         read.jpeg_check(b"no picture")
-        self.assertLess(time.monotonic() - start, 5)
+        self.assertLess(time.thread_time() - start, 5)
 
     def test_only_the_usual_formats_are_opened(self):
         for kind in ("PNG", "WEBP", "GIF", "BMP"):
@@ -271,6 +271,34 @@ class PdfText(Folder):
         with mock.patch.object(read, "ocr_available", return_value=True), \
                 mock.patch.object(read, "_run", side_effect=read.OutputTooLarge("pdftotext")):
             self.assertRaisesRegex(RuntimeError, "200000", read.pdf_text, "x.pdf")
+
+    def test_a_pdf_with_more_text_than_a_recipe_has_is_refused_not_cut(self):
+        long, wide = "Zutaten " * 30_000, "Zutaten" + " " * 300_000 + "Zubereitung " * 20         # (only wide: its columns are far apart)
+        with mock.patch.object(read, "ocr_available", return_value=True):
+            with mock.patch.object(read, "_run", return_value=long.encode()):
+                self.assertRaisesRegex(RuntimeError, "200000", read.pdf_text, "x.pdf")
+            with mock.patch.object(read, "_run", return_value=wide.encode()):
+                self.assertEqual(read.pdf_text("x.pdf"), (wide, []))
+            made = []
+
+            def run(command):                                  # a scan: pages without text, read as pictures
+                if command[0] == "pdftoppm":
+                    made.append(os.path.dirname(command[-1]))
+                    with open(command[-1] + "-1.png", "wb"):
+                        pass
+                return b""
+            with mock.patch.object(read, "_run", side_effect=run), mock.patch.object(read, "ocr_image", return_value=long):
+                self.assertRaisesRegex(RuntimeError, "200000", read.pdf_text, "x.pdf")
+            self.assertFalse(os.path.exists(made[0]))
+
+    def test_the_daily_limit_of_the_ai_is_no_error_in_the_log(self):
+        db.reconnect(":memory:")
+        jid = db.run("INSERT INTO imports (text,status) VALUES ('x','waiting')")
+        with mock.patch.object(api, "_import_job", side_effect=recipe_import.AiEnough("enough for today")), \
+                mock.patch("traceback.print_exc") as trace, mock.patch("builtins.print"):
+            api._import_run(jid)
+        trace.assert_not_called()
+        self.assertEqual(db.one("SELECT error FROM imports WHERE id=?", jid)["error"], "enough for today")
 
 
 class Drip:

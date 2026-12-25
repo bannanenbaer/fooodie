@@ -365,9 +365,9 @@ MAX_CONNECTIONS = 200             # open connections at once; more are closed ri
 PER_ADDRESS = 20                  # open connections of one address (the sidebar's Supervisor excepted, F1) – so many
 #                                   are kept free for Home Assistant Core besides (F63)
 SUPERVISOR_RESERVE = 20           # slots only the sidebar (Supervisor) may take
+BODY_TIME = 120                   # seconds for a whole body: a client sending one byte at a time loses its slot (F14)
 KEYLESS_TIME = 20                 # … and for one of a caller without a key (F27)
 BODY_IDLE = 20                    # … in which nothing at all may arrive: a phone that lost its connection holds no slot
-BODY_TIME = 120                   # seconds for a whole body: a client sending one byte at a time loses its slot (F14)
 HEADER_BYTES = 64 * 1024          # request line and headers in all (the parser alone keeps 100 lines of 64 KB, F30)
 JSON_ITEMS = 200_000              # commas, brackets and braces of one JSON body (F7)
 
@@ -711,7 +711,7 @@ class Handler(BaseHTTPRequestHandler):
                         else _ANONYMOUS)                                    # unknown callers: few bodies at a time (F22)
                 holder = (self.headers.get("X-Remote-User-Id") or "" if ip == SUPERVISOR else "") or person or ip
                 if gate is not None and not gate.acquire(holder):
-                    return self._json({"error": _("Two large uploads are already running – please try again in a moment.")
+                    return self._json({"error": _("Large uploads are already running – please try again in a moment.")
                                        if large else _("Too many requests at once – please try again in a moment.")}, 503)
                 self._slot = (gate, holder) if gate is not None else None
                 try:

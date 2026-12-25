@@ -21,6 +21,8 @@ import ha
 import pantry
 import plan
 import printer
+import read
+import recipe_import
 import recipe_print
 import runtime
 import scanner
@@ -346,7 +348,7 @@ class Printing(Data):
             out = io.BytesIO()
             Image.new("RGB", (32, 32)).save(out, kind)
             files[kind] = out.getvalue()
-        with mock.patch.object(api, "_picture", files.get), mock.patch("traceback.print_exc"):
+        with mock.patch.object(api, "_picture", files.get), mock.patch("traceback.print_exc") as trace:
             got = api._sheet_pictures(["small", None, "wide", "junk", "text", "gone"])
             self.assertEqual((got[0], got[1], got[3:]), (small, None, [None, None, None]))
             # only what may be opened anywhere else: a TIFF or ICO file on the share is not drawn either
@@ -356,6 +358,12 @@ class Printing(Data):
                 self.assertEqual(api._sheet_pictures(["small", "small"]), [small, None])
             with mock.patch.object(Image, "open", side_effect=Image.DecompressionBombError()):
                 self.assertIsNone(api._sheet_picture(small))
+            with mock.patch.object(read, "FULL_DECODE_PIXELS", 1000):
+                self.assertIsNone(api._sheet_picture(files["PNG"]))                   # more pixels than are opened anywhere
+            trace.assert_not_called()                                                # (left out on purpose: nothing for the log)
+            with mock.patch.object(recipe_import, "picture_jpeg", side_effect=OSError("cut off")):
+                self.assertIsNone(api._sheet_picture(wide))
+            trace.assert_called_once()
 
 
 class Slots(unittest.TestCase):

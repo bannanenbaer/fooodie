@@ -882,9 +882,7 @@ def _sheet_picture(raw):
     try:
         with read.open_picture(raw) as in_:
             large = in_.width * in_.height > SHEET_PIXELS
-    except ValueError:
-        large = True
-    except OSError:                      # no picture: the sheet shows none there
+    except (ValueError, OSError):        # too large to be opened at all, or no picture: the sheet shows none there
         return None
     if not large and len(raw) <= SHEET_PICTURE:
         return raw
@@ -1482,7 +1480,7 @@ def _import_run(jid):
             _import_job(jid, j)
             error = None
         except (RuntimeError, OSError, ValueError, http.client.HTTPException) as e:   # blocked, not found, no recipe, AI or network gone
-            if isinstance(e, recipe_import.Locked) or (type(e) is RuntimeError and len(str(e)) < 300):
+            if isinstance(e, (recipe_import.Locked, recipe_import.AiEnough)) or (type(e) is RuntimeError and len(str(e)) < 300):
                 print("Import %s: %s" % (j.get("url") or "Text/Datei", e), flush=True)      # expected: short, without traceback
             else:
                 traceback.print_exc()
