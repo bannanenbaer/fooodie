@@ -72,7 +72,7 @@ def _written_out(text):
     t = unicodedata.normalize("NFC", str(text or ""))
     if INVISIBLE.search(t):        # it may stand in a word or between two: both are looked at
         t = INVISIBLE.sub("", t) + "\n" + INVISIBLE.sub(" ", t)
-    whole = [_WHOLE[m.lastindex - 1] for m in _HANGING.finditer(t)]
+    whole = [name for m in _HANGING.finditer(t) for name, found in zip(_WHOLE, m.groups(), strict=True) if found]
     return "\n".join([t, *whole])
 
 
