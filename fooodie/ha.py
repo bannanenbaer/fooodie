@@ -192,8 +192,8 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
             before = {"names": before["names"] if back else [], "added": back, "back": back}
         # taken off for a larger amount that never got there: on it again first, however long ago, then it is one like the
         # others (CodeRabbit). An entry that was there before the write is not that amount.
-        lost = [t for t in before.get("back", []) if not any(_within(t, external_label(x)) for x in pending
-                                                             if str(x.get("name") or "") not in before["names"])]
+        lost = [t for t in before.get("back", []) if not any(_within(t, external_label(x)) for x in pending if not too_long(external_label(x))
+                                                             and str(x.get("name") or "") not in before["names"])]
         for text in lost:
             call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
         if lost:
