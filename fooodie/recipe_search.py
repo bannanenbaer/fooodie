@@ -278,12 +278,11 @@ def _expiry(who, start, days, needed):
     try:
         with runtime.keep_going():
             for b in needed:
-                k = None
                 with runtime.keep_going():
                     k = best_for(b)
-                if k:
-                    new.append(k)
-                    jobs.append(import_recipe(k["url"], who))
+                    if k:                    # an address the import refuses ends this day only, not the whole search
+                        jobs.append(import_recipe(k["url"], who))
+                        new.append(k)
             rids = _wait(jobs, time.time() + 30 * 60) if jobs else []
             for rid in rids:          # searched specifically as a main dish – estimate effort/cost, the AI refines it later
                 e = classify.estimate(db.recipe(rid))

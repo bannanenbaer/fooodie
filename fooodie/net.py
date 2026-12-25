@@ -227,9 +227,10 @@ class _FixedHTTP(http.client.HTTPConnection):
     def __init__(self, host, ip, end=None, **kw):
         super().__init__(host, **kw)
         self._ip, self._end = ip, end
+        self.cut_sock: socket.socket | None = None
 
     def connect(self):
-        self.sock = _open(self._ip, self.port, self.timeout, self._end)
+        self.sock = self.cut_sock = _open(self._ip, self.port, self.timeout, self._end)
         _in_time(self._end)
 
 
@@ -244,6 +245,7 @@ class _FixedHTTPS(http.client.HTTPSConnection):
     def __init__(self, host, ip, end=None, **kw):
         super().__init__(host, context=ssl.create_default_context(), **kw)
         self._ip, self._end = ip, end
+        self.cut_sock: socket.socket | None = None
 
     def connect(self):
         raw = _open(self._ip, self.port, self.timeout, self._end)
@@ -251,16 +253,18 @@ class _FixedHTTPS(http.client.HTTPSConnection):
         # starts: the request's watchdog (_cut) can break off a handshake that stalls past the deadline
         self.sock = self._context.wrap_socket(raw, server_hostname=self.host,  # type: ignore[attr-defined]  # private stdlib attribute, missing in typeshed
                                               do_handshake_on_connect=False)
+        self.cut_sock = self.sock
         _in_time(self._end)
         self.sock.do_handshake()
         _in_time(self._end)
 
 
 def _cut(c):
-    """Deadline reached: break off the connection (also a read that is waiting right now)."""
+    """Deadline reached: break off the connection (also a read that is waiting right now). Not c.sock: http.client sets
+    that to None as soon as the headers of an answer with “Connection: close” are read, while its body still comes."""
     try:
-        if c.sock is not None:
-            c.sock.shutdown(socket.SHUT_RDWR)
+        if c.cut_sock is not None:
+            c.cut_sock.shutdown(socket.SHUT_RDWR)
     except OSError:
         pass
 
@@ -291,23 +295,24 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
         c.request(method, (u.path or "/") + ("?" + u.query if u.query or empty_query else ""), body=data,
                   headers={"User-Agent": UA, "Accept": "*/*", **(header or {})})
         r = c.getresponse()
-        parts: list[bytes] = []
-        size = 0
+        announced = getattr(r, "length", None)                # counted here: not every Python counts it down in read1
+        content = bytearray()                 # one buffer: a list of 2-byte chunks took 28 times their size
         while True:
             if time.monotonic() > end:
                 raise TimeoutError("request took too long")
-            b = r.read1(min(65536, max_bytes + 1 - size))     # read1: what is there, not wait for the full block
-            if not b and getattr(r, "length", None):         # cut off before the length it had announced: half a page or picture
-                raise http.client.IncompleteRead(b"".join(parts), r.length)
+            b = r.read1(min(65536, max_bytes + 1 - len(content)))     # read1: what is there, not wait for the full block
+            if not b and announced and len(content) < announced:     # cut off before the length it had announced: half a page or picture
+                raise http.client.IncompleteRead(bytes(content), announced - len(content))
             if not b:
                 break
-            parts.append(b)
-            size += len(b)
-            if size > max_bytes:
+            content += b
+            if len(content) > max_bytes:
                 raise ValueError("response too large")
+            if announced and len(content) >= announced:               # all there: do not wait for the server to hang up
+                break
         if time.monotonic() > end:
             raise TimeoutError("request took too long")
-        return r.status, r.getheaders(), b"".join(parts)
+        return r.status, r.getheaders(), bytes(content)
     except (OSError, http.client.HTTPException):
         if time.monotonic() > end:
             raise TimeoutError("request took too long") from None
@@ -335,6 +340,8 @@ def fetch(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, redirects=5,
             if not k.get("location"):
                 raise urllib.error.HTTPError(url, status, "redirect without location", email.message.Message(), None)
             url = urllib.parse.urljoin(url, k["location"])
+            scheme, colon, rest = url.partition(":")
+            url = scheme.lower() + colon + rest           # “HTTPS://…” is allowed, but not every reader of the end address knows it
             continue
         if not 200 <= status < 300:              # (300 “multiple choices” is no page either)
             raise urllib.error.HTTPError(url, status, "HTTP %d" % status, email.message.Message(), None)

@@ -67,13 +67,12 @@ class FakePage:
     def title(self):
         return self._title
 
-    def inner_text(self, _selector):
-        return self.text
-
     def eval_on_selector_all(self, selector, _js):
         return [self.url, self.blocks] if "ld+json" in selector else ["https://img.example/og.jpg"]
 
     def evaluate(self, js, arg=None):
+        if js == recipe_import.PAGE_TEXT_JS:
+            return self.text
         if js.startswith("window.scrollTo"):
             return None
         if arg is not None:                          # STEP_IMAGE_JS
@@ -532,7 +531,8 @@ class SeparateProcess(Base):
                     raise AssertionError("the progress lines were not read")
                 return super().read(*a)
         p.stdout = Out(stdout)
-        p.stderr = errors()
+        lines = errors()
+        p.stderr = mock.Mock(readline=lambda _most: next(lines, ""))
         if hang:
             p.wait.side_effect = subprocess.TimeoutExpired("x", 300)
         return mock.patch("subprocess.Popen", return_value=p), p

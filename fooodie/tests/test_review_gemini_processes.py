@@ -105,7 +105,9 @@ class BrowserEnded(Process):
             def words(late=late):
                 late.wait(10)
                 yield "no space left on device\n"
-            p.stderr, p.stdout = words(), io.StringIO("")
+            said_last = words()
+            p.stderr = mock.Mock(readline=lambda _most, said_last=said_last: next(said_last, ""))
+            p.stdout = io.StringIO("")
             timer = threading.Timer(0.3, late.set)
             timer.start()
             with mock.patch("builtins.print") as said:

@@ -184,12 +184,16 @@ def parts(text):
 
 class Dishes(unittest.TestCase):
     def test_every_usual_allergen_of_a_dish_counts(self):
-        missing = [(line, key, how) for keys, text in (*USUAL.items(), *GAPS.items())
-                   for line in parts(text) for key in keys.split()
-                   for how, found in (("line", allergens.GROUPS[key].hits(line)), ("step", allergens.GROUPS[key].in_step("Dazu %s servieren." % line)))
-                   if not found]
-        # (the bare name of a dish is in a step what the recipe makes)
-        self.assertEqual([x for x in missing if x[2] == "line" or not allergens.fold(x[0]).endswith((*allergen_dishes.LINES_ONLY, "pastel de chocolate"))], [])
+        def missing(table):
+            return [(line, key, how) for keys, text in table.items() for line in parts(text) for key in keys.split()
+                    for how, found in (("line", allergens.GROUPS[key].hits(line)), ("step", allergens.GROUPS[key].in_step("Dazu %s servieren." % line)))
+                    if not found]
+        self.assertEqual(missing(USUAL), [])
+        # the bare name of a dish is in a step what the recipe makes: just these
+        cakes = {(line, key, "step") for line in ("Kuchen", "gâteau", "tarta", "torta") for key in ("milk", "eggs", "gluten")}
+        self.assertEqual(set(missing(GAPS)), cakes | {
+            (line, key, "step") for line, keys in (("pastel de chocolate", "eggs gluten"), ("4 Schnitzel", "eggs gluten"), ("Burger", "sesame gluten"),
+                                                   ("4 burgers", "sesame gluten"), ("Honey Hot Sauce", "mustard")) for key in keys.split()})
 
     def test_every_word_of_the_table_is_found(self):
         # none is hidden by an exclusion of its group, and each is folded

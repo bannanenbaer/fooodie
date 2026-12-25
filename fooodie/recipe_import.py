@@ -8,7 +8,6 @@ import errno
 import net
 import html
 import http.client
-import io
 import json
 import os
 import re
@@ -253,6 +252,13 @@ def write_together(target, files, folder=None):
     if len(files) == 1:
         write_safely(os.path.join(target, files[0][0]), files[0][1], folder=folder)
         return
+    with _exchanged(target, files, folder):
+        pass
+
+
+@contextlib.contextmanager
+def _exchanged(target, files, folder):
+    """write_together, with the copies of the old files kept until the block has ended: an error in it puts them back."""
     at = {} if folder is None else {"dir_fd": folder}
     both = {} if folder is None else {"src_dir_fd": folder, "dst_dir_fd": folder}
     names = [os.path.join(target, name) if folder is None else name for name, _data in files]
@@ -272,6 +278,7 @@ def write_together(target, files, folder=None):
             # a share may do it and still answer with an error: with the new picture in its place all is done
             if not _holds(os.path.join(target, files[-1][0]), files[-1][1], folder):
                 raise
+        yield
     except BaseException:
         for name, old in kept:
             with contextlib.suppress(OSError):           # (not put back: it is still there as old)
@@ -396,28 +403,48 @@ def _store(name, data):
     store_together([(name, data)])
 
 
-def nas_empty():
-    """Is a NAS set whose picture folder holds nothing at all? A share that is not mounted leaves such a folder."""
-    d = nas_images()
-    return bool(d) and os.path.isdir(d) and not os.listdir(d)
+@contextlib.contextmanager
+def _opened(target):
+    """target_folder, closed again after the block."""
+    folder = target_folder(target)
+    try:
+        yield folder
+    finally:
+        if folder is not None:
+            os.close(folder)
 
 
 def store_together(files):
     """Store these picture files (name, bytes), all or none."""
     target = write_folder()
     with PICTURES:
-        folder = target_folder(target)
-        try:
+        with _opened(target) as folder:
             write_together(target, files, folder)
-        finally:
-            if folder is not None:
-                os.close(folder)
-        for d in distinct_folders([target, nas_images(), IMAGES])[1:]:
-            for name, _data in files:
-                if os.path.lexists(os.path.join(d, name)):
-                    # in that folder opened once, without following a link (a part of the share swapped for one would
-                    # have the remove delete a file of that name elsewhere – Gemini 2.1)
-                    _remove_in(d, name)
+        _only_in(target, files)
+
+
+@contextlib.contextmanager
+def stored_with(files, here=False):
+    """Store these picture files (name, bytes) together with what the block saves about them: an error in it puts the
+    files back as they were. Until it has ended every old one stays on the disk, in place or as a copy beside it – putting
+    it back writes nothing (CodeRabbit on #238). here: on the VM in any case (it is looked at first)."""
+    if here:
+        make_folder(IMAGES)
+    target = IMAGES if here else write_folder()
+    with PICTURES:
+        with _opened(target) as folder, _exchanged(target, files, folder):
+            yield
+        _only_in(target, files)          # only now that all is saved: until then the old ones there are the ones to be shown
+
+
+def _only_in(target, files):
+    """The files just stored in target go at the other places: an old one there would hide them or be left over."""
+    for d in distinct_folders([target, nas_images(), IMAGES])[1:]:
+        for name, _data in files:
+            if os.path.lexists(os.path.join(d, name)):
+                # in that folder opened once, without following a link (a part of the share swapped for one would
+                # have the remove delete a file of that name elsewhere – Gemini 2.1)
+                _remove_in(d, name)
 
 
 # held while picture files are written, moved to the share or renamed – and with it what is stored about them (whether a
@@ -698,6 +725,9 @@ def off_jsonld(blocks):
     return None
 
 
+LINES_READ = 2000             # ingredients or steps taken from a page's data – far more than a recipe keeps (db.save_recipe)
+
+
 def _recipe_from_block(b):
     r = search_recipe(json.loads(b, strict=False))
     if not r:
@@ -707,11 +737,12 @@ def _recipe_from_block(b):
         ingr = [z for z in re.split(r"\n|,\s(?=\d)", ingr) if z.strip()]
     elif not isinstance(ingr, list):
         ingr = []
+    steps = [(s, b) for s, b in _step_pairs(r.get("recipeInstructions")) if s][:LINES_READ]
     return {
         "title": plain_text(r.get("name")),
-        "ingredients": [plain_text(z) for z in ingr if plain_text(z)],
-        "steps": [s for s, _ in _step_pairs(r.get("recipeInstructions")) if s],
-        "step_image_urls": [b for s, b in _step_pairs(r.get("recipeInstructions")) if s],
+        "ingredients": [z for z in map(plain_text, ingr) if z][:LINES_READ],
+        "steps": [s for s, _ in steps],
+        "step_image_urls": [b for _, b in steps],
         "servings": servings_of(r.get("recipeYield")),
         "minutes": minutes_of(r.get("totalTime")) or minutes_of(r.get("cookTime")),
         "image_url": _image_url(r.get("image")),
@@ -837,8 +868,29 @@ def _next_ai(name):
     report(60, _('The AI before could not manage it, %s is trying …') % name)
 
 
+AI_PER_DAY = 300                  # recipes read by the AI per day, of all people together (a paid provider: money)
+_ai_read: dict[str, int] = {}     # today's date -> how many
+_ai_read_lock = threading.Lock()
+
+
+class AiEnough(RuntimeError):
+    """The AI has read AI_PER_DAY recipes today."""
+
+
+def _ai_day():
+    """Count one more recipe for the AI to read; AiEnough if there were AI_PER_DAY today (as image_ai.PRO_DAY does)."""
+    today = time.strftime("%Y-%m-%d")
+    with _ai_read_lock:
+        n = _ai_read.get(today, 0)
+        if n >= AI_PER_DAY:
+            raise AiEnough(_('The AI has read enough recipes for today (%d) – please try again tomorrow.') % AI_PER_DAY)
+        _ai_read.clear()
+        _ai_read[today] = n + 1
+
+
 def off_text_with_ai(text, title=None, steps_there=False):
     """steps_there: the page gave the steps already, only the ingredients are missing."""
+    _ai_day()
     report(55, _('AI is reading the recipe …'))
     t = text
     i = recipe_text.start(t)
@@ -990,6 +1042,13 @@ def _large_url(u):
 IMPORT_TIME = 300                 # seconds a whole import may spend fetching (page, pictures, step pictures)
 
 
+def _referer(url):
+    """The page a picture belongs to, as a header can carry it: ä, spaces … quoted, without its #fragment – a header that
+    cannot be sent would lose the picture. No address: no header."""
+    url = urllib.parse.quote(_split(str(url or ""))[0], safe="%/:?=&;,+@!$'()*[]~", errors="replace")
+    return {"Referer": url} if url else {}
+
+
 def _step_images_load(ctx, urls, referer, until=None):
     """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together and none after
     `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11)."""
@@ -1000,7 +1059,7 @@ def _step_images_load(ctx, urls, referer, until=None):
             if total > 30 * 1024 * 1024:
                 break
             try:
-                content, field_type, _end = net.fetch(candidate, {"Referer": referer}, timeout=20, max_bytes=8 * 1024 * 1024,
+                content, field_type, _end = net.fetch(candidate, _referer(referer), timeout=20, max_bytes=8 * 1024 * 1024,
                                                       until=until)
                 if len(content) > 1000 and "image" in (field_type or "image"):
                     b = content
@@ -1152,7 +1211,8 @@ def _settle(p, moved, answer):
         # resolved by the browser itself, in the empty page of the redirect: its rules, not urljoin's (an empty ?
         # or #, spaces around the value) – then checked again before anything is asked from it
         step = p.evaluate("([t, b]) => new URL(t, b).href", [target, here])
-        if urllib.parse.urlsplit(step).scheme not in ("http", "https") or net.internal(step):
+        # (the page may have replaced URL: no text, or one of any length; net.internal: http and https only)
+        if not isinstance(step, str) or len(step) > URL_MAX or net.internal(step):
             raise RuntimeError(_('Addresses in the local network are not imported.'))
         if "#" not in target and fragment:
             step += "#" + fragment               # a target without a fragment keeps the old one (RFC 9110 10.2.2)
@@ -1256,6 +1316,18 @@ def separated():
         return False
 
 
+LINE_READ = 4000               # characters of a line of the import browser's own output (progress, errors)
+URL_MAX = 8000                 # longest address opened
+TEXTS_MAX = 1_000_000          # characters of a page's visible text: more than any real page has
+# not document.body: an <img name="body"> in the page would take its place
+PAGE_TEXT_JS = "() => { const b = document.querySelector('body'); return ((b && b.innerText) || '').slice(0, %d); }" % TEXTS_MAX
+
+
+def _texts(x, count, size):
+    """A list of texts from the page: whatever its scripts made of the limits in the page, at most this much goes on."""
+    return [t[:size] for t in (x if isinstance(x, list) else [])[:count] if isinstance(t, str)]
+
+
 def page_load(url, steps=None, still=False, only_page=False):
     """Load the page with Chromium – in the container in its own process without root rights (browser_run.py).
     The integration has no browser: there the page is fetched as delivered (page_load_plain)."""
@@ -1287,7 +1359,12 @@ def page_load(url, steps=None, still=False, only_page=False):
         error_text: list[str] = []
 
         def progress():
-            for z in stderr:
+            # in pieces: a page can make the browser print one line of any length, which would be read whole
+            goes_on = False
+            for z in iter(lambda: stderr.readline(LINE_READ), ""):
+                rest, goes_on = goes_on, not z.endswith("\n")
+                if rest:                              # of a line too long: left out
+                    continue
                 if not z.startswith("#"):
                     error_text.append(z.rstrip())
                     del error_text[:-40]
@@ -1401,8 +1478,8 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                 if later is answer:
                     break
                 answer = later                   # the page now shown gets its own wait before it is read
-            title = p.title()
-            text = p.inner_text("body")
+            title = p.title()[:1000]
+            text = "".join(_texts([p.evaluate(PAGE_TEXT_JS)], 1, TEXTS_MAX))
             status = answer.status if answer else 0
             if status in (401, 402, 403, 429) or any(w in (title + " " + text[:600]).lower() for w in LOCK):
                 raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, copy '
@@ -1415,8 +1492,9 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
             # cannot lend its address (and later its step pictures) to the data of the page before
             final, blocks = p.eval_on_selector_all('script[type="application/ld+json"]',
                                                    "e => [location.href, e.slice(0, 50).map(x => (x.textContent || '').slice(0, 2000000))]")
-            og = p.eval_on_selector_all('meta[property="og:image"]', "e => e.map(x => x.content)")
-            r = off_jsonld(blocks)
+            og = _texts(p.eval_on_selector_all('meta[property="og:image"]', "e => e.slice(0, 5).map(x => (x.content || '').slice(0, 8000))"), 5, URL_MAX)
+            final = str(final)[:URL_MAX]
+            r = off_jsonld(_texts(blocks, 50, 2000000))
             try:
                 page = _small(p.evaluate(_as_json(HTML_RECIPE_JS)))
             except PlaywrightError:
@@ -1452,7 +1530,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
             if image_url:
                 report(48, _('Loading picture …'))
                 try:
-                    image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
+                    image = net.fetch(image_url, _referer(final), timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
                 except (OSError, ValueError, http.client.HTTPException):
                     image = None
             return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": page,
@@ -1597,7 +1675,7 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
     if image_url:
         report(48, _('Loading picture …'))
         try:
-            image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
+            image = net.fetch(image_url, _referer(final), timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
         except (OSError, ValueError, http.client.HTTPException):
             image = None
     return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": None,
@@ -1611,12 +1689,9 @@ _IMAGE_LOCK = threading.BoundedSemaphore(2)
 def image_open(data, size=2400, least=0):
     """Open a picture without unpacking it at full size in memory (JPEG is read already scaled down). Other formats are
     decoded in full: at most read.FULL_DECODE_PIXELS (as for pictures to the AI, F31; a 60 MP PNG was 0.5 GB, F6).
-    least: draft() makes no side smaller than this."""
-    from PIL import Image
+    least: draft() makes no side smaller than this. What is refused: read.open_picture."""
     import read
-    in_ = Image.open(io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data)
-    if in_.width * in_.height > (60_000_000 if in_.format == "JPEG" else read.FULL_DECODE_PIXELS):
-        raise ValueError("image too large")
+    in_ = read.open_picture(data)
     in_.draft("RGB", read.draft_size(in_, size, least))
     # draft() makes a JPEG at most 8 times smaller: a 65535 x 915 one stays too large (scan 2026-12-19 F16)
     if in_.width * in_.height > read.FULL_DECODE_PIXELS:
@@ -1667,11 +1742,14 @@ def image_add(rid, data):
     return True
 
 
+AI_TEXT_MIN = 150                 # characters: a shorter text is no recipe, no AI is asked
+
+
 def _off_source(r, text, title):
     """Complete or replace the structured data with the AI from the text."""
     if complete(r):
         return r, None
-    if len(text or "") < 150:
+    if len(text or "") < AI_TEXT_MIN:
         raise RuntimeError(_('No recipe found (too little text).'))
     try:
         k = off_text_with_ai(text, (r or {}).get("title") or title, bool((r or {}).get("steps")))
@@ -1780,7 +1858,7 @@ def off_pasted(text, url=None):
     r["image"] = image_load(image_url, until) if image_url else None
     if r.get("step_image_urls") and any(r["step_image_urls"]):          # bookmarklet: step pictures from the recipe data
         urls = step_image_urls(r["steps"], list(zip(r["steps"], r["step_image_urls"], strict=False)), None, image_url)
-        r["step_images"] = [image_load(u, until) if u else None for u in urls[:20]]
+        r["step_images"] = _step_images_load(None, urls, url or "", until)          # 30 MB together, as from a link
     r["hint"] = hint or (_('Taken over via the bookmarklet.') if image_url or url else _('Taken over from pasted text.'))
     return r
 
@@ -1795,8 +1873,13 @@ IMAGE_PROMPT = (
 )
 
 
-def off_images_with_ai(image_paths):
-    """Second try: the image model reads the photo itself (if text recognition delivers too little)."""
+def _unreadable():
+    return RuntimeError(_('This picture cannot be read (too large or in an unusual format) – please save it again as a normal JPEG and try once more.'))
+
+
+def off_images_with_ai(image_paths, left_out=None, counted=False):
+    """Second try: the image model reads the photo itself (if text recognition delivers too little).
+    left_out: a list that gets the pictures that could not be opened. counted: this import counts for today already."""
     import read
     report(70, _('Image model is reading the photo …'))
     pictures = []
@@ -1804,9 +1887,12 @@ def off_images_with_ai(image_paths):
         try:
             pictures.append(read.jpeg_b64(p))
         except (ValueError, OSError):        # too large for the model (or unreadable): the other pictures are read
-            continue
+            if left_out is not None:
+                left_out.append(p)
     if not pictures:
-        raise RuntimeError(_('No recipe recognised in the picture.'))
+        raise _unreadable()
+    if not counted:
+        _ai_day()
 
     def usable(a):
         r = _answer(a)
@@ -1867,18 +1953,28 @@ def _off_files(paths, url, away):
                     away.append(pdf_photo)
         else:
             if read.ocr_available():          # without Tesseract (integration) the image model reads the photo
-                texts.append(read.ocr_image(p))
+                try:
+                    texts.append(read.ocr_image(p))
+                except (ValueError, OSError) as e:
+                    if getattr(e, "errno", None) is not None:       # the system's own error (storage full), not the picture's
+                        raise
+                    raise _unreadable() from e
             images.append(p)
             photo = photo or p
     text = "\n\n".join(texts)
     try:
         r, _x = _off_source(None, text, None)
         hint = _('Read by text recognition – please check briefly.')
+    except AiEnough:
+        raise
     except RuntimeError as e:
         if not images:
             raise RuntimeError(_('No recipe found in the PDF: %s') % e) from e
-        r, source = off_images_with_ai(images)
+        left_out: list[str] = []
+        r, source = off_images_with_ai(images, left_out, counted=len(text) >= AI_TEXT_MIN)     # its text was with the AI
         hint = (_('Text recognition was not enough – the image model (%s) read the photo. Please check carefully, reading errors are possible.') % source)
+        if left_out:
+            hint = _('Not all pictures could be read – part of the recipe may be missing.') + " " + hint
     r["ingredients"] = [ocr_correction(z) for z in r["ingredients"]]
     r["source"] = url
     r["hint"] = hint

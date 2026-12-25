@@ -52,6 +52,7 @@ import plan
 import prep
 import printer
 import preferences
+import read
 import recipe_import
 import recipe_text
 import recipe_print
@@ -232,7 +233,7 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
     rel = shopping.Release()              # fresh things held back for a meal near now: their rows go once they are on it
     with shopping.deferred():             # taken over only once the whole list is written (Codex 3)
         new = ha.shopping_list_new(entity, lambda pending: (lambda r: rel.take(r, r.get("release", [])))(
-            compute(pending)), written=rel.written, fill=not only_sort)
+            compute(pending)), written=rel.written, fill=not only_sort, sorting=only_sort)
         rel.finish()
     return {"ok": True, "entries": len(new["items"]), "days": new["days"], "left_out": new["left_out"]}
 
@@ -529,6 +530,9 @@ def files_save(files):
 
 
 MARKER = "@@FILES@@"
+DRAFT = "@@DRAFT@@"             # a text nothing could read, as the form for own recipes starts with it (JSON)
+# an address to import: no control characters (it is written to the log), nothing the database cannot store, not endless
+_LINK = re.compile(r"https?://[^\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]{1,8000}\Z")
 MARKER_SQL = "substr(text, 1, 9) = '@@FILES@@'"      # SQLite LIKE ignores case – compare exactly
 
 
@@ -563,18 +567,28 @@ def upload_paths(text):
 
 def import_trigger(url, who, auto=False, text=None, files=None):
     url = (url or "").strip() or None
-    text = (text or "").strip() or None
-    if text and text.lstrip().lower().startswith("@@files"):   # internal marker for uploaded files – never from outside
+    # half an emoji (cut while copying) goes first: the database cannot store it, and a marker could hide behind it
+    text = re.sub("[\ud800-\udfff]", "", text or "").strip() or None
+    if text and text.lower().startswith(("@@files", "@@draft")):   # internal markers – never from outside
         raise plan.Error(_('Invalid recipe text.'))
+    if text:
+        most = recipe_text.DATA_LIMIT if recipe_text.is_data(text) else recipe_text.TEXT_LIMIT
+        if len(text) > most:
+            raise plan.Error(str(read.too_much_text(most)))
     paths = files_save(files)
-    if paths:
-        text = "@@FILES@@" + json.dumps(paths)
-    if not text and not (url and re.match(r"^https?://", url)):
-        raise plan.Error(_('Please give a link (https://…) or paste the recipe text.'))
-    if url and not re.match(r"^https?://", url):
-        url = None
-    jid = db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)",
-                url, who, "waiting", time.time(), 1 if auto else 0, text)
+    try:
+        if paths:
+            text = MARKER + json.dumps(paths)
+        if not text and not (url and _LINK.match(url)):
+            raise plan.Error(_('Please give a link (https://…) or paste the recipe text.'))
+        if url and not _LINK.match(url):
+            url = None
+        jid = db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)",
+                    url, who, "waiting", time.time(), 1 if auto else 0, text)
+    except BaseException:                    # nobody would ever delete files that no import knows
+        if paths:
+            shutil.rmtree(os.path.dirname(paths[0]), ignore_errors=True)
+        raise
     _import_language[jid] = i18n.language()     # the worker thread shows the progress in the language of the request
     import_queue.put(jid)
     return jid
@@ -604,7 +618,7 @@ def batch_import(urls, who, report=True, review=False):
         raise plan.Error(_('At most %d entries per list.') % (10 * BATCH_MAX))
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
-        if not re.match(r"^https?://", u):
+        if not _LINK.match(u):
             s["error"].append(_('%s (not a link)') % u)
             continue
         old = db.one("SELECT title FROM recipes WHERE source=?", u)
@@ -1068,7 +1082,7 @@ def _small_step_images_new():
                     raw = _picture(pf)             # never through a link planted on the share
                     if raw is None:
                         continue
-                    with Image.open(io.BytesIO(raw)) as in_:
+                    with Image.open(io.BytesIO(raw), formats=("JPEG",)) as in_:
                         if in_.size[0] < 400:
                             new.add(int(m.group(1)))
         for rid in new:
@@ -1085,18 +1099,41 @@ def _small_step_images_new():
                 os.close(folder)
 
 
+def _steps_in_order(before, now):
+    """The most steps that are still there in the same order -> for each of `now` its number before, or None. Of two equally
+    long ways the one with more whole texts: with "Mix.\\nBake." and "Mix." both, a "Mix." alone is the second one."""
+    def goes(i, j):                      # this one with that one, and what follows
+        return way[i + 1][j + 1][0] + 1, way[i + 1][j + 1][1] + (before[i] == now[j])
+    same = [[now_text in (text, text.split("\n")[0].strip()) for now_text in now] for text in before]
+    way = [[(0, 0)] * (len(now) + 1) for _b in range(len(before) + 1)]           # (steps found, of these with the whole text)
+    for i in reversed(range(len(before))):
+        for j in reversed(range(len(now))):
+            way[i][j] = max(way[i + 1][j], way[i][j + 1], goes(i, j) if same[i][j] else (0, 0))
+    origin: list[int | None] = [None] * len(now)
+    i = j = 0
+    while i < len(before) and j < len(now):
+        if same[i][j] and way[i][j] == goes(i, j):
+            origin[j], i, j = i, i + 1, j + 1
+        elif way[i][j] == way[i + 1][j]:  # (this first: of two equal steps the next one, not the last)
+            i += 1
+        else:
+            j += 1
+    return origin
+
+
 def _step_origins(before, now):
     """The steps of a recipe were edited -> for each of them the number it had before, None: a new one. Told by its text (of
-    a step in several lines the first will do: the card's editor makes steps of its lines), else by its place: reworded
-    between the same neighbours, or in a list of the same length."""
+    a step in several lines the first will do: the card's editor makes steps of its lines) – first those still in order,
+    then the moved ones –, else by its place: reworded between the same neighbours, or in a list of the same length."""
     left: dict[str, list[int]] = {}
     for text in (lambda t: t, lambda t: t.split("\n")[0].strip()):
         for i, t in enumerate(before):
             if i not in left.setdefault(text(t), []):
                 left[text(t)].append(i)
-    origin: list[int | None] = []
-    for t in now:
-        origin.append(next((i for i in left.get(t, []) if i not in origin), None))
+    origin = _steps_in_order(before, now)
+    for n, t in enumerate(now):
+        if origin[n] is None:
+            origin[n] = next((i for i in left.get(t, []) if i not in origin), None)
     start = 0
     while start < len(now):
         end = start
@@ -1115,23 +1152,32 @@ def _step_origins(before, now):
 
 def _step_images_follow(rid, before, now, versions):
     """Each step picture goes along with its step (they are kept by the step's number); the picture of a step that is gone
-    goes. versions: recipes.step_images as before. -> (the new list, the files to write, the same files as they are now), each
-    file with its bytes as stored. Unavailable while the share is away: a picture not to be read now is not gone. Inside
-    recipe_import.PICTURES, and before the database is written: nobody waits for the share."""
+    goes. versions: recipes.step_images as before. -> (the new list, the files to write with their bytes as stored, whether
+    they must lie on the VM). Unavailable while the picture of a step that stays cannot be read: it is not gone.
+    Inside recipe_import.PICTURES, and before the database is written: nobody waits for the share."""
     has = [o if o is not None and o < len(versions) and versions[o] else None for o in _step_origins(before, now)]
     if all(o is None or o == i for i, o in enumerate(has)):            # none moved
-        return [versions[o] if o is not None else None for o in has], [], []
+        return [versions[o] if o is not None else None for o in has], [], False
     name = ("%d_s%%d.jpg" % rid).__mod__
-    try:
-        data = {i: recipe_import.picture_data(name(i)) for i, v in enumerate(versions) if v}
-        if None in data.values() and recipe_import.nas_empty():
-            raise OSError("the picture folder on the NAS is empty")          # (the place of a share that is away)
-    except OSError as e:
-        raise plan.Unavailable(_("The step pictures cannot be read right now (%s) – nothing was changed, please try again later.") % e) from e
+    data: dict[int, bytes | None] = {}
+    for i in (i for i, v in enumerate(versions) if v):
+        data[i] = None
+        try:
+            data[i] = recipe_import.picture_data(name(i))
+        except OSError as e:
+            if i in has:                  # (one whose step is gone is not needed)
+                raise plan.Unavailable(_("The step pictures cannot be read right now (%s) – nothing was changed, please try again later.")
+                                       % e) from e
+    lost = [o for o in has if o is not None and data[o] is None]
+    nas = bool((runtime.get("FOOODIE_NAS") or "").strip())
+    if lost and nas:                      # perhaps just the place of a share that is away, whatever lies in it (as in pictures_take)
+        raise plan.Unavailable(_("The picture of step %d was not found – nothing was changed. Is the network folder connected? If the picture "
+                                 "is gone for good, remove that step, save, and add it again.") % (lost[0] + 1))
     moved = [(i, data[o]) for i, o in enumerate(has) if o is not None and data[o]]
     v = max(int(time.time()) % 100000, 1 + max(x or 0 for x in versions))        # a new address, also within one second
     follows = [v if any(i == at for at, _d in moved) else None for i in range(len(now))]
-    return follows, [(name(i), d) for i, d in moved], [(name(i), data[i]) for i, _d in moved if data.get(i)]
+    # the share may still have an old one under the number of one that could not be read: the VM is looked at first
+    return follows, [(name(i), d) for i, d in moved], nas and None in data.values()
 
 
 def _imports_busy():
@@ -1306,6 +1352,22 @@ def groups_catch_up():
             time.sleep(300)
 
 
+TEXT_KEPT = 7 * 86400          # seconds the pasted text of a failed import stays
+
+
+def _orphans_remove():
+    """Upload folders that no import names (their import was never stored): gone after an hour – they count for the
+    300 MB that block all uploads. An upload just being stored has no import yet, hence the hour."""
+    if not os.path.isdir(UPLOADS):
+        return
+    old = [e for e in os.scandir(UPLOADS) if e.is_dir(follow_symlinks=False) and e.stat().st_mtime < time.time() - 3600]
+    if old:
+        named = " ".join(j["text"] for j in db.rows("SELECT text FROM imports WHERE " + MARKER_SQL))
+        for e in old:
+            if e.name not in named:
+                shutil.rmtree(e.path, ignore_errors=True)
+
+
 def _uploads_cleanup():
     """Delete uploaded photos/PDFs as soon as their import is done – the recipe picture is saved by then (F25)."""
     with runtime.keep_going():
@@ -1314,6 +1376,10 @@ def _uploads_cleanup():
                 for o in {os.path.dirname(x) for x in upload_paths(j["text"])}:
                     shutil.rmtree(o, ignore_errors=True)
             db.run("UPDATE imports SET text='@@FILES_GONE@@' WHERE id=?", j["id"])
+        # pasted text: nobody reads it once the recipe is there; after an error the form for own recipes starts with it
+        db.run("UPDATE imports SET text=NULL WHERE text IS NOT NULL AND substr(text, 1, 7)<>'@@FILES' AND "
+               "(status='done' OR status='error' AND ts<?)", time.time() - TEXT_KEPT)
+        _orphans_remove()
 
 
 def import_worker():
@@ -1428,6 +1494,22 @@ def _import_run(jid):
     return True
 
 
+def _import_draft(jid):
+    """A pasted text nothing could read: the form for own recipes starts with it. Worked out once – it takes seconds
+    for a long text – and kept instead of the text. None: files, recipe data or no text."""
+    t = (db.one("SELECT substr(text, 1, ?) t FROM imports WHERE id=?", recipe_text.DATA_LIMIT, jid) or {}).get("t") or ""
+    if t.startswith(DRAFT):
+        try:
+            return json.loads(t[len(DRAFT):])
+        except ValueError:                   # not readable (cut, damaged): the import is still shown, without a draft
+            return None
+    if not t or t.startswith("@@FILES") or recipe_text.is_data(t):
+        return None
+    draft = recipe_text.draft(t)
+    db.run("UPDATE imports SET text=? WHERE id=? AND status='error'", DRAFT + json.dumps(draft, ensure_ascii=False), jid)
+    return draft
+
+
 def _import_job(jid, j):
     def preliminary():       # the entry taken over from Mealie that this import replaces
         return db.one("SELECT id, image FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'",
@@ -1479,6 +1561,11 @@ def _import_job(jid, j):
     db.run("UPDATE imports SET status='done', recipe_id=? WHERE id=?", rid, jid)
     _state.pop(jid, None)
     _batch_check(jid)
+
+
+def _duplicates():
+    pairs, whole = preferences.duplicate_search()
+    return {"duplicates": pairs} if whole else {"duplicates": pairs, "stopped": True}       # the page says so (F48)
 
 
 def recipe_short(r):
@@ -1869,8 +1956,8 @@ def route(c, method, p, q, d, own=None):
                         raise plan.Error(str(e)) from e
                     raise
                 recipe_import.pictures_remove(away)
-            return {"ok": True, "duplicates": preferences.duplicates()}
-        return {"duplicates": preferences.duplicates()}
+            return {"ok": True, **_duplicates()}
+        return _duplicates()
     if p == "/mealie":
         # switch from Mealie: admins in the sidebar only (the Mealie address is in the home network)
         configure_check(c)
@@ -2013,32 +2100,26 @@ def route(c, method, p, q, d, own=None):
             with recipe_import.PICTURES:
                 before = db.recipe(rid) or r       # (read again: edited by someone else meanwhile, its pictures moved)
                 images = before.get("step_images") or []
-                versions, files, old_files = images, [], []
+                versions, files, here = images, [], False
                 if "steps" in d and any(images):
-                    versions, files, old_files = _step_images_follow(
+                    versions, files, here = _step_images_follow(
                         rid, before["steps"], db.text_list(r["steps"], 150, ingredients.STEP_MAX), images)
-                try:
-                    if files:
-                        recipe_import.store_together(files)
-                    with db.transaction():     # as one: an undo in between would take the headings just written away
-                        stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
-                        for k in ("ingredients", "steps"):
-                            if k not in d:       # not edited: as stored, not as shown (without its brand names)
-                                r[k] = json.loads(stored.get(k) or "[]")
-                        db.save_recipe(r, rid)
-                        if versions != images:
-                            db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(versions), rid)
-                        if "ingredients" in d:   # written by hand: headings are never fetched for it (again)
-                            db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", rid)
-                        saved = db.recipe(rid)
-                        if saved["ingredients"] != shown:  # lines or headings of their own: an undo would take those away
-                            db.run("UPDATE recipes SET ingredients_before=NULL WHERE id=?", rid)
-                            saved["headings_undo"] = False
-                except BaseException:            # not saved, whatever it was: the pictures as before, too
-                    if old_files:
-                        with runtime.keep_going():
-                            recipe_import.store_together(old_files)
-                    raise
+                # as one: an undo in between would take the headings just written away; not saved, whatever it was: the
+                # pictures as before, too
+                with recipe_import.stored_with(files, here) if files else contextlib.nullcontext(), db.transaction():
+                    stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
+                    for k in ("ingredients", "steps"):
+                        if k not in d:       # not edited: as stored, not as shown (without its brand names)
+                            r[k] = json.loads(stored.get(k) or "[]")
+                    db.save_recipe(r, rid)
+                    if versions != images:
+                        db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(versions), rid)
+                    if "ingredients" in d:   # written by hand: headings are never fetched for it (again)
+                        db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", rid)
+                    saved = db.recipe(rid)
+                    if saved["ingredients"] != shown:  # lines or headings of their own: an undo would take those away
+                        db.run("UPDATE recipes SET ingredients_before=NULL WHERE id=?", rid)
+                        saved["headings_undo"] = False
             try:
                 return _recipe_shown(saved, safe)
             except sqlite3.Error:            # saved already: the plain recipe, not an error that invites a second save
@@ -2133,14 +2214,13 @@ def route(c, method, p, q, d, own=None):
         return {"imports": items, "running": [j["id"] for j in items if j["status"] not in ("done", "error")]}
     m = re.match(r"^/import/(\d+)$", p)
     if m:
-        j = db.one("SELECT * FROM imports WHERE id=?", int(m.group(1)))
+        j = db.one("SELECT id, url, who, status, recipe_id, error, ts, auto FROM imports WHERE id=?", int(m.group(1)))
         if j and not (c.safe_who and j["who"] == c.safe_who) and not plan.is_admin(c.safe_who or ""):
             j = None                                # someone else's import (job numbers count up): as if there were none
         if j:
-            t = j.pop("text", None) or ""
-            # a pasted text nothing could read: the form for own recipes starts with it
-            if j["status"] == "error" and t and not t.startswith(MARKER) and not recipe_text.is_data(t):
-                j["draft"] = recipe_text.draft(t)
+            draft = _import_draft(j["id"]) if j["status"] == "error" else None
+            if draft:
+                j["draft"] = draft
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
         if j and j["recipe_id"]:
             j["recipe"] = db.recipe(j["recipe_id"])
