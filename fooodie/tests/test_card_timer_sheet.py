@@ -126,6 +126,7 @@ see("start"); const title = a.chip.title;
 tap(a); see("one tap");
 later(100); tap(a); later(300); tap(a); see("double tap, key held");
 later(5000); see("left alone");
+tap(a); now += 6000; paint(); see("the browser calls back late"); tap(a); see("too late: asks again"); later(5000);
 tap(a); later(1000); tap(b); see("another one");
 later(1000); tap(a); see("back to the first");
 later(1000); tap(a); see("second tap");
@@ -139,6 +140,8 @@ console.log(JSON.stringify({ seen, title, ringing, ended }));
             ["one tap", "⏱ 2 · Stop?", red, "⏱ Tee · 9:05", 0],
             ["double tap, key held", "⏱ 2 · Stop?", red, "⏱ Tee · 9:05", 0],
             ["left alone", "⏱ 2 · 9:05", plain, "⏱ Tee · 9:05", 0],
+            ["the browser calls back late", "⏱ 2 · 9:05", plain, "⏱ Tee · 9:05", 0],
+            ["too late: asks again", "⏱ 2 · Stop?", red, "⏱ Tee · 9:05", 0],
             ["another one", "⏱ 2 · 9:05", plain, "⏱ Tee · Stop?", 0],
             ["back to the first", "⏱ 2 · Stop?", red, "⏱ Tee · 9:05", 0],
             ["second tap", "⏱ 2 · 9:05", plain, "⏱ Tee · 9:05", 1],
@@ -146,9 +149,7 @@ console.log(JSON.stringify({ seen, title, ringing, ended }));
             ["one tap while it rings", "⏰ 2 · 9:05", "button c-chip alarm", "⏱ Tee · 9:05", 2]])
         self.assertEqual((r["title"], r["ringing"]), ("Timer for step 2 – tap twice to stop", "Timer for step 2 – tap to stop"))
 
-    def test_the_whole_cooking_mode(self):
-        """Its bar asks, too; a clock that jumped ahead lets no running timer ring on; a note not saved yet stays when paging."""
-        r = go(self.CLOCK + r"""
+    COOKING = r"""
 Object.assign(El.prototype, { getClientRects: () => [1], style: { setProperty() {} } });
 globalThis.document = { documentElement: { style: {} }, body: { style: {} }, addEventListener() {}, removeEventListener() {} };
 globalThis.addEventListener = globalThis.removeEventListener = () => {};
@@ -166,6 +167,11 @@ const c = timers({ _rcache: {}, _awakeOn() {}, _awakeOff() {}, _cookOpened: () =
 c.shadowRoot.querySelector = (s) => top.querySelector(s);
 const settle = () => new Promise((ok) => setImmediate(ok)); const beats = [];
 globalThis.setInterval = (f) => beats.push(f); const beat = async () => { for (const f of [...beats]) f(); await settle(); };
+"""
+
+    def test_the_whole_cooking_mode(self):
+        """Its bar asks, too; a clock that jumped ahead lets no running timer ring on; a note not saved yet stays when paging."""
+        r = go(self.CLOCK + self.COOKING + r"""
 await c._cooking_mode({ id: 7 }, "", null); await settle();
 const chip = () => top.querySelector(".c-chip"), out = { start: chip().textContent };
 now += 3600e3; beats.at(-1)(); out.jumped = chip().textContent;     // only this device's clock
@@ -191,6 +197,27 @@ console.log(JSON.stringify(out));
         self.assertEqual(r["held"], 1)                                  # only the repeats of a key held down
         self.assertEqual(r["stopped"], [[[3, True], [3, False]], 1])    # the whole of it, and the list is asked for at once
         self.assertEqual(r["rung"], [3, False])
+
+    def test_a_timer_that_is_due_ends_alone_and_a_series_with_what_still_rings(self):
+        r = go(self.CLOCK + self.COOKING + r"""
+await c._cooking_mode({ id: 7 }, "", null); await settle();
+const chips = () => top.querySelectorAll(".c-chip"), stopped = [], out = {};
+let ends = []; c._timerStop = async (id, _key, series) => { stopped.push([id, series]); return ends; };
+now += 599e3; chips()[0].act(); now += 1500; chips()[0].act(); await settle();       // due between the taps, not seen by the clock yet
+out.due = stopped.at(-1);
+const both = [{ id: 5, recipe_id: null, step: null, label: "Tee", rest: 0, seconds: 60 },
+  { id: 6, recipe_id: null, step: null, label: "Tee", rest: 50, seconds: 60 },
+  { id: 8, recipe_id: null, step: null, label: "Ei", rest: 0, seconds: 60 }];
+c._api = async () => ({ timers: both }); for (const f of [...beats]) f(); await settle(); for (const f of [...beats]) f();
+out.before = chips().map((x) => x.textContent);
+c._api = () => new Promise(() => {}); ends = [5, 6];                                 // the next list never comes
+const running = chips().find((x) => x.textContent.startsWith("⏱")); running.act(); now += 1000; running.act(); await settle();
+out.after = chips().map((x) => x.textContent); out.series = stopped.at(-1);
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r["due"], [3, False])                          # only this ringing: its next times stay
+        self.assertEqual(r["before"], ["⏰ Tee · 0:00", "⏱ Tee · 0:50", "⏰ Ei · 0:00"])
+        self.assertEqual((r["series"], r["after"]), ([6, True], ["⏰ Ei · 0:00"]))
 
     def test_a_key_held_down_in_the_sheet_starts_none(self):
         r = go("""
