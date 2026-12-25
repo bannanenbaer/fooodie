@@ -175,6 +175,13 @@ def too_much_text(most=recipe_text.TEXT_LIMIT):
     return RuntimeError(_("This is too much text for one recipe (more than %d characters) – please give only the recipe itself.") % most)
 
 
+def _for_one_recipe(text):
+    """The text of a PDF, refused when it is more than one recipe has (the blanks that keep its columns apart do not count)."""
+    if len(re.sub(r"[ \t]{2,}", " ", text)) > recipe_text.TEXT_LIMIT:
+        raise too_much_text()
+    return text
+
+
 def pdf_text(path):
     """-> (text, page_images[]) – page images only for scanned PDFs (for the image model and the recipe picture)."""
     if not ocr_available():
@@ -184,14 +191,14 @@ def pdf_text(path):
     except OutputTooLarge:
         raise too_much_text() from None
     if len(text.strip()) >= 120:
-        return text, []
+        return _for_one_recipe(text), []
     import shutil
     folder = tempfile.mkdtemp(prefix="pdf_")
     done = False
     try:          # fixed pixel size instead of dpi: a huge page is not rendered huge
         _run(["pdftoppm", "-scale-to", "2400", "-l", str(MAX_PAGES), "-png", path, os.path.join(folder, "s")])
         pages = sorted(glob.glob(os.path.join(folder, "s*.png")))
-        text = "\n\n".join(ocr_image(s) for s in pages)
+        text = _for_one_recipe("\n\n".join(ocr_image(s) for s in pages))
         done = True
     finally:
         if not done:
