@@ -2,6 +2,28 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.6 – el modo cocina sigue abierto cuando se corta el wifi
+
+### Modo cocina
+- **Corregido: el modo cocina se cerraba cuando la conexión se perdía un momento.** Ahora la receta y el paso siguen en pantalla, puedes seguir pasando pasos y los temporizadores en marcha continúan.
+- **Tras recargar la página** sigue con la misma receta, el mismo paso y los mismos temporizadores, en el mismo navegador y hasta 90 minutos después del último toque. Solo se pierde una nota aún sin guardar.
+- **Un temporizador en marcha solo termina con un segundo toque.** Si está sonando basta con uno; un temporizador que se repite conserva sus próximas horas.
+- **Las notas escritas y aún sin guardar** se conservan al pasar de paso.
+- **Para tabletas de pared:** el evento del navegador `fooodie-cooking` avisa a un script cuando el modo cocina se abre y se cierra (véase la documentación).
+
+### Alergias
+- **Se reconocen más platos y alimentos,** y el plan muestra «no apto para todos» en la parte superior del día, también en entrantes, guarniciones y postres.
+- **⚠ Aun así, Fooodie puede pasar por alto un alérgeno: lee siempre tú mismo el envase. No asumimos ninguna responsabilidad.**
+
+### Compra
+- **Ordenar la lista ya no cambia ninguna cantidad.** El singular y el plural se suman, y una entrada con dos unidades conserva ambas.
+
+### Recetas, imágenes y plan
+- **Las imágenes de los pasos siguen a su paso** cuando añades, quitas o mueves pasos. Si no se puede acceder a la carpeta de red, Fooodie lo dice y no cambia nada.
+- **Mensajes más claros** cuando a una página de recetas le faltan ingredientes o pasos, o cuando una imagen no se puede guardar.
+- **Lo que quedó en pantalla de la última visita** se compara con el plan actual antes de cambiar nada.
+- **La vista de TV** también carga sin ronda de planificación, y el calendario muestra siete días de forma uniforme.
+
 ## 0.9.3.5 – la aplicación vuelve a arrancar tras la actualización
 
 - **Corregido: tras actualizar a 0.9.3.4 la aplicación no arrancaba** con más de unas pocas docenas de recetas y se reiniciaba una y otra vez. La protección de la aplicación (AppArmor) negaba a la base de datos un archivo temporal que necesita para reconstruir las recetas.

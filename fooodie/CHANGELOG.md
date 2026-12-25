@@ -2,6 +2,28 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.3.6 – cooking mode stays open when the Wi-Fi drops
+
+### Cooking mode
+- **Fixed: cooking mode closed itself when the connection was lost for a moment.** Recipe and step now stay on the screen, you can go on paging, and running timers count on.
+- **After the page is reloaded** it goes on with the same recipe, step and timers – in the same browser, for up to 90 minutes after the last touch. Only a note not saved yet is lost.
+- **A running timer ends only with a second tap.** One tap is enough while it rings; a repeating timer keeps its next times then.
+- **Notes you have typed but not saved** stay when you page on.
+- **For wall tablets:** the browser event `fooodie-cooking` tells a script when cooking mode opens and closes (see the documentation).
+
+### Allergies
+- **More dishes and foods are recognised,** and the plan shows “not suitable for everyone” at the top of the day, also for starters, sides and desserts.
+- **⚠ Fooodie can still miss an allergen: always read the packaging yourself. We accept no responsibility.**
+
+### Shopping
+- **Sorting the list never changes an amount any more.** Singular and plural are added up, and an entry in two units keeps both.
+
+### Recipes, pictures and plan
+- **Step pictures follow their step** when you add, remove or move steps. If the network share cannot be reached, Fooodie says so and changes nothing.
+- **Clearer messages** when a recipe page lacks ingredients or steps, or a picture cannot be stored.
+- **What the last visit left on the screen** is compared with the fresh plan before anything is changed.
+- **TV view** also loads without a planning round, and the calendar shows seven days evenly.
+
 ## 0.9.3.5 – the app starts again after the update
 
 - **Fixed: after the update to 0.9.3.4 the app did not start** with more than a few dozen recipes and restarted again and again. The app's protection (AppArmor) refused the database a temporary file it needs for rebuilding the recipes.
