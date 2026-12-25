@@ -2,6 +2,28 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.6 – der Kochmodus bleibt offen, wenn das WLAN abbricht
+
+### Kochmodus
+- **Behoben: Der Kochmodus schloss sich, wenn die Verbindung kurz weg war.** Rezept und Schritt bleiben jetzt auf dem Bildschirm, du kannst weiterblättern, und laufende Timer zählen weiter.
+- **Nach dem Neuladen der Seite** geht es mit demselben Rezept, Schritt und Timer-Stand weiter – im selben Browser, bis zu 90 Minuten nach der letzten Berührung. Nur eine noch nicht gespeicherte Notiz geht verloren.
+- **Ein laufender Timer endet erst mit einem zweiten Tipp.** Klingelt er, genügt ein Tipp; ein wiederholender Timer behält dabei seine nächsten Zeiten.
+- **Getippte, noch nicht gespeicherte Notizen** bleiben beim Weiterblättern stehen.
+- **Für Wand-Tablets:** Das Browser-Ereignis `fooodie-cooking` sagt einem Skript, wann der Kochmodus auf- und zugeht (siehe Dokumentation).
+
+### Allergien
+- **Mehr Gerichte und Lebensmittel werden erkannt,** und der Plan zeigt „passt nicht für alle“ oben am Tag, auch bei Vorspeisen, Beilagen und Desserts.
+- **⚠ Fooodie kann trotzdem ein Allergen übersehen: Lies immer selbst die Packung. Wir übernehmen keine Verantwortung.**
+
+### Einkauf
+- **Das Sortieren der Liste ändert keine Menge mehr.** Einzahl und Mehrzahl werden zusammengezählt, und ein Eintrag mit zwei Einheiten behält beide.
+
+### Rezepte, Bilder und Plan
+- **Schrittbilder bleiben bei ihrem Schritt,** wenn du Schritte hinzufügst, entfernst oder verschiebst. Ist die Netzwerkfreigabe nicht erreichbar, sagt Fooodie das und ändert nichts.
+- **Klarere Meldungen,** wenn auf einer Rezeptseite Zutaten oder Schritte fehlen oder ein Bild nicht gespeichert werden kann.
+- **Was vom letzten Besuch noch auf dem Bildschirm steht,** wird mit dem frischen Plan verglichen, bevor etwas geändert wird.
+- **Die TV-Ansicht** lädt auch ohne Planungsrunde, und der Kalender zeigt sieben Tage gleichmäßig.
+
 ## 0.9.3.5 – die App startet nach dem Update wieder
 
 - **Behoben: Nach dem Update auf 0.9.3.4 startete die App nicht**, schon ab einigen Dutzend Rezepten, und versuchte es immer wieder. Der Schutz der App (AppArmor) verweigerte der Datenbank eine Hilfsdatei, die sie für den Umbau der Rezepte braucht.
