@@ -3611,7 +3611,7 @@ class AppleFooodieCard extends HTMLElement {
     const page = fooodieCook(), c = page.card;
     if (c && c._cookCleanup || [...page.loading].some((s) => s._cookStarting && s.isConnected)) return;     // cooking on this page
     const x = this._cookFound();
-    if (!page.said && !page.end) this._cookEnded();       // closed before the page was loaded anew, not heard yet?
+    if (!page.end) this._cookEnded();                     // closed or over before, not heard yet?
     if (!x) {
       const none = () => { if (!page.said && !page.card) this._cookTell(false, null); };
       if (this._cookOther) setTimeout(none, 3000); else none();       // the card it belongs to may follow

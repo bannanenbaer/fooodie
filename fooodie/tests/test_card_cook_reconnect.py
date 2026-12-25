@@ -506,11 +506,16 @@ await start(); posts.length = 0;
 globalThis.parent = { document: {}, location: { pathname: "/home" }, dispatchEvent() {} }; fire("pagehide", { persisted: false });
 out.left = [posts.splice(0), Object.keys(store).filter((k) => k.includes("cooking:")).length]; globalThis.parent = globalThis;
 await settle(); await start(); posts.length = 0; const d = await reload({ after: 91 * 60e3 }); out.late = [see(d), posts.splice(0)];
+await start(); posts.length = 0; fire("pagehide", { persisted: false }); on = {}; globalThis.location = { pathname: "/home/hall" };
+await reload();                                                       // the tablet comes up on another page
+now += 91 * 60e3; globalThis.location = { pathname: "/home/kitchen" }; const k = make("k"); dash.append(k); await settle();
+out.back = [see(k), posts.splice(0)]; await pass(1e3);
 let answer; const slow = make("slow", { _api: (p, b) => (b && b.action === "close" ? new Promise((ok) => { answer = ok; }) : api(p, b)) });
 dash.append(slow); await settle(); await slow._cooking_mode({ id: 7 }, "", null); await settle(); await tap(slow, "✕"); await pass(100);
 await slow._cooking_mode({ id: 7 }, "", null); await settle(); posts.length = 0; answer({}); await settle(); out.again = posts.splice(0);
 """)
-        self.assertEqual(r, {"left": [[["close", 0, "there"]], 0], "late": [None, [["close", 0, "there"]]], "again": [["open", 0, "there"]]})
+        self.assertEqual(r, {"left": [[["close", 0, "there"]], 0], "late": [None, [["close", 0, "there"]]],
+                             "back": [None, [["close", 0, "there"]]], "again": [["open", 0, "there"]]})
 
     def test_a_window_opened_while_it_opens_again_is_underneath(self):
         r = go(r"""
