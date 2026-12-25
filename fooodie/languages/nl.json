@@ -459,6 +459,7 @@
 "This is too much text for one recipe (more than %d characters) – please give only the recipe itself.": "Dit is te veel tekst voor één recept (meer dan %d tekens) – geef alleen het recept zelf.",
 "This picture cannot be read (too large or in an unusual format) – please save it again as a normal JPEG and try once more.": "Deze afbeelding kan niet worden gelezen (te groot of een ongebruikelijk formaat) – sla haar opnieuw op als gewone JPEG en probeer het nog eens.",
 "The AI only read the beginning of the long text – part of the recipe may be missing.": "De AI heeft alleen het begin van de lange tekst gelezen – een deel van het recept kan ontbreken.",
+"Not all pages of the PDF could be read – part of the recipe may be missing.": "Niet alle pagina's van de pdf konden worden gelezen – een deel van het recept kan ontbreken.",
 "Not all pictures could be read – part of the recipe may be missing.": "Niet alle afbeeldingen konden worden gelezen – een deel van het recept kan ontbreken.",
 "The AI has read enough recipes for today (%d) – please try again tomorrow.": "De AI heeft voor vandaag genoeg recepten gelezen (%d) – probeer het morgen opnieuw.",
 "Image too large (max. 20 MB).": "Afbeelding te groot (max. 20 MB).",

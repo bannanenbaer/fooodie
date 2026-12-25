@@ -1759,7 +1759,14 @@ def image_add(rid, data):
     return True
 
 
+PHOTO_TEXT_MIN = 20               # characters: less is no part of a recipe that was read from a photo
 AI_TEXT_MIN = 150                 # characters: a shorter text is no recipe, no AI is asked
+
+
+def _read_plain(text, own):
+    """recipe_text.read() – not of a text or file longer than that looks at: what follows would be missing without a word. An AI
+    reads it (and the hint says how far), or it becomes a draft, which keeps all of it."""
+    return None if own and len(text) > recipe_text.TEXT_MAX else recipe_text.read(text)
 
 
 def _off_source(r, text, title, own=False):
@@ -1775,7 +1782,7 @@ def _off_source(r, text, title, own=False):
         if own and len(_for_ai(text)) > AI_READS:
             hint = _ai_cut() + " " + hint
     except RuntimeError as e:
-        k = recipe_text.read(text)      # no AI could: the text itself, if it is laid out clearly
+        k = _read_plain(text, own)      # no AI could: the text itself, if it is laid out clearly
         if not k and not isinstance(e, ai.Unusable):
             raise                       # none answered, or there is no recipe: that says it already
         if not k:                       # what each AI did wrong is in the log
@@ -1860,7 +1867,7 @@ def off_pasted(text, url=None):
         url = (r or {}).get("url") or (m.group(1) if m else None)
     image_url = (r or {}).get("image_url")
     until = time.monotonic() + IMPORT_TIME          # all its pictures together, not 21 × 6 hops × 60 s (F12)
-    own = None if r else recipe_text.read(text)          # clear headings and lists: no AI needed
+    own = None if r else _read_plain(text, True)         # clear headings and lists: no AI needed
     if own and (own["title"] or len(text) < 150):        # an AI is asked only for a name that is missing
         r = own
         r["title"] = r["title"] or _('Recipe without a name')
@@ -1960,11 +1967,15 @@ def _off_files(paths, url, away):
     images: list[str] = []
     photo: str | None = None
     pdf_photo: str | None = None
+    empty = False                    # a photo without a text
+    missing: list[str] = []          # what to say about what was not read
     for i, p in enumerate(paths):
         step = _('page %d of %d') % (i + 1, len(paths)) if len(paths) > 1 else _('running')
         report(5 + int(40 * i / max(1, len(paths))), _('Text recognition %s …') % step)
         if read.is_pdf(p):
             t, pages = read.pdf_text(p)
+            if not getattr(t, "whole", True):
+                missing = [_('Not all pages of the PDF could be read – part of the recipe may be missing.')]
             away.extend({os.path.dirname(x) for x in pages})
             texts.append(t)
             images += pages
@@ -1976,6 +1987,7 @@ def _off_files(paths, url, away):
             if read.ocr_available():          # without Tesseract (integration) the image model reads the photo
                 try:
                     texts.append(read.ocr_image(p))
+                    empty = empty or len(texts[-1].strip()) < PHOTO_TEXT_MIN
                 except (ValueError, OSError) as e:
                     if getattr(e, "errno", None) is not None:       # the system's own error (storage full), not the picture's
                         raise
@@ -1983,13 +1995,15 @@ def _off_files(paths, url, away):
             images.append(p)
             photo = photo or p
     text = "\n\n".join(texts)
+    # a photo with hardly a word on it, or one nobody read (integration): the text is that of the others
+    unread = [_('Not all pictures could be read – part of the recipe may be missing.')] \
+        if photo and (not read.ocr_available() or empty) else []
     try:
         r, said = _off_source(None, text, None, own=True)
         hint = _('Read by text recognition – please check briefly.')
         if _ai_cut() in said:
             hint = _ai_cut() + " " + hint
-        if photo and not read.ocr_available():         # the text is that of a PDF alone
-            hint = _('Not all pictures could be read – part of the recipe may be missing.') + " " + hint
+        hint = " ".join([*missing, *unread, hint])
     except AiEnough:
         raise
     except RuntimeError as e:
@@ -2000,6 +2014,7 @@ def _off_files(paths, url, away):
         hint = (_('Text recognition was not enough – the image model (%s) read the photo. Please check carefully, reading errors are possible.') % source)
         if left_out:
             hint = _('Not all pictures could be read – part of the recipe may be missing.') + " " + hint
+        hint = " ".join([*missing, hint])
     r["ingredients"] = [ocr_correction(z) for z in r["ingredients"]]
     r["source"] = url
     r["hint"] = hint

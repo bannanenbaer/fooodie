@@ -182,16 +182,28 @@ def _for_one_recipe(text):
     return text
 
 
+class PdfText(str):
+    """The text of a PDF; whole: False when it has more pages than were read (MAX_PAGES), or one could not be read."""
+    whole = True
+
+    @classmethod
+    def of(cls, text, whole):
+        t = cls(text)
+        t.whole = whole
+        return t
+
+
 def pdf_text(path):
-    """-> (text, page_images[]) – page images only for scanned PDFs (for the image model and the recipe picture)."""
+    """-> (PdfText, page_images[]) – page images only for scanned PDFs (for the image model and the recipe picture)."""
     if not ocr_available():
         return _pdf_text_pure(path)
-    try:
-        text = _run(["pdftotext", "-layout", "-l", str(MAX_PAGES), path, "-"]).decode("utf-8", "replace")
+    try:          # one page more than is read: is there one? pdftotext ends each page with a form feed
+        printed = _run(["pdftotext", "-layout", "-l", str(MAX_PAGES + 1), path, "-"]).decode("utf-8", "replace").split("\f")
     except OutputTooLarge:
         raise too_much_text() from None
+    text, whole = "\f".join(printed[:MAX_PAGES]), len(printed) <= MAX_PAGES + 1
     if len(text.strip()) >= 120:
-        return _for_one_recipe(text), []
+        return PdfText.of(_for_one_recipe(text), whole), []
     import shutil
     folder = tempfile.mkdtemp(prefix="pdf_")
     done = False
@@ -203,7 +215,7 @@ def pdf_text(path):
     finally:
         if not done:
             shutil.rmtree(folder, ignore_errors=True)
-    return text, pages        # the caller deletes the folder (_from_files)
+    return PdfText.of(text, whole), pages        # the caller deletes the folder (_from_files)
 
 
 def pdf_image(path):
@@ -311,7 +323,7 @@ def _pypdf_limited(fn):
 
 
 def _page_text(page):
-    """A page's text; "" for a page past _PYPDF_LIMITS – the other pages are still read (an expected limit: no traceback).
+    """A page's text; None for a page past _PYPDF_LIMITS – the other pages are still read (an expected limit: no traceback).
     A font may make 256 letters of each character code, which no limit of pypdf counts: the codes are counted before they
     are turned into text, and a page with more than PAGE_CODES of them is refused (too_much_text)."""
     shown = 0
@@ -331,7 +343,7 @@ def _page_text(page):
     try:
         text = page.extract_text(visitor_operand_before=count) or ""
     except skip:
-        return ""
+        return None
     if shown > PAGE_CODES or len(text) > recipe_text.TEXT_LIMIT:      # (pypdf goes on after an error inside a form)
         raise too_much_text()
     return text
@@ -345,9 +357,11 @@ def _pdf_text_pure(path):
     from PIL import Image
     from pypdf import PdfReader
     reader = PdfReader(path)
-    text = "\n\n".join(_page_text(p) for p in reader.pages[:MAX_PAGES])
+    pages = reader.pages
+    texts = [_page_text(p) for p in pages[:MAX_PAGES]]
+    text, whole = "\n\n".join(t or "" for t in texts), len(pages) <= MAX_PAGES and None not in texts
     if len(text.strip()) >= 120:
-        return _for_one_recipe(text), []
+        return PdfText.of(_for_one_recipe(text), whole), []
     folder = tempfile.mkdtemp(prefix="pdf_")
     images = None
     try:
@@ -355,7 +369,7 @@ def _pdf_text_pure(path):
     finally:
         if not images:                     # failed, or a scan without a picture: nobody else would delete it
             shutil.rmtree(folder, ignore_errors=True)
-    return "", images
+    return PdfText.of("", whole), images
 
 
 def _xobject(page, name):

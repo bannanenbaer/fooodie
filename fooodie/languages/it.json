@@ -459,6 +459,7 @@
 "This is too much text for one recipe (more than %d characters) – please give only the recipe itself.": "È troppo testo per una ricetta (più di %d caratteri) – indica solo la ricetta.",
 "This picture cannot be read (too large or in an unusual format) – please save it again as a normal JPEG and try once more.": "Impossibile leggere questa immagine (troppo grande o in un formato insolito) – salvala di nuovo come normale JPEG e riprova.",
 "The AI only read the beginning of the long text – part of the recipe may be missing.": "L'IA ha letto solo l'inizio del testo lungo – potrebbe mancare una parte della ricetta.",
+"Not all pages of the PDF could be read – part of the recipe may be missing.": "Non è stato possibile leggere tutte le pagine del PDF – potrebbe mancare una parte della ricetta.",
 "Not all pictures could be read – part of the recipe may be missing.": "Non è stato possibile leggere tutte le immagini – potrebbe mancare una parte della ricetta.",
 "The AI has read enough recipes for today (%d) – please try again tomorrow.": "L'IA ha letto abbastanza ricette per oggi (%d) – riprova domani.",
 "Image too large (max. 20 MB).": "Immagine troppo grande (max. 20 MB).",
