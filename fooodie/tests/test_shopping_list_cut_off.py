@@ -779,11 +779,12 @@ class Einkaufsliste(Writing):
                 mock.patch.object(ha, "call_service", self.call):
             ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: counted.extend(pending) or {"items": pending}, fill=True)
         self.assertEqual((self.names(), counted), (["1 Brot", "4 Tee", "3 Reis"], ["1 Brot", "4 Tee"]))
-        db.reconnect(":memory:")
-        self.there = [{"name": "Zwiebeln", "quantity": "10"}]
-        ha._store_added(ha.EINKAUFSLISTE, ["Zwiebeln"], ["3 Zwiebel", "6 Zwiebel"], ["3 Zwiebel"])
-        self.write()
-        self.assertEqual(self.names(), ["10 Zwiebeln", "3 Zwiebel"])
+        for name in ("Zwiebeln", "zwiebeln"):                  # (also written another way since, CodeRabbit)
+            db.reconnect(":memory:")
+            self.there = [{"name": name, "quantity": "10"}]
+            ha._store_added(ha.EINKAUFSLISTE, ["Zwiebeln"], ["3 Zwiebel", "6 Zwiebel"], ["3 Zwiebel"])
+            self.write()
+            self.assertEqual(self.names(), ["10 " + name, "3 Zwiebel"])
 
     def test_cut_off_once_the_new_amount_is_there(self):
         """Ticked off since, nothing comes back; cut off while the list is put back, the old amount does."""
@@ -999,6 +1000,21 @@ class Einkaufsliste(Writing):
             self.assertEqual(self.names(), ["1 Brot", "3 Reis"], checked)
             self.fill(meal=("Reis", "Reis"))             # still known to be of the fill that was cut off
             self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
+
+    def test_not_put_back_beside_itself_in_another_spelling(self):
+        """Neither ticked off nor replaced, and someone writes it small meanwhile: it is there, once (CodeRabbit)."""
+        self.cut()
+
+        def call(domain, name, data=None, answer=False):
+            if name == "check_item":
+                self.there[-1]["name"] = "reis"
+            elif name == "add_item" and data["name"] == "6 Reis":
+                raise ValueError
+            else:
+                return self.call(domain, name, data, answer)
+        with self.assertRaises(ValueError):
+            self.write("6 Reis", call=call)
+        self.assertEqual(self.names(), ["1 Brot", "3 reis"])
 
     def write(self, *new, call=None, fill=True):
         with mock.patch.object(ha, "call_service", call or self.call):

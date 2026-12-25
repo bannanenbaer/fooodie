@@ -155,7 +155,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
         # taken off for a larger amount that never got there: on it again first, however long ago, then it is one like the
         # others (CodeRabbit). An entry that was there before the write is not that amount.
         lost = [t for t in before.get("back", []) if not any(_within(t, external_label(x)) for x in pending
-                                                             if str(x.get("name") or "") not in before["names"])]
+                                                             if _key(x.get("name")) not in map(_key, before["names"]))]
         for text in lost:
             call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
         if lost:
@@ -210,7 +210,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
             stays = carried if _check_off_new([{"name": x} for x in names], added) else carried + added
             for item in replaced:                # its new amount did not get there: as it was
                 with contextlib.suppress(Exception):
-                    if not any(x.get("name") == item["name"] for x in external_items()):
+                    if not any(_key(x.get("name")) == _key(item["name"]) for x in external_items()):
                         call_service(EINKAUFSLISTE, "add_item", {"name": external_label(item), "added_by": "Fooodie"})
                     back.remove(external_label(item))
             noted_back(stays, back)
