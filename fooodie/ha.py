@@ -492,7 +492,7 @@ def _own_words(was, now):
     if was is None or was == now or _words(was) != _words(now):
         return False
     import unicodedata
-    was, now = (unicodedata.normalize("NFKC", t) for t in (was, now))          # (Mealie: “1 ¹/₂ Liter Milch”)
+    was, now = (unicodedata.normalize("NFKC", _plain(t)) for t in (was, now))          # (Mealie: “1 ¹/₂ Liter Milch”)
     def words(t):
         return set(re.findall(r"[^\W\d_]+", _key(t)))
     if "%" in now and "%" not in was:                # “Milch 3,5 %”
@@ -610,12 +610,17 @@ def _key(text):
     return str(text or "").strip().casefold()
 
 
+def _plain(text):
+    """“3x Tee” (the Einkaufsliste integration) as “3 Tee” – “2x 400 g Tomaten” has a unit of its own and stays."""
+    return re.sub(r"^\s*(\d+)\s*[x×]\s+(?=[^\W\d])", r"\1 ", str(text or ""))
+
+
 def _parts(text):
     """The products of an entry with unit and amount; fractions in small digits (“1 ¹/₂”, “1½”) read too."""
     import unicodedata
 
     import ingredients
-    text = "".join(" " + x if "\u2044" in (x := unicodedata.normalize("NFKC", c)) else x for c in str(text or ""))
+    text = "".join(" " + x if "\u2044" in (x := unicodedata.normalize("NFKC", c)) else x for c in _plain(text))
     # as decimals: “1 ¹/₁₀ kg” (Mealie's 1,1 kg) is not read otherwise (review)
     text = re.sub(r"(?:(\d+)\s+)?(\d+)[/\u2044](\d+)", lambda m: "%.2f" % (int(m[1] or 0) + int(m[2]) / int(m[3])) if int(m[3])
                   else m[0], text)
@@ -658,9 +663,8 @@ def _same_amount(text, stored):
 
 def _unit(text):
     """The unit of an entry as the app reads it, "" without one, "?" when it has a word the app cannot place (a list may
-    write a unit out its own way: “500 grams flour”). “3x Eier” (the Einkaufsliste integration) is “3 Eier”
-    (“2x 400 g Tomaten” has a unit of its own)."""
-    text = re.sub(r"^\s*(\d+)\s*[x×]\s+(?=[^\W\d])", r"\1 ", str(text))
+    write a unit out its own way: “500 grams flour”)."""
+    text = _plain(text)
     unit = " ".join(str(x[1] or "") for x in _parts(text)).strip()
     more = len(re.findall(r"[^\W\d_]+", text)) > sum(len(re.findall(r"[^\W\d_]+", x[0] or "")) for x in _parts(text))
     return unit or ("?" if more else "")
