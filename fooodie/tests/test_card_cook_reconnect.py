@@ -1,0 +1,354 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""card.js: cooking mode outlives a lost connection (Home Assistant builds its page anew) and a reload of the page
+(Benno, 25.12.2026: the kitchen tablet left it at every short cut). Run in node with a small stand-in page."""
+import unittest
+
+from tests.test_card_startup import NODE, run
+from tests.test_card_timer_sheet import DOM
+
+PAGE = DOM + r"""
+let now = 1e12; Date.now = () => now;
+let jobs = [], no = 0;
+globalThis.setTimeout = (f, ms = 0, ...a) => { jobs.push({ no: ++no, at: now + ms, f: () => f(...a) }); return no; };
+globalThis.setInterval = (f, ms) => { const j = { no: ++no, every: ms, at: now + ms, f }; jobs.push(j); return j.no; };
+globalThis.clearTimeout = globalThis.clearInterval = (n) => { jobs = jobs.filter((j) => j.no !== n); };
+const settle = async () => { for (let n = 0; n < 4; n++) await new Promise((ok) => setImmediate(ok)); };
+const pass = async (ms) => {                                          // time goes by, in order
+  const end = now + ms;
+  for (;;) {
+    const j = jobs.filter((x) => x.at <= end).sort((a, b) => a.at - b.at || a.no - b.no)[0];
+    if (!j) break;
+    now = Math.max(now, j.at);
+    if (j.every) j.at = now + j.every; else jobs = jobs.filter((x) => x !== j);
+    j.f(); await settle();
+  }
+  now = end;
+};
+let on = {}; const said = [], awake = [], session = {};
+globalThis.CustomEvent = class { constructor(type, o) { this.type = type; this.detail = o.detail; } };
+globalThis.addEventListener = (n, f) => { (on[n] = on[n] || new Set()).add(f); };
+globalThis.removeEventListener = (n, f) => { if (on[n]) on[n].delete(f); };
+globalThis.dispatchEvent = (e) => { if (e.type === "fooodie-cooking") said.push([e.detail.active, e.detail.recipe_id]); };
+const fire = (n, e = {}) => [...(on[n] || [])].forEach((f) => f(e));
+globalThis.parent = globalThis; globalThis.location = { pathname: "/home/kitchen" };
+globalThis.sessionStorage = { getItem: (k) => (k in session ? session[k] : null), setItem: (k, v) => { session[k] = v; } };
+globalThis.getComputedStyle = () => ({ flexDirection: "column" });
+Object.assign(El.prototype, { getClientRects: () => [1], style: { setProperty() {} }, closest: () => null });
+// the page: boxes with cards in them (their callbacks as in the browser)
+class Box {
+  constructor(shown) { this.shown = shown; this.kids = []; }
+  leave(x) { const was = x.parentNode; if (!was) return;
+    was.kids = was.kids.filter((y) => y !== x); x.parentNode = null; if (was.shown && x.disconnectedCallback) x.disconnectedCallback(); }
+  append(x) { this.leave(x); x.parentNode = this; this.kids.push(x); if (this.shown && x.connectedCallback) x.connectedCallback(); }
+  replaceChild(x, old) { this.leave(x); this.leave(old); this.append(x); }
+  show(v) { this.shown = v; for (const x of [...this.kids]) if (x.connectedCallback) { if (v) x.connectedCallback(); else x.disconnectedCallback(); } }
+}
+Object.defineProperty(HTMLElement.prototype, "isConnected", { get() { return !!(this.parentNode && this.parentNode.shown); } });
+HTMLElement.prototype.remove = function () { this.parentNode.leave(this); };
+let body = new Box(true), dash = new Box(true);
+globalThis.document = { documentElement: { style: {} }, body, addEventListener() {}, removeEventListener() {}, createComment: () => ({}) };
+body.style = {};
+let ready = new Set(), offline = false, refuse = 0;
+const connection = { addEventListener: (n, f) => ready.add(f), removeEventListener: (n, f) => ready.delete(f) };
+const recipe = { id: 7, title: "Dal", ingredients: ["1 Zwiebel"], steps: ["Rühren.", "Kochen.", "Essen."] };
+let list = [{ id: 3, recipe_id: 7, step: 0, label: "Dal", rest: 600, seconds: 600 }], listAt = now; const posts = [];
+const api = async (p, b) => {
+  if (b && p.startsWith("assist")) posts.push([b.action, b.step, offline ? "lost" : "there"]);
+  if (offline) throw new Error("no network");
+  if (refuse && p.startsWith("recipe/")) throw Object.assign(new Error("no"), { status: refuse });
+  return p === "timers" ? { timers: list.map((t) => ({ ...t, rest: t.rest - (now - listAt) / 1000 })) } : p.startsWith("recipe/") ? recipe : {};
+};
+const loads = [];
+const make = (name, o = {}) => {                                      // as Home Assistant makes one: configured, with hass, put in its place
+  const tree = el("div", "tree"), level = el("div", "level"), names = new Set(); tree.append(level); top.append(tree);
+  const c = card({ name, _c: { size: "calendar" }, parentNode: null, _el: el, tree, _rcache: {},
+    shadowRoot: { get activeElement() { return root.activeElement; }, contains: (x) => tree.contains(x), querySelector: (s) => tree.querySelector(s),
+      querySelectorAll: (s) => tree.querySelectorAll(s), append: (x) => tree.append(x) },
+    _button: (text, act, cls) => Object.assign(el("button", cls, text), { act }), _timerSound: () => ({ unlock() {}, silence() {}, ring() {}, close() {} }),
+    _awakeOn() { this._awake = true; this._awakeFetch = () => {}; awake.push("on"); },          // as a script on the tablet hooks in
+    _awakeOff() { if (this._awake) { this._awake = false; awake.push("off"); } },
+    _message() {}, _load() { loads.push(name); }, _rememberLoad() {}, _swipeLater() {}, _factor: () => 1, _remembered: (n, d) => d, _to() {},
+    _portionsChoice: () => el("span"), _stepTips: () => [], _scaleText: (x) => x, _scale: (x) => x,
+    _zLi: (x) => el("li", "", x), _sheetInert() {},
+    _recipeSteps: (x) => ({ steps: x.steps, origin: x.steps.map((_, j) => j), mapping: [], components: [], tips: [] }),
+    _notes: () => el("div", "notes"), _api: api, ...o });
+  Object.defineProperty(c, "classList", { value: { add: (x) => names.add(x), remove: (x) => names.delete(x),
+    contains: (x) => names.has(x) } });
+  c.hass = { user: { name: o.who || "Kiosk" }, language: "en", connection };
+  return c;
+};
+const see = (c) => { const k = c.tree.querySelector(".cook"); if (!k) return null;
+  const chip = k.querySelector(".c-chip"); return [k.querySelector(".c-number").textContent, chip && chip.textContent]; };
+const tap = async (c, text) => {
+  c._cookTouched = now; c.tree.querySelector(".cook").all().find((b) => b.act && b.textContent.startsWith(text)).act(); await settle();
+};
+const reload = async (o) => {                                         // the page goes and comes: only the browser's storage stays
+  fire("pagehide", { persisted: false });
+  if (o && o.tab) delete session.fooodie_tab;
+  jobs = []; on = {}; ready = new Set(); top.replaceChildren(); body = document.body = new Box(true); body.style = {}; dash = new Box(true);
+  window.__fooodieCook = undefined; window.__fooodieTimerPages = undefined; said.push("reload");
+  if (o && o.after) now += o.after;
+  const c = make("after the reload", o && o.card); dash.append(c); await settle(); return c;
+};
+const start = async () => {
+  const c = make("first"); dash.append(c); await settle(); await c._cooking_mode({ id: 7 }, "2026-12-25", null); await settle(); return c;
+};
+const out = {};
+"""
+
+
+def go(script):
+    return run(PAGE + script + "\nconsole.log(JSON.stringify(out));")
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class LostConnection(unittest.TestCase):
+    def test_a_short_cut(self):
+        """Home Assistant puts a new card in place of the old one: cooking mode stays, to be used without a connection."""
+        r = go(r"""
+const c = await start(); await tap(c, "Next"); out.start = see(c);
+offline = true; await pass(10e3); offline = false;
+c.remove(); const next = make("second"); dash.append(next);                   // the dashboard is built anew after the reconnect
+await pass(10e3); out.after = see(c); out.second = see(next);
+out.held = [c.isConnected, c.parentNode === body, c.classList.contains("cook-held")];
+out.said = [...said]; out.awake = [...awake];
+offline = true; await tap(c, "Next"); await pass(60e3); out.offline = see(c); offline = false;
+for (const f of ready) f(); await settle();
+out.again = said.at(-1); out.step = posts.at(-1); loads.length = 0;
+await tap(c, "✕"); await pass(5e3);
+out.end = [see(c), c.isConnected, body.kids.length, said.at(-1), awake.at(-1), loads];
+""")
+        self.assertEqual(r["start"], ["Step 2 of 3", "⏱ 1 · 10:00"])
+        self.assertEqual((r["after"], r["second"]), (["Step 2 of 3", "⏱ 1 · 9:40"], None))
+        self.assertEqual(r["held"], [True, True, True])
+        self.assertEqual((r["said"], r["awake"]), ([[False, None], [True, 7]], ["on"]))          # never “ended”
+        self.assertEqual(r["offline"], ["Step 3 of 3", "⏱ 1 · 8:40"])
+        self.assertEqual((r["again"], r["step"]), ([True, 7], ["open", 2, "there"]))             # said once more, with the step
+        self.assertEqual(r["end"], [None, False, 0, [False, 7], "off", ["second"]])
+
+    def test_a_long_cut(self):
+        """The dashboard is gone for half an hour (an error instead of it) and comes back: the card returns to its place."""
+        r = go(r"""
+const c = await start(); await tap(c, "Next");
+offline = true; dash.show(false); await pass(30 * 60e3);
+out.during = [see(c), c.isConnected, dash.kids.length]; out.said = [...said]; out.awake = [...awake];
+offline = false; list = []; dash.show(true); await pass(6e3); out.back = see(c);
+await tap(c, "✕"); await pass(5e3);
+out.end = [see(c), dash.kids[0] === c, dash.kids.length, body.kids.length, c.classList.contains("cook-held"), said.at(-1)];
+""")
+        self.assertEqual(r["during"], [["Step 2 of 3", "⏰ 1 · 0:00"], True, 1])                  # the timer rang meanwhile
+        self.assertEqual((r["said"], r["awake"]), ([[False, None], [True, 7]], ["on"]))
+        self.assertEqual(r["back"], ["Step 2 of 3", None])                                      # answered elsewhere
+        self.assertEqual(r["end"], [None, True, 1, 0, False, [False, 7]])
+
+    def test_put_right_back_by_home_assistant(self):
+        r = go(r"""
+const c = await start(); const part = { scrollTop: 0 }; c._cookTops = new Map([[part, 120]]);
+c.remove(); await pass(1); out.held = c.parentNode === body;
+dash.append(c); await pass(5e3);
+out.there = [see(c)[0], c.parentNode === dash, c.classList.contains("cook-held"), part.scrollTop];
+fire("location-changed"); await pass(5e3); out.after = [see(c)[0], said.at(-1)];
+""")
+        self.assertEqual(r, {"held": True, "there": ["Step 1 of 3", True, False, 120], "after": ["Step 1 of 3", [True, 7]]})
+
+    def test_another_page_ends_it(self):
+        r = go(r"""
+const c = await start(); location.pathname = "/home/start"; c.remove(); await pass(1); out.soon = see(c)[0]; await pass(4e3);
+out.left = [see(c), said.at(-1), awake.at(-1), Object.keys(store).filter((k) => k.includes("cooking:")).length];
+location.pathname = "/home/kitchen"; const d = make("later"); dash.append(d); await settle(); await d._cooking_mode({ id: 7 }, "", null); await settle();
+d.remove(); await pass(10); fire("popstate"); await pass(10); out.same = see(d)[0];
+location.pathname = "/home/start"; fire("location-changed"); await pass(10);
+out.held = [see(d), said.at(-1), body.kids.length];
+""")
+        self.assertEqual(r, {"soon": "Step 1 of 3", "left": [None, [False, 7], "off", 0], "same": "Step 1 of 3", "held": [None, [False, 7], 0]})
+
+    def test_ended_without_a_connection(self):
+        """Said again once it is back (a script passes it on to Home Assistant), and Fooodie hears of it."""
+        r = go(r"""
+const c = await start(); offline = true; await tap(c, "✕"); out.end = [see(c), said.at(-1), posts.at(-1)];
+said.length = 0; offline = false; for (const f of ready) f(); out.again = [...said];
+await pass(31e3); out.server = posts.at(-1); const n = posts.length; await pass(120e3); out.once = posts.length === n;
+""")
+        self.assertEqual(r, {"end": [None, [False, 7], ["close", 0, "lost"]], "again": [[False, 7]], "server": ["close", 0, "there"], "once": True})
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Reload(unittest.TestCase):
+    def test_in_the_middle_of_a_recipe(self):
+        r = go(r"""
+const c = await start(); await tap(c, "Next"); await tap(c, "All ingredients"); await pass(20e3);
+const d = await reload({ after: 5e3 }); out.see = see(d); out.all = d.tree.all().some((x) => x.textContent === "Ingredients for this step");
+out.said = [...said]; out.awake = [...awake]; await tap(d, "✕"); await pass(5e3); out.end = said.at(-1);
+const e = await reload(); out.none = [see(e), said.at(-1)];
+""")
+        self.assertEqual((r["see"], r["all"]), (["Step 2 of 3", "⏱ 1 · 9:35"], True))
+        self.assertEqual((r["said"], r["awake"]), ([[False, None], [True, 7], "reload", [True, 7]], ["on", "on"]))
+        self.assertEqual((r["end"], r["none"]), ([False, 7], [None, [False, None]]))            # ended: not opened again, and said so
+
+    def test_while_fooodie_cannot_be_reached(self):
+        r = go(r"""
+const c = await start(); await tap(c, "Next"); offline = true;
+let d = await reload({ after: 5e3 }); await pass(1e3); out.down = see(d);
+offline = false; d = await reload({ card: { _api: (p) => (p.startsWith("recipe/") ? new Promise(() => {}) : api(p)) } });
+out.waits = see(d); await pass(4e3); out.silent = see(d)[0];
+""")
+        self.assertEqual(r, {"down": ["Step 2 of 3", "⏱ 1 · 9:54"], "waits": None, "silent": "Step 2 of 3"})
+
+    def test_only_where_it_was(self):
+        r = go(r"""
+await start(); let d = await reload({ card: { who: "Anna" } }); out.other_person = see(d);
+location.pathname = "/home/start"; d = await reload(); out.other_page = see(d);
+location.pathname = "/home/kitchen"; d = await reload({ card: { _c: { size: "week" } } }); out.other_card = see(d);
+d = await reload(); out.here = see(d)[0];
+const second = make("another"); dash.append(second); await settle(); out.one = see(second);
+// another tab: not while this one is there, but when it was closed
+const mine = Object.keys(store).find((k) => k.includes("cooking:")), open = store[mine];
+d = await reload({ tab: true }); out.closed = see(d)[0];
+out.keys = Object.keys(store).filter((k) => k.includes("cooking:")).length;
+await tap(d, "✕"); store[mine] = JSON.stringify({ ...JSON.parse(open), left: false, at: now }); d = await reload(); out.other_tab = see(d);
+""")
+        self.assertEqual(r, {"other_person": None, "other_page": None, "other_card": None, "here": "Step 1 of 3", "one": None,
+                             "closed": "Step 1 of 3", "keys": 1, "other_tab": None})
+
+    def test_not_after_90_minutes_nor_without_access(self):
+        r = go(r"""
+await start(); let d = await reload({ after: 91 * 60e3 }); out.late = [see(d), Object.keys(store).filter((k) => k.includes("cooking:")).length];
+await d._cooking_mode({ id: 7 }, "", null); await settle(); refuse = 403;
+d = await reload(); out.refused = [see(d), said.at(-1), window.__fooodieCook.card, Object.keys(store).filter((k) => k.includes("cooking:")).length];
+refuse = 0; await d._cooking_mode({ id: 7 }, "", null); await settle(); recipe.steps = ["Nur noch einer."]; await tap(d, "Next"); await tap(d, "Next");
+d = await reload(); out.shorter = see(d)[0];
+""")
+        self.assertEqual(r, {"late": [None, 0], "refused": [None, [False, 7], None, 0], "shorter": "Done!"})
+
+    def test_the_card_replaced_while_it_loads(self):
+        r = go(r"""
+const c = await start(); await tap(c, "Next");
+const d = await reload({ card: { _api: () => new Promise(() => {}) } }); d.remove(); await pass(5e3);
+const e = make("next"); dash.append(e); await settle(); out.see = [see(d), see(e)[0]]; out.said = [...said];
+""")
+        self.assertEqual(r["see"], [None, "Step 2 of 3"])
+        self.assertEqual(r["said"], [[False, None], [True, 7], "reload", [True, 7]])
+
+    def test_the_card_taken_out_while_it_loads(self):
+        r = go(r"""
+const c = make("c", { _api: (p, b) => (p.startsWith("recipe/") ? new Promise((ok) => setTimeout(ok, 1500, recipe)) : api(p, b)) });
+dash.append(c); await settle(); c._cooking_mode({ id: 7 }, "", null); c.remove(); await pass(10e3); out.see = [see(c)[0], c.parentNode === body];
+""")
+        self.assertEqual(r["see"], ["Step 1 of 3", True])
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Details(unittest.TestCase):
+    """What an independent review found or missed a test for."""
+
+    def test_two_cards_never_cook_at_once(self):
+        r = go(r"""
+const slow = (ms) => ({ _api: (p, b) => (p.startsWith("recipe/") ? new Promise((ok) => setTimeout(ok, ms, recipe)) : api(p, b)) });
+await start();
+const a = await reload({ card: slow(1500) }); a.remove(); const b = make("b", slow(1000)); dash.append(b); await pass(5e3);
+out.reload = [see(a), see(b)[0], body.kids.length]; await tap(b, "✕"); await pass(5e3);
+out.closed = [see(a), see(b), said.at(-1)[0], Object.keys(store).filter((k) => k.includes("cooking:")).length];
+const c = make("c", slow(1500)); dash.append(c); await settle(); c._cooking_mode({ id: 7 }, "", null); c.remove();   // a start replaced
+const d = make("d", slow(1000)); dash.append(d); await settle(); d._cooking_mode({ id: 7 }, "", null); await pass(5e3);
+out.start = [see(c), see(d)[0], body.kids.length];
+const e = make("e"); dash.append(e); await settle(); await e._cooking_mode({ id: 7 }, "", null); await settle(); out.next = [see(d), see(e)[0]];
+""")
+        self.assertEqual(r, {"reload": [None, "Step 1 of 3", 0], "closed": [None, None, False, 0], "start": [None, "Step 1 of 3", 0],
+                             "next": [None, "Step 1 of 3"]})
+
+    def test_the_end_is_passed_on_however_long_it_takes(self):
+        r = go(r"""
+let c = await start(); offline = true; await tap(c, "✕"); await pass(20 * 60e3); offline = false; posts.length = 0;
+for (const f of ready) f(); await settle(); out.long = [...posts]; posts.length = 0; await pass(5 * 60e3); out.once = posts.length;
+c = await start(); offline = true; await tap(c, "✕"); posts.length = 0; const d = await reload(); await pass(1e3); offline = false; await pass(60e3);
+out.reload = posts.filter((x) => x[2] === "there"); out.kept = Object.keys(store).filter((k) => k.includes("cookend")).length;
+c = d; await c._cooking_mode({ id: 7 }, "", null); await settle(); offline = true; await tap(c, "✕"); offline = false; posts.length = 0;
+await c._cooking_mode({ id: 7 }, "", null); await settle(); await pass(2 * 60e3); out.again = posts;      // cooked again: no end
+""")
+        self.assertEqual((r["once"], r["reload"], r["kept"], r["again"]), (0, [["close", 0, "there"]], 0, [["open", 0, "there"]]))
+        self.assertEqual(r["long"], [["close", 0, "there"]])
+
+    def test_no_window_opens_under_the_cooking_mode_of_another_card(self):
+        r = go(r"""
+const c = await start(); c.remove(); const d = make("d"); dash.append(d); await pass(5e3);
+const polls = [];
+d._plan = { voters: [d._who] }; d._c = { size: "week" }; delete d._swipeLater;
+Object.assign(d, { _api: async (p) => { if (p.startsWith("poll")) polls.push(p); return { cards: [] }; } });
+await d._swipeCheck(); out.meanwhile = [d._busy(), d._levelOpen(), polls.length]; await tap(c, "✕"); await pass(5e3); out.after = [d._busy(), polls.length];
+""")
+        self.assertEqual(r, {"meanwhile": [True, False, 0], "after": [False, 1]})
+
+    def test_a_card_of_another_size_does_not_say_closed(self):
+        r = go(r"""
+const c = await start(); said.length = 0; await reload({ card: { _c: { size: "week" } } }); out.first = said.slice(1);
+const d = make("calendar"); dash.append(d); await pass(5e3); out.then = said.slice(1); await tap(d, "✕");
+await start(); said.length = 0; await reload({ card: { _c: { size: "week" } } }); await pass(5e3); out.alone = said.slice(1);
+""")
+        self.assertEqual(r, {"first": [], "then": [[True, 7]], "alone": [[False, None]]})
+
+    def test_listeners_and_place(self):
+        r = go(r"""
+const c = await start(); out.on = ready.size; c.remove(); await pass(1); c.remove(); await pass(5e3);              // taken out of the page itself
+out.twice = [see(c)[0], c.parentNode === body, on["location-changed"].size];
+await tap(c, "✕"); await pass(10); out.end = [on["location-changed"].size, body.kids.length];
+fire("pagehide", { persisted: true }); out.kept = ready.size; fire("pagehide", { persisted: false }); out.off = ready.size;
+""")
+        self.assertEqual(r, {"on": 1, "twice": ["Step 1 of 3", True, 1], "end": [0, 0], "kept": 1, "off": 0})
+
+    def test_a_refusal_ends_it_for_good(self):
+        """No access any more: neither kept nor opened again, whenever the answer comes."""
+        r = go(r"""
+const kept = () => Object.keys(store).filter((k) => k.includes("cooking:")).length;
+let c = await start(); const mine = Object.keys(store).find((k) => k.includes("cooking:")), old = store[mine];
+now += 1000; fooodieRefusedNow(c._snapSource()); delete store[mine]; await tap(c, "Next"); await pass(60e3); out.not_kept = kept();
+store[mine] = old; let d = await reload(); out.old_one = [see(d), kept()];
+now += 1000; await d._cooking_mode({ id: 7 }, "", null); await settle();
+const late = new Promise((_, fail) => { globalThis.fail = () => fail(Object.assign(new Error("no"), { status: 403 })); });
+d = await reload({ card: { _api: (p) => (p.startsWith("recipe/") ? late : api(p)) } }); setTimeout(fail, 9e3);
+await pass(5e3); out.waits = see(d)[0]; await pass(5e3); out.late = [see(d), kept(), said.at(-1)[0]];
+""")
+        self.assertEqual(r, {"not_kept": 0, "old_one": [None, 0], "waits": "Step 1 of 3", "late": [None, 0, False]})
+
+    def test_home_assistant_without_fooodie_yet(self):
+        """Its own 404 (Fooodie is not started) is no answer about the recipe."""
+        r = go(r"""
+const gone = (own) => Object.assign(new Error("no"), { status: 404, own });
+const not = (own) => ({ _api: async (p) => { if (p.startsWith("recipe/")) throw gone(own); return {}; } });
+await start(); let d = await reload({ card: not(false) }); out.starting = see(d)[0]; d = await reload({ card: not(true) }); out.deleted = see(d);
+""")
+        self.assertEqual(r, {"starting": "Step 1 of 3", "deleted": None})
+
+    def test_the_90_minutes_count_from_the_last_touch_or_key(self):
+        r = go(r"""
+const keys = []; document.addEventListener = (n, f) => { if (n === "keydown") keys.push(f); };
+let c = await start(); await pass(80 * 60e3); let d = await reload({ after: 11 * 60e3 }); out.only_shown = see(d);
+keys.length = 0; await d._cooking_mode({ id: 7 }, "", null); await settle(); await pass(80 * 60e3);
+keys[0]({ key: "ArrowRight", preventDefault() {} }); await settle(); d = await reload({ after: 11 * 60e3 }); out.key = see(d)[0];
+""")
+        self.assertEqual(r, {"only_shown": None, "key": "Step 2 of 3"})
+
+    def test_a_tab_that_is_gone(self):
+        """Its page ended without a word (the tablet's app was killed): another one goes on after a while, not at once."""
+        r = go(r"""
+await start(); const mine = Object.keys(store).find((k) => k.includes("cooking:")), x = { ...JSON.parse(store[mine]), left: false };
+let d = await reload({ tab: true, after: 0 }); await tap(d, "✕"); delete session.fooodie_tab;
+store[mine] = JSON.stringify({ ...x, at: now - 100e3, touched: now }); d = await reload({ tab: true }); out.soon = see(d);
+store[mine] = JSON.stringify({ ...x, at: now - 200e3, touched: now }); d = await reload({ tab: true }); out.later = see(d)[0];
+""")
+        self.assertEqual(r, {"soon": None, "later": "Step 1 of 3"})
+
+    def test_the_card_that_waits_stays_connected_and_awake(self):
+        r = go(r"""
+const c = await start(); let grabs = 0; c._awakeFetch = () => { grabs += 1; }; c.remove(); await pass(1); out.awake = grabs;
+const h = { user: { name: "Kiosk" }, language: "en", connection, fresh: true }; const d = make("d"); dash.append(d); d.hass = h; out.hass = c._h === h;
+c.shadowRoot.querySelector(".level").append(el("div", "toast")); const all = c.shadowRoot.querySelector;
+await tap(c, "✕"); await pass(1e3); out.message = c.isConnected; await pass(4e3); out.gone = c.isConnected;
+""")
+        self.assertEqual(r, {"awake": 1, "hass": True, "message": True, "gone": False})
+
+
+if __name__ == "__main__":
+    unittest.main()
