@@ -116,6 +116,7 @@ class Interrupted(Writing):
             self.assertEqual(amounts(todo.names()), DONE, self.where)
 
     def test_cut_off_twice(self):
+        seen = 0
         for kind in ({}, {"merges": True}, {"sums": True}):
             for first in (("add_item", 1), ("add_item", 2), ("add_item", 3), ("add_item", 4), ("get_items", 4), ("remove_item", 1)):
                 for second in (("add_item", 1), ("add_item", 2), ("add_item", 3), ("add_item", 5), ("get_items", 5), ("remove_item", 1), ("update_item", 1)):
@@ -127,10 +128,11 @@ class Interrupted(Writing):
                             with mock.patch.object(ha, "call_service", todo):
                                 ha.tidy("todo.e")
                         between = todo.names()
-                        self.cut(*second, True, kind, todo=todo)
+                        seen += self.cut(*second, True, kind, todo=todo) is not None
                         after = todo.names()
                         self.fill(todo)
                         self.assertEqual(amounts(todo.names()), DONE, (kind, first, second, tidy, between, after))
+        self.assertGreater(seen, 60)                     # (not every second write gets that far)
 
     def test_a_sort_or_an_hour_in_between(self):
         for todo in self.each():
@@ -209,17 +211,19 @@ class Interrupted(Writing):
         self.assertGreater(seen, 60)
 
     def test_a_fill_and_then_a_sort_cut_off(self):
+        seen = 0
         for kind, tidy in (({}, False), ({}, True), ({"sums": True}, False), ({"sums": True}, True)):
             for second in (("add_item", 3), ("add_item", 4), ("update_item", 1)):
                 todo = self.cut("add_item", 3, True, kind)
                 between = todo.names()
-                self.cut(*second, True, kind, meal=False, todo=todo)
+                seen += self.cut(*second, True, kind, meal=False, todo=todo) is not None
                 if tidy:
                     with mock.patch.object(ha, "call_service", todo):
                         ha.tidy("todo.e")
                 after = todo.names()
                 self.fill(todo)
                 self.assertEqual(amounts(todo.names()), DONE, (kind, tidy, second, between, after))
+        self.assertGreater(seen, 4)
 
     def test_a_new_thing_put_on_twice_and_a_sort_cut_off(self):
         """A list that adds up shows “2 Reis” where one was to be found out about: with the fill it is still the new thing."""
