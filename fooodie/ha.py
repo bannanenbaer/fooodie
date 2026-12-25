@@ -71,19 +71,17 @@ def external_label(item):
 
 
 def _external_again(entries, pending):
-    """Looked at again before these entries make room for a larger amount: someone may have changed them while the new list
-    was worked out (CodeRabbit). -> (those still as they were, what became of them: only when none is as it was, and nothing
-    with a store, a note or a person). One goes by its name: not while another one is called the same. The list cannot be
-    read: none goes – more, never less."""
+    """Looked at again before these entries stand for a new one, or make room for it: someone may have changed them while the
+    new list was worked out (CodeRabbit). -> (those that may go, those that count for the new one). One that is as it was
+    counts, and it goes by its name: not while another one is called the same. When none is, what became of them counts –
+    nothing with a store, a note or a person. The list cannot be read: it raises, and the list stays as before."""
     def fields(x):
         return [str(x.get(k) or "") for k in ("name", "quantity", "store", "note", "for_whom")]
-    with contextlib.suppress(Exception):
-        there = external_items()
-        now, before = [fields(x) for x in there], [fields(x) for x in pending]
-        ours = [fields(x) for x in entries]
-        return ([x for x in entries if fields(x) in now and all(y in ours for y in now if y[0] == fields(x)[0])],
-                [] if any(x in now for x in ours) else [x for x in there if fields(x) not in before and not any(fields(x)[2:])])
-    return [], []
+    there = external_items()
+    now, before, ours = ([fields(x) for x in z] for z in (there, pending, entries))
+    stay = [x for x in entries if fields(x) in now]
+    return ([x for x in stay if all(y in ours for y in now if y[0] == fields(x)[0])],
+            stay or [x for x in there if fields(x) not in before and not any(fields(x)[2:])])
 
 
 def add_shopping_item(entity, name):
@@ -157,7 +155,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
         carried = [external_label(x) for x in late]
         new = items([external_label(item) for item in pending if external_label(item) and item not in late])
         # Keep entries created outside Fooodie intact. The external service API mutates by name, not stable IDs.
-        present = {value for item in pending for value in (str(item.get("name") or "").strip().casefold(),
+        present = {value for item in pending if item not in late for value in (str(item.get("name") or "").strip().casefold(),
                                                             external_label(item).casefold()) if value}
         added: list[str] = []
         replaced: list[dict] = []
@@ -165,13 +163,14 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
             for text in new["items"]:
                 same = [x for x in late if _words(external_label(x)) == _words(text)]
 
-                def enough(entries, text=text):          # (“200 g + 2 Tassen” is more than its first amount)
-                    return len(ingredients.entry_lines(text)) == 1 and any(
-                        _words(t) == _words(text) and _unit(t) == _unit(text) and _amount(t) >= _amount(text) for t in map(external_label, entries))
-                covered = text.strip().casefold() in present or enough(same)
+                def enough(x, text=text):                # (“200 g + 2 Tassen” is more than its first amount)
+                    t = external_label(x)
+                    return _key(text) in (_key(x.get("name")), _key(t)) or (
+                        len(ingredients.entry_lines(text)) == 1 and _words(t) == _words(text) and _unit(t) == _unit(text) and _amount(t) >= _amount(text))
+                covered = text.strip().casefold() in present
                 if same and not covered:
-                    same, changed = _external_again(same, pending)
-                    covered = enough(changed)
+                    same, counts = _external_again(same, pending)
+                    covered = any(map(enough, counts))
                 if not covered:
                     added.append(text)           # before the call: one that times out may have arrived all the same
                     if fill:                     # noted, too: the app itself may be gone before the end
@@ -493,7 +492,7 @@ def _own_words(was, now):
     if was is None or was == now or _words(was) != _words(now):
         return False
     import unicodedata
-    was, now = (unicodedata.normalize("NFKC", t) for t in (was, now))          # (Mealie: “1 ¹/₂ Liter Milch”)
+    was, now = (unicodedata.normalize("NFKC", _plain(t)) for t in (was, now))          # (Mealie: “1 ¹/₂ Liter Milch”)
     def words(t):
         return set(re.findall(r"[^\W\d_]+", _key(t)))
     if "%" in now and "%" not in was:                # “Milch 3,5 %”
@@ -611,12 +610,17 @@ def _key(text):
     return str(text or "").strip().casefold()
 
 
+def _plain(text):
+    """“3x Tee” (the Einkaufsliste integration) as “3 Tee” – “2x 400 g Tomaten” has a unit of its own and stays."""
+    return re.sub(r"^\s*(\d+)\s*[x×]\s+(?=[^\W\d])", r"\1 ", str(text or ""))
+
+
 def _parts(text):
     """The products of an entry with unit and amount; fractions in small digits (“1 ¹/₂”, “1½”) read too."""
     import unicodedata
 
     import ingredients
-    text = "".join(" " + x if "\u2044" in (x := unicodedata.normalize("NFKC", c)) else x for c in str(text or ""))
+    text = "".join(" " + x if "\u2044" in (x := unicodedata.normalize("NFKC", c)) else x for c in _plain(text))
     # as decimals: “1 ¹/₁₀ kg” (Mealie's 1,1 kg) is not read otherwise (review)
     text = re.sub(r"(?:(\d+)\s+)?(\d+)[/\u2044](\d+)", lambda m: "%.2f" % (int(m[1] or 0) + int(m[2]) / int(m[3])) if int(m[3])
                   else m[0], text)
@@ -659,9 +663,8 @@ def _same_amount(text, stored):
 
 def _unit(text):
     """The unit of an entry as the app reads it, "" without one, "?" when it has a word the app cannot place (a list may
-    write a unit out its own way: “500 grams flour”). “3x Eier” (the Einkaufsliste integration) is “3 Eier”
-    (“2x 400 g Tomaten” has a unit of its own)."""
-    text = re.sub(r"^\s*(\d+)\s*[x×]\s+(?=[^\W\d])", r"\1 ", str(text))
+    write a unit out its own way: “500 grams flour”)."""
+    text = _plain(text)
     unit = " ".join(str(x[1] or "") for x in _parts(text)).strip()
     more = len(re.findall(r"[^\W\d_]+", text)) > sum(len(re.findall(r"[^\W\d_]+", x[0] or "")) for x in _parts(text))
     return unit or ("?" if more else "")
