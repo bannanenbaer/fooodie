@@ -217,10 +217,10 @@ class Source(unittest.TestCase):
         self.assertEqual(api.recipe_short({"id": 1}), {"id": 1})
 
     def test_a_very_long_source_is_read_at_once(self):
-        start = time.monotonic()
+        start = time.thread_time()
         for s in ("a" * 50000, " " * 50000 + "javascript:", "a+" * 25000):
             db.source_plain(s)
-        self.assertLess(time.monotonic() - start, 1)
+        self.assertLess(time.thread_time() - start, 1)
 
     def test_typed_in_by_hand_it_is_refused_in_words(self):
         rid = db.save_recipe(dict(RECIPE, source="https://example.org/"))
@@ -328,10 +328,10 @@ class Translations(unittest.TestCase):
                 self.assertTrue(translation._usable(en, tr), (code, en))
 
     def test_long_texts_are_checked_at_once(self):
-        start = time.monotonic()
+        start = time.thread_time()
         for x in ("%", "]", "] ", "%(a", "%0", "% ", "!["):
             translation._usable("%s", x * 20000)
-        self.assertLess(time.monotonic() - start, 2)
+        self.assertLess(time.thread_time() - start, 2)
 
 
 class RecipeTranslation(unittest.TestCase):
@@ -599,10 +599,10 @@ class Voice(unittest.TestCase):
             self.assertIn(why, check(bad), bad)
         for good in ("cook {dish}", "(cook|make) {dish}", "[please] cook {dish}", "¿qué hay de comer {day}?", "आज क्या है"):
             self.assertEqual(check(good), [], good)
-        start = time.monotonic()
+        start = time.thread_time()
         check("(" * 100 + ")" * 100)
         check("[(" * 60)
-        self.assertLess(time.monotonic() - start, 1)
+        self.assertLess(time.thread_time() - start, 1)
 
     def test_the_punctuation_of_other_languages_is_taken_off(self):
         # a stored sentence with it was left out, and with it the whole command
@@ -675,6 +675,25 @@ class Timers(unittest.TestCase):
             self.assertEqual(len(waiting), announce.WAITING_AT_MOST + 1)
             for _n in range(announce.WAITING_AT_MOST):                             # full, and nobody asks what failed
                 announce.rung({"id": 60}, start=Later, wait=0)
+
+    def test_a_job_that_cannot_be_started_keeps_no_place(self):
+        spoken, kept, failed = [], [], []
+
+        def none_to_be_had(f):
+            kept.append(f)                                                         # the pool has it already when the thread fails
+            raise RuntimeError("can't start new thread")
+        both = [("media_player.kitchen", lambda: spoken.append(1)), (P, lambda: spoken.append(2))]
+        with mock.patch.object(announce, "jobs", return_value=both), mock.patch.object(announce, "reachable", return_value=True), \
+                mock.patch.object(timers, "answered", return_value=False), mock.patch("traceback.print_exc"):
+            for i in range(announce.WAITING_AT_MOST + 2):
+                announce.rung({"id": i}, start=none_to_be_had)
+            self.assertEqual(announce.rung({"id": 90}, start=none_to_be_had, failed=failed, wait=0), [])
+            self.assertEqual(failed, ["media_player.kitchen", P])                  # the second one was tried, too
+            for f in kept:
+                f()
+            self.assertEqual((spoken, set(announce._waiting.values())), ([], {0}))
+            self.assertEqual(announce.rung({"id": 91}, start=lambda f: f()), ["media_player.kitchen", P])
+        self.assertEqual(spoken, [1, 2])
 
     def test_answered(self):
         tid = timers.start(P, 60)

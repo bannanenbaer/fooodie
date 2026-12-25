@@ -115,9 +115,11 @@ def _enter(name):
         return True
 
 
-def _leave(name):
+def _leave(name, result):
+    """The place taken with _enter is free again, once: result["waits"] is there as long as it is held."""
     with _speakers_lock:
-        _waiting[name] -= 1
+        if result.pop("waits", False):
+            _waiting[name] -= 1
 
 
 def _answered(timer):
@@ -250,8 +252,10 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
             if failed is not None:
                 failed.append(name)
             continue
-        result: dict[str, bool] = {}
+        result = {"waits": True}
         def run(name=name, job=job, result=result):
+            if "waits" not in result:                   # given up below: not spoken with some later timer
+                return
             try:
                 i18n.apply(None)                        # the background language (a reused worker may hold another)
                 with runtime.keep_going() as outcome:   # one speaker that fails does not stop the others
@@ -259,9 +263,13 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
                 if outcome.error is not None:
                     result["ok"] = False
             finally:
-                _leave(name)
-        running.append((name, (start or pool(name))(run), result))
-        done.append(name)
+                _leave(name, result)
+        with runtime.keep_going() as begun:
+            running.append((name, (start or pool(name))(run), result))
+            done.append(name)
+        if begun.error is not None:                     # no thread to be had: the others are still announced
+            _leave(name, result)
+            running.append((name, None, {"ok": False}))
     if failed is None:
         return done
     end = time.monotonic() + wait
