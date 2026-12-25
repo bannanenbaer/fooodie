@@ -417,6 +417,38 @@ class Interrupted(Writing):
             ha.tidy("todo.e")
         self.assertEqual(sorted(todo.names()), ["2 Tee", "4 Brot"])
 
+    def test_one_of_the_two_changed_and_cut_off_before_the_other_one_goes(self):
+        for last in (True, False):
+            db.reconnect(":memory:")
+            todo = Todo("8 Eier", "1 Brot").on("add_item", 2, lambda t, last=last: t.rename("8 Eier", "9 Eier", last=last))
+            with mock.patch.object(ha, "_take_off", side_effect=CutOff), self.assertRaises(CutOff):
+                self.fill(todo, meal=False)
+            with mock.patch.object(ha, "call_service", todo):
+                ha.tidy("todo.e")
+            self.assertEqual(sorted(todo.names()), ["1 Brot", "9 Eier"], last)
+
+    def test_cut_off_while_a_failed_write_is_taken_back(self):
+        """One of the two eggs ticked off or changed by hand, the next add is refused: from the moment the app has seen that,
+        a crash at any call leaves the other one noted."""
+        def change(last):
+            return lambda todo: todo.rename("8 Eier", "9 Eier", last=last)
+        for hand, there in ((lambda t: t.tick("8 Eier"), ["1 Brot"]), (lambda t: t.tick("8 Eier", "new1"), ["1 Brot"]),
+                            (change(True), ["1 Brot", "9 Eier"]), (change(False), ["1 Brot", "9 Eier"])):
+            for service, n in (("get_items", 5), ("remove_item", 1), ("get_items", 6), ("get_items", 99)):
+                db.reconnect(":memory:")
+                todo = Todo("8 Eier", "1 Brot").on("add_item", 2, lambda t, hand=hand: hand(t) or "refuse")
+
+                def call(domain, name, data=None, answer=False, todo=todo, at=(service, n)):
+                    if (name, todo.count.get(name, 0) + 1) == at:
+                        raise CutOff
+                    return todo(domain, name, data, answer)
+                with mock.patch.object(ha, "call_service", call), self.assertRaises(RuntimeError if n == 99 else CutOff):
+                    self.fill(call, meal=False)
+                self.assertEqual(todo.count["add_item"], 2)
+                with mock.patch.object(ha, "call_service", todo):
+                    ha.tidy("todo.e")
+                self.assertEqual(sorted(todo.names()), there, (service, n))
+
     def test_another_list_in_between(self):
         todo = self.cut("remove_item", 1, False, {})
         other = Todo("2 Salz")
@@ -591,7 +623,7 @@ class Interrupted(Writing):
             write.ours, write.holds = {"b"}, {"b": "3 Reis"}
             with mock.patch.object(ha, "_open_entries", return_value=both), mock.patch.object(write, "settle", return_value={}), \
                     mock.patch.object(ha, "_take_off", side_effect=lambda _e, entries, **_k: entries):
-                self.assertEqual(write.take_back(), {"b": ["3 Reis", None, other]})
+                self.assertEqual(write.take_back(lambda _entries: None), {"b": ["3 Reis", None, other]})
 
     def test_without_an_amount(self):
         """A list that counts what has no amount: “Zwiebeln”, then “2 Zwiebeln”."""
