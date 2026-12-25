@@ -101,6 +101,20 @@ class Answer(Reason):
             A.ui_cooking(P, {"action": "close", "recipe_id": self.lasagne, "step": 1})
             self.assertNotIn("ui:" + P, A._cook)
 
+    def test_a_late_close_ends_nothing_opened_after_it(self):
+        """Closed without a connection, opened again on another card or device: the close, told later, is an old one (CodeRabbit)."""
+        close = {"action": "close", "recipe_id": self.lasagne, "step": 1}
+        for ago, stays in ((None, False), (0, False), (-60, False), ("4", False), (60, True), (1e400, True)):
+            with self.subTest(ago=ago):
+                A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+                A.ui_cooking(P, dict(close, ago=ago))
+                self.assertEqual("ui:" + P in A._cook, stays)
+        A._cook["ui:" + P]["ts"] -= 61                             # opened before it was closed
+        A.ui_cooking(P, dict(close, ago=60))
+        self.assertNotIn("ui:" + P, A._cook)
+        with self.assertRaises(A.Error):
+            A.ui_cooking(P, dict(close, ago="x"))
+
     def test_household_voice_uses_only_unambiguous_open_page(self):
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
         A.ui_cooking("Another person", {"action": "open", "recipe_id": self.curry, "step": 0})
