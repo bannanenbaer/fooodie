@@ -544,6 +544,18 @@ out.ends = JSON.parse(store[c._snapSource() + "cookend"]).all.map((x) => [x.reci
 """)
         self.assertEqual(r, {"ends": [[7, 2]], "gone": True})
 
+    def test_another_tab_and_a_clock_set_back(self):
+        """Another tab still shows the recipe, untouched for long: not over. The app was killed, then the clock set back: it goes on."""
+        r = go(r"""
+await start(); const k = Object.keys(store).find((x) => x.includes("cooking:")), x = JSON.parse(store[k]);
+fire("pagehide", { persisted: false }); on = {}; delete store[k];
+const put = (tab, o) => { store[k.replace(/cooking:.*/, "cooking:" + tab)] = JSON.stringify({ ...x, tab, left: false, ...o }); };
+now += 5 * 3600e3; put("killed", { at: now - 4 * 3600e3, touched: now - 4 * 3600e3 }); put("open", { at: now - 20e3, touched: now - 95 * 60e3 });
+posts.length = 0; out.open = [see(await reload({ tab: true })), posts.splice(0)];
+put("dead", { at: now, touched: now, began: now }); now -= 3600e3; out.back = see(await reload({ tab: true }))[0];
+""")
+        self.assertEqual(r, {"open": [None, []], "back": "Step 1 of 3"})
+
     def test_a_window_opened_while_it_opens_again_is_underneath(self):
         r = go(r"""
 let come; const wait = new Promise((ok) => { come = () => ok(recipe); });
