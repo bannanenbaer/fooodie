@@ -32,6 +32,8 @@ const next = () => later.splice(0).forEach((f) => f());
 const out = [];
 await press("👍"); out.push(state());                                          // refused
 refuse = false;
+window.__fooodieCook = { card: { _cookCleanup() {} }, loading: [] };
+c._swipeButton({ key: "ArrowRight" }); window.__fooodieCook = undefined;    // another card is cooking
 const first = press("👍"); c._swipeButton({ key: "ArrowRight" }); await first; out.push(state());    // once
 c._swipeButton({ key: "ArrowLeft" }); next(); out.push(state());              // while it flies away: not the next dish
 await press("👎"); next(); out.push(state());

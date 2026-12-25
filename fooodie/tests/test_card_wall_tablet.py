@@ -100,7 +100,7 @@ class CookingEvent(unittest.TestCase):
         r = run(r"""
 const seen = [], on = {};
 globalThis.CustomEvent = class { constructor(type, o) { this.type = type; this.detail = o.detail; } };
-globalThis.parent = globalThis;
+globalThis.parent = globalThis; globalThis.location = { pathname: "/kitchen" };
 globalThis.dispatchEvent = (e) => seen.push([e.detail.active, e.detail.recipe_id]);
 globalThis.addEventListener = (n, f) => { (on[n] = on[n] || new Set()).add(f); };
 globalThis.removeEventListener = (n, f) => on[n].delete(f);
@@ -117,8 +117,11 @@ const out = {};
 const part = (name) => { out[name] = seen.splice(0); };
 await c._cooking_mode({ id: 7 }, "", null).catch(() => {}); part("open");
 end(); end(); part("closed");
-await again(); fire("pagehide"); fire("pagehide"); part("page left");
-fire("pageshow", { persisted: false }); part("page shown"); fire("pageshow", { persisted: true }); part("brought back");
+c._cookKeep = () => {};                                     // (what a reload goes on with: test_card_cook_reconnect)
+globalThis.parent = { document: {}, location: { pathname: "/fooodie" }, dispatchEvent() {} };      // in Home Assistant's frame
+await again(); parent.location.pathname = "/home"; fire("pagehide"); fire("pagehide"); part("page left");
+fire("pageshow", { persisted: false }); part("page shown");
+try { fire("pageshow", { persisted: true }); } catch (e) { /* it is kept again, too: needs what drawing would have set up */ } part("brought back");
 end(); part("closed again");
 out.listeners = on.pagehide.size + on.pageshow.size;
 console.log(JSON.stringify(out));
