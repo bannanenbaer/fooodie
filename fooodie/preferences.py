@@ -788,6 +788,9 @@ def duplicates():
                 seen.add((a["id"], b["id"]))
                 pairs.append({"a": {"id": a["id"], "title": a["title"], "source": a["source"], "image": a["image"]},
                               "b": {"id": b["id"], "title": b["title"], "source": b["source"], "image": b["image"]}, "reason": reason})
+    for p in pairs:
+        for side in ("a", "b"):
+            p[side]["source"] = db.source_web(p[side]["source"])
     return pairs
 
 

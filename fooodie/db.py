@@ -347,6 +347,8 @@ def recipe(rid, full=True):
     if r:
         for own in ("groups_tried", "picture_order", "picture_removed"):
             r.pop(own, None)
+        r["source_text"] = source_stored(r["source"])                # the card shows this as text (a link only for http/https)
+        r["source"] = source_web(r["source"])                        # every other client gets only a safe web value (old data too)
         r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))
         # as save_recipe keeps them: a line stored longer before (headings fetched later, F8) costs no more when read
         r["ingredients"] = [str(x)[:300] for x in json.loads(r["ingredients"] or "[]")][:200]
@@ -394,9 +396,21 @@ def _number(x):
         return None
 
 
+def source_stored(text):
+    """A source as it is kept: the text as typed, trimmed – nothing is refused or dropped (“Omas Kochbuch”, “WhatsApp: Oma”)."""
+    return str(text or "").strip()[:1000] or None
+
+
+def source_web(text):
+    """The one rule: the address only if it is a clean web address (http:// or https://), otherwise None. A link is made
+    only from this, so anything else is shown as plain text and can never run as a script or open an app."""
+    text = source_stored(text)
+    return text if text and re.match(r"https?://[^\s/]", text, re.I | re.A) else None
+
+
 def save_recipe(d, rid=None):
     import ingredients as _z      # headings in one form (“Für die Soße:” -> “## Für die Soße”)
-    fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": (str(d["source"])[:1000] if d.get("source") else None),
+    fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": source_stored(d.get("source")),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
                   "ingredients": json.dumps(_z.groups_normal(text_list(d.get("ingredients"), 200, 300)), ensure_ascii=False),
                   "steps": json.dumps(text_list(d.get("steps"), 150, _z.STEP_MAX), ensure_ascii=False), "status": d.get("status", "ok"),

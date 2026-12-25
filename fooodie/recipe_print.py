@@ -125,7 +125,8 @@ def sheet(r, servings=None, image=None, step_images=None):
     if r.get("minutes"):
         meta.append(_("%d min") % int(r["minutes"]))
     return {"title": str(r.get("title") or ""), "meta": " · ".join(meta), "servings": n, "ingredients": items,
-            "steps": texts, "step_needs": needs, "source": str(r.get("source") or ""), "image": image, "step_images": step_pics,
+            # the printed footer is escaped text, never a link, so it shows the source as typed (a web address or plain words)
+            "steps": texts, "step_needs": needs, "source": str(r.get("source_text") or r.get("source") or ""), "image": image, "step_images": step_pics,
             "info": ingredients.view_info([str(x) for x in r.get("steps") or []], keep),
             "tips": ingredients.view_tips([str(x) for x in r.get("steps") or []], keep)}
 

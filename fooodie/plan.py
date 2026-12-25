@@ -476,7 +476,7 @@ def meals_of(date, t=None):
 def _day(date):
     W = voters()
     half = len(W) / 2
-    vs = db.rows("""SELECT v.*, r.title, r.image, r.minutes, r.source AS recipe_source, r.status = 'activity' AS activity,
+    vs = db.rows("""SELECT v.*, r.title, r.image, r.minutes, r.status = 'activity' AS activity,
                            (SELECT a.emoji FROM activities a WHERE a.recipe_id=r.id) AS emoji
                     FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=? ORDER BY v.ts, v.id""", date)
     voted = set()
