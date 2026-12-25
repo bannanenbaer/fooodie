@@ -287,7 +287,7 @@ out.two = [[...got], left()];
 await again(7); answer = { status: 429, own: true }; await tap(c, "✕"); out.busy = left(); answer = null; await pass(31e3); out.later = left();
 await again(7); answer = { status: 400, own: true }; await tap(c, "✕"); out.refused = left();
 await again(7); answer = {}; got.length = 0; await tap(c, "✕"); await pass(3600e3); out.hour = got.length < 15;
-await pass(6 * 3600e3); got.length = 0; await pass(3600e3); out.over = [got.length, left(), window.__fooodieCook.end];
+await pass(6 * 3600e3); got.length = 0; await pass(3600e3); out.over = [got.length, left(), Object.values(window.__fooodieCook.sent)[0].end];
 """)
         self.assertEqual(r, {"two": [[7, 8], 0], "busy": 1, "later": 0, "refused": 0, "hour": True, "over": [0, 0, None]})
 
@@ -516,6 +516,33 @@ await slow._cooking_mode({ id: 7 }, "", null); await settle(); posts.length = 0;
 """)
         self.assertEqual(r, {"left": [[["close", 0, "there"]], 0], "late": [None, [["close", 0, "there"]]],
                              "back": [None, [["close", 0, "there"]]], "again": [["open", 0, "there"]]})
+
+    def test_each_fooodie_hears_its_own_ends(self):
+        """Two cards ask two Fooodies: each hears of its end after a reload, also while the other one's cooking mode opens again."""
+        r = go(r"""
+const got = [];
+const two = { _c: { size: "calendar", get: "other" }, _api: async (p, b) => { if (b && b.action) got.push(b.action);
+  if (offline) throw new Error("no"); return api(p, b); } };
+const c = await start(), d = make("d", two); dash.append(d); await settle(); await d._cooking_mode(recipe, "", null); await settle();
+out.sources = c._snapSource() !== d._snapSource(); offline = true; await tap(d, "✕");
+await c._cooking_mode(recipe, "", null); await settle(); await tap(c, "✕"); await pass(1e3);
+await reload(); dash.append(make("e", two)); await settle(); posts.length = got.length = 0;
+offline = false; [...ready].forEach((f) => f()); await settle(); out.both = [posts.map((x) => x[0]), got.splice(0)];
+await d._cooking_mode(recipe, "", null); await settle(); offline = true; await tap(d, "✕"); offline = false;
+await (await start())._cooking_mode(recipe, "", null); await settle(); const f = await reload(); got.length = 0; dash.append(make("g", two)); await settle();
+out.meanwhile = [see(f)[0], got];
+""")
+        self.assertEqual(r, {"sources": True, "both": [["close", "close"], ["close"]], "meanwhile": ["Step 1 of 3", ["close"]]})
+
+    def test_an_old_session_does_not_replace_a_newer_end(self):
+        r = go(r"""
+await start(); fire("pagehide", { persisted: false }); on = {}; const k = Object.keys(store).find((x) => x.includes("cooking:")), old = store[k];
+now += 7 * 3600e3; const c = make("c"); offline = true;
+store[c._snapSource() + "cookend"] = JSON.stringify({ at: now, all: [{ recipe_id: 7, step: 2, at: now }] });
+store[k] = old; window.__fooodieCook = undefined; body.kids = []; dash = new Box(true); dash.append(c); await settle();
+out.ends = JSON.parse(store[c._snapSource() + "cookend"]).all.map((x) => [x.recipe_id, x.step]); out.gone = !(k in store);
+""")
+        self.assertEqual(r, {"ends": [[7, 2]], "gone": True})
 
     def test_a_window_opened_while_it_opens_again_is_underneath(self):
         r = go(r"""
