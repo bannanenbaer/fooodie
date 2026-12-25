@@ -275,7 +275,7 @@ class Pantry(Data):
         self.assertEqual(inner, [503, 200, 200])
 
     def test_scans_look_up_one_after_the_other(self):
-        """The wall scanner, too: a second package waits a moment – turned away, it is no second scan of the same one."""
+        """The wall scanner, too: a second package waits a moment, then it is kept as an unknown one to be named later."""
         c, seen, codes = api.Caller(A, "u1"), [], ["4006381333931", "4006381333948"]
 
         def scan(ean):
@@ -289,11 +289,8 @@ class Pantry(Data):
                 mock.patch.object(ha, "available", return_value=False), mock.patch.object(api, "FILL_WAIT", 0.1), \
                 mock.patch.object(scanner, "_last_used", {}), mock.patch("builtins.print"):
             self.assertEqual(scan(codes[0]), 200)
-            self.assertEqual(seen, [503])
-            self.assertEqual(db.rows("SELECT ean FROM products"), [{"ean": codes[0]}])
-            self.assertFalse(scanner.duplicate(codes[1]))
-            scanner.forget(codes[1])
-            self.assertEqual(scan(codes[1]), 200)
+        self.assertEqual(seen, [200])
+        self.assertEqual({x["ean"] for x in scanner.unknown()}, set(codes))
 
     def test_a_slot_is_waited_for(self):
         slots = runtime.Slots(1, 1)
