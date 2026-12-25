@@ -614,6 +614,20 @@ class Write(Writing):
         todo = Todo("3 Eier", "1 Milch", sums=True).on("add_item", 3, edited(9)).on("add_item", 4, "refuse")
         self.assertEqual(self.write(todo, new, plan.Unavailable), ["3 Eier", "9 Milch"])
 
+    def test_an_amount_set_before_its_own_add_on_a_list_that_adds_up(self):
+        def edited(todo):
+            todo.items[1]["summary"] = "5 Brot"
+        for new, there in (("1 Brot", "5 Brot"), ("3 Brot", "8 Brot")):             # (the meals add to it: more, never less)
+            for fill in (True, False):
+                todo = Todo("8 Eier", "1 Brot", sums=True).on("add_item", 2, edited)
+                self.assertEqual(self.write(todo, ["8 Eier", new], fill=fill), ["8 Eier", there])
+
+        def between(todo):                       # between the look at the first add and the second one
+            todo.items[0]["summary"] = "20 Milch"
+            return "ignore"
+        todo = Todo("1 Milch", sums=True).on("add_item", 1, lambda t: t.items[0].update(summary="4 Milch")).on("add_item", 2, between)
+        self.assertEqual(self.write(todo, ["1 Milch"]), ["20 Milch"])
+
     def test_what_an_entry_grew_by(self):
         for old, text, now, same in (("500 g Mehl", "1 kg Mehl", "1 ¹/₂ Kilogramm Mehl", True), ("½ l Milch", "1 l Milch", "1½ Liter Milch", True),
                                      ("1 Milch", "2 Milch", "9 Milch", False), ("Tee", "Tee", "2 Tee", False), ("1 l Milch", "2 Milch", "3 l Milch", False)):
