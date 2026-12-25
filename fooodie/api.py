@@ -336,18 +336,20 @@ def min_check():
 # ---------------------------------------------------------------- barcode scanner (wall tablet)
 def barcode_scan(code, source="", turn=None):
     """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”.
-    turn: see pantry.product."""
+    turn: see pantry.product; none free for a while (Open Food Facts hangs): as without network, the package is not lost."""
     try:
         ean = scanner.valid_code(code)
     except ValueError as e:
         raise plan.Error(str(e)) from e
     if scanner.duplicate(ean):
         return {"ean": ean, "duplicate": True, "message": ""}
-    try:
-        info = scanner.detect(ean, (lambda e: pantry.product(e, turn=turn)) if turn else None)
-    except plan.Unavailable:             # no turn for it: the next try is no second scan of the same package
-        scanner.forget(ean)
-        raise
+
+    def look_up(code):
+        try:
+            return pantry.product(code, turn=turn)
+        except plan.Unavailable as e:
+            raise OSError(str(e)) from e
+    info = scanner.detect(ean, look_up)
     info["pantry"] = scanner.off_pantry(ean, info["ingredient"])
     info["on_list"], info["already_on_it"] = False, False
     if ha.available():
