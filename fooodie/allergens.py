@@ -55,11 +55,15 @@ def fold(t):
 
 
 # “Erd- und Walnüsse”, “Kuh- oder Hafermilch”: a hanging first word that names the allergen only with the end of the last one (F61).
-# Only these: other nuts and every grain are known without their end, and a compound (“Pad-Thai-Erdnuss-Sauce”) hangs nowhere
+# Only these: other nuts are known without their end, and a compound (“Pad-Thai-Erdnuss-Sauce”) hangs nowhere
 _AND = r"(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)"
-_HANGING = re.compile(r"(?:^|[^a-zäöüß])(?:(erd)|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer))"
-                      r"[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND + r"|[a-zäöüß]{2,15}[-‐‑–]){0,12}"
-                      r"(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:(n[uü](?:ss|ß)[a-zäöüß]{0,12})|milch)(?![a-zäöüß]))", re.IGNORECASE)
+_TO = r")[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND + r"|[a-zäöüß]{2,15}[-‐‑–]){0,12}"          # … up to the last word, which has the end
+_HANGING = re.compile(r"(?:^|[^a-zäöüß])(?:(erd" + _TO + r"(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:n[uü](?:ss|ß)[a-zäöüß]{0,12}|kerne?n?)(?![a-zäöüß]))"
+                      r"|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer|h"
+                      + _TO + r"[a-zäöüß]{0,15}?milch(?![a-zäöüß]))"
+                      r"|(schlag" + _TO + r"[a-zäöüß]{0,15}?sahne(?![a-zäöüß]))"
+                      r"|(vollkorn" + _TO + r"[a-zäöüß]{0,15}?mehl(?![a-zäöüß])))", re.IGNORECASE)
+_WHOLE = ("Erdnuss", "Kuhmilch", "Schlagsahne", "Vollkornmehl")          # what each of the four is, written out
 
 
 def _written_out(text):
@@ -68,7 +72,7 @@ def _written_out(text):
     t = unicodedata.normalize("NFC", str(text or ""))
     if INVISIBLE.search(t):        # it may stand in a word or between two: both are looked at
         t = INVISIBLE.sub("", t) + "\n" + INVISIBLE.sub(" ", t)
-    whole = ["Erdnuss" if m[1] else m[2] + "milch" for m in _HANGING.finditer(t) if bool(m[1]) == bool(m[3])]
+    whole = [_WHOLE[m.lastindex - 1] for m in _HANGING.finditer(t)]
     return "\n".join([t, *whole])
 
 

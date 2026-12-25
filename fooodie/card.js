@@ -5825,12 +5825,19 @@ const fooodieFold = (t) => String(t || "").replace(FOOODIE_INVISIBLE, "").toLowe
   .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const FOOODIE_INVISIBLE = /[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g;      // allergens.INVISIBLE
 // a text as it is meant: without invisible characters, hanging words completed as parts of their own (“Erd- und Walnüsse”) – allergens._written_out
-const FOOODIE_HANGING = /(?:^|[^a-zäöüß])(?:(erd)|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer))[-‐‑–](?=\s?(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)(?:\s|(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\.))\b\.?)|[a-zäöüß]{2,15}[-‐‑–]){0,12}(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:(n[uü](?:ss|ß)[a-zäöüß]{0,12})|milch)(?![a-zäöüß]))/gi;
+const FOOODIE_WHOLE = ["Erdnuss", "Kuhmilch", "Schlagsahne", "Vollkornmehl"];        // allergens._WHOLE
+const FOOODIE_HANGING = (() => {
+  const and = "(?:[,/&+]|(?:und|oder|bzw|sowie|u(?=\\.))\\b\\.?)", end = "(?![a-zäöüß]))", any = "[a-zäöüß]{0,15}?";
+  const to = ")[-‐‑–](?=\\s?" + and + "(?:\\s|" + and + "|[a-zäöüß]{2,15}[-‐‑–]){0,12}";
+  return new RegExp("(?:^|[^a-zäöüß])(?:(erd" + to + "(?!muskat|butternu|genu)" + any + "(?:n[uü](?:ss|ß)[a-zäöüß]{0,12}|kerne?n?)" + end
+    + "|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer|h" + to + any + "milch" + end
+    + "|(schlag" + to + any + "sahne" + end + "|(vollkorn" + to + any + "mehl" + end + ")", "gi");
+})();
 const fooodieWritten = (text) => {
   let t = String(text || "").normalize("NFC");
   const seen = t.replace(FOOODIE_INVISIBLE, "");
   if (seen !== t) t = seen + "\n" + t.replace(FOOODIE_INVISIBLE, " ");
-  return [t, ...[...t.matchAll(FOOODIE_HANGING)].filter((m) => !m[1] === !m[3]).map((m) => m[1] ? "Erdnuss" : m[2] + "milch")].join("\n");
+  return [t, ...[...t.matchAll(FOOODIE_HANGING)].map((m) => FOOODIE_WHOLE[m.slice(1).findIndex(Boolean)])].join("\n");
 };
 // exclusions as in allergens.Group: whole word plus an inflection ending; *word: also at the end of a compound (suffix), *word*: anywhere (inner)
 const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot compile it
