@@ -392,6 +392,27 @@ class Interrupted(Writing):
                 ha.tidy("todo.e")
             self.assertEqual(todo.names(), ["1 Brot"], failing)
 
+    def test_ticked_off_and_cut_off_before_the_other_one_goes(self):
+        todo = Todo("8 Eier", "1 Brot").on("add_item", 2, lambda t: t.tick("8 Eier"))
+        with mock.patch.object(ha, "_take_off", side_effect=CutOff), self.assertRaises(CutOff):
+            self.fill(todo, meal=False)
+        self.assertIn("8 Eier", todo.names())
+        with mock.patch.object(ha, "call_service", todo):
+            ha.tidy("todo.e")
+        self.assertEqual(todo.names(), ["1 Brot"])
+
+    def test_one_ticked_one_changed_and_cut_off(self):
+        """Both are noted: the other one of the eggs and the old bread go the next time."""
+        def hand(todo):
+            todo.tick("8 Eier")
+            todo.rename("1 Brot", "4 Brot", last=True)
+        todo = Todo("8 Eier", "1 Brot", "2 Tee").on("add_item", 3, hand)
+        with mock.patch.object(ha, "_take_off", side_effect=CutOff), self.assertRaises(CutOff):
+            self.fill(todo, meal=False)
+        with mock.patch.object(ha, "call_service", todo):
+            ha.tidy("todo.e")
+        self.assertEqual(sorted(todo.names()), ["2 Tee", "4 Brot"])
+
     def test_another_list_in_between(self):
         todo = self.cut("remove_item", 1, False, {})
         other = Todo("2 Salz")
@@ -677,6 +698,56 @@ class Einkaufsliste(Writing):
             self.there[-1].update(own)
             self.fill(meal=("Reis", "Reis"))
             self.assertEqual({"name": "Reis", "quantity": "3", **own} in self.there, there)
+
+    def test_changed_while_the_new_list_is_worked_out(self):
+        """It was “3 Reis” when the list was read: changed since, it is someone's and stays."""
+        reis = {"name": "Reis", "quantity": "3"}
+        for change, there in ((lambda: self.there[-1].update(quantity="9"), ["1 Brot", "9 Reis"]),             # enough as it is
+                              (lambda: self.there[-1].update(quantity="4"), ["1 Brot", "4 Reis", "6 Reis"]),
+                              (lambda: self.there[-1].update(store="Markt"), ["1 Brot", "3 Reis", "6 Reis"]),
+                              (lambda: self.there.append({**reis, "note": "Bio"}), ["1 Brot", "3 Reis", "3 Reis", "6 Reis"]),
+                              (lambda: self.there.append({"name": "Reis", "quantity": "9", "for_whom": "Oma"}),
+                               ["1 Brot", "3 Reis", "9 Reis", "6 Reis"]),                                          # not for the meals
+                              (lambda: self.there.append({"name": "Reis", "quantity": "9"}), ["1 Brot", "3 Reis", "9 Reis", "6 Reis"]),
+                              (lambda: self.there.pop(), ["1 Brot", "6 Reis"]),
+                              (lambda: None, ["1 Brot", "6 Reis"])):
+            self.cut()
+
+            def items(pending, change=change):
+                change()
+                return {"items": [*pending, "6 Reis"]}
+            with mock.patch.object(ha, "call_service", self.call):
+                ha.shopping_list_new(ha.EINKAUFSLISTE, items, fill=True)
+            self.assertEqual(self.names(), there)
+
+    def test_changed_meanwhile_and_a_later_add_is_refused(self):
+        self.cut()
+
+        def call(domain, name, data=None, answer=False):
+            if name == "add_item" and data["name"] == "2 Tee":
+                raise ValueError
+            return self.call(domain, name, data, answer)
+
+        def items(pending):
+            self.there[-1]["quantity"] = "4"
+            return {"items": [*pending, "6 Reis", "2 Tee"]}
+        with mock.patch.object(ha, "call_service", call), self.assertRaises(ValueError):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, items, fill=True)
+        self.assertEqual(self.names(), ["1 Brot", "4 Reis", "6 Reis"])             # by its name both would go
+        self.assertIn("6 Reis", ha._kept(ha.EINKAUFSLISTE, "list_left_over")["added"])         # noted for the next fill
+
+    def test_the_list_cannot_be_looked_at_again(self):
+        self.cut()
+        reads = []
+
+        def call(domain, name, data=None, answer=False):
+            if name == "get_items":
+                reads.append(name)
+                if len(reads) == 2:
+                    raise ValueError
+            return self.call(domain, name, data, answer)
+        self.write("6 Reis", call=call)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "6 Reis"])
 
     def test_one_that_could_not_be_checked_off(self):
         """Put on, the next one refused, and so is checking it off: the next fill still knows it."""
