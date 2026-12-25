@@ -290,6 +290,10 @@ class PdfText(Folder):
             with mock.patch.object(read, "_run", side_effect=run), mock.patch.object(read, "ocr_image", return_value=long):
                 self.assertRaisesRegex(RuntimeError, "200000", read.pdf_text, "x.pdf")
             self.assertFalse(os.path.exists(made[0]))
+        reader = types.SimpleNamespace(PdfReader=lambda _path: types.SimpleNamespace(pages=[None] * 6))       # no page has too much, all have
+        with mock.patch.object(read, "ocr_available", return_value=False), mock.patch.dict(sys.modules, {"pypdf": reader}), \
+                mock.patch.object(read, "_page_text", return_value="Zutaten " * 10_000):
+            self.assertRaisesRegex(RuntimeError, "200000", read.pdf_text, "x.pdf")
 
     def test_the_daily_limit_of_the_ai_is_no_error_in_the_log(self):
         db.reconnect(":memory:")

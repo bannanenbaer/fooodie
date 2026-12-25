@@ -347,7 +347,7 @@ def _pdf_text_pure(path):
     reader = PdfReader(path)
     text = "\n\n".join(_page_text(p) for p in reader.pages[:MAX_PAGES])
     if len(text.strip()) >= 120:
-        return text, []
+        return _for_one_recipe(text), []
     folder = tempfile.mkdtemp(prefix="pdf_")
     images = None
     try:
