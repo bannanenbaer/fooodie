@@ -3515,10 +3515,13 @@ class AppleFooodieCard extends HTMLElement {
   _cookEnds(change = (all) => all) {
     const page = fooodieCook(), key = `${this._snapSource()}cookend`;
     let all = page.ends || [];
-    try { all = JSON.parse(localStorage.getItem(key) || "null")?.all || []; } catch (e) { /* no storage */ }
+    if (!page.endsHere) try { all = JSON.parse(localStorage.getItem(key) || "null")?.all || []; } catch (e) { /* no storage */ }
     const now = page.ends = change(all);
     if (now !== all) {
-      try { if (now.length) localStorage.setItem(key, JSON.stringify({ at: Date.now(), all: now })); else localStorage.removeItem(key); } catch (e) { /* no storage */ }
+      try {
+        if (now.length) localStorage.setItem(key, JSON.stringify({ at: Date.now(), all: now })); else localStorage.removeItem(key);
+        page.endsHere = false;
+      } catch (e) { page.endsHere = true; }                              // full or none: what this page knows counts
     }
     return now;
   }

@@ -12,7 +12,7 @@
 - **Für Wand-Tablets:** Das Browser-Ereignis `fooodie-cooking` sagt einem Skript, wann der Kochmodus auf- und zugeht (siehe Dokumentation).
 
 ### Allergien
-- **Mehr Gerichte und Lebensmittel werden erkannt,** und der Plan zeigt „passt nicht für alle“ oben am Tag, auch bei Vorspeisen, Beilagen und Desserts.
+- **Mehr Gerichte und Lebensmittel werden erkannt,** und der Plan zeigt „passt nicht für alle“ oben am Tag, auch bei Vorspeisen, Beilagen und Nachtisch.
 - **⚠ Fooodie kann trotzdem ein Allergen übersehen: Lies immer selbst die Packung. Wir übernehmen keine Verantwortung.**
 
 ### Einkauf

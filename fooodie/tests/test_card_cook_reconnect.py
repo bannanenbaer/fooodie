@@ -315,6 +315,17 @@ await pass(120e3); out.end = left();
         self.assertEqual((r["sent"], r["none"]), (["close 7", "open 8"], []))
         self.assertEqual((r["eight"], r["opened"], r["other_tab"], r["end"]), ([8], [], [9], []))
 
+    def test_the_end_is_said_with_a_full_or_no_storage(self):
+        r = go(r"""
+const c = await start(), set = localStorage.setItem; localStorage.setItem = () => { throw new Error("full"); };
+posts.length = 0; await tap(c, "✕"); out.full = [...posts]; posts.length = 0; await pass(120e3); out.once = [...posts];
+await c._cooking_mode({ id: 7 }, "", null); await settle(); offline = true; await tap(c, "✕"); offline = false; posts.length = 0;
+await pass(120e3); out.later = [...posts];
+localStorage.setItem = set; await c._cooking_mode({ id: 7 }, "", null); await settle(); posts.length = 0; await tap(c, "✕"); await pass(120e3);
+out.again = [...posts];
+""")
+        self.assertEqual(r, {"full": [["close", 0, "there"]], "once": [], "later": [["close", 0, "there"]], "again": [["close", 0, "there"]]})
+
     def test_whose_answer_an_error_is(self):
         r = go(r"""
 const c = make("c"), errors = [{ status_code: 404, body: { error: "gone", code: "x" } }, { status_code: 404, body: "404: Not Found" }]; out.own = [];
