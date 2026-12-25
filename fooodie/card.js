@@ -1028,6 +1028,7 @@ class AppleFooodieCard extends HTMLElement {
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
   // series: a repeating timer ends as a whole (one that rings: only this ringing, its next time stays)
+  // -> the ids it ended (nothing: it never got through)
   _timerStop(id, key, series = false) {
     const page = this._timerPage(), pending = page.stopping.get(id);
     if (pending) return pending.p;                      // already on its way (another card): that stop and what it keeps
@@ -1036,17 +1037,18 @@ class AppleFooodieCard extends HTMLElement {
     const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
     this._timerAnswered(id);
     const go = (tries) => this._api(`timers/${id}/stop`, series ? { series } : {}).then((r) => {
-      for (const x of (r && r.stopped) || []) this._timerAnswered(x);   // a series: an earlier time of it that still rings, too
-      return true;
+      const ended = (r && r.stopped) || [];
+      for (const x of ended) this._timerAnswered(x);    // a series: an earlier time of it that still rings, too
+      return ended;
     }, () => {
-      if (tries <= 1) return false;                     // never got through: shown again with the next list
+      if (tries <= 1) return null;                     // never got through: shown again with the next list
       return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
     });
     const stopping = page.stopping;                     // the page's: the watching card knows it too
     const p = go(5).then((done) => {
-      if (stopping.get(id)?.p !== p) return;
+      if (stopping.get(id)?.p !== p) return done;
       stopping.delete(id);
-      if (done) { this._timerAnswered(id); return; }   // stopped: hidden the usual minute
+      if (done) { this._timerAnswered(id); return done; }   // stopped: hidden the usual minute
       page.answered.delete(id);                         // never got through: still running there – shown and asked again
       // to the card that watches; none (this card taken out meanwhile): another card of the page that is still shown
       const owner = page.owner && page.owner._tw ? page.owner : null;
@@ -1056,6 +1058,7 @@ class AppleFooodieCard extends HTMLElement {
       if (to !== this && to !== page.owner) to._timersWatch();
       this._twWanted = true;
       if (this.isConnected && !this.shadowRoot.querySelector(".cook")) this._timersWatch();
+      return done;
     });
     stopping.set(id, { p, key });                       // key: recipe|step – only a start of that step waits for it
     return p;
@@ -1070,15 +1073,15 @@ class AppleFooodieCard extends HTMLElement {
   // answered with one tap). A second tap at once is the same slip (a double tap) and counts as none; a key held down
   // presses once (its first repeat may come later than that, see held).
   _twoTaps(repaint) {
-    let open = null, last = 0, back = null;
+    let open = null, last = 0, until = 0, back = null;     // until: the browser may call back late
     const close = () => { clearTimeout(back); open = null; };
     return {
       held: (button) => { button.addEventListener("keydown", (e) => { if (e.repeat && e.key === "Enter") e.preventDefault(); }); return button; },
-      asks: (id) => open !== null && open === id,
+      asks: (id) => open !== null && open === id && Date.now() < until,
       tap: (id) => {
         const now = Date.now(), quick = now - last < 400; last = now;
-        if (open === id) { if (quick) return false; close(); return true; }
-        close(); open = id; back = setTimeout(() => { close(); repaint(); }, 5000);
+        if (open === id && now < until) { if (quick) return false; close(); return true; }
+        close(); open = id; until = now + 5000; back = setTimeout(() => { close(); repaint(); }, 5000);
         repaint(); return false;
       },
     };
@@ -3521,12 +3524,13 @@ class AppleFooodieCard extends HTMLElement {
       if (!timers.some((x) => x.alarm)) silence();      // another one still ringing: it goes on
       return true;
     };
+    const gone = (ids) => { for (const id of ids || []) { const t = timers.find((x) => x.id === id); if (t) drop(t); } };
     const stopTimer = (t) => {                          // tapped: this alarm is answered – on every device
       if (!drop(t)) return;
       paintTimers();
       t.stopped = true;                                 // not answered by the server yet: stopped there once its id comes
-      const all = !t.alarm;                             // a running one: with it goes an earlier time that still rings
-      if (t.id) this._timerStop(t.id, t.key, all).then(() => { if (all) sync(); });
+      const all = !t.alarm && restOf(t) > 0;            // a running one (not due a moment ago): its earlier time that still rings goes, too
+      if (t.id) this._timerStop(t.id, t.key, all).then((ended) => { gone(ended); paintTimers(); if (all) sync(); });
     };
     // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
     // restart. This list mirrors it – counted here from the rest it reports (no clock of the server needed).
@@ -3556,7 +3560,7 @@ class AppleFooodieCard extends HTMLElement {
     const acknowledged = (list, asked, change = {}) => {
       if (!sessionOpen) return;
       fromServer(list, asked);
-      for (const id of change.stopped || []) { const t = timers.find((x) => x.id === id); if (t) drop(t); }   // also when the list was older
+      gone(change.stopped);                             // also when the list was older
       // a new timer: not one answered meanwhile (a late answer to its start); a list asked before this answer cannot know it
       const a = change.added;
       const had = a && timers.find((x) => x.id === a.id);
