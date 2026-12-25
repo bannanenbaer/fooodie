@@ -316,6 +316,7 @@ class Network(unittest.TestCase):
         with mock.patch.object(net, "resolve", return_value=["192.0.2.1"]), mock.patch.object(net, "_FixedHTTP") as c, \
                 mock.patch.object(net.threading, "Timer"), \
                 mock.patch.object(net, "time", types.SimpleNamespace(monotonic=lambda: clock[0])):
+            c.return_value.getresponse.return_value.length = None
             c.return_value.getresponse.return_value.read1.side_effect = read1
             self.assertRaisesRegex(TimeoutError, "too long", net.request, "http://a.example/")
         self.assertEqual(clock, [1000])                                # not read a second time

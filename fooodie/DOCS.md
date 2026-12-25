@@ -23,6 +23,9 @@ The automatic (AI) plan never picks a dish with an allergy. Anyone can still sug
 an allergy warning in the plan, and the ingredients (or the step naming it) are highlighted in the recipe. If stored allergies cannot be read
 (e.g. the key was lost with a restore), the AI plans nothing and the plan shows a hint – put the key file (`preferences.key2`) back,
 or remove the entries shown as “not readable” under “🥜 My allergies & preferences” and enter them again.
+Fooodie knows people by their Home Assistant display name: give every user a name of their own. Two users with the same name share one
+list of allergies, and a new user given the name of a removed one sees that person's list – have the old entries removed first.
+A recipe whose steps are longer than 200,000 characters (about 100 pages) is not checked; it counts as unsuitable for everyone with an allergy.
 
 > **Note:** Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made
 > products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept
@@ -51,6 +54,8 @@ Cooking mode shows a timer at every step with a time in minutes or hours, in all
 lower value); for any other time use “⏱ Timer” at the top of cooking mode. It sets your
 own timers: once, “every 30 minutes, 4 times” or “daily at 18:00, 3 days” – and who gets a push when it rings (only people who may
 plan; a kiosk tablet never) – as a critical push that sounds even in silent mode, also when the announcement below is off. Timers run in Fooodie itself: closing cooking mode, another device or a restart does not stop them.
+A running timer ends only with a second tap (“Stop?”) within 5 seconds, so that a slip of the finger does not end it; one that
+repeats ends as a whole then. When it rings, one tap ends just this ringing, and its next times stay.
 A due timer rings on every open Fooodie page (red bar) until someone taps it; one nobody answers goes quiet after 12 hours.
 Browsers play sound only after a tap: tap the page once (any button) on each device that should ring.
 Settings → Reminders → “Announce kitchen timers through Home Assistant” (off by default) also announces them on speakers (each at
@@ -102,8 +107,13 @@ through the sidebar. The voice assistant always needs `fooodie_post`.
 
 **Cooking mode as an event:** when cooking mode opens and closes, the card sends the browser event `fooodie-cooking` on
 the page (`window`), with `detail.active` (`true`/`false`) and `detail.recipe_id` – for a script on a wall tablet that hides
-its bars or keeps its screen on meanwhile. Leaving or reloading the page closes it as well; only a browser that is killed or
-crashes sends nothing.
+its bars or keeps its screen on meanwhile. Opened from the sidebar, Fooodie runs in a frame: there the event is sent on the
+surrounding Home Assistant page (`window.parent`), too, so a script on that page hears it – as long as both have the same
+address (origin), as with Ingress. Leaving or reloading the page closes it as well. The closing event cannot be guaranteed,
+though: a browser that is killed, crashes or discards the tab in the background sends nothing, and a script on the page is gone
+with it. A script that changes something outside the page (a kiosk app's bars, the tablet's screen setting) should therefore
+reset it whenever the page loads and, if possible, set a generous time limit on the device itself. The event is not repeated
+while cooking mode stays open.
 
 Device keys are retired: dashboard cards no longer confirm their device, the app removes all device keys of earlier
 versions when it starts, and the card deletes its stored key from the browser.

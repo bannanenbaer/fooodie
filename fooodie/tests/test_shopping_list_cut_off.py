@@ -5,12 +5,19 @@
 """Writing the shopping list is cut off – the app or Home Assistant restarts, the disk is full: whatever the moment, the next
 write ends with the amounts one uninterrupted write gives. Nothing counts twice, nothing is lost."""
 import contextlib
+import json
+import os
+import pathlib
 import sqlite3
+import tempfile
 from unittest import mock
 
+import api
 import db
 import ha
+import pantry
 import plan
+import scanner
 import shopping
 from tests.test_shopping_list_write import Todo, Writing
 
@@ -21,6 +28,13 @@ class CutOff(BaseException):
 
 OLD, MEAL = ["8 Eier", "1 Brot"], {"Eier": 2, "Reis": 3}
 DONE = {"Eier": 10, "Brot": 1, "Reis": 3}
+
+
+def i18n_texts(text):
+    """The text in every language of the app."""
+    folder = pathlib.Path(ha.__file__).parent
+    files = [folder / "de.json", *(folder / "languages").glob("*.json")]
+    return [text, *(t for f in files if (t := json.loads(f.read_text(encoding="utf-8")).get(text)))]
 
 
 def amounts(texts):
@@ -146,6 +160,88 @@ class Interrupted(Writing):
             ha.tidy("todo.e")
         self.assertEqual(todo.names(), ["8 Eier", "1 Brot", "1 Brot"])
 
+    def test_a_change_after_the_list_was_seen_not_to_add_up(self):
+        """The first entry already stood beside the old one: a list like that adds nothing up, a “2 Brot” is someone's."""
+        for text in ("2 Brot", "3 Brot"):
+            todo = self.cut("add_item", 2, False, {}, meal=False)
+            todo.rename("1 Brot", text)
+            self.fill(todo, meal=False)
+            self.assertEqual(todo.names(), ["8 Eier", text])
+
+    def gone(self, todo, n, after):
+        """Home Assistant stops at the n-th entry put on (after: that one still arrived), the app goes on."""
+        start, down = todo.count.get("add_item", 0), []
+
+        def call(domain, name, data=None, answer=False):
+            if down:
+                raise ConnectionRefusedError
+            if name == "add_item" and todo.count.get(name, 0) + 1 == start + n:
+                down.append(1)
+                if after:
+                    todo(domain, name, data, answer)
+                raise ConnectionResetError
+            return todo(domain, name, data, answer)
+        with contextlib.suppress(OSError, plan.Unavailable):
+            self.fill(call)
+        return bool(down)
+
+    def test_home_assistant_stops_and_the_app_goes_on(self):
+        seen = 0
+        for kind in ({}, {"merges": True}, {"sums": True}):
+            for between in ((), ("sort",), ("tidy",), ("tidy", "sort")):
+                for n in range(1, 8):
+                    for after in (False, True):
+                        db.reconnect(":memory:")
+                        shopping._unstored.clear()
+                        todo = Todo(*OLD, **kind)
+                        if not self.gone(todo, n, after):
+                            continue
+                        seen += 1
+                        left = todo.names()
+                        for what in between:
+                            if what == "sort":
+                                self.fill(todo, meal=False)
+                            else:
+                                with mock.patch.object(ha, "call_service", todo):
+                                    ha.tidy("todo.e")
+                        self.fill(todo)
+                        self.assertEqual(amounts(todo.names()), DONE, (kind, between, n, after, left))
+        self.assertGreater(seen, 60)
+
+    def test_a_fill_and_then_a_sort_cut_off(self):
+        for kind, tidy in (({}, False), ({}, True), ({"sums": True}, False), ({"sums": True}, True)):
+            for second in (("add_item", 3), ("add_item", 4), ("update_item", 1)):
+                todo = self.cut("add_item", 3, True, kind)
+                between = todo.names()
+                self.cut(*second, True, kind, meal=False, todo=todo)
+                if tidy:
+                    with mock.patch.object(ha, "call_service", todo):
+                        ha.tidy("todo.e")
+                after = todo.names()
+                self.fill(todo)
+                self.assertEqual(amounts(todo.names()), DONE, (kind, tidy, second, between, after))
+
+    def test_a_new_thing_put_on_twice_and_a_sort_cut_off(self):
+        """A list that adds up shows “2 Reis” where one was to be found out about: with the fill it is still the new thing."""
+        for tidy in (False, True):
+            db.reconnect(":memory:")
+            left = {"new": ["6 Reis", "3 Reis", False]}
+            ha._store_left("todo.e", left, [["3 Reis", True, {}, ha.time.time(), True]])
+            todo = Todo(*OLD, sums=True)
+            todo.items.append({"summary": "6 Reis", "uid": "new"})
+            if tidy:
+                with mock.patch.object(ha, "call_service", todo):
+                    ha.tidy("todo.e")
+            self.fill(todo)
+            self.assertEqual(amounts(todo.names()), DONE, tidy)
+
+    def test_another_unit_beside_says_nothing(self):
+        write = ha._Write("todo.e", [{"uid": "a", "summary": "500 ml Sahne"}], [])
+        write.ours, write.holds = {"b"}, {"b": "3 Becher Sahne"}
+        self.assertFalse(write.beside())
+        write.holds = {"b": "200 ml Sahne"}
+        self.assertTrue(write.beside())
+
     def test_a_list_known_not_to_add_up(self):
         todo = Todo(*OLD)
         db.reconnect(":memory:")
@@ -228,9 +324,158 @@ class Interrupted(Writing):
             db.reconnect(":memory:")
             todo, counted = Todo("1 Brot", text), []
             with mock.patch.object(ha, "call_service", todo), shopping.deferred():
-                ha.shopping_list_new("todo.e", lambda pending, c=counted: c.extend(pending) or {"items": pending})
+                ha.shopping_list_new("todo.e", lambda pending, c=counted: c.extend(pending) or {"items": pending}, fill=True)
             self.assertEqual(text not in counted, own, text)
             self.assertIn(text, todo.names())
+
+    def test_a_note_in_brackets_when_sorting(self):
+        """It goes to its section with the others, two of the same become one – and the next fill still leaves it alone."""
+        todo, seen = Todo("Klopapier", "Ingwer (Bio)", "Butter", "Ingwer (Bio)", "Zwiebeln"), []
+
+        def fill(pending):
+            seen.append(pending)
+            return shopping.compute([*pending, "20 g Ingwer"], days=0, remember=False)
+        with mock.patch.object(ha, "call_service", todo), mock.patch.object(shopping.ai, "question_json", side_effect=RuntimeError("no AI")):
+            for _again in range(2):
+                with shopping.deferred():
+                    ha.shopping_list_new("todo.e", shopping.resort, sorting=True)
+                self.assertEqual(todo.names(), ["Ingwer (Bio)", "Zwiebeln", "Butter", "Klopapier"])
+            for _again in range(2):
+                with shopping.deferred():
+                    ha.shopping_list_new("todo.e", fill, fill=True)
+                self.assertNotIn("Ingwer (Bio)", seen[-1])
+                self.assertEqual(todo.names().count("Ingwer (Bio)"), 1)
+
+    def test_a_sort_cut_off_leaves_no_copy_of_a_note(self):
+        """“Ingwer (Bio)” is on the list twice then: the next fill takes the copy off, and so does the job that tidies up."""
+        old = ["Klopapier", "Ingwer (Bio)", "Butter"]
+        for service, after, n in (("add_item", False, 2), ("add_item", False, 3), ("add_item", True, 2), ("add_item", True, 3),
+                                  ("remove_item", False, 1), ("remove_item", True, 1)):
+            for error in (CutOff, ConnectionResetError):
+                for filled in (False, True):
+                    for tidied in (False, True):
+                        db.reconnect(":memory:")
+                        shopping._unstored.clear()
+                        todo, count = Todo(*old), []
+
+                        def write(call, items, todo=todo, **kind):
+                            with mock.patch.object(ha, "call_service", call), shopping.deferred():
+                                ha.shopping_list_new("todo.e", items, **kind)
+                            return todo.names()
+
+                        def call(domain, name, *a, todo=todo, count=count, service=service, after=after, n=n, error=error, **k):
+                            count.append(name)
+                            here = name == service and count.count(name) == n
+                            if here and not after:
+                                raise error
+                            res = todo(domain, name, *a, **k)
+                            if here:
+                                raise error
+                            return res
+                        if filled:
+                            write(todo, lambda pending: {"items": pending}, fill=True)
+                        with contextlib.suppress(CutOff, ConnectionResetError):
+                            write(call, lambda pending: {"items": pending[::-1]}, sorting=True)
+                        with self.subTest(service=service, after=after, error=error, filled=filled, tidied=tidied):
+                            self.assertGreaterEqual(len(todo.names()), 3)
+                            if tidied:
+                                with mock.patch.object(ha, "call_service", todo):
+                                    ha.tidy("todo.e")
+                                self.assertEqual(todo.names().count("Ingwer (Bio)"), 1)
+                            self.assertEqual(sorted(write(todo, lambda pending: {"items": [*pending, "2 Eier"]}, fill=True)),
+                                             sorted([*old, "2 Eier"]))
+
+    def test_a_copy_that_turns_up_late(self):
+        """Sorting failed, and its entry is only shown afterwards."""
+        todo = Todo("Brot", "Ingwer (Bio)", "Ingwer (Bio)")
+        first, second = (e["uid"] for e in todo.items[1:])
+        ha._store_left("todo.e", {}, [["Ingwer (Bio)", False, {first: "Ingwer (Bio)"}, ha.time.time(), False]])
+        with mock.patch.object(ha, "call_service", todo), shopping.deferred():
+            ha.shopping_list_new("todo.e", lambda pending: {"items": [*pending, "2 Eier"]}, fill=True)
+        self.assertEqual(sorted(todo.names()), ["2 Eier", "Brot", "Ingwer (Bio)"])
+        self.assertNotIn(second, [e["uid"] for e in todo.items])
+
+    def test_sorting_says_so(self):
+        for only_sort in (True, False):
+            with mock.patch.object(ha, "shopping_list_new", return_value={"items": []}) as new, mock.patch.object(api, "_items", return_value="todo.e"), \
+                    mock.patch.object(ha, "available", return_value=True), contextlib.suppress(Exception):
+                api.shopping_fill(only_sort=only_sort)
+            self.assertEqual([new.call_args.kwargs[x] for x in ("sorting", "fill")], [only_sort, not only_sort])
+
+    def test_a_scanned_entry_gets_its_name(self):
+        """The list is worked out anew for it, not just sorted: a note of someone's stays all the same."""
+        for text in i18n_texts(scanner.UNKNOWN):
+            self.assertFalse(ha._own_words(ha._as_written(text % "4001"), text % "4001"), text)
+        todo = Todo("Brot", "Ingwer (Bio)", "Unbekannt")
+        with mock.patch.object(ha, "call_service", todo), shopping.deferred():
+            ha.shopping_list_new("todo.e", lambda p: scanner.new_list([x for x in p if x != "Unbekannt"], "Milch"))
+        self.assertEqual(sorted(todo.names()), ["Brot", "Ingwer (Bio)", "Milch"])
+
+    def test_a_database_that_cannot_be_written_when_sorting(self):
+        """The real thing: its own transaction fails as well."""
+        with tempfile.TemporaryDirectory() as folder:
+            db.reconnect(os.path.join(folder, "x.db"))
+            self.addCleanup(db.reconnect, ":memory:")
+            todo = Todo(*OLD)
+            db.con().execute("PRAGMA query_only=ON")
+            with mock.patch.object(ha, "call_service", todo), shopping.deferred():
+                ha.shopping_list_new("todo.e", lambda pending: {"items": pending[::-1]}, sorting=True)
+            db.con().execute("PRAGMA query_only=OFF")
+            db.reconnect(":memory:")
+        self.assertEqual(todo.names(), OLD[::-1])
+
+    def test_what_someone_noted_is_there(self):
+        """Milk run out or below its minimum stock: “Milch (laktosefrei)” is on the list already."""
+        for fill in (True, False):
+            for own in (["Milch (laktosefrei)", "Butter (weich)"], []):
+                db.reconnect(":memory:")
+                pantry.setup()
+                db.run("INSERT INTO pantry (name,used_up) VALUES ('milch',1)")
+                db.run("INSERT INTO min_stock VALUES ('butter',250,'g')")
+                todo = Todo("1 Brot", *own)
+                with mock.patch.object(ha, "call_service", todo), shopping.deferred():
+                    ha.shopping_list_new("todo.e", lambda p, fill=fill: shopping.compute(p, days=0) if fill else shopping.resort(p),
+                                         fill=fill, sorting=not fill)
+                with self.subTest(fill=fill, own=own):
+                    self.assertEqual([sum(x in t for t in todo.names()) for x in ("Brot", "Milch", "Butter")], [1, 1, 1], todo.names())
+                    self.assertLessEqual({*own}, {*todo.names()})
+
+    def test_a_full_disk_when_sorting(self):
+        """Sorting has no meals to keep: it goes on without its note. Full only in the middle: the list as it was."""
+        real = db.run
+        for full, names in ((lambda n: True, ["1 Brot", "8 Eier"]), (lambda n: n > 1, OLD)):
+            db.reconnect(":memory:")
+            todo, count = Todo(*OLD), []
+
+            def run(sql, *a, full=full, count=count):
+                count.append(sql)
+                if full(len(count)):
+                    raise sqlite3.OperationalError("database or disk is full")
+                return real(sql, *a)
+            with mock.patch.object(db, "run", run), mock.patch.object(ha, "call_service", todo), shopping.deferred(), \
+                    contextlib.suppress(sqlite3.OperationalError):
+                ha.shopping_list_new("todo.e", lambda pending: {"items": pending[::-1]})
+            self.assertEqual(todo.names(), names)
+
+    def test_one_that_was_to_go_itself_is_no_other_one(self):
+        """Cut off with an old “3 Reis” still to be taken off: the new one is the only one of it that counts."""
+        now, there = ha.time.time(), [{"uid": "b", "summary": "3 Reis"}]
+        for gone, other in ((["a"], False), ([], True)):
+            writing = [["3 Reis", False, {"a": "3 Reis"}, now, True, gone]]
+            ha._store_left("todo.e", {}, [], writing)
+            self.assertEqual("b" in ha._left_over("todo.e", there), other)
+            self.assertEqual(ha._shown_late(writing, there, True)["b"][2], other)
+        ha._store_left("todo.e", {"a": ["3 Reis", None, False]}, [], writing)              # (left over by an earlier write)
+        self.assertNotIn("b", ha._left_over("todo.e", there))
+
+    def test_nor_when_the_new_one_cannot_be_taken_back(self):
+        old, both = [{"uid": "a", "summary": "3 Reis"}], [{"uid": "a", "summary": "3 Reis"}, {"uid": "b", "summary": "3 Reis"}]
+        for gone, other in (({"a"}, False), ((), True)):
+            write = ha._Write("todo.e", old, old, gone)
+            write.ours, write.holds = {"b"}, {"b": "3 Reis"}
+            with mock.patch.object(ha, "_open_entries", return_value=both), mock.patch.object(write, "settle", return_value={}), \
+                    mock.patch.object(ha, "_take_off", side_effect=lambda _e, entries, **_k: entries):
+                self.assertEqual(write.take_back(), {"b": ["3 Reis", None, other]})
 
     def test_without_an_amount(self):
         """A list that counts what has no amount: “Zwiebeln”, then “2 Zwiebeln”."""
@@ -267,6 +512,190 @@ class Interrupted(Writing):
                 self.assertEqual("add_item" in todo.count, n == 2)
                 self.fill(todo)
                 self.assertEqual(amounts(todo.names()), DONE)
+
+
+class Einkaufsliste(Writing):
+    """The Einkaufsliste integration: entries are put on and checked off by name."""
+    def setUp(self):
+        super().setUp()
+        self.there = [{"name": "Brot", "quantity": "1"}]
+        self.stop = self.down = None
+
+    def call(self, _domain, name, data=None, answer=False):
+        if self.down:
+            raise ConnectionRefusedError
+        if name == "add_item":
+            number, thing = data["name"].split()
+            self.there.append({"name": thing, "quantity": number})
+            if self.stop:
+                self.down = self.stop is ConnectionResetError
+                raise self.stop
+        elif name == "check_item":
+            self.there = [x for x in self.there if x["name"] != data["name"]]
+        return {"service_response": {"items": [dict(x) for x in self.there]}} if answer else None
+
+    def fill(self, fill=True, meal=("Reis", "Eier")):
+        def items(pending):
+            res = amounts(pending)
+            if fill:
+                for thing in meal:
+                    res[thing] = res.get(thing, 0) + 3
+            return {"items": ["%d %s" % (n, thing) for thing, n in res.items()]}
+        with mock.patch.object(ha, "call_service", self.call), shopping.deferred():
+            ha.shopping_list_new(ha.EINKAUFSLISTE, items, fill=fill)
+
+    def names(self):
+        return ["%s %s" % (x["quantity"], x["name"]) for x in self.there]
+
+    def test_cut_off_or_home_assistant_gone(self):
+        for stop in (CutOff, ConnectionResetError):
+            with self.subTest(stop=stop):
+                db.reconnect(":memory:")
+                self.there, self.stop = [{"name": "Brot", "quantity": "1"}], stop
+                self.assertRaises(stop, self.fill)
+                self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+                self.stop = self.down = None
+                self.fill(False)                         # sorting does not bring the meal: it stays
+                self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+                self.fill()
+                self.assertEqual(self.names(), ["1 Brot", "3 Reis", "3 Eier"])
+                self.assertFalse(ha._kept(ha.EINKAUFSLISTE, "list_left_over")["added"])
+
+    def cut(self, fill=True):
+        """The fill is cut off once “3 Reis” is on the list."""
+        db.reconnect(":memory:")
+        self.there, self.stop = [{"name": "Brot", "quantity": "1"}], CutOff
+        self.assertRaises(CutOff, self.fill, fill)
+        self.stop = None
+
+    def test_what_someone_typed_since_is_not_lost(self):
+        """An entry of the same text may be someone's: other meals leave it, the same one does not put it on again."""
+        for own in ({}, {"store": "Markt"}, {"note": "Bio"}):
+            for meal, there in ((("Tee",), ["1 Brot", "3 Reis", "3 Tee"]), (("Reis",), ["1 Brot", "3 Reis"])):
+                with self.subTest(own=own, meal=meal):
+                    self.cut()
+                    self.there[-1].update(own)
+                    self.fill(meal=meal)
+                    self.assertEqual([x for x in self.names() if x in there], there)
+                    self.assertIn({"name": "Reis", "quantity": "3", **own}, self.there)
+
+    def test_nor_by_a_larger_amount(self):
+        """One with a store is someone's: it is not checked off for the larger amount."""
+        for own, there in (({"store": "Markt"}, True), ({}, False)):
+            self.cut()
+            self.there[-1].update(own)
+            self.fill(meal=("Reis", "Reis"))
+            self.assertEqual({"name": "Reis", "quantity": "3", **own} in self.there, there)
+
+    def test_one_that_could_not_be_checked_off(self):
+        """Put on, the next one refused, and so is checking it off: the next fill still knows it."""
+        def refuse(domain, name, data=None, answer=False):
+            if name == "check_item" or (name == "add_item" and data["name"] == "1 Tee"):
+                raise ValueError
+            return self.call(domain, name, data, answer)
+        with self.assertRaises(ValueError):
+            self.write("3 Reis", "1 Tee", call=refuse)
+        self.write("6 Reis", "1 Tee")
+        self.assertEqual(self.names(), ["1 Brot", "6 Reis", "1 Tee"])
+
+    def test_another_amount_takes_its_place(self):
+        self.cut()
+        self.fill(meal=("Reis", "Reis"))
+        self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
+
+    def test_its_new_amount_does_not_get_there(self):
+        for checked in (True, False):
+            self.cut()
+
+            def call(domain, name, data=None, answer=False, checked=checked):
+                if name == "add_item" and data["name"] == "6 Reis":
+                    raise ValueError
+                return self.call(domain, name, data, answer) if checked or name != "check_item" else None
+            with mock.patch.object(ha, "call_service", call), self.assertRaises(ValueError):
+                ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": [*pending, "6 Reis"]}, fill=True)
+            self.assertEqual(self.names(), ["1 Brot", "3 Reis"], checked)
+            self.fill(meal=("Reis", "Reis"))             # still known to be of the fill that was cut off
+            self.assertEqual(self.names(), ["1 Brot", "6 Reis"])
+
+    def write(self, *new, call=None, fill=True):
+        with mock.patch.object(ha, "call_service", call or self.call):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": [*pending, *new]}, fill=fill)
+
+    def test_a_failure_after_its_new_amount(self):
+        self.cut()
+
+        def call(domain, name, data=None, answer=False):
+            if name == "add_item" and data["name"] == "3 Eier":
+                raise ValueError
+            return self.call(domain, name, data, answer)
+        with self.assertRaises(ValueError):
+            self.write("6 Reis", "3 Eier", call=call)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+        self.write("6 Reis", "3 Eier")
+        self.assertEqual(self.names(), ["1 Brot", "6 Reis", "3 Eier"])
+
+    def test_the_fresh_things_in_between(self):
+        self.cut()
+        self.write("2 Salz", fill="fresh")
+        self.write("6 Reis")
+        self.assertEqual(self.names(), ["1 Brot", "2 Salz", "6 Reis"])
+
+    def test_less_than_what_is_there_and_a_refusal(self):
+        self.cut()
+        self.write("2 Reis")
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+        self.cut()
+
+        def call(domain, name, data=None, answer=False):
+            if name == "check_item":
+                raise ValueError
+            return self.call(domain, name, data, answer)
+        self.write("6 Reis", call=call)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "6 Reis"])
+
+    def test_an_amount_in_two_units_is_more(self):
+        self.there = [{"name": "Reis: 200 g"}]
+        ha._store_added(ha.EINKAUFSLISTE, [], ["Reis: 200 g"])
+        put_on = []
+
+        def call(domain, name, data=None, answer=False):
+            put_on.extend([data["name"]] if name == "add_item" else [])
+            return None if name == "add_item" else self.call(domain, name, data, answer)
+        self.write("Reis: 200 g + 2 Tassen", call=call)
+        self.assertEqual((put_on, self.there), (["Reis: 200 g + 2 Tassen"], []))
+
+    def test_one_entry_for_two_texts_of_the_note(self):
+        there = [{"name": "Reis"}]
+        self.assertEqual(ha._of_ours(there, [], ["3 Reis", "5 Reis"]), there)
+
+    def test_the_list_cannot_be_made_up(self):
+        self.cut()
+        with mock.patch.object(ha, "call_service", self.call), self.assertRaises(ValueError):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, mock.Mock(side_effect=ValueError), fill=True)
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis"])
+
+    def test_the_fresh_things_and_cut_off_twice(self):
+        self.cut("fresh")
+        self.stop = CutOff
+        self.assertRaises(CutOff, self.fill, "fresh")
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "3 Eier"])
+        self.stop = None
+        self.fill("fresh")
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "3 Eier"])
+
+    def test_much_later_it_is_an_entry_like_any_other(self):
+        self.stop = CutOff
+        self.assertRaises(CutOff, self.fill)
+        self.stop = None
+        with mock.patch.object(ha.time, "time", return_value=ha.time.time() + ha.CUT_OFF_TIME + 60):
+            self.fill()
+        self.assertEqual(self.names(), ["1 Brot", "3 Reis", "6 Reis", "3 Eier"])
+
+    def test_a_failure_is_cleared_up_at_once(self):
+        self.stop = ValueError
+        self.assertRaises(ValueError, self.fill)
+        self.assertEqual(self.names(), ["1 Brot"])
+        self.assertFalse(ha._kept(ha.EINKAUFSLISTE, "list_left_over")["added"])
 
 
 if __name__ == "__main__":

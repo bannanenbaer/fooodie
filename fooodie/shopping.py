@@ -593,6 +593,20 @@ def _take(x, d, key, remember, pantry, parts, left_out, hold, classify=None):
         parts.append(x)
 
 
+_beside: contextvars.ContextVar[frozenset] = contextvars.ContextVar("beside", default=frozenset())
+
+
+@contextlib.contextmanager
+def beside(texts):
+    """While a list is worked out: entries on it that are left out because they are someone's own (“Milk (lactose-free)”).
+    What they name is there: neither run out nor below its minimum stock."""
+    kept = _beside.set(frozenset(x["name"] for t in texts for z in ingredients.entry_lines(t) for x in ingredients.split(z)))
+    try:
+        yield
+    finally:
+        _beside.reset(kept)
+
+
 def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock=True):
     """Minimum stock, things run out (stock), adding up and sorting -> {items, sections, descriptions}."""
     # below minimum stock -> buy more (only if it is not on the list already); not for the fresh things alone (stock
@@ -600,7 +614,7 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
     try:
         import pantry
         low = pantry.low() if stock else []
-        there = {n for x in parts for n in (x["name"], pantry.key(x["name"]))} if low else set()    # (the pantry's own names)
+        there = {n for name in (*(x["name"] for x in parts), *_beside.get()) for n in (name, pantry.key(name))} if low else set()    # (the pantry's own names)
         for k in low:
             if k["ingredient"] not in there:
                 parts.append({"original": k["ingredient"], "recipe": _('Minimum stock'),
@@ -613,7 +627,7 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
         pass
     for r in db.rows("SELECT name, used_up FROM pantry WHERE used_up>0") if stock else []:
         names = [r["name"]]
-        if not any(x["name"] == r["name"] for x in parts):
+        if r["name"] not in _beside.get() and not any(x["name"] == r["name"] for x in parts):
             more = [dict(x, recipe=_('run out')) for x in ingredients.split(r["name"])]
             names += [x["name"] for x in more]
             if classify is not None and r["name"] in classify:

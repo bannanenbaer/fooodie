@@ -295,18 +295,21 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
         c.request(method, (u.path or "/") + ("?" + u.query if u.query or empty_query else ""), body=data,
                   headers={"User-Agent": UA, "Accept": "*/*", **(header or {})})
         r = c.getresponse()
+        announced = getattr(r, "length", None)                # counted here: not every Python counts it down in read1
         content = bytearray()                 # one buffer: a list of 2-byte chunks took 28 times their size
         while True:
             if time.monotonic() > end:
                 raise TimeoutError("request took too long")
             b = r.read1(min(65536, max_bytes + 1 - len(content)))     # read1: what is there, not wait for the full block
-            if not b and getattr(r, "length", None):         # cut off before the length it had announced: half a page or picture
-                raise http.client.IncompleteRead(bytes(content), r.length)
+            if not b and announced and len(content) < announced:     # cut off before the length it had announced: half a page or picture
+                raise http.client.IncompleteRead(bytes(content), announced - len(content))
             if not b:
                 break
             content += b
             if len(content) > max_bytes:
                 raise ValueError("response too large")
+            if announced and len(content) >= announced:               # all there: do not wait for the server to hang up
+                break
         if time.monotonic() > end:
             raise TimeoutError("request took too long")
         return r.status, r.getheaders(), bytes(content)

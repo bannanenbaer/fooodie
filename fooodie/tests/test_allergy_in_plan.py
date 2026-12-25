@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The week plan says at the top of a day that its dish is not for everyone, and marks my own allergies among the ingredients."""
+import json
 import os
 import unittest
 from unittest import mock
@@ -11,7 +12,7 @@ import db
 import plan
 import preferences
 import recipe_text
-from tests.test_card_startup import NODE, run
+from tests.test_card_startup import CARD, NODE, run
 
 DAY = r"""
 (async () => {
@@ -34,6 +35,12 @@ DAY = r"""
     out[bad] = [hero, day, said.length, marked];
     // a dessert counts, too, also on a day without a dish
     out[bad].push(c._dayWarning({ courses: [{ fits_not: bad }] }, null).length, c._dayWarning({ courses: [{ fits_not: false }] }, g, true).length);
+    // … and on one whose suggestions are all rejected (CodeRabbit on #238): in the hero, the list and the details
+    said.length = 0;
+    const no = { date: "2026-12-24", status: "rejected", winner: null, suggestions: [g], missing: [],
+                 courses: [{ kind: "dessert", title: "Eis", fits_not: bad }] };
+    const views = [() => c._hero(no, false), () => c._day(no, false), () => c._detailColumn(no)];
+    out[bad].push(views.map((draw) => { said.length = 0; draw(); return said.length; }));
   }
   console.log(JSON.stringify(out));
 })();
@@ -42,9 +49,20 @@ DAY = r"""
 
 @unittest.skipUnless(NODE, "node is missing")
 class Plan(unittest.TestCase):
+    def test_accents_are_no_other_letters(self):
+        """CodeRabbit on #238: “Açaí” was “aa”, too short to be entered; the page and the server read it alike."""
+        words = ["Açaí", "Ac\u0327ai\u0301", "PLÁTANO", "Œuf", "Käse", "Gruß", "E-120", "Creme - fraîche", None]
+        want = ["acai", "acai", "platano", "oeuf", "kase", "gruss", "e120", "creme fraiche", ""]
+        self.assertEqual([preferences._norm(w) for w in words], want)
+        words += ["Champiñón", "Jalapeños", "Maïs", "Möhren", "Äpfel", "Crème fraîche", "Plátano", "Mélasse"]
+        self.assertEqual([preferences._stem(w) for w in words[-8:]],
+                         ["champ", "jalape", "mais", "mohr", "apfe", "creme fraic", "plata", "melas"])
+        self.assertEqual(run("const c = card({}); console.log(JSON.stringify(%s.map((w) => [c._myNorm(w), c._myStem(w)])));" % json.dumps(words)),
+                         [[preferences._norm(w), preferences._stem(w)] for w in words])
+
     def test_the_top_of_the_day_and_the_ingredients(self):
         marked = [["Für den Salat:", None], ["2 Kiwis", "allergy"], ["1 Apfel", None]]
-        self.assertEqual(run(DAY), {"true": [1, 1, 3, marked, 1, 1], "false": [0, 0, 0, marked, 0, 0]})
+        self.assertEqual(run(DAY), {"true": [1, 1, 3, marked, 1, 1, [1, 1, 1]], "false": [0, 0, 0, marked, 0, 0, [0, 0, 0]]})
 
 
 MORE = r"""
@@ -94,6 +112,30 @@ class Heading(unittest.TestCase):
             self.assertEqual(preferences.hits({"ingredients": [line, "200 g Reismehl"]}, entries)["allergy"], who, line)
 
 
+# (allergen, a step?, text, warned about)
+CUT = (("celery", True, "Add enough vegetable stock up to 2 cm above the rice.", True), ("celery", True, "Top the beef stock up with water.", True),
+       ("celery", True, "Stock up on lentils.", False), ("gluten", False, "2 fish cake pan-fried", True),
+       ("eggs", False, "2 crab cake pan-sautéed", True), ("gluten", True, "Have a paella pan ready.", False),
+       ("gluten", False, "1 cake pan", False), ("milk", False, "2 cake pans", False), ("gluten", True, "Grease a cake pan with oil.", False),
+       ("milk", False, "100 g parmezaan", True), ("milk", True, "Parmezaan raspen met de kaasrasp.", True), ("milk", True, "Rasp met een kaasrasp.", False))
+
+
+class AWordCutOutTooMuch(unittest.TestCase):
+    def test_the_end_of_another_food_stays(self):
+        for key, step, text, warned in CUT:
+            g = allergens.GROUPS[key]
+            self.assertEqual((g.in_step if step else g.hits)(text), warned, text)
+
+    @unittest.skipUnless(NODE, "node is missing")
+    def test_the_card_says_the_same(self):
+        asked = [[allergens.GROUPS[key].spec(), text, step] for key, step, text, _warned in CUT]
+        with open(CARD, encoding="utf-8") as f:
+            card = f.read()
+        code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
+        code += "console.log(JSON.stringify(%s.map(([m, text, step]) => fooodieAllergenHit({ match: m }, text, step))));" % json.dumps(asked)
+        self.assertEqual(run(code), [warned for *_x, warned in CUT])
+
+
 class NamedOnlyInAStep(unittest.TestCase):
     def test_a_food_with_an_amount_that_no_ingredient_holds(self):
         listed = ["500 g Mehl", "2 EL Zucker", "1 l Wasser"]
@@ -104,7 +146,7 @@ class NamedOnlyInAStep(unittest.TestCase):
             self.assertEqual(recipe_text._unlisted(["Alles verrühren.", step], listed), missing, step)
         for step, line in (("Mit 2 EL Zitronensaft", "1 Zitrone"), ("Mit 200 g Tomaten", "400 g Kirschtomaten"), ("500 ml Brühe dazu", "500 ml Gemüsebrühe"),
                            ("200 g Reis", "200 g Basmatireis"), ("1 EL Stärke", "1 EL Speisestärke"), ("1 TL Paprika", "1 TL Paprikapulver"),
-                           ("Mit 200 g Tomaten und Zwiebeln", "400 g Tomaten")):
+                           ("Mit 200 g Tomaten und Zwiebeln", "400 g Tomaten"), ("200 g Karotten raspeln", "2 Möhren")):
             self.assertFalse(recipe_text._unlisted([step], [line]), step)
         for step, line in (("Mit 200 g Erdbeeren mischen", "200 g Erbsen"), ("2 EL Schnittlauch", "1 Bund Petersilie"), ("100 ml Saft", "100 ml Weißwein")):
             self.assertTrue(recipe_text._unlisted([step], [line]), step)
