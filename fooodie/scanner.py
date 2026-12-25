@@ -42,6 +42,12 @@ def duplicate(code, now=None):
         return False
 
 
+def forget(code):
+    """The scan of this code came to nothing: scanned again at once, it counts."""
+    with _lock:
+        _last_used.pop(code, None)
+
+
 def detect(code, look_up=None):
     """-> {ean, name, brand, ingredient, text, known}  (text = what goes on the shopping list)"""
     ean = valid_code(code)

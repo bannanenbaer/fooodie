@@ -36,15 +36,16 @@ GINGER = "Ingwer (xingwer) " + " ".join("a%s%singwer" % (chr(97 + i % 26), chr(9
 FRACTION = "1/" + "7" * 5000
 
 
-def fast(test, seconds=5):
-    """The block takes less than `seconds` (before: minutes to hours)."""
+def fast(test, seconds=5, clock=time.thread_time):
+    """The block takes less than `seconds` (before: minutes to hours) – of this thread, whatever else the computer does.
+    clock: time.monotonic for one that waits for others."""
     class Timer:
         def __enter__(self):
-            self.start = time.monotonic()
+            self.start = clock()
 
         def __exit__(self, kind, *_a):
             if kind is None:
-                test.assertLess(time.monotonic() - self.start, seconds)
+                test.assertLess(clock() - self.start, seconds)
     return Timer()
 
 
@@ -140,9 +141,9 @@ class LongEntries(Data):
             return "Kram" + "".join(chr(97 + int(c)) for c in str(i))
         todo = Todo(*(name(i) for i in range(1000)))
         with mock.patch.object(ha.time, "monotonic", return_value=0.0):
-            start = time.perf_counter()
+            start = time.thread_time()
             self.write(todo, lambda pending: {"items": pending[::-1]})
-            self.assertLess(time.perf_counter() - start, 60)
+            self.assertLess(time.thread_time() - start, 60)
         self.assertEqual(todo.names(), [name(i) for i in range(1000)][::-1])
 
 
@@ -273,6 +274,34 @@ class Pantry(Data):
             self.assertEqual(look(c, "4006381333931"), 200)
         self.assertEqual(inner, [503, 200, 200])
 
+    def test_scans_look_up_one_after_the_other(self):
+        """The wall scanner, too: a second package waits a moment – turned away, it is no second scan of the same one."""
+        c, seen, codes = api.Caller(A, "u1"), [], ["4006381333931", "4006381333948"]
+
+        def scan(ean):
+            return api.handle(c, "POST", "/shopping/barcode", {}, {"code": ean})[0]
+
+        def ask(*_a, **_k):
+            if not seen:
+                seen.append(scan(codes[1]))
+            raise OSError()
+        with mock.patch("urllib.request.urlopen", ask), mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}), \
+                mock.patch.object(ha, "available", return_value=False), mock.patch.object(api, "FILL_WAIT", 0.1), \
+                mock.patch.object(scanner, "_last_used", {}), mock.patch("builtins.print"):
+            self.assertEqual(scan(codes[0]), 200)
+            self.assertEqual(seen, [503])
+            self.assertEqual(db.rows("SELECT ean FROM products"), [{"ean": codes[0]}])
+            self.assertFalse(scanner.duplicate(codes[1]))
+            scanner.forget(codes[1])
+            self.assertEqual(scan(codes[1]), 200)
+
+    def test_a_slot_is_waited_for(self):
+        slots = runtime.Slots(1, 1)
+        slots.acquire("a")
+        with mock.patch("time.sleep", side_effect=lambda _s: slots.release("a")):
+            self.assertEqual(api._in_turn(slots, lambda: "made", "a", 5), "made")
+        self.assertTrue(slots.acquire("a"))
+
 
 class Printing(Data):
     def test_a_search_ends(self):
@@ -285,7 +314,7 @@ class Printing(Data):
                 go.wait(20)
             return {"name": "HP"}
         with mock.patch.object(printer, "_open", lambda h, p, t: h in hosts and (p == printer.IPP_PORT or h == "192.168.1.200")), \
-                mock.patch.object(printer, "ipp_info", info), mock.patch.object(printer, "FIND_TIME", 0.5), fast(self, 15):
+                mock.patch.object(printer, "ipp_info", info), mock.patch.object(printer, "FIND_TIME", 0.5), fast(self, 15, time.monotonic):
             found = printer.find(["192.168.1.10/24"])
         self.assertEqual(found, [{"address": "192.168.1.9", "name": "HP", "ports": [631]},
                                  {"address": "192.168.1.200", "name": "", "ports": [631, 9100]}])
@@ -329,6 +358,17 @@ class Printing(Data):
         self.assertEqual((held, urf.call_count), ([False] * 4, 2))
         self.assertTrue(api._RENDER.acquire("u1"))                          # free afterwards
         api._RENDER.release("u1")
+
+    def test_the_pictures_are_read_in_the_same_turn(self):
+        rid = db.save_recipe({"title": "Dal", "ingredients": ["200 g Linsen"], "steps": ["Kochen."]})
+        held = []
+        with mock.patch.object(api, "_sheet_pictures", side_effect=lambda paths: held.append(api._RENDER.acquire("u1")) or [None] * len(paths)) as read_in:
+            api._recipe_document(rid, None, "u1")
+            self.assertEqual(held, [False])
+            api._RENDER.acquire("u1")
+            self.assertRaises(plan.Unavailable, api._recipe_document, rid, None, "u1")
+            api._RENDER.release("u1")
+        self.assertEqual(read_in.call_count, 1)
 
     def test_one_person_never_holds_both_slots(self):
         # F72: whoever may only view kept the others from printing

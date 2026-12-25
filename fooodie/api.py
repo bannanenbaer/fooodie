@@ -334,15 +334,20 @@ def min_check():
 
 
 # ---------------------------------------------------------------- barcode scanner (wall tablet)
-def barcode_scan(code, source=""):
-    """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”."""
+def barcode_scan(code, source="", turn=None):
+    """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”.
+    turn: see pantry.product."""
     try:
         ean = scanner.valid_code(code)
     except ValueError as e:
         raise plan.Error(str(e)) from e
     if scanner.duplicate(ean):
         return {"ean": ean, "duplicate": True, "message": ""}
-    info = scanner.detect(ean)
+    try:
+        info = scanner.detect(ean, (lambda e: pantry.product(e, turn=turn)) if turn else None)
+    except plan.Unavailable:             # no turn for it: the next try is no second scan of the same package
+        scanner.forget(ean)
+        raise
     info["pantry"] = scanner.off_pantry(ean, info["ingredient"])
     info["on_list"], info["already_on_it"] = False, False
     if ha.available():
@@ -826,10 +831,14 @@ def _asking(c):
     return c.safe_who or c.sidebar_id or ""
 
 
-def _in_turn(slots, make, who):
-    """make() in a slot of its own; more at once, or a second one of the same person, are turned away, not queued."""
-    if not slots.acquire(who):
-        raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+def _in_turn(slots, make, who, wait=0):
+    """make() in a slot of its own; more at once, or a second one of the same person, are turned away – after `wait` seconds
+    at most (each holds a shared thread meanwhile)."""
+    end = time.monotonic() + wait
+    while not slots.acquire(who):
+        if time.monotonic() >= end:
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+        time.sleep(0.05)
     try:
         return make()
     finally:
@@ -907,9 +916,12 @@ def _recipe_document(rid, servings, who=None):
     r = db.recipe(rid)
     if not r:
         raise plan.Error(_('Recipe does not exist.'))
-    image, *step_images = _sheet_pictures([_image_path(rid, False) if r.get("image") else None] + [
-        _image_path(rid, False, i) if v else None for i, v in enumerate(r.get("step_images") or [])])
-    s = recipe_print.sheet(r, servings, image, step_images)
+
+    def sheet():                          # in a slot, too: its pictures are read and made smaller here
+        image, *step_images = _sheet_pictures([_image_path(rid, False) if r.get("image") else None] + [
+            _image_path(rid, False, i) if v else None for i, v in enumerate(r.get("step_images") or [])])
+        return recipe_print.sheet(r, servings, image, step_images)
+    s = _rendered(sheet, who)
     made = {}
 
     def pdf():
@@ -2373,7 +2385,8 @@ def route(c, method, p, q, d, own=None):
         return None
     # ---- barcode scanner on the wall tablet
     if p == "/shopping/barcode" and method == "POST":
-        return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "")
+        return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "",
+                            lambda ask: _in_turn(_LOOK_UPS, ask, _asking(c), FILL_WAIT))        # (two packages in a row: the second waits)
     if p == "/products/unknown":
         if method == "POST":
             plan.check_who(who)
