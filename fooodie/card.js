@@ -1186,9 +1186,11 @@ class AppleFooodieCard extends HTMLElement {
     clearTimeout(this._goneTimer);
     this._goneTimer = setTimeout(() => {
       if (this.isConnected) return;
-      this._cookOut = true;                                                     // (not ended by someone)
-      this._cookEnd(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
-      if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
+      this._cookOut = true;                                  // called off by this timer, not by someone (_cookCalledOff)
+      try {
+        this._cookEnd(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
+        if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
+      } finally { this._cookOut = false; }
       if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
     }, 3000);
   }
@@ -3446,10 +3448,18 @@ class AppleFooodieCard extends HTMLElement {
   // cooking mode ends – also one still loading its recipe: its answer coming later opens nothing (the card is gone for
   // good; it would hide the page's scroll bars for good – Gemini 3.4)
   _cookEnd() {
+    this._cookCalledOff();
     this._cookRun = (this._cookRun || 0) + 1;
     this._cookGone = (this._cookGone || 0) + 1;      // also for a start from the plan, which has no run of its own yet
     this._cookCleanup?.();
     this._cookLoaded(true);
+  }
+  // someone closed or left what was still opening again (_cookWaits): the browser forgets it at once – the page may be
+  // loaded anew, or another card come, before the recipe has answered
+  _cookCalledOff() {
+    if (!this._cookWaits || this._cookOut) return;
+    this._cookWaits = false;
+    if (fooodieCook().card === this) this._cookKeep(null);
   }
   // for anything around the card (a wall tablet that hides its bars, another card): “fooodie-cooking” on the window when
   // cooking mode opens and closes; also on the page around the frame Home Assistant shows Fooodie in
@@ -3614,25 +3624,28 @@ class AppleFooodieCard extends HTMLElement {
   // kept: what this page was in before it was loaded anew (_cookResume)
   // no: its place among the starts of the page, when it was tapped before the recipe was there (_cookFromPlan)
   async _cooking_mode(r0, date, from = this.shadowRoot.activeElement, kept = null, no = 0) {
+    if (!kept) this._cookCalledOff();                // another recipe is wanted now
     this._cookCleanup?.();
     const page = fooodieCook();
     this._cookPlace = fooodieCookPlace();
     if (page.card && page.card !== this) page.card._cookCleanup?.();       // one cooking mode on a page
     const e = this.shadowRoot.querySelector(".level");
     // opened from the recipe dialog: the dialog stays underneath (hidden) and comes back when the cooking mode closes
-    const under = [...e.children];
+    let under = [...e.children];
     if (!under.length) this._to();
     const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes
     let r = r0;
-    this._cookStarting = run; this._cookOut = false;
+    this._cookStarting = run; this._cookWaits = !!kept;
     // the last start of the page counts, also between two cards; what is only opened again is behind each of them
     if (!kept) page.last = no || ++page.starts;
-    const last = page.last, refusals = fooodieRefusals(this._snapSource());
+    const last = page.last, source = this._snapSource(), refusals = fooodieRefusals(source);
     page.loading.add(this);
     if (kept) page.card = this;                      // no other card of this page goes on with it as well
     const refused = (x) => [401, 403].includes(Number(x && x.status));       // (one deleted meanwhile can still be cooked)
     let over = false;
     const fresh = this._api(`recipe/${r0.id}`);
+    // whenever it comes, also when this card is long gone: what the browser kept of this source is not opened again
+    fresh.catch((e) => { if (refused(e)) fooodieRefusedNow(source); });
     try {
       // going on: Fooodie may be out of reach still, then with the recipe as it was
       const x = await (kept ? Promise.race([fresh, new Promise((ok) => setTimeout(ok, 4000, null))]) : fresh);
@@ -3642,12 +3655,13 @@ class AppleFooodieCard extends HTMLElement {
     if (this._cookStarting === run) this._cookStarting = 0;
     this._cookLoaded();
     // access refused meanwhile, by whatever was asked (counted, too: the clock may have been set back)
-    if (kept && (fooodieRefusals(this._snapSource()) !== refusals || fooodieRefusedAt(this._snapSource()) >= kept.began)) over = true;
+    if (kept && (fooodieRefusals(source) !== refusals || fooodieRefusedAt(source) >= kept.began)) over = true;
     const late = page.last !== last || (kept && page.card !== this);      // another card was faster
+    const waits = this._cookWaits; if (kept) this._cookWaits = false;            // false: someone called it off
     if (run !== this._cookRun || over || late) {      // (closed meanwhile, or no longer allowed)
       if (kept && page.card === this && !this._cookCleanup) {       // (not when this card is cooking something else by now)
         page.card = null;
-        if (over || (this.isConnected && !late && !this._cookOut)) { this._cookKeep(null); this._cookTell(false, r0.id); }
+        if (over || (!late && !waits)) { this._cookKeep(null); this._cookTell(false, r0.id); }
         else {                                        // the card was taken out meanwhile: the next one goes on, or this one put back
           this._cookAsked = false;
           if (!late) this._cookResume();
@@ -3657,6 +3671,9 @@ class AppleFooodieCard extends HTMLElement {
     }
     page.card = this; this._cookTops = null;
     if (!kept) this._cookTouched = Date.now();
+    else {                                           // a window opened in the meantime: underneath, too, and back afterwards
+      under = [...e.children]; from = under.length ? this.shadowRoot.activeElement : null;
+    }
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
     const back = from;                               // the cooking button: focus goes back there afterwards
@@ -3708,7 +3725,7 @@ class AppleFooodieCard extends HTMLElement {
     this._cookCleanup = end_date;
     const began = Date.now();
     // (not after a refusal, counted, too: the clock may have been set back)
-    const keep = (left) => fooodieRefusals(this._snapSource()) === refusals && this._cookKeep({ began, recipe: r, date, step: i, all: allIngredients,
+    const keep = (left) => fooodieRefusals(source) === refusals && this._cookKeep({ began, recipe: r, date, step: i, all: allIngredients,
       timers: timers.filter((t) => t.id).map((t) => ({ id: t.id, key: t.key, label: t.label, seconds: t.min * 60, end: t.end })) }, left);
     const closed = this._cookOpened(r.id, keep);
     const keyBtn = (ev) => {
@@ -4367,6 +4384,7 @@ class AppleFooodieCard extends HTMLElement {
     this._swipeOpen = false;
     const level = this.shadowRoot.querySelector(".level");
     const inside = level.contains(this.shadowRoot.activeElement);
+    this._cookCalledOff();
     this._cookRun = (this._cookRun || 0) + 1;         // one still loading its recipe opens nothing any more
     this._cookCleanup?.();                            // a cooking mode in here ends properly (keys, wake lock, scrolling)
     level.replaceChildren(); clearInterval(this._poll);
@@ -4409,6 +4427,7 @@ class AppleFooodieCard extends HTMLElement {
     const now = this.shadowRoot.activeElement;
     if (!e.children.length && now && !e.contains(now)) this._opener = now;     // a dialog that follows another keeps the first opener
     this._windows = (this._windows || 0) + 1;
+    this._cookCleanup?.();                           // a window that was slow to come: cooking mode opened meanwhile ends properly
     e.replaceChildren();
     const hg = this._el("div", "hg"); hg.addEventListener("click", (x) => { if (x.target === hg) this._to(); });
     this._scrollLock(hg);
