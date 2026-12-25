@@ -25,6 +25,7 @@ import api
 import assist
 import assist_sentences
 import db
+import i18n
 import image_ai
 import ingredients
 import net
@@ -530,6 +531,7 @@ class Voice(unittest.TestCase):
         self.rid = db.save_recipe(dict(RECIPE, steps=["One.", "Two.", "Three."]))
         assist._cook.clear()
         self.addCleanup(assist._cook.clear)
+        self.addCleanup(i18n.apply, None)
         view = mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": "Guest"})
         view.start()
         self.addCleanup(view.stop)
