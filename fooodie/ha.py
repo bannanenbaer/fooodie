@@ -70,6 +70,22 @@ def external_label(item):
     return (quantity + " " + name).strip()
 
 
+def _external_again(entries, pending):
+    """Looked at again before these entries make room for a larger amount: someone may have changed them while the new list
+    was worked out (CodeRabbit). -> (those still as they were, what became of them: only when none is as it was, and nothing
+    with a store, a note or a person). One goes by its name: not while another one is called the same. The list cannot be
+    read: none goes – more, never less."""
+    def fields(x):
+        return [str(x.get(k) or "") for k in ("name", "quantity", "store", "note", "for_whom")]
+    with contextlib.suppress(Exception):
+        there = external_items()
+        now, before = [fields(x) for x in there], [fields(x) for x in pending]
+        ours = [fields(x) for x in entries]
+        return ([x for x in entries if fields(x) in now and all(y in ours for y in now if y[0] == fields(x)[0])],
+                [] if any(x in now for x in ours) else [x for x in there if fields(x) not in before and not any(fields(x)[2:])])
+    return [], []
+
+
 def add_shopping_item(entity, name):
     """Add a barcode/manual entry to either supported shopping list."""
     if entity == EINKAUFSLISTE:
@@ -148,10 +164,15 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
         try:
             for text in new["items"]:
                 same = [x for x in late if _words(external_label(x)) == _words(text)]
-                # (“200 g + 2 Tassen” is more than its first amount)
-                enough = len(ingredients.entry_lines(text)) == 1 and any(
-                    _unit(external_label(x)) == _unit(text) and _amount(external_label(x)) >= _amount(text) for x in same)
-                if text.strip().casefold() not in present and not enough:
+
+                def enough(entries, text=text):          # (“200 g + 2 Tassen” is more than its first amount)
+                    return len(ingredients.entry_lines(text)) == 1 and any(
+                        _words(t) == _words(text) and _unit(t) == _unit(text) and _amount(t) >= _amount(text) for t in map(external_label, entries))
+                covered = text.strip().casefold() in present or enough(same)
+                if same and not covered:
+                    same, changed = _external_again(same, pending)
+                    covered = enough(changed)
+                if not covered:
                     added.append(text)           # before the call: one that times out may have arrived all the same
                     if fill:                     # noted, too: the app itself may be gone before the end
                         _store_added(entity, names, carried + added)
@@ -297,6 +318,10 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
     # it keeps failing: both stay on the list – more, never less. The new list is written all the same, and the app keeps
     # its note of it (else the next try added the same meals again, Copilot): the old ones go later (tidy)
     twice = write.settle()
+    ticked = {u: [s, None, False] for u, s in write.ticked.items()}
+    if ticked:                           # noted before it is taken off: cut off here, it goes the next time (CodeRabbit)
+        others = _left_entries({u: s for u, s in twice.items() if u not in ticked}, write.known(), own)
+        _remember_left(entity, write.to_do() | others | ticked | owed(), waiting)
     rest = dict(_take_off(entity, write.ticked, others=bool(write.seen), own=own, stay={}))        # (its other one is ticked off)
     rest |= _take_off(entity, {u: s for u, s in twice.items() if u not in write.ticked}, others=bool(write.seen), own=own,
                       stay=write.known())                                                    # (each has its other one)
@@ -987,10 +1012,14 @@ def _check_off_new(pending, added):
     add failed – it may have arrived) – only those whose name was on no open entry before (the integration merges an
     add into an entry of the same name: that one is someone's and stays), and only where exactly one open entry
     matches the text: two (someone added the same for another store meanwhile) are left alone. Read again first; each
-    on its own, best effort. -> whether the list could be read and none of them refused."""
+    on its own, best effort. -> whether the list could be read and all of them were checked off."""
     done = True
     with contextlib.suppress(Exception):
-        for item in _of_ours(external_items(), [e.get("name") for e in pending], added):
+        there = external_items()
+        for item in _of_ours(there, [e.get("name") for e in pending], added):
+            if sum(_key(x.get("name")) == _key(item["name"]) for x in there) > 1:        # by its name another one would go, too
+                done = False
+                continue
             data = {"name": item["name"]}
             if item.get("store"):
                 data["store"] = item["store"]
