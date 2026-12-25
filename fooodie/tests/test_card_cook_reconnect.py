@@ -465,11 +465,34 @@ const slow = { card: { _api: (p) => (p.startsWith("recipe/") ? new Promise(() =>
 const kept = () => Object.keys(store).filter((k) => k.includes("cooking:")).length;
 for (const how of ["after", "before", "twice"]) {
   await start(); const d = await reload(slow); await pass(100); if (how === "before") d._cookEnd();
-  d.remove(); await pass(3500); if (how === "twice") { d._cookRun += 1; }
+  d.remove(); await pass(3500); if (how === "twice") d._cookEnd();
   dash.append(d); await pass(100); if (how === "after") d._cookEnd(); await pass(9e3); out[how] = [see(d), said.at(-1), kept()];
 }
 """)
         self.assertEqual(r, {n: [None, [False, 7], 0] for n in ("after", "before", "twice")})
+
+    def test_ended_while_it_opens_again_it_is_forgotten_at_once(self):
+        """Ended before the recipe has answered, then the page is loaded anew or the card replaced: it stays closed."""
+        r = go(r"""
+const slow = { card: { _api: (p) => (p.startsWith("recipe/") ? new Promise(() => {}) : api(p)) } };
+for (const how of ["reload", "replaced", "window"]) {
+  await start(); let d = await reload(slow); await pass(100);
+  if (how === "window") { delete d._to; d._roundActive = false; d._to(); } else d._cookEnd();
+  if (how === "replaced") { d.remove(); d = make("e"); dash.append(d); } else d = await reload();
+  await pass(9e3); out[how] = [see(d), said.at(-1)[0]];
+}
+""")
+        self.assertEqual(r, {n: [None, False] for n in ("reload", "replaced", "window")})
+
+    def test_a_window_opened_while_it_opens_again_is_underneath(self):
+        r = go(r"""
+let come; const wait = new Promise((ok) => { come = () => ok(recipe); });
+await start(); const d = await reload({ card: { _api: (p) => (p.startsWith("recipe/") ? wait : api(p)) } });
+const box = el("div", "dialog"); box.style = {}; Object.defineProperty(box, "isConnected", { value: true });
+d.tree.querySelector(".level").append(box); come(); await settle(); await pass(100); out.open = [see(d)[0], box.style.display];
+await tap(d, "✕"); await pass(100); out.closed = [see(d), box.style.display || ""];
+""")
+        self.assertEqual(r, {"open": ["Step 1 of 3", "none"], "closed": [None, ""]})
 
     def test_a_refusal_that_comes_after_the_card_has_gone_counts(self):
         """The 403 arrives when nobody waits for it any more: out of reach later, the recipe is not opened from storage (CodeRabbit)."""

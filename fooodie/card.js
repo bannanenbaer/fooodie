@@ -1186,11 +1186,10 @@ class AppleFooodieCard extends HTMLElement {
     clearTimeout(this._goneTimer);
     this._goneTimer = setTimeout(() => {
       if (this.isConnected) return;
-      // a cooking mode still opening again: called off by this timer, not by someone (unless someone did before)
-      const out = this._cookStarting === this._cookRun || this._cookOut === this._cookRun;
+      this._cookOut = true;                                  // called off by this timer, not by someone (_cookCalledOff)
       this._cookEnd(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
       if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
-      this._cookOut = out ? this._cookRun : null;            // whatever calls it off after this has another number
+      this._cookOut = false;
       if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
     }, 3000);
   }
@@ -3448,10 +3447,18 @@ class AppleFooodieCard extends HTMLElement {
   // cooking mode ends – also one still loading its recipe: its answer coming later opens nothing (the card is gone for
   // good; it would hide the page's scroll bars for good – Gemini 3.4)
   _cookEnd() {
+    this._cookCalledOff();
     this._cookRun = (this._cookRun || 0) + 1;
     this._cookGone = (this._cookGone || 0) + 1;      // also for a start from the plan, which has no run of its own yet
     this._cookCleanup?.();
     this._cookLoaded(true);
+  }
+  // someone closed or left what was still opening again (_cookWaits): the browser forgets it at once – the page may be
+  // loaded anew, or another card come, before the recipe has answered
+  _cookCalledOff() {
+    if (!this._cookWaits || this._cookOut) return;
+    this._cookWaits = false;
+    if (fooodieCook().card === this) this._cookKeep(null);
   }
   // for anything around the card (a wall tablet that hides its bars, another card): “fooodie-cooking” on the window when
   // cooking mode opens and closes; also on the page around the frame Home Assistant shows Fooodie in
@@ -3622,11 +3629,11 @@ class AppleFooodieCard extends HTMLElement {
     if (page.card && page.card !== this) page.card._cookCleanup?.();       // one cooking mode on a page
     const e = this.shadowRoot.querySelector(".level");
     // opened from the recipe dialog: the dialog stays underneath (hidden) and comes back when the cooking mode closes
-    const under = [...e.children];
+    let under = [...e.children];
     if (!under.length) this._to();
     const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes
     let r = r0;
-    this._cookStarting = run; this._cookOut = null;
+    this._cookStarting = run; this._cookWaits = !!kept;
     // the last start of the page counts, also between two cards; what is only opened again is behind each of them
     if (!kept) page.last = no || ++page.starts;
     const last = page.last, source = this._snapSource(), refusals = fooodieRefusals(source);
@@ -3648,10 +3655,11 @@ class AppleFooodieCard extends HTMLElement {
     // access refused meanwhile, by whatever was asked (counted, too: the clock may have been set back)
     if (kept && (fooodieRefusals(source) !== refusals || fooodieRefusedAt(source) >= kept.began)) over = true;
     const late = page.last !== last || (kept && page.card !== this);      // another card was faster
+    const waits = this._cookWaits; if (kept) this._cookWaits = false;            // false: someone called it off
     if (run !== this._cookRun || over || late) {      // (closed meanwhile, or no longer allowed)
       if (kept && page.card === this && !this._cookCleanup) {       // (not when this card is cooking something else by now)
         page.card = null;
-        if (over || (!late && this._cookOut !== this._cookRun)) { this._cookKeep(null); this._cookTell(false, r0.id); }
+        if (over || (!late && !waits)) { this._cookKeep(null); this._cookTell(false, r0.id); }
         else {                                        // the card was taken out meanwhile: the next one goes on, or this one put back
           this._cookAsked = false;
           if (!late) this._cookResume();
@@ -3661,6 +3669,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     page.card = this; this._cookTops = null;
     if (!kept) this._cookTouched = Date.now();
+    else under = [...e.children];                    // a window opened in the meantime: underneath, too, and back afterwards
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
     const back = from;                               // the cooking button: focus goes back there afterwards
@@ -4371,6 +4380,7 @@ class AppleFooodieCard extends HTMLElement {
     this._swipeOpen = false;
     const level = this.shadowRoot.querySelector(".level");
     const inside = level.contains(this.shadowRoot.activeElement);
+    this._cookCalledOff();
     this._cookRun = (this._cookRun || 0) + 1;         // one still loading its recipe opens nothing any more
     this._cookCleanup?.();                            // a cooking mode in here ends properly (keys, wake lock, scrolling)
     level.replaceChildren(); clearInterval(this._poll);
