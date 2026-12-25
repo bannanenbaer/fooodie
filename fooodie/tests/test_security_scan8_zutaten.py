@@ -115,10 +115,14 @@ class Found(unittest.TestCase):
         for value, text, there in OWN:
             for recipe in ({"ingredients": [text]}, {"ingredients": [], "steps": [text + " zugeben."]}):
                 self.assertEqual(preferences.hits(recipe, own(value))["allergy"], {"A"} if there else set(), (value, recipe))
-        chain = " ".join("a%c%c-" % (97 + i // 26 % 26, 97 + i % 26) for i in range(5000)).replace(" ", "/") + "b" * 30
+        chain = " ".join("a%c%c-" % (97 + i // 26 % 26, 97 + i % 26) for i in range(3900)).replace(" ", "/") + "b" * 30
         entries = [e for i in range(100) for e in own("aa%c%cbbbbbb" % (99 + i // 26, 97 + i % 26))]
-        with mock.patch.object(preferences, "_hung_words", kept.Kept(4_000_000)):
-            self.assertLess(seconds(lambda: preferences.hits({"ingredients": [], "steps": [chain + str(i) for i in range(10)]}, entries)), 5)
+        steps = [(chain + str(i)).ljust(20_000, ".") for i in range(10)]
+        with mock.patch.object(preferences, "_hung_words", kept.Kept(100_000)), mock.patch.object(allergens, "hung", wraps=allergens.hung) as looked:
+            self.assertLess(seconds(lambda: preferences.hits({"ingredients": [], "steps": steps}, entries)), 5)
+            self.assertEqual(looked.call_count, 10)                       # not again for every entry, though too much to remember
+            preferences.hits({"ingredients": [], "steps": [*steps, "y"]}, entries)
+            self.assertEqual(looked.call_count, 10)                       # over the limit: nobody with an allergy may eat it anyway
 
     @unittest.skipUnless(NODE, "node is missing")
     def test_the_card_finds_the_same(self):

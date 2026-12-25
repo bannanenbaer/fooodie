@@ -609,11 +609,10 @@ def _hung(text):
     return _hung_words.get(text, lambda res: len(text) + 400 * sum(map(len, res.values())), make)
 
 
-def _in_hung(own, text):
+def _in_hung(own, words):
     """Whether an own word is meant by a hanging one: “Himbeeren” in “Him- und Brombeeren” – it starts with “him”, and the last word
-    has the rest of it (its stem, at least four letters: “Rote” is not in “Rot- oder Weißkohl”). Same: card.js, _myHung."""
+    has the rest of it (its stem, at least four letters: “Rote” is not in “Rot- oder Weißkohl”). words: _hung() of the text. Same: card.js, _myHung."""
     full = getattr(own, "full", "")
-    words = _hung(text) if len(full) > 5 else {}
     return any(full[i:max(len(own), i + 4)] in last for i in range(2, len(full) - 3) for last in words.get(full[:i], ()))
 
 
@@ -802,16 +801,23 @@ def hits(recipe, entries=None):
     steps = [str(s) for s in recipe.get("steps") or []]
     unread = sum(map(len, steps)) > CHECK_MAX
     entries = entries if entries is not None else planning_entries()
-    texts = _recipe_texts(recipe) if any(not isinstance(m, allergens.Group) for _who, _kind, m in entries) else set()
+    own = any(not isinstance(m, allergens.Group) for _who, _kind, m in entries)
+    texts = _recipe_texts(recipe) if own else set()
+    # looked up once and not for every entry: those of a crafted recipe are too many to be remembered
+    hung_lines = [z for z in map(_hung, map(str, lines)) if z] if own else []
+    hung_steps = [z for z in map(_hung, steps) if z] if own and not unread else []
 
     def found(kind, m, group):
         # (a heading names what is made, like a step: “Für den Kuchen”)
         if any(m.in_step(z) if ingredients.is_heading(z) else m.hits(z) for z in lines) if group else any(m in t for t in texts):
             return True
-        if not group and any(_in_hung(m, str(z)) for z in (lines + steps if kind == "allergy" else lines)):
+        if not group and any(_in_hung(m, z) for z in hung_lines):
             return True
-        return kind == "allergy" and (unread or any(m.in_step(s) if group else allergens.word_in_food(m, _step_text(s), getattr(m, "full", ""))
-                                                    for s in steps))
+        if kind != "allergy" or unread:
+            return kind == "allergy"
+        if group:
+            return any(m.in_step(s) for s in steps)
+        return any(_in_hung(m, z) for z in hung_steps) or any(allergens.word_in_food(m, _step_text(s), getattr(m, "full", "")) for s in steps)
 
     # the plan asks for the same recipe on every day and in every open card (F34)
     known = _groups_found.get((tuple(map(str, lines)), tuple(steps)), sum(map(len, steps)) + sum(len(str(z)) for z in lines), dict)
