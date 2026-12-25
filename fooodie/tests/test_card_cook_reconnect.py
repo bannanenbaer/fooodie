@@ -275,21 +275,21 @@ await c._cooking_mode({ id: 7 }, "", null); await settle(); await pass(2 * 60e3)
     def test_which_ends_are_said_again(self):
         """Two recipes closed in one outage, too many requests at once, and not for ever."""
         r = go(r"""
-const c = await start(); const got = []; let answer = null; const real = c._api;
+const c = await start(); const got = [], agos = []; let answer = null; const real = c._api;
 c._api = async (p, b) => {
   if (!b || b.action !== "close") return real(p, b);
-  got.push(b.recipe_id); if (answer) throw Object.assign(new Error("no"), answer); return {};
+  got.push(b.recipe_id); agos.push(b.ago); if (answer) throw Object.assign(new Error("no"), answer); return {};
 };
 const again = async (id) => { recipe.id = id; await c._cooking_mode({ id }, "", null); await settle(); };
 const left = () => Object.keys(store).filter((k) => k.includes("cookend")).length;
-answer = {}; await tap(c, "✕"); await again(8); await tap(c, "✕"); got.length = 0; answer = null; for (const f of ready) f(); await settle();
-out.two = [[...got], left()];
+answer = {}; await tap(c, "✕"); await again(8); now += 60e3; await tap(c, "✕"); got.length = agos.length = 0; answer = null; now += 5e3;
+for (const f of ready) f(); await settle(); out.two = [[...got], left(), agos];
 await again(7); answer = { status: 429, own: true }; await tap(c, "✕"); out.busy = left(); answer = null; await pass(31e3); out.later = left();
 await again(7); answer = { status: 400, own: true }; await tap(c, "✕"); out.refused = left();
 await again(7); answer = {}; got.length = 0; await tap(c, "✕"); await pass(3600e3); out.hour = got.length < 15;
-await pass(6 * 3600e3); got.length = 0; await pass(3600e3); out.over = [got.length, left(), Object.values(window.__fooodieCook.sent)[0].end];
+await pass(6 * 3600e3); got.length = 0; await pass(3600e3); agos.length = 2; out.over = [got.length, left(), Object.values(window.__fooodieCook.sent)[0].end];
 """)
-        self.assertEqual(r, {"two": [[7, 8], 0], "busy": 1, "later": 0, "refused": 0, "hour": True, "over": [0, 0, None]})
+        self.assertEqual(r, {"two": [[7, 8], 0, [65, 5]], "busy": 1, "later": 0, "refused": 0, "hour": True, "over": [0, 0, None]})
 
     def test_an_end_said_late_closes_nothing_opened_again(self):
         r = go(r"""
