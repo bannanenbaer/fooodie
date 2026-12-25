@@ -37,7 +37,8 @@ LINES = (("milk", "For the rice: milk and sugar"), ("milk", "coconut - cream"), 
          ("peanuts", "Erd\u2011 und Walnüsse"), ("peanuts", "Erd\u2013 und Walnüsse"), ("peanuts", "Erd- und Walnuß"),
          ("peanuts", "Erd- u. Walnusskerne"), ("peanuts", "Erd- und Haselnussmus"),
          ("peanuts", "Erd- oder Walnussöl"),
-         ("milk", "Ziegen-, Schaf- oder Mandelmilch"))
+         ("milk", "Ziegen-, Schaf- oder Mandelmilch"), ("milk", "Kuh- oder Kokosnussmilch"), ("milk", "H- oder Hafermilch"),
+         ("milk", "200 ml Schlag- oder Kokossahne"), ("gluten", "200 g Vollkorn- oder Reismehl"), ("peanuts", "50 g Erd- oder Cashewkerne"))
 # compounds, not hanging words: every allergen in them is still found
 COMPOUNDS = (("eggs fish crustaceans soy shellfish peanuts", "2 EL Pad-Thai-Erdnuss-Sauce"), ("gluten soy peanuts", "Soy-Sauce-Erdnuss-Dip"),
              ("fish nuts", "Sea-Bass-Walnuss-Kruste"), ("fish peanuts", "Nam-Pla-Erdnuss-Dip"), ("fish nuts", "Loup-de-Mer-Walnuss"),
@@ -48,7 +49,8 @@ HARMLESS = (("milk", "400 ml Kokosmilch"), ("milk", "Kokos- und Hafermilch"), ("
             ("milk", "1 Dose Kokosmilch (400 ml) - gut geschüttelt"), ("nuts", "Pfeffer- und Muskatnuss"), ("nuts", "Zimt- und Muskatnuss"),
             ("milk", "Kürbis-Ingwer-Kokosmilch-Suppe"), ("gluten", "Bio-Vollkorn-Reismehl"), ("milk", "Mango- und Kokosmilch"),
             ("milk", "Haselnuss- oder Mandelmilch"), ("gluten", "Soja- und Reismehl"), ("gluten", "Linsen- und Kichererbsenmehl"),
-            ("peanuts", "Erd- und Genuss"), ("peanuts", "Erd- und Butternusskürbis"), ("milk", "Kuh- und Walnüsse"), ("peanuts", "Pferd- und Walnüsse"))
+            ("peanuts", "Erd- und Genuss"), ("peanuts", "Erd- und Butternusskürbis"), ("milk", "Kuh- und Walnüsse"),
+            ("milk", "Schlag- und Hafermilch"), ("gluten", "Vollkorn- und Kokosmilch"), ("peanuts", "Pferd- und Walnüsse"))
 
 
 def seconds(work):
@@ -105,7 +107,7 @@ class Found(unittest.TestCase):
         methods = card[card.index("  _stepAllergy(step) {"):card.index("  // print a recipe: the app prints the sheet")]
         cases = [*LINES, *HARMLESS, *((k, z) for _keys, z in COMPOUNDS for k in GROUPS)]
         # F107: one long word froze the tab
-        slow = ["schwenk" * 2856 + "1", "a+" * 10000, ";" * 20000, "aa-" * 6600, "erd-, " * 3300]
+        slow = ["schwenk" * 2856 + "1", "a+" * 10000, ";" * 20000, "aa-" * 6600, "erd-, " * 3300, "h-, vollkorn-/" * 1500]
         js = code + "class C {" + methods + "}\nconst c = new C(), specs = %s, tools = %s;" % (
             json.dumps({k: g.spec() for k, g in GROUPS.items()}), json.dumps(allergens.NOT_FOOD)) + """
 const out = %s.map(([k, t]) => { c._vl = [{ kind: "allergy", value: k, match: specs[k] }]; return [c._myHits(t) === "allergy", c._stepAllergy(t)]; });

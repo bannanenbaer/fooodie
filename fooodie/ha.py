@@ -7,6 +7,7 @@
 The integration sets `bridge` to an object with call(path, data, timeout), versions(), users() and voice(triggers):
 the same REST paths are then answered by Home Assistant itself, without a token and without the network."""
 import contextlib
+import functools
 import sqlite3
 import http.client
 import json
@@ -209,6 +210,10 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
     left |= {u: [there[u], *x[1:]] for u, x in shown.items()}
     gone, texts = _left_there(left, everything, _own_before(entity))
     left = {u: x for u, x in left.items() if u in gone or u in texts}         # (the others are entries like any other)
+    # an entry with a note stays: what a sort that was cut off made it add up to goes back to its amount first
+    for u in own.keys() & texts.keys():
+        _rename(entity, u, there[u], texts[u])
+    noted_by_hand |= {texts[e["uid"]]: noted_by_hand[e["summary"]] for e in everything if e["uid"] in texts and e["summary"] in noted_by_hand}
     own = {u: x for u, x in own.items() if u not in gone}                     # (of someone's own and its copy, the copy goes)
     pending = [e for e in everything if e["uid"] not in own]
     with shopping.beside(e["summary"] for e in everything if e["uid"] in own):
@@ -239,6 +244,10 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
     waiting = [x for x in unsure if fill is not True and (not fill or x[4] != "fresh")
                and _words(x[0]) not in [_words(s) for s in x[2].values()]]
     noting = True
+
+    def owed():
+        """Someone's own entries that did not get their amount back above: still to be done."""
+        return {u: left[u] for u in own if u in texts and write.seen.get(u) == left[u][0]}
 
     def known_now():
         return {u: noted_by_hand.get(s, s) for u, s in write.known().items()} | own
@@ -271,7 +280,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
         # all is on the list. What the app remembers of it (the meals taken over …) is stored now, as one with what is
         # still to be tidied up: cut off from here on, neither is lost – and refused (disk full), the list is put back
         def noted():
-            _store_left(entity, write.to_do(), waiting)
+            _store_left(entity, write.to_do() | owed(), waiting)
             _store_written(entity, known_now(), list(own), seen_adding())
         with contextlib.suppress(*(() if noting else (sqlite3.Error,))):
             shopping.taken_over(noted)
@@ -294,7 +303,8 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
     old_ones = write.outdated()
     rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), own=own, stay=write.holds)
     # (one whose other one is ticked off has none left on the list: it goes the next time)
-    _remember_left(entity, _left_entries(rest, write.holds, own) | {u: [s, None, False] for u, s in rest.items() if u in write.ticked} | wrong, waiting)
+    _remember_left(entity, _left_entries(rest, write.holds, own) | {u: [s, None, False] for u, s in rest.items() if u in write.ticked}
+                   | wrong | owed(), waiting)
     with contextlib.suppress(sqlite3.Error):         # as noted above, now with what was tidied up
         # (own last: a list may put a new entry on it, it stays theirs)
         _store_written(entity, known_now(), list(own), seen_adding())
@@ -333,7 +343,7 @@ def _left_over(entity, there=()):
     there: the open entries now – with them also the one entry a write was just putting on when it was cut off."""
     kept = _left_kept(entity)
     left = dict(kept.get("entries") or {})
-    own, going = _own_before(entity), {u for u, x in left.items() if not x[1]}
+    own, going, parts = _own_before(entity), {u for u, x in left.items() if not x[1]}, functools.cache(_parts)
     for text, adds_up, known, when, _fill, gone in kept.get("writing") or []:
         if not 0 <= time.time() - when < CUT_OFF_TIME:
             continue
@@ -341,7 +351,7 @@ def _left_over(entity, there=()):
             uid, now, was = e["uid"], e["summary"], known.get(e["uid"])
             if uid in left and left[uid][0] == now:
                 continue
-            if was is None and _reads_same(text, now) and _notes(now) <= _notes(text):
+            if was is None and _reads_same(text, now, parts) and _notes(now) <= _notes(text):
                 entry = _left_entries({uid: now}, {u: s for u, s in known.items() if u not in going.union(gone)}, own)[uid]
                 if entry[2]:           # one of a product that was not on the list may be someone's by now: only the next
                     left[uid] = entry  # fill goes by it (_unsure)
@@ -386,6 +396,7 @@ def _shown_late(unsure, pending, fill, own=()):
     after the failure (review). The fresh things that follow (fill "fresh") know only their own again: they do not bring
     what a fill of the meals left out."""
     res: dict[str, list] = {}
+    parts = functools.cache(_parts)
     for text, adds_up, known, _when, by, *gone in unsure:
         if fill == "fresh" and by != "fresh":
             continue
@@ -393,7 +404,7 @@ def _shown_late(unsure, pending, fill, own=()):
             uid, now, was = e["uid"], e["summary"], known.get(e["uid"])
             if uid in res:
                 continue
-            if was is None and _reads_same(text, now) and _notes(now) <= _notes(text):       # (a note: someone's, Copilot)
+            if was is None and _reads_same(text, now, parts) and _notes(now) <= _notes(text):       # (a note: someone's, Copilot)
                 res |= _left_entries({uid: now}, {u: s for u, s in known.items() if not any(u in x for x in gone)}, own)
                 break
             if was is not None and adds_up and now != was and _is_sum(was, text, now) and _grew_by(was, text, now):
@@ -623,9 +634,11 @@ def _same_amount(text, stored):
 
 def _unit(text):
     """The unit of an entry as the app reads it, "" without one, "?" when it has a word the app cannot place (a list may
-    write a unit out its own way: “500 grams flour”)."""
+    write a unit out its own way: “500 grams flour”). “3x Eier” (the Einkaufsliste integration) is “3 Eier”
+    (“2x 400 g Tomaten” has a unit of its own)."""
+    text = re.sub(r"^\s*(\d+)\s*[x×]\s+(?=[^\W\d])", r"\1 ", str(text))
     unit = " ".join(str(x[1] or "") for x in _parts(text)).strip()
-    more = len(re.findall(r"[^\W\d_]+", str(text))) > sum(len(re.findall(r"[^\W\d_]+", x[0] or "")) for x in _parts(text))
+    more = len(re.findall(r"[^\W\d_]+", text)) > sum(len(re.findall(r"[^\W\d_]+", x[0] or "")) for x in _parts(text))
     return unit or ("?" if more else "")
 
 
@@ -662,11 +675,14 @@ def _is_sum(old, text, now):
     return _alike(text, old) and _words(now) == _words(old) and _notes(now) <= _notes(old)
 
 
-def _reads_same(a, b):
-    """The same product and amount, perhaps spelled differently (“500 Gramm Mehl”, “500 g Mehl”)."""
-    first, second = _parts(a), _parts(b)
+def _reads_same(a, b, parts=_parts):
+    """The same product and amount, perhaps spelled differently (“500 Gramm Mehl”, “500 g Mehl”). parts: one that keeps what
+    it read, for who compares many."""
+    if _key(a) == _key(b):
+        return True
+    first, second = parts(a), parts(b)
     # (of two products, “Salz und Pfeffer”, no amount is read)
-    return _key(a) == _key(b) or (first == second and len(first) == 1 and first[0][2] is not None)
+    return first == second and len(first) == 1 and first[0][2] is not None
 
 
 class _Write:
@@ -896,8 +912,8 @@ class _Write:
 
     def beside(self):
         """Whether the list put a new entry next to an old one of the same product: it does not add up. (Of another unit, “3 Becher
-        Sahne” next to “500 ml Sahne”, that says nothing.)"""
-        return any(self._name(old) == self._name(self.holds[u]) and _unit(old) == _unit(self.holds[u])
+        Sahne” next to “500 ml Sahne”, or with another note, “(je 200 ml)”, that says nothing.)"""
+        return any(self._name(old) == self._name(self.holds[u]) and _unit(old) == _unit(self.holds[u]) and _notes(old) == _notes(self.holds[u])
                    for b, old in self.before.items() if b not in self.holds for u in self.ours)
 
     def undone(self):
