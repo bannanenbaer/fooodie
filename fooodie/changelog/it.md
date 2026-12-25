@@ -2,6 +2,28 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.3.6 – la modalità cucina resta aperta quando cade il Wi-Fi
+
+### Modalità cucina
+- **Corretto: la modalità cucina si chiudeva quando la connessione mancava per un momento.** Ora ricetta e passaggio restano sullo schermo, puoi continuare a sfogliare e i timer in corso proseguono.
+- **Dopo aver ricaricato la pagina** riprende con la stessa ricetta, lo stesso passaggio e gli stessi timer, nello stesso browser e fino a 90 minuti dopo l'ultimo tocco. Si perde solo una nota non ancora salvata.
+- **Un timer in corso termina solo con un secondo tocco.** Se sta suonando ne basta uno; un timer ripetuto mantiene i suoi prossimi orari.
+- **Le note scritte e non ancora salvate** restano quando cambi passaggio.
+- **Per i tablet a parete:** l'evento del browser `fooodie-cooking` comunica a uno script quando la modalità cucina si apre e si chiude (vedi la documentazione).
+
+### Allergie
+- **Vengono riconosciuti più piatti e alimenti,** e il piano mostra «non adatto a tutti» in cima al giorno, anche per antipasti, contorni e dessert.
+- **⚠ Fooodie può comunque non riconoscere un allergene: leggi sempre tu stesso la confezione. Non ci assumiamo alcuna responsabilità.**
+
+### Spesa
+- **Ordinare la lista non cambia più nessuna quantità.** Singolare e plurale vengono sommati, e una voce con due unità le mantiene entrambe.
+
+### Ricette, immagini e piano
+- **Le immagini dei passaggi seguono il loro passaggio** quando aggiungi, togli o sposti passaggi. Se la condivisione di rete non è raggiungibile, Fooodie lo dice e non cambia nulla.
+- **Messaggi più chiari** quando a una pagina di ricette mancano ingredienti o passaggi, o quando un'immagine non può essere salvata.
+- **Ciò che l'ultima visita ha lasciato sullo schermo** viene confrontato con il piano attuale prima di cambiare qualcosa.
+- **La vista TV** si carica anche senza un giro di pianificazione, e il calendario mostra sette giorni in modo uniforme.
+
 ## 0.9.3.5 – l'app si avvia di nuovo dopo l'aggiornamento
 
 - **Corretto: dopo l'aggiornamento a 0.9.3.4 l'app non si avviava** già con qualche decina di ricette e si riavviava di continuo. La protezione dell'app (AppArmor) negava al database un file temporaneo che gli serve per ricostruire le ricette.

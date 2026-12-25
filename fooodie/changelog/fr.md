@@ -2,6 +2,28 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.6 – le mode cuisine reste ouvert quand le Wi-Fi coupe
+
+### Mode cuisine
+- **Corrigé : le mode cuisine se fermait quand la connexion était perdue un instant.** La recette et l'étape restent maintenant à l'écran, tu peux continuer à passer d'une étape à l'autre et les minuteurs en cours continuent.
+- **Après un rechargement de la page,** il reprend avec la même recette, la même étape et les mêmes minuteurs, dans le même navigateur et jusqu'à 90 minutes après le dernier toucher. Seule une note pas encore enregistrée est perdue.
+- **Un minuteur en cours ne s'arrête qu'au deuxième appui.** S'il sonne, un seul suffit ; un minuteur répété garde alors ses prochaines heures.
+- **Les notes saisies mais pas encore enregistrées** restent quand tu changes d'étape.
+- **Pour les tablettes murales :** l'événement de navigateur `fooodie-cooking` indique à un script quand le mode cuisine s'ouvre et se ferme (voir la documentation).
+
+### Allergies
+- **Plus de plats et d'aliments sont reconnus,** et le plan affiche « ne convient pas à tout le monde » en haut du jour, aussi pour les entrées, accompagnements et desserts.
+- **⚠ Fooodie peut malgré tout manquer un allergène : lis toujours toi-même l'emballage. Nous n'assumons aucune responsabilité.**
+
+### Courses
+- **Trier la liste ne change plus aucune quantité.** Singulier et pluriel sont additionnés, et une entrée en deux unités garde les deux.
+
+### Recettes, images et plan
+- **Les images d'étape suivent leur étape** quand tu ajoutes, supprimes ou déplaces des étapes. Si le partage réseau est inaccessible, Fooodie le dit et ne change rien.
+- **Des messages plus clairs** quand il manque des ingrédients ou des étapes à une page de recette, ou quand une image ne peut pas être enregistrée.
+- **Ce que la dernière visite a laissé à l'écran** est comparé au plan actuel avant toute modification.
+- **La vue TV** se charge aussi sans tour de planification, et le calendrier affiche sept jours de façon régulière.
+
 ## 0.9.3.5 – l'application redémarre après la mise à jour
 
 - **Corrigé : après la mise à jour vers 0.9.3.4, l'application ne démarrait plus** dès quelques dizaines de recettes et redémarrait sans cesse. La protection de l'application (AppArmor) refusait à la base de données un fichier temporaire dont elle a besoin pour reconstruire les recettes.
