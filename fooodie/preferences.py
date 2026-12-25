@@ -24,6 +24,7 @@ import unicodedata
 from typing import Any
 
 import allergens
+import brands
 import db as db
 import ingredients
 from i18n import _
@@ -530,15 +531,19 @@ def my_at(who, date):
 
 # ---------------------------------------------------------------- preferences (encrypted)
 def _norm(t):
-    t = (t or "").lower().strip()
-    for a, b in (("ä", "a"), ("ö", "o"), ("ü", "u"), ("ß", "ss")):
+    """Small letters without accents (“Açaí” is “acai”), digits and single spaces; the same in card.js (_myNorm)."""
+    t = unicodedata.normalize("NFD", unicodedata.normalize("NFC", t or "").lower())
+    for a, b in (("ß", "ss"), ("œ", "oe"), ("æ", "ae")):
         t = t.replace(a, b)
-    return re.sub(r"[^a-z0-9 ]", "", t)
+    return re.sub(r" {2,}", " ", re.sub(r"[^a-z0-9 ]", "", t)).strip()        # (“Creme - fraiche” is “Creme fraiche”)
 
 
 def _stem(t):
+    """The start of a word that is looked for; a single one shorter for each accent, as other languages write it
+    without (“Champiñón”, “Champignons”), but not under 5 letters: “plat” of “plátano” is a French plate. Same: card.js, _myStem."""
+    accents = len(re.findall(r"[\u0300-\u036f]", re.sub(r"(?<=[aou])\u0308", "", unicodedata.normalize("NFD", (t or "").lower()))))
     t = _norm(t)
-    return t[:max(4, len(t) - 2)] if len(t) > 4 else t
+    return t[:max(4, min(len(t) - 2, len(t) if " " in t else max(5, len(t) - 2 - accents)))] if len(t) > 4 else t
 
 
 class _Own(str):
@@ -551,6 +556,17 @@ def _matcher(value):
     own = _Own(_stem(value))
     own.full = _norm(value)
     return allergens.group(value) or own
+
+
+def _matchers(value):
+    """_matcher(value), and for a product brand (“Nutella”) also the names the recipes show instead of it (brands.plain)."""
+    res = [_matcher(value)]
+    if not isinstance(res[0], allergens.Group):
+        for name in brands.products(value):
+            own = _Own(_norm(name))            # whole: Fooodie wrote it there itself
+            own.full = _norm(name)
+            res.append(own)
+    return res
 
 
 def _step_texts(step):
@@ -670,7 +686,8 @@ def listing(who):
     c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
     owned_ = _entries(c, rows, who)
     shown = {e["id"] for e in owned_}
-    return {"owned": owned_, "unreadable": [{"id": r["id"], "kind": r["kind"]} for r in rows if r["id"] not in shown]}
+    return {"owned": owned_, "unreadable": [{"id": r["id"], "kind": r["kind"] if r["kind"] in KINDS else "allergy"}      # an unknown
+                                             for r in rows if r["id"] not in shown]}    # kind stops the planning, too: shown there
 
 
 def _entries(c, rows, who):
@@ -684,8 +701,12 @@ def _entries(c, rows, who):
         g = allergens.group(e["value"])
         if g:
             e["match"] = g.spec()        # the card highlights with the same words as the plan
-        elif r["kind"] == "allergy":
-            e["tools"] = allergens.NOT_FOOD
+        else:
+            if r["kind"] == "allergy":
+                e["tools"] = allergens.NOT_FOOD
+            also = brands.products(e["value"])
+            if also:                     # a brand: the names the recipes show instead of it
+                e["also"] = also
         res.append(e)
     return res
 
@@ -701,7 +722,7 @@ def planning_entries():
     res, unreadable = [], 0
     for r in rows:
         try:
-            res.append((r["who"], r["kind"], _matcher(_decrypt(c, r["who"], r["kind"], r["value"]))))
+            res += [(r["who"], r["kind"], m) for m in _matchers(_decrypt(c, r["who"], r["kind"], r["value"]))]
         except ValueError:             # key gone/broken, entry changed, or a test version's GCM-SIV entry where it cannot be read
             if r["kind"] != "dislike":
                 raise
@@ -732,7 +753,8 @@ def hits(recipe, entries=None):
     steps = [str(s) for s in recipe.get("steps") or []]
     texts, step_texts = _recipe_texts(recipe), [t for s in steps for t in _step_texts(s)]
     for who, kind, m in (entries if entries is not None else planning_entries()):
-        if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
+        # (a heading names what is made, like a step: “Für den Kuchen”)
+        if any(m.in_step(z) if ingredients.is_heading(z) else m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
             res[kind].add(who)
         elif kind == "allergy" and (any(m.in_step(s) for s in steps) if isinstance(m, allergens.Group) else
                                     any(allergens.word_in_step(m, t, getattr(m, "full", "")) for t in step_texts)):

@@ -249,7 +249,7 @@ UNITS = [
 _UNIT_RE = re.compile(r"^(" + "|".join(e[0] for e in UNITS) + r")(?=\s|$|\.|,)", re.I)
 FRACTION = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125}
 _NUMBER = r"(?:\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s+\d/\d|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
-_AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:(?:\s*[-–‑‒−]\s*|\s+(?:bis|to|oder|or|ou|o)\s+)(" + _NUMBER + r"))?\s*", re.I)   # “1 to 2 kg”
+_AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:(?:\s*[-–‑‒−]\s*|\s*bis\s*|\s+(?:to|oder|or|ou|o)\s+)(" + _NUMBER + r"))?\s*", re.I)   # “1 to 2 kg”
 WITHOUT_AMOUNT = re.compile(r"\b(etwas|n\.\s?b\.|nach belieben|nach geschmack|zum (?:bestreuen|garnieren|braten|anbraten)|"
                         + _en.WITHOUT_AMOUNT + "|" + _world.WITHOUT_AMOUNT + r")\b", re.I)
 AWAY_EN = re.compile(r"\b(" + _en.AWAY + "|" + _world.AWAY + r")\b", re.I)
@@ -610,7 +610,9 @@ def split(line):
     m = _AMOUNT_RE.match(s)
     if m:
         try:
-            amount = _number(m.group(2) or m.group(1), not _LARGE_UNIT.match(s[m.end():]))   # range "2-3": the upper
+            dotted = not _LARGE_UNIT.match(s[m.end():])
+            amount = max((_number(x, dotted) for x in m.groups() if x), default=None,     # range "2-3", “4 oder 2”: the larger
+                         key=lambda x: -1 if x is None else x)
             if amount is not None:
                 amount *= factor_times
             if amount is not None and not 0 <= amount <= 1_000_000:
@@ -1081,7 +1083,7 @@ _COUNT_WORD = (r"(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|
                 r"(?:four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|(?:veer|vijf|zes|zeven|tach|negen)tig)")
 # … and the words for “one” that are also articles (“a minute”, “eine Stunde”) – only before a time unit
 _NUMBER_WORD = r"(?:a|an|ein|eine|einen|einer|un|une|uno|una|een|" + _COUNT_WORD + ")"
-_TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|s|ute[ns]?|utos?|uti|uut)?\b|std\b|stunden?\b|h\b|hrs?\b|hours?\b|heures?\b|"
+_TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛][\s-]*(?:min(?:\.|s|ütchen|ute[ns]?|utos?|uti|uut)?\b|std\b|stunden?\b|h\b|hrs?\b|hours?\b|heures?\b|"
                    r"uur\b|uren\b|horas?\b|ora\b|ore\b|sek(?:\.|unden?)?\b|sec(?:\.|s|onds?|ondes?|ondi|onden)?\b|seg(?:undos?)?\b|"
                    r"s\b|°|grad\b|grados?\b|gradi\b|degrees?\b|degrés?\b|graden\b|[FC]\b|tage?n?\b|days?\b|jours?\b|d[ií]as?\b|giorn[oi]\b|"
                    r"dag(?:en)?\b|wochen?\b|weeks?\b|semaines?\b|semanas?\b|settiman[ae]\b|weken?\b)"

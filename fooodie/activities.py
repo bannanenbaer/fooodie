@@ -120,11 +120,10 @@ def save(entries, rev=None):
     if not isinstance(entries, list) or len(entries) > 20:
         raise ValueError(_("At most 20 activities."))
     setup()
-    clean = _checked(entries)
     with db.transaction():          # the revision compared, the list written and read back as one
-        if rev is not None and rev != revision():
+        if rev is not None and rev != revision():      # first: an older list gets the one of now, whatever is in it
             return dict(_listing(), conflict=True)
-        _write(clean)
+        _write(_checked(entries))
         return _listing()
 
 

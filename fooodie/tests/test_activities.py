@@ -68,8 +68,8 @@ class Activities(unittest.TestCase):
                     {"name": "Grill", "weekdays": ""}, {"name": "Grill", "weekdays": {}},
                     {"name": "Grill", "id": []}, {"name": "Grill", "id": True}, {"name": "Grill", "id": "3"}):
             with self.assertRaises(ValueError):
-                activities.save(res + [{"name": "Sushi"}, bad])
-            self.assertEqual([x["name"] for x in activities.items()], ["Reste-Tag", "Pizza bestellen"])
+                activities.save([dict(res[0], frequency=1.0, weekdays=["Sun"]), res[1], {"name": "Sushi"}, bad])
+            self.assertEqual(activities.items(), res)          # nor the change of one that was there before
 
     def test_a_save_from_an_older_list_overwrites_nothing(self):
         # #152 review: two admins editing at once – the second save from the older list does not undo the first
