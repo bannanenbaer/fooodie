@@ -489,10 +489,37 @@ for (const how of ["reload", "replaced", "window"]) {
 let come; const wait = new Promise((ok) => { come = () => ok(recipe); });
 await start(); const d = await reload({ card: { _api: (p) => (p.startsWith("recipe/") ? wait : api(p)) } });
 const box = el("div", "dialog"); box.style = {}; Object.defineProperty(box, "isConnected", { value: true });
+const field = el("textarea"); field.style = {}; Object.defineProperty(field, "isConnected", { value: true }); box.append(field);
+let focused = 0; field.focus = () => { focused++; }; root.activeElement = field;
 d.tree.querySelector(".level").append(box); come(); await settle(); await pass(100); out.open = [see(d)[0], box.style.display];
-await tap(d, "✕"); await pass(100); out.closed = [see(d), box.style.display || ""];
+await tap(d, "✕"); await pass(100); out.closed = [see(d), box.style.display || "", focused];
 """)
-        self.assertEqual(r, {"open": ["Step 1 of 3", "none"], "closed": [None, ""]})
+        self.assertEqual(r, {"open": ["Step 1 of 3", "none"], "closed": [None, "", 1]})
+
+    def test_another_recipe_wanted_forgets_the_one_that_opens_again(self):
+        """Started from an open window (nothing is closed for it), then given up: a reload opens neither."""
+        r = go(r"""
+const never = () => new Promise(() => {});
+await start(); let d = await reload({ card: { _api: (p) => (p.startsWith("recipe/") ? never() : api(p)) } });
+d.tree.querySelector(".level").append(el("div", "dialog")); d._cooking_mode({ id: 8 }, "", null); await pass(100); d._cookEnd();
+d = await reload(); await pass(9e3); out.r = [see(d), said.at(-1)];
+""")
+        self.assertEqual(r, {"r": [None, [False, None]]})
+
+    def test_a_window_slow_to_come_ends_the_cooking_mode_it_replaces(self):
+        r = go(r"""
+const c = await start(); document.body.contains = () => true;
+Object.assign(c, { _scrollLock() {}, _dialogRole() {} }); c._window("Soup"); await pass(1e3);
+out.r = [see(c), said.at(-1), c._cookCleanup || null, Object.keys(store).filter((k) => k.includes("cooking:")).length, awake.at(-1)];
+""")
+        self.assertEqual(r, {"r": [None, [False, 7], None, 0, "off"]})
+
+    def test_an_error_as_the_card_goes_does_not_keep_the_mark(self):
+        r = go(r"""
+const c = make("c", { _awakeOff() { throw new Error("no"); } }); dash.append(c); await settle(); c.remove();
+try { await pass(4e3); } catch (e) { out.error = e.message; } out.mark = c._cookOut;
+""")
+        self.assertEqual(r, {"error": "no", "mark": False})
 
     def test_a_refusal_that_comes_after_the_card_has_gone_counts(self):
         """The 403 arrives when nobody waits for it any more: out of reach later, the recipe is not opened from storage (CodeRabbit)."""

@@ -1187,9 +1187,10 @@ class AppleFooodieCard extends HTMLElement {
     this._goneTimer = setTimeout(() => {
       if (this.isConnected) return;
       this._cookOut = true;                                  // called off by this timer, not by someone (_cookCalledOff)
-      this._cookEnd(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
-      if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
-      this._cookOut = false;
+      try {
+        this._cookEnd(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
+        if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
+      } finally { this._cookOut = false; }
       if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
     }, 3000);
   }
@@ -3623,6 +3624,7 @@ class AppleFooodieCard extends HTMLElement {
   // kept: what this page was in before it was loaded anew (_cookResume)
   // no: its place among the starts of the page, when it was tapped before the recipe was there (_cookFromPlan)
   async _cooking_mode(r0, date, from = this.shadowRoot.activeElement, kept = null, no = 0) {
+    if (!kept) this._cookCalledOff();                // another recipe is wanted now
     this._cookCleanup?.();
     const page = fooodieCook();
     this._cookPlace = fooodieCookPlace();
@@ -3669,7 +3671,9 @@ class AppleFooodieCard extends HTMLElement {
     }
     page.card = this; this._cookTops = null;
     if (!kept) this._cookTouched = Date.now();
-    else under = [...e.children];                    // a window opened in the meantime: underneath, too, and back afterwards
+    else {                                           // a window opened in the meantime: underneath, too, and back afterwards
+      under = [...e.children]; from = under.length ? this.shadowRoot.activeElement : null;
+    }
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
     const back = from;                               // the cooking button: focus goes back there afterwards
@@ -4423,6 +4427,7 @@ class AppleFooodieCard extends HTMLElement {
     const now = this.shadowRoot.activeElement;
     if (!e.children.length && now && !e.contains(now)) this._opener = now;     // a dialog that follows another keeps the first opener
     this._windows = (this._windows || 0) + 1;
+    this._cookCleanup?.();                           // a window that was slow to come: cooking mode opened meanwhile ends properly
     e.replaceChildren();
     const hg = this._el("div", "hg"); hg.addEventListener("click", (x) => { if (x.target === hg) this._to(); });
     this._scrollLock(hg);
