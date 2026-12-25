@@ -693,7 +693,14 @@ class Timers(unittest.TestCase):
                 f()
             self.assertEqual((spoken, set(announce._waiting.values())), ([], {0}))
             self.assertEqual(announce.rung({"id": 91}, start=lambda f: f()), ["media_player.kitchen", P])
-        self.assertEqual(spoken, [1, 2])
+            self.assertEqual(spoken, [1, 2])
+
+            def one_had_it_already(f):                                             # a worker that was just free
+                f()
+                raise RuntimeError("can't start new thread")
+            failed = []
+            self.assertEqual(announce.rung({"id": 92}, start=one_had_it_already, failed=failed, wait=0), ["media_player.kitchen", P])
+            self.assertEqual((spoken, failed, set(announce._waiting.values())), ([1, 2, 1, 2], [], {0}))
 
     def test_answered(self):
         tid = timers.start(P, 60)

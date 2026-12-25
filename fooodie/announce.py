@@ -115,11 +115,27 @@ def _enter(name):
         return True
 
 
-def _leave(name, result):
-    """The place taken with _enter is free again, once: result["waits"] is there as long as it is held."""
+def _leave(name):
     with _speakers_lock:
-        if result.pop("waits", False):
-            _waiting[name] -= 1
+        _waiting[name] -= 1
+
+
+def _begin(result):
+    """The job is done by this worker – False when it was given up."""
+    with _speakers_lock:
+        result["begun"] = "given_up" not in result
+        return result["begun"]
+
+
+def _give_up(name, result):
+    """The job could not be handed to a worker: its place is free again, and it is not done with some later timer (the pool
+    may have it in its queue already) – False when a worker has begun with it all the same."""
+    with _speakers_lock:
+        if result.get("begun"):
+            return False
+        result["given_up"] = True
+        _waiting[name] -= 1
+        return True
 
 
 def _answered(timer):
@@ -252,9 +268,9 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
             if failed is not None:
                 failed.append(name)
             continue
-        result = {"waits": True}
+        result: dict[str, bool] = {}
         def run(name=name, job=job, result=result):
-            if "waits" not in result:                   # given up below: not spoken with some later timer
+            if not _begin(result):
                 return
             try:
                 i18n.apply(None)                        # the background language (a reused worker may hold another)
@@ -263,13 +279,16 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
                 if outcome.error is not None:
                     result["ok"] = False
             finally:
-                _leave(name, result)
-        with runtime.keep_going() as begun:
+                _leave(name)
+        with runtime.keep_going() as handed:
             running.append((name, (start or pool(name))(run), result))
             done.append(name)
-        if begun.error is not None:                     # no thread to be had: the others are still announced
-            _leave(name, result)
-            running.append((name, None, {"ok": False}))
+        if handed.error is not None:                     # no thread to be had: the others are still announced
+            if _give_up(name, result):
+                result["ok"] = False
+            else:
+                done.append(name)
+            running.append((name, None, result))
     if failed is None:
         return done
     end = time.monotonic() + wait
