@@ -458,6 +458,7 @@
 "Image model is reading the photo …": "Le modèle d'images lit la photo …",
 "This is too much text for one recipe (more than %d characters) – please give only the recipe itself.": "C'est trop de texte pour une recette (plus de %d caractères) – merci de ne donner que la recette.",
 "This picture cannot be read (too large or in an unusual format) – please save it again as a normal JPEG and try once more.": "Cette image est illisible (trop grande ou dans un format inhabituel) – merci de l'enregistrer à nouveau en JPEG normal et de réessayer.",
+"The AI only read the beginning of the long text – part of the recipe may be missing.": "L'IA n'a lu que le début du long texte – une partie de la recette peut manquer.",
 "Not all pictures could be read – part of the recipe may be missing.": "Toutes les images n'ont pas pu être lues – une partie de la recette peut manquer.",
 "The AI has read enough recipes for today (%d) – please try again tomorrow.": "L'IA a lu assez de recettes pour aujourd'hui (%d) – merci de réessayer demain.",
 "Image too large (max. 20 MB).": "Image trop grande (max. 20 Mo).",
