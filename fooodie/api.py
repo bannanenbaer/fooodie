@@ -90,7 +90,7 @@ FILL_REPEAT = 10
 COMMENTS_MAX = 200     # notes per recipe
 RATING_AHEAD = 14      # a rating for a planned day ahead (cooked early) – not for any day in years (F15)
 FILL_WAIT = 5
-_AI_PLANS = threading.BoundedSemaphore(2)          # AI plans worked out at the same time
+_AI_PLANS = runtime.Slots(2, 1)          # AI plans worked out at the same time, one per person
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
@@ -2277,16 +2277,13 @@ def route(c, method, p, q, d, own=None):
     if p == "/plan/manual" and method == "POST":
         return plan.manual_plan(who, d.get("days") or {})
     if p == "/plan/ai" and method == "POST":
-        if not _AI_PLANS.acquire(timeout=FILL_WAIT):         # each one reads and compares all recipes (F16)
-            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
-        try:
-            return plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days")))
-        finally:
-            _AI_PLANS.release()
+        # (each one reads and compares all recipes, F16)
+        return _in_turn(_AI_PLANS, lambda: plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days"))), _asking(c), FILL_WAIT)
     if p == "/plan/ai_day" and method == "POST":
         if not d.get("date"):
             raise plan.Error(_('Please give a day.'))
-        return plan.ai_day(who, d["date"], (d.get("reason") or "").strip() or None, fixed=bool(d.get("fixed")))
+        return _in_turn(_AI_PLANS, lambda: plan.ai_day(who, d["date"], (d.get("reason") or "").strip() or None, fixed=bool(d.get("fixed"))),
+                        _asking(c), FILL_WAIT)
     if p == "/filter":
         if method == "GET":
             return filters.items()

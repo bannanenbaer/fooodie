@@ -26,6 +26,7 @@ import assist
 import assist_sentences
 import db
 import image_ai
+import ingredients
 import net
 import plan
 import providers
@@ -410,17 +411,22 @@ class Plan(unittest.TestCase):
 
     def test_two_ai_plans_at_a_time(self):
         me = api.Caller(sidebar_who=P, sidebar_id="a", admin=True)
-        full = threading.BoundedSemaphore(1)
-        full.acquire()
-        with mock.patch.object(api, "_AI_PLANS", full), mock.patch.object(api, "FILL_WAIT", 0.01), mock.patch.object(plan, "ai_plan") as made:
-            code, answer = api.handle(me, "POST", "/plan/ai", {}, {})
-            self.assertGreaterEqual(code, 400)
-            self.assertIn("error", answer)
+        day = {"date": plan.today().isoformat()}
+        with mock.patch.object(api, "FILL_WAIT", 0.01), mock.patch.object(plan, "ai_plan", return_value={"ok": True}) as made, \
+                mock.patch.object(plan, "ai_day", return_value={"ok": True}) as one:
+            for path, body in (("/plan/ai", {}), ("/plan/ai_day", day)):
+                for holders in ((P,), ("x", "y")):                                # one at a time for a person, two in all
+                    for who in holders:
+                        self.assertTrue(api._AI_PLANS.acquire(who))
+                    self.assertEqual(api.handle(me, "POST", path, {}, body)[0], 503)
+                    for who in holders:
+                        api._AI_PLANS.release(who)
             made.assert_not_called()
-            full.release()
-            made.return_value = {"ok": True}
-            self.assertEqual(api.handle(me, "POST", "/plan/ai", {}, {})[0], 200)
-        full.acquire(timeout=0)                                                   # given back
+            one.assert_not_called()
+            api._AI_PLANS.acquire("x")                                            # someone else's: no reason to wait
+            for path, body in (("/plan/ai", {}), ("/plan/ai_day", day)):
+                self.assertEqual(api.handle(me, "POST", path, {}, body)[0], 200)
+            api._AI_PLANS.release("x")
 
     def test_a_plan_is_fixed_as_one(self):
         # F71: a day exchanged between two steps lost its mark
@@ -735,6 +741,11 @@ class Timers(unittest.TestCase):
             self.assertEqual(pushed(who="Tablet", remind=[SECOND]), [neutral] * 2)
             self.assertEqual(pushed(who="Tablet", recipe_id=rid, step=0), [announce.text({"label": "Soup"})])
             self.assertEqual(pushed(who="Tablet", recipe_id=rid, step=7), [neutral])       # no such step
+            long = " ".join("Die Zwiebeln schälen, fein würfeln und in der Pfanne %d Minuten braten." % n for n in range(3, 12))
+            split = db.save_recipe({"title": "Lasagne", "ingredients": ["2 Zwiebeln"], "steps": [long]})
+            shown = len(ingredients.view_steps([long]))
+            self.assertGreater(shown, 1)                                                   # the card counts the steps it shows
+            self.assertEqual(pushed(who="Tablet", recipe_id=split, step=shown - 1), [announce.text({"label": "Lasagne"})])
             self.assertEqual(pushed(who="Tablet", recipe_id=rid), [neutral])
             self.assertEqual(pushed(who="Tablet", recipe_id=rid + 99, step=0), [neutral])
             self.assertEqual(pushed(who=P), [announce.text({"label": "Call 0900 now"})])    # who may plan: as before

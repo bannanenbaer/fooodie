@@ -14,7 +14,6 @@
 Everything runs in threads of its own: a slow speaker never holds up the timers.
 """
 import functools
-import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as Busy
@@ -23,6 +22,7 @@ from typing import Any
 
 import db
 import ha
+import ingredients
 import plan
 import runtime
 import i18n
@@ -64,11 +64,10 @@ def text(timer):
 
 
 def _dish(timer):
-    """The dish of a timer at a recipe step, as stored here – "" without one. For the critical push of a timer set by
+    """The dish of a timer at a recipe step, counted as shown (long ones are split) – "" without one. For the critical push of a timer set by
     someone who may only view: their own words never reach the phones of the others (F80)."""
-    r = db.one("SELECT title, steps FROM recipes WHERE id=?", timer.get("recipe_id"))
-    step = timer.get("step")
-    return r["title"] if r and step is not None and 0 <= step < len(json.loads(r["steps"] or "[]")) else ""
+    r, step = db.recipe(timer.get("recipe_id")), timer.get("step")
+    return r["title"] if r and step is not None and 0 <= step < len(ingredients.view_steps(r.get("steps"), db.step_keep(r))) else ""
 
 
 def engine():
