@@ -1776,6 +1776,7 @@ def image_load(url, until=None):
 def off_pasted(text, url=None):
     """Recipe text pasted by the user, or the recipe data (JSON-LD) that the bookmarklet
     “To Fooodie” copied in the user's own browser (then with page address and picture)."""
+    import db
     text = (text or "").strip()
     report(20, _('Reading text …'))
     r = off_jsonld([text]) if text.startswith(("{", "[")) else None
@@ -1787,7 +1788,7 @@ def off_pasted(text, url=None):
                            _('The recipe data contains no list of ingredients – please copy the text of the page and paste it.'))
     if not url:
         m = re.match(r"^(https?://\S+)\s", text)
-        url = (r or {}).get("url") or (m.group(1) if m else None)
+        url = db.source_web((r or {}).get("url")) or (m.group(1) if m else None)      # (the data are anybody's: only a web address)
     image_url = (r or {}).get("image_url")
     until = time.monotonic() + IMPORT_TIME          # all its pictures together, not 21 × 6 hops × 60 s (F12)
     own = None if r else recipe_text.read(text)          # clear headings and lists: no AI needed
