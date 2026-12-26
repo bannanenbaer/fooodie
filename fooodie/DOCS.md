@@ -23,6 +23,9 @@ The automatic (AI) plan never picks a dish with an allergy. Anyone can still sug
 an allergy warning in the plan, and the ingredients (or the step naming it) are highlighted in the recipe. If stored allergies cannot be read
 (e.g. the key was lost with a restore), the AI plans nothing and the plan shows a hint – put the key file (`preferences.key2`) back,
 or remove the entries shown as “not readable” under “🥜 My allergies & preferences” and enter them again.
+Fooodie knows people by their Home Assistant display name: give every user a name of their own. Two users with the same name share one
+list of allergies, and a new user given the name of a removed one sees that person's list – have the old entries removed first.
+A recipe whose steps are longer than 200,000 characters (about 100 pages) is not checked; it counts as unsuitable for everyone with an allergy.
 
 > **Note:** Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made
 > products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept
