@@ -4911,12 +4911,14 @@ class AppleFooodieCard extends HTMLElement {
       if (picked.reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
       const shownNow = off.querySelector(".row.bottom") ? off.fooodieRecipe : null;
-      if (shownNow && left.length === 1 && [shownNow.source, previewedFrom].includes(left[0]) && !text.value.trim() && !picked.files.length) {
+      const onlyLinks = !text.value.trim() && !picked.files.length;
+      if (shownNow && left.length === 1 && [shownNow.source, previewedFrom].includes(left[0]) && onlyLinks) {
         this._message(T("This recipe is open below – accept or discard it first.")); return;      // not read a second time
       }
       // a single link still open for review goes first in the queue of the new links
       // also a single new link while one is open: first the open one, then the new one
-      if ((left.length > 1 || (shownNow && left.length === 1)) && !text.value.trim() && !picked.files.length) return this._batchImport(left, off, go, shownNow, session);
+      if ((left.length > 1 || (shownNow && left.length === 1)) && onlyLinks)
+        return this._batchImport(left, off, go, shownNow, session);
       const t = text.value.trim();
       if (!url.value.trim() && !t && !picked.files.length) {
         this._message(T("Paste a recipe link or a recipe text first – or choose a photo."));
@@ -5066,8 +5068,10 @@ class AppleFooodieCard extends HTMLElement {
     picked.reading = false; picked.files = read;
     const all = chosen.length;
     if (!read.length) info.textContent = "";
-    else if (all === taken) info.textContent = T`${taken} ${taken === 1 ? T("file") : T("files")} selected – tap “Import”`;
-    else info.textContent = T`At most ${taken} photos/PDFs at once: only the first ${taken} of ${all} are imported. Tap “Import”`;
+    else if (all === taken)
+      info.textContent = T`${taken} ${taken === 1 ? T("file") : T("files")} selected – tap “Import”`;
+    else
+      info.textContent = T`At most ${taken} photos/PDFs at once: only the first ${taken} of ${all} are imported. Tap “Import”`;
   }
   // shrink a photo (max. 2400 px, JPEG) or keep a PDF unchanged -> {name, data: base64}
   async _fileRead(d) {
