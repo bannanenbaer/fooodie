@@ -141,6 +141,17 @@ class Steps(AssistBase):
         self.assertIn("Step 2 of 2", self.said("next", "kitchen", ("person", "Sam")))
         self.assertEqual(A._cook["kitchen", None]["step"], 1)
 
+    def test_who_goes_along_with_the_same_recipe(self):
+        """The kitchen speaker moves nobody's own session; who may plan takes the kitchen's along."""
+        A._cook["phone", "Alex"] = alex = self.voice(who="Alex")
+        A._cook["kitchen", None] = kitchen = self.voice()
+        self.said("next", "kitchen", ("household", None))
+        self.assertEqual((kitchen["step"], alex["step"]), (1, 0))
+        self.said("retry", "phone", ("person", "Alex"))
+        self.assertEqual(kitchen["step"], 0)
+        self.said("end", "kitchen", ("household", None))
+        self.assertEqual(A._cook, {("phone", "Alex"): alex})
+
     def test_who_may_only_view_leaves_the_kitchen_speaker_alone(self):
         """Neither named, nor by a session or a page of their own with the same recipe."""
         A._cook["kitchen", None] = kitchen = self.voice()

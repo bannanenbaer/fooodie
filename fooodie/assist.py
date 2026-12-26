@@ -411,7 +411,7 @@ def step(device, how, person=None, only_own=False):
         along = _voice_sessions(r["id"], who, not only_own)
 
         def close():
-            for key in [key for key, value in _cook.items() if value is voice or value is k]:
+            for key in [key for key, value in _cook.items() if value is k]:
                 _cook.pop(key)
             for key, _session in along:
                 _cook.pop(key, None)
