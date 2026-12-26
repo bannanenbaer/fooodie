@@ -2046,7 +2046,8 @@ def route(c, method, p, q, d, own=None):
                 versions, files, here = images, [], False
                 if "steps" in d and any(images):
                     versions, files, here = _step_images_follow(
-                        rid, before["steps"], db.text_list(r["steps"], ingredients.STEPS_MAX, ingredients.STEP_MAX), images)
+                        rid, before["steps"],
+                        db.text_list(r["steps"], ingredients.STEPS_MAX, ingredients.STEP_MAX), images)
                 # as one: an undo in between would take the headings just written away; not saved, whatever it was: the
                 # pictures as before, too
                 with recipe_import.stored_with(files, here) if files else contextlib.nullcontext(), db.transaction():

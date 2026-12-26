@@ -4891,7 +4891,10 @@ class AppleFooodieCard extends HTMLElement {
     const dinfo = this._el("span", "small");
     if (this._c.direct) {
       const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*,application/pdf"; choice.multiple = true; choice.hidden = true;
-      choice.addEventListener("change", () => this._filesPick([...choice.files], picked, dinfo));
+      choice.addEventListener("change", () => {
+        const chosen = [...choice.files]; choice.value = "";       // emptied: the same file can be chosen again
+        this._filesPick(chosen, picked, dinfo);
+      });
       fz.append(choice, this._button(T("📷 Photo / PDF"), () => choice.click()), dinfo);
     } else {
       fz.append(this._button(T("📷 Photo / PDF – in the sidebar"), () => { this._to(); this._sidebar(); }));
@@ -4915,10 +4918,15 @@ class AppleFooodieCard extends HTMLElement {
       // also a single new link while one is open: first the open one, then the new one
       if ((left.length > 1 || (shownNow && left.length === 1)) && !text.value.trim() && !picked.files.length) return this._batchImport(left, off, go, shownNow, session);
       const t = text.value.trim();
-      if (!url.value.trim() && !t && !picked.files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
+      if (!url.value.trim() && !t && !picked.files.length) {
+        this._message(T("Paste a recipe link or a recipe text first – or choose a photo."));
+        url.focus();
+        return;
+      }
       go.disabled = true;
       this._importBar = this._meter();
-      off.replaceChildren(this._importBar.el, this._el("div", "small", picked.files.length ? T("Photos/PDFs take 1–3 minutes – with “–” at the top you can minimise the window meanwhile.")
+      off.replaceChildren(this._importBar.el, this._el("div", "small", picked.files.length
+        ? T("Photos/PDFs take 1–3 minutes – with “–” at the top you can minimise the window meanwhile.")
         : T("With AI it can take 1–2 minutes – with “–” at the top you can minimise the window meanwhile.")));
       this._state(picked.files.length ? 3 : 2, picked.files.length ? T("Uploading …") : T("Starting …"));
       const from = url.value.trim(), sent = picked.files;
