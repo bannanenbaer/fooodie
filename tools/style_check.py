@@ -71,8 +71,8 @@ def bodies(path: str, text: str) -> list[Counter[str]]:
 def renamed(body: Counter[str], old: list[Counter[str]]) -> bool:
     """Whether a function is one from before under another name: most of the old one is in it, and most of it is old.
     A piece cut out of a longer function is a new function."""
-    shared = ((body & before).total() for before in old)
-    return any(3 * same > 2 * before.total() and 2 * same > body.total() for same, before in zip(shared, old, strict=True))
+    pairs = (((body & before).total(), before.total()) for before in old)
+    return any(3 * same > 2 * size and 2 * same > body.total() for same, size in pairs)
 
 
 def not_annotated(text: str) -> list[tuple[int, str]]:
@@ -97,7 +97,8 @@ def findings(path: str, text: str, added: set[int], removed: set[str], known: se
     if "tests" in path.split("/"):
         return sorted(out)
     everything = functions(path, text)
-    new = {first: (name, last - first + 1) for (name, first, last), body in zip(everything, bodies(path, text), strict=True)
+    new = {first: (name, last - first + 1)
+           for (name, first, last), body in zip(everything, bodies(path, text), strict=True)
            if first in fresh and name not in known and not renamed(body, old)}
     out += [(first, "%s has %d lines, at most %d" % (name, size, FUNCTION_MAX)) for first, (name, size) in new.items()
             if size > FUNCTION_MAX]
@@ -118,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     touched = set(re.findall(r"^--- a/(.+?)\t?$", diff, re.M))
     before = {path: git_text("show", "%s:%s" % (base, path)) for path in sorted(touched & there)}
     old = [body for path, text in before.items() for body in bodies(path, text)]
+    now = [body for path in changed(diff) for body in bodies(path, git_text("show", "HEAD:" + path))]
+    old = [body for body in old if body not in now]             # still there: what looks like it is a copy
     removed, bad = removed_lines(diff), 0
     for path, added in sorted(changed(diff).items()):
         known = {name for name, _first, _last in functions(path, before.get(path, ""))}

@@ -118,7 +118,12 @@ class StyleOfNewCode(unittest.TestCase):
         grown = method % ("A", "".join(lines[:250]))
         self.assertEqual(self.check({"grows.py": grown.replace("(self)", "(self, a: int)")}), [])
         both = method % ("A", "".join(lines[:90])) + "\n\n" + method % ("B", "".join(lines[200:290]))
-        self.assertEqual(self.check({"grows.py": both, "app.py": OLD_PY}), ["grows.py:96: B.run has 91 lines, at most 80"])
+        self.assertEqual(self.check({"grows.py": both, "app.py": OLD_PY}),
+                         ["grows.py:96: B.run has 91 lines, at most 80"])
+
+    def test_a_copy_of_an_old_function_is_new(self):
+        self.assertEqual(self.check({"card.js": OLD_JS.replace("}\n//", OLD_JS[13:OLD_JS.index("}\n//")].replace(
+            "old(", "again(") + "}\n//")}), ["card.js:94: again has 92 lines, at most 80"])
 
     def test_the_settings_of_git_and_the_folder_do_not_matter(self):
         self.git("config", "diff.noprefix", "true")
