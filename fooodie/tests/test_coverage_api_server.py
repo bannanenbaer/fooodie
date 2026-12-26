@@ -163,7 +163,7 @@ class ShoppingAndScanner(Base):
                 mock.patch.object(api, "open_shopping_list", return_value=["4000000000001", "Brot"]), \
                 mock.patch("ha.shopping_rename") as rename, mock.patch("ha.shopping_list_new") as new:
             api.barcode_name("4000000000001", "Milch")
-        rename.assert_called_once_with(ha.EINKAUFSLISTE, "4000000000001", "Milch")
+        rename.assert_called_once_with(ha.EINKAUFSLISTE, "4000000000001", "Milch", False)
         new.assert_not_called()
 
     def test_barcode_name_not_on_the_list(self):
