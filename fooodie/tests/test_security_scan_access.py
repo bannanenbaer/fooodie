@@ -56,7 +56,7 @@ class Uploads(Base):
     def test_large_uploads_only_for_keys_of_people_who_may_plan(self):
         self.assertEqual(self.big({"X-Api-Key": new_key(OUTSIDER)}), b"413")         # a view-only device key (F25)
         self.assertEqual(self.big({"X-Api-Key": new_key(A)}), b"100")                # a planner's: go on
-        self.assertEqual(self.big({"X-Api-Key": new_key(B, "full")}), b"100")      # (one per person)
+        self.assertEqual(self.big({"X-Api-Key": new_key(B, "full")}), b"100")      # (another person's slots are their own)
 
 
 class FillLock(unittest.TestCase):
