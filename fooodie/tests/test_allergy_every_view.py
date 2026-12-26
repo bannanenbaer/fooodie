@@ -326,14 +326,37 @@ class EveryView(unittest.TestCase):
         self.assertEqual(r, [self.MARKED])
 
     def test_the_first_answer_of_cooking_mode_comes_last(self):
-        """Cooking goes on after a reload, Fooodie is slow: an allergy is entered before its first answer is there."""
-        r = self.follow("""c._cookEnd(); let late; answer = new Promise((ok) => { late = ok; });
-          c._cooking_mode(old, "", null, { began: now, step: 1, timers: [] }); await pass(5000);
-          const view = c.tree.querySelector(".cook"); entered("new"); answer = recipe7(OURS); await load();
-          seen.push(said7(view));
-          late(recipe7({ steps: [], ingredients: [], info: [], state: "now" })); await settle();
-          seen.push(said7(view));""")
-        self.assertEqual(r, [self.MARKED[1]] * 2)
+        """Cooking goes on after a reload, Fooodie is slow: an allergy is entered before its first answer is there.
+        The newer answer stays, also one that could not check everything."""
+        r = self.follow("""for (const unknown of [false, true]) {
+            c._cookEnd(); let late; entered("now"); answer = new Promise((ok) => { late = ok; });
+            c._cooking_mode(old, "", null, { began: now, step: 1, timers: [] }); await pass(5000);
+            const view = c.tree.querySelector(".cook");
+            entered("new"); answer = recipe7({ ...OURS, unknown }); await load();
+            seen.push(said7(view));
+            late(recipe7({ steps: [], ingredients: [], info: [], state: "now" })); await settle();
+            seen.push(said7(view)); }""")
+        whole, part = self.MARKED[1], [self.MARKED[1][0], [NOT_CHECKED]]
+        self.assertEqual(r, [whole, whole, part, part])
+
+    def test_the_late_first_answer_and_the_plan_differ(self):
+        """An allergy is entered before cooking mode opens, and only one of the two knows it: the marks of the answer,
+        and the doubt, until the plan is loaded again."""
+        r = self.follow("""for (const [plan, allergy] of [
+              ["new", { steps: [], ingredients: [], info: [], state: "now" }], ["now", OURS]]) {
+            c._cookEnd(); let late; entered("now"); answer = new Promise((ok) => { late = ok; });
+            c._cooking_mode(old, "", null, { began: now, step: 1, timers: [] }); entered(plan); await pass(5000);
+            late(recipe7(allergy)); await settle();
+            const view = c.tree.querySelector(".cook"); seen.push(said7(view));
+            entered("new"); answer = recipe7(OURS); await load(); seen.push(said7(view)); }""")
+        whole = self.MARKED[1]
+        self.assertEqual(r, [[[], [NOT_CHECKED]], whole, [whole[0], [NOT_CHECKED]], whole])
+
+    def test_the_first_answer_is_newer_than_the_plan(self):
+        """It came in time: its marks, and no doubt about them because the plan is not loaded anew yet."""
+        r = self.follow("""c._cookEnd(); answer = recipe7(OURS); await c._cooking_mode(old, "", null); await settle();
+          await tap(c, "Next"); seen.push(said7(c.tree.querySelector(".cook")));""")
+        self.assertEqual(r, [self.MARKED[1]])
 
     def test_a_recipe_just_created(self):
         """Saving returns it without marks: said at once, and checked with the load of the plan that follows."""

@@ -3247,9 +3247,17 @@ class AppleFooodieCard extends HTMLElement {
   }
   _marksOld(r) { return { ...r, allergy: { ...r.allergy, unknown: true } }; }
   // a view that stays open (recipe dialog, cooking mode): after every load of the plan its marks are read again if they
-  // are older than it, or incomplete. open(): is it still there? show(): draws the marks of r
-  _followMarks(r, open, show) {
+  // are older than it, or incomplete. open(): is it still there? show(): draws the marks of r; first: the answer the
+  // view did not wait for – its marks count only as long as nothing newer was asked
+  _followMarks(r, open, show, first) {
     let shown = r.allergy, asked = 0;         // its own: another view may share the recipe and draw first
+    const take = (late) => {
+      // the recipe itself was changed: the new places do not fit the text on the screen
+      const allergy = (late && this._sameText(late, r) ? late : this._marksOld(r)).allergy;
+      if (JSON.stringify(allergy) === JSON.stringify(shown)) return;
+      r.allergy = shown = allergy;                   // in the recipe itself: a note being saved is written into it, too
+      show();
+    };
     const look = async () => {
       const now = this._plan && this._plan.allergies;
       if (!open()) {
@@ -3258,14 +3266,15 @@ class AppleFooodieCard extends HTMLElement {
       }
       if (!now || (shown && shown.state === now && !shown.unknown)) return;
       const no = asked += 1, late = await this._recipeFresh(r.id).catch(() => null);
-      if (!open() || no !== asked) return;                // closed, or a newer question is on its way
-      // the recipe itself was changed: the new places do not fit the text on the screen
-      const allergy = (late && this._sameText(late, r) ? late : this._marksOld(r)).allergy;
-      if (JSON.stringify(allergy) === JSON.stringify(shown)) return;
-      r.allergy = shown = allergy;                   // in the recipe itself: a note being saved is written into it, too
-      show();
+      if (open() && no === asked) take(late);             // else closed, or a newer question is on its way
     };
     (this._marksOpen = this._marksOpen || new Set()).add(look);
+    if (first) first.then((late) => {
+      if (!open() || asked || late === r) return;           // r: it came in time and is what the view shows
+      const now = this._plan && this._plan.allergies;
+      // another state than the plan's: older or newer, nobody knows – its marks, and that they may be old
+      take(now && (late.allergy || {}).state !== now ? this._marksOld(late) : late);
+    }).catch(() => {});
   }
   // do the places of the marks in one fit the other?
   _sameText(a, b) {
@@ -4213,12 +4222,7 @@ class AppleFooodieCard extends HTMLElement {
       where.forEach((top, x) => { const part = top && k.querySelector(parts[x]); if (part) part.scrollTop = top; });
     };
     this._withMine(() => { if (sessionOpen) draw(); });
-    // the answer came after all: its marks, if it is still the recipe on the screen and nothing newer has answered
-    fresh.then((late) => {
-      if (!sessionOpen || late === r || !r.allergy.unknown || !this._sameText(late, r)) return;
-      r.allergy = late.allergy; draw(); keep();
-    }).catch(() => {});
-    this._followMarks(r, () => sessionOpen, () => { draw(); keep(); });
+    this._followMarks(r, () => sessionOpen, () => { draw(); keep(); }, fresh);
     told(true);
     keep();
     if (!this.isConnected) this._cookHold();           // taken out while the recipe loaded
