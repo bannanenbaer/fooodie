@@ -376,7 +376,8 @@ class Pantry(Data):
             renamed.append((old, new, locked))
             if old == "b":
                 raise plan.Unavailable("no answer")
-        with mock.patch.object(api, "_list_rename", side_effect=rename), mock.patch("traceback.print_exc") as log:
+        with mock.patch.object(api, "_list_rename", side_effect=rename), mock.patch.object(api, "FILL_WAIT", 0.01), \
+                mock.patch("traceback.print_exc") as log:
             with api._list_lock():
                 waiting = threading.Thread(target=api._scanned_rename, args=("a", "Reis"), daemon=True)
                 waiting.start()
@@ -388,6 +389,8 @@ class Pantry(Data):
                     others.start()
                     others.join(5)
                     self.assertFalse(others.is_alive())                           # not waiting itself
+                waiting.join(0.2)                                                 # far longer than a request would wait
+                self.assertTrue(waiting.is_alive())
                 self.assertEqual(renamed, [])
             waiting.join(5)
         self.assertFalse(waiting.is_alive())
