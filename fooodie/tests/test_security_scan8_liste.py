@@ -318,25 +318,63 @@ class Pantry(Data):
             self.assertTrue(pantry.product(ean)["known"])
         ask.assert_called_once()                                                 # known now: not asked any more
 
+    def scans(self, entity, call, product):
+        """What a test needs to scan 4006381333931 twice: first the look-ups are busy, then the product is known."""
+        db.run("DELETE FROM products")
+        jobs = []
+        for p in (mock.patch.object(ha, "available", return_value=True), mock.patch.dict(os.environ, {"FOOODIE_LIST": entity}),
+                  mock.patch.object(ha, "call_service", call), mock.patch.object(scanner, "duplicate", return_value=False),
+                  mock.patch.object(runtime, "spawn", side_effect=lambda f, *a: jobs.append((f, a))), mock.patch("builtins.print"),
+                  mock.patch.object(pantry, "product", side_effect=[plan.Unavailable("busy"), {"name": product, "ingredient": ""}])):
+            p.start()
+            self.addCleanup(p.stop)
+        return jobs
+
     def test_the_entry_of_an_unnamed_product_gets_its_name(self):
         """Scanned while the look-ups were busy, then again: one entry on the list, not the placeholder and the name."""
-        ean, product = "4006381333931", {"name": "Quibbelkram", "ingredient": "", "amount": 1, "unit": "stk"}
-        for entries, after in (([], ["Quibbelkram"]), (["Quibbelkram"], ["Quibbelkram"])):
-            db.run("DELETE FROM products")
+        ean = "4006381333931"
+        for entries, ticked, after in (([], False, ["Quibbelkram"]), (["Quibbelkram"], False, ["Quibbelkram"]), (["Reis"], True, ["Reis"])):
             todo = Todo(*entries)
-            with self.subTest(entries=entries), mock.patch.object(ha, "available", return_value=True), \
-                    mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.e"}), mock.patch.object(ha, "call_service", todo), \
-                    mock.patch.object(ha, "state", side_effect=lambda *_a, t=todo: {"state": str(len(t.items)), "attributes": {}}), \
-                    mock.patch.object(scanner, "duplicate", return_value=False), mock.patch.object(runtime, "spawn"), \
-                    mock.patch.object(api, "FILL_WAIT", 0.1), mock.patch("builtins.print"), \
-                    mock.patch.object(pantry, "product", side_effect=[plan.Unavailable("busy"), dict(product)]) as asked:
+            jobs = self.scans("todo.e", todo, "Quibbelkram")
+            with self.subTest(entries=entries, ticked=ticked), \
+                    mock.patch.object(ha, "state", side_effect=lambda *_a, t=todo: {"state": str(len(t.items)), "attributes": {}}):
                 unnamed = api.barcode_scan(ean)["text"]
                 self.assertEqual(todo.names(), [*entries, unnamed])
-                with api._list_lock():                                            # the list is busy: nothing added beside it
-                    self.assertTrue(api.barcode_scan(ean)["already_on_it"])
-                self.assertEqual(todo.names(), [*entries, unnamed])
-                self.assertTrue(api.barcode_scan(ean)["already_on_it"])           # the next scan renames it
-                self.assertEqual((todo.names(), asked.call_count), (after, 2))
+                jobs.clear()
+                self.assertTrue(api.barcode_scan(ean)["already_on_it"])
+                self.assertEqual(todo.names(), [*entries, unnamed])               # the tablet does not wait for the list
+                job, args = jobs.pop()
+                self.assertEqual(jobs, [])
+                if ticked:                                                        # ticked off while the job waits for the list
+                    todo.on("get_items", todo.count["get_items"] + 2, lambda t, u=unnamed: u in t.names() and t.tick(u))
+                job(*args)
+                self.assertEqual(todo.names(), after)
+
+    def test_a_list_that_refuses_the_new_name_is_no_error_of_the_scan(self):
+        todo = Todo()
+        jobs = self.scans("todo.e", todo, "Quibbelkram")
+        with mock.patch.object(ha, "state", side_effect=lambda *_a: {"state": str(len(todo.items)), "attributes": {}}):
+            unnamed = api.barcode_scan("4006381333931")["text"]
+            api.barcode_scan("4006381333931")
+            job, args = jobs.pop()
+            todo.always("add_item", "refuse")
+            job(*args)
+            self.assertIn(unnamed, todo.names())
+            todo.wrong.clear()
+            jobs.clear()
+            api.barcode_scan("4006381333931")                                     # the next scan tries again
+            job, args = jobs.pop()
+            job(*args)
+        self.assertEqual(todo.names(), ["Quibbelkram"])
+
+    def test_on_the_einkaufsliste_the_placeholder_goes_too(self):
+        for entries, added in ((["Milch 1,5 %"], []), ([], ["Milch"])):
+            calls, unnamed = [], "Unbekannt"
+            with self.subTest(entries=entries), mock.patch.object(ha, "EINKAUFSLISTE", "own"), mock.patch.object(api, "_items", return_value="own"), \
+                    mock.patch.object(ha, "external_items", return_value=[{"name": x} for x in [*entries, unnamed]]), \
+                    mock.patch.object(ha, "call_service", side_effect=lambda _d, service, data, c=calls: c.append((service, data["name"]))):
+                api._list_rename(unnamed, "Milch")
+            self.assertEqual(calls, [*(("add_item", x) for x in added), ("check_item", unnamed)])
 
     def test_a_slot_is_waited_for(self):
         slots = runtime.Slots(1, 1)

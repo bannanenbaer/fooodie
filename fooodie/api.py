@@ -357,8 +357,7 @@ def barcode_scan(code, source="", turn=None):
             entity, pending, unnamed = _items(), open_shopping_list(), _(scanner.UNKNOWN) % ean
             if info["known"] and unnamed in pending:
                 # on the list since a scan that could not look it up: that entry gets the name, no second one is added
-                with contextlib.suppress(plan.Unavailable):           # the list busy: the next scan renames it
-                    _list_rename(unnamed, info["text"])
+                runtime.spawn(_scanned_rename, unnamed, info["text"])
                 info["already_on_it"] = True
             elif scanner.already_on_it(pending, info["text"]):
                 info["already_on_it"] = True
@@ -394,21 +393,30 @@ def _resort():
         shopping_fill(only_sort=True)
 
 
-def _list_rename(old, new):
-    """An open entry gets another name; on a to-do list it goes when the new name is there already.
-    plan.Unavailable: the list is busy."""
-    entity = _items()
-    if old not in open_shopping_list():
+def _list_rename(old, new, wait=True):
+    """An open entry gets another name, or goes when the new one is on the list already. wait: see _list_lock
+    (plan.Unavailable: the list is busy)."""
+    entity, on_it = _items(), open_shopping_list()
+    if old not in on_it:
         return
     if entity == ha.EINKAUFSLISTE:
-        ha.shopping_rename(entity, old, new)
+        ha.shopping_rename(entity, old, new, scanner.already_on_it([o for o in on_it if o != old], new))
         return
 
     def make(pending):
+        if old not in pending:             # ticked off or renamed while the list was busy: nothing comes back
+            return {"items": pending}
         rest = [o for o in pending if o != old]
         return {"items": scanner.new_list(rest, new)["items"] or rest}
-    with _list_lock():
+    with _list_lock(wait=wait):
         ha.shopping_list_new(entity, make)
+
+
+def _scanned_rename(old, new):
+    """In the background: rewriting the list takes a while, and what goes wrong is no error of the scan – the next one
+    of the same package tries again."""
+    with runtime.keep_going():
+        _list_rename(old, new, wait=False)
 
 
 def barcode_name(ean, name):
