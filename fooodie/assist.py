@@ -244,7 +244,7 @@ def _as_shown(r):
     if not r:
         return r
     import ingredients
-    r = dict(r)
+    r = dict(r, stored=r)
     # trivia and tips are no steps of their own, but read with their step; the same steps as the card (db.step_keep)
     r["steps"] = ingredients.mapped_view(r.get("steps"), db.step_keep(r))
     return r
@@ -262,6 +262,44 @@ def _step_sentence(r, i):
     if m:
         sentence += " " + _("Say “set a timer for %s minutes” if I should count along.") % (m.group(2) or m.group(1))
     return sentence
+
+
+def _allergy_speak(line: str) -> str | None:
+    """An ingredient line somebody must not eat, read out with its brackets: “muesli (with peanuts)” is about them."""
+    return _ingredient_speak(re.sub(r"[\s,]*[()][\s,]*", ", ", line.lstrip("# ")))
+
+
+def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, Any]]) -> tuple[str, str]:
+    """What the voice says about allergies in the family, never whose, before and after a step (of a recipe from
+    _as_shown): before it what concerns the whole dish, once (told) in these cooking sessions; "" for nothing."""
+    import ingredients
+    import preferences
+    marks = preferences.marks_or_unknown(recipe["stored"])
+    marked, steps = marks.get("ingredients") or [], set(marks.get("steps") or [])
+    if marks.get("info"):
+        steps.add(len(recipe["steps"]) - 1)        # the lines below the steps are read out with the last one
+    used = ingredients.step_mapping(recipe["ingredients"], recipe["steps"], recipe["title"])
+
+    def words(lines: list[int], among: set[int], general: str) -> list[str]:
+        """The marked lines by name, and the general sentence when a step is marked that none of them is used in. The
+        names never pass for all of it: a step can name more than the list (“the parmesan and some peanuts”)."""
+        names = [name for name in (_allergy_speak(str(recipe["ingredients"][i])) for i in lines) if name]
+        unnamed = len(names) < len(lines) or any(not set(used[i]) & set(lines) for i in among)
+        said = [_("Attention, allergy: %s, and maybe something else.") % _enumerate(names)] if names else []
+        return said + ([general] if unnamed else [])
+    before = []
+    if not any(session.get("told") for session in sessions):
+        before = words(marked, steps, _("Attention, this dish is not suitable for everyone because of an allergy."))
+        if marks.get("more"):
+            before = [_("Attention, this dish is not suitable for everyone because of an allergy.")]
+    # what could not be checked, or not in full, is said once it can be
+    sessions[0]["told"] = bool(before) or not marks.get("unknown") or any(session.get("told") for session in sessions)
+    if marks.get("unknown") and not any(session.get("unchecked") for session in sessions):
+        unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.")
+        before.append(unchecked.lstrip("⚠ "))
+        sessions[0]["unchecked"] = True
+    after = words(sorted(set(used[step]) & set(marked)), {step} & steps, _("Attention, allergy in this step."))
+    return " ".join(before), " ".join(after)
 
 
 def _cooking_event(action, recipe_id, step_index, who=None):
@@ -308,7 +346,11 @@ def ui_cooking(who, data):
             return {"ok": True}
         if action not in ("open", "step"):
             raise Error(_("Invalid cooking page action."))
+        before = _cook.get(key) or {}
         _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who}
+        if action == "step" and before.get("recipe_id") == recipe_id and time.time() - before["ts"] <= COOK_APPLIES:
+            # what the voice has said about allergies (_allergy_words) is not said again
+            _cook[key].update({said: before[said] for said in ("told", "unchecked") if said in before})
         for _voice_key, voice in _voice_sessions(recipe_id, who):
             voice.update(step=step_index, ts=time.time())
     return {"ok": True}
@@ -328,9 +370,12 @@ def cook(device, dish, day, code, person=None, only_own=False):
             raise Error(_("You can only look things up in Fooodie, not change them."))
         while len(_cook) >= 50:                   # a household has a few speakers, not thousands
             _cook.pop(min(_cook, key=lambda k: _cook[k]["ts"]), None)
-        _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
+        session = _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
     _cooking_event("start", r["id"], 0, person)
-    return _("Let's cook %s. Say “next step”, “step back” or “repeat the step”.") % _speakable(r["title"]) + " " + _step_sentence(r, 0)
+    start = _("Let's cook %s. Say “next step”, “step back” or “repeat the step”.") % _speakable(r["title"])
+    before, after = _allergy_words(r, 0, [session])
+    said = (start, before, _step_sentence(r, 0), after)
+    return " ".join(sentence for sentence in said if sentence)
 
 
 def step(device, how, person=None, only_own=False):
@@ -354,7 +399,10 @@ def step(device, how, person=None, only_own=False):
         if not k:
             raise Error(_("Nothing is being cooked right now. Say for example: let's cook lasagne."))
         r = _as_shown(db.recipe(k["recipe_id"]))
+        if not r:                                  # deleted meanwhile
+            raise Error(_("Nothing is being cooked right now. Say for example: let's cook lasagne."))
         n = len(r.get("steps") or [])
+        read_out = None                            # the step to be read out
         if how == "end":
             if voice is not None:              # another person's session on this speaker stays (only_own)
                 _cook.pop(device, None)
@@ -384,7 +432,11 @@ def step(device, how, person=None, only_own=False):
                     voice_session.update(step=k["step"], ts=now)
                 event = ("step", r["id"], k["step"], k.get("who") or person)
                 answer = _step_sentence(r, k["step"])
+                read_out = k["step"]
     _cooking_event(*event)
+    if read_out is not None:                   # outside the lock: the check of a long recipe takes its time
+        before, after = _allergy_words(r, read_out, [k, voice or {}])
+        answer = " ".join(sentence for sentence in (before, answer, after) if sentence)
     return answer
 
 

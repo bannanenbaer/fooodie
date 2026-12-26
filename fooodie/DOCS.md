@@ -22,7 +22,10 @@ Canadian lists – also match their typical ingredients in all six languages, e.
 The automatic (AI) plan never picks a dish with an allergy. Anyone can still suggest such a dish by hand – it then shows
 an allergy warning in the plan. The recipe, cooking mode and the TV view mark the ingredients – recipe and cooking mode the steps, too – that anyone
 in the family must not eat: “⚠ allergy” without a name, on every device; your own as “⚠ your allergy” in your sidebar. So others can see what is
-avoided, but not by whom; the lists themselves never leave the server. If the allergies cannot be checked, these views say so. If stored allergies cannot be read
+avoided, but not by whom; the lists themselves never leave the server.
+A printed recipe and the PDF have the same marks and the date they were made – allergies entered later are not on the
+paper. The voice assistant names the ingredients when cooking starts and again at their step; a voice service in the cloud
+gets these sentences like everything else it reads out. If the allergies cannot be checked, views, paper and voice say so. If stored allergies cannot be read
 (e.g. the key was lost with a restore), the AI plans nothing and the plan shows a hint – put the key file (`preferences.key2`) back,
 or remove the entries shown as “not readable” under “🥜 My allergies & preferences” and enter them again.
 Fooodie knows people by their Home Assistant display name: give every user a name of their own. Two users with the same name share one

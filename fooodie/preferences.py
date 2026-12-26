@@ -915,6 +915,14 @@ def _step_names(step: str, entries: list[Any]) -> bool:
                or allergens.word_in_food(entry, _step_text(step), getattr(entry, "full", "")) for entry in entries)
 
 
+def marks_or_unknown(recipe: dict[str, Any]) -> dict[str, Any]:
+    """marks() for a recipe from the database, shown by the card, printed or read out: a check that fails is no reason
+    to show nothing, and not to be passed over either."""
+    with runtime.keep_going():
+        return marks({**ingredients.view_fields(recipe["steps"], db.step_keep(recipe)), **recipe})
+    return {"unknown": True}
+
+
 def _places(recipe: dict[str, Any], steps: list[str], entries: list[Any], unread: bool) -> dict[str, Any]:
     """The places for marks(): entries are what somebody must not eat, unread: the steps are too long to be looked at."""
     places: dict[str, Any] = {part: [] for part in _MARKED_PARTS}
