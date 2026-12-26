@@ -8497,7 +8497,8 @@ select option { color: var(--ef-text); background: var(--card-background-color, 
 .line.choice-k .mini { width:100%; height:auto; aspect-ratio: 4 / 3; border-radius:0; }
 .line.choice-k .v-name { margin:9px 11px 11px; font-size:13.5px; font-weight:650; }
 .line.choice-k .v-name, .small-grid .kname { min-height:2.5em; line-height:1.25; display:-webkit-box;
-  -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; -webkit-hyphens:auto; hyphens:auto; overflow-wrap:anywhere; }
+  -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  -webkit-hyphens:auto; hyphens:auto; overflow-wrap:anywhere; }
 /* switches instead of boxes (e.g. “Fix right away”) */
 .admin-choice { gap:10px; padding:10px 12px; border-radius:14px; background-color: var(--ef-glass); border:.5px solid var(--ef-glass-edge); }
 .admin-choice input, .sett-row input[type=checkbox] { appearance:none; -webkit-appearance:none; width:44px; height:26px; border-radius:999px; margin:0; position:relative; cursor:pointer; flex:none;
