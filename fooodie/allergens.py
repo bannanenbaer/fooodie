@@ -58,7 +58,11 @@ def fold(t):
 # Only these: other nuts are known without their end, and a compound (“Pad-Thai-Erdnuss-Sauce”) hangs nowhere
 # – in Dutch the same way: “koe- of havermelk”, “volkoren- en rijstmeel”
 _AND = r"(?:[,/&+]|(?:und|oder|bzw|sowie|en|of|u(?=\.))\b\.?)"
-_TO = r")[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND + r"|[a-zäöüß]{2,15}[-‐‑–]){0,12}"          # … up to the last word, which has the end
+# the last word only gives a size or shape (“…nussgroße”, “…beerenförmig”): it names no food of its own, so no hanging word is
+# completed from it, yet the same food named plainly anywhere else still warns (the card uses the same tail)
+_SIZE_WORD = r"(?:gro(?:ß|ss)|förmig|formig)(?:e[nrs]?)?"
+_NO_SIZE = r"(?![a-zäöüß]*?" + _SIZE_WORD + r"(?![a-zäöüß]))"                                 # … and the last word is no size/shape
+_TO = r")[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND + r"|[a-zäöüß]{2,15}[-‐‑–]){0,12}" + _NO_SIZE   # … up to the last word, which has the end
 _HANGING = re.compile(r"(?:^|[^a-zäöüß])(?:(erd" + _TO + r"(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:n[uü](?:ss|ß)[a-zäöüß]{0,12}|kerne?n?)(?![a-zäöüß]))"
                       r"|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer|h"
                       r"|koe(?:ien)?|geiten|schapen|(?:half)?volle|magere|karne|rauwe"
@@ -80,7 +84,7 @@ def _written_out(text):
 
 # any hanging word with the last one, for own words: “Him- und Brombeeren”
 _HUNG = re.compile(r"(?:^|[\W\d_])([^\W\d_]{2,15})[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND
-                   + r"|[^\W\d_]{2,15}[-‐‑–]){0,12}([^\W\d_]{4,30})(?![^\W\d_]|[-‐‑–]))", re.IGNORECASE)
+                   + r"|[^\W\d_]{2,15}[-‐‑–]){0,12}(?![^\W\d_]*?" + _SIZE_WORD + r"(?![^\W\d_]))([^\W\d_]{4,30})(?![^\W\d_]|[-‐‑–]))", re.IGNORECASE)
 
 
 def hung(text):
