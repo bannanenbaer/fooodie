@@ -1539,5 +1539,6 @@
 "incomplete: %s": "incomplète : %s",
 "no JSON in the answer": "pas de JSON dans la réponse",
 "{0} of 5 stars": "{0} étoiles sur 5",
-"“no recipe”, although the text lists ingredients": "« pas de recette », alors que le texte liste des ingrédients"
+"“no recipe”, although the text lists ingredients": "« pas de recette », alors que le texte liste des ingrédients",
+"This recipe has no web address to import from again.": "Cette recette n'a pas d'adresse web à partir de laquelle réimporter."
 }

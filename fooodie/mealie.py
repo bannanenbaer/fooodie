@@ -179,7 +179,7 @@ def _expiry(z, who):
                         r = z.recipe(slug)
                         ingredients = [t for t in r["ingredients"] if t]
                         steps = [s for s in r["steps"] if s]
-                        source = db.source_web(r.get("source"))      # an import keeps only a web address as the source
+                        source = db.source_stored(r.get("source"))   # keep the source as given: a web address becomes a link, other text is shown as text
                         hint = None if ingredients and steps else _("From Mealie without ingredients or steps – please check.")
                         rid = db.save_recipe({"title": r.get("name") or slug, "source": source, "ingredients": ingredients, "steps": steps,
                                                    "servings": r.get("servings"), "minutes": r.get("minutes"), "origin": "mealie",

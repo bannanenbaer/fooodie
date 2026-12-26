@@ -8,10 +8,13 @@ import time
 import unittest
 from unittest import mock
 
+from i18n import _
+
 import api
 import db
 import mealie
 import plan
+import preferences
 import recipe_import
 import recipe_print
 from tests.test_card_startup import NODE, run
@@ -26,7 +29,9 @@ NOT_WEB = ("javascript:alert(1)", "JaVaScRiPt:alert(1)", " javascript:alert(1)",
            "tel:+49 123", "mailto:a@b.de", "market://details?id=x", "whatsapp://send?text=x", "chrome://settings",
            "ms-settings:home", "geo:52.5,13.4", "httpſ://x.de",
            "Omas Kochbuch", "Grandma's cookbook", "Kochbuch: Seite 3", "C:/Rezepte/lasagne.pdf", "C://nas/rezepte",
-           "\\\\nas\\rezepte", "WhatsApp: Oma Erna", "Tel: 030 1234", "Data: my notes", "Chefkoch https://example.org/a")
+           "\\\\nas\\rezepte", "WhatsApp: Oma Erna", "Tel: 030 1234", "Data: my notes", "Chefkoch https://example.org/a",
+           # http/https but no real host, malformed, or with whitespace: a link is made from none of these
+           "http://?x", "http://#", "http://:80/", "http://[bad", "https://a b.de/x", "https://a.de/x y", "https://a.de\ntext")
 WEB = ("https://example.org/r?a=1", "http://example.org", "HTTPS://Example.org/A")
 
 
@@ -40,6 +45,8 @@ class Source(unittest.TestCase):
             self.assertIsNone(db.source_web(s), s)
         for s in WEB:
             self.assertEqual(db.source_web(s), s)
+        for s in ("http://exa\x00mple.de", "https://a.de/\x01x", "http://a.de/\x7fx", "https://a\x1fb.de"):
+            self.assertIsNone(db.source_web(s), repr(s))        # an embedded control char is never part of a web address
 
     def test_what_is_stored_and_handed_out(self):
         for s in NOT_WEB:
@@ -49,12 +56,15 @@ class Source(unittest.TestCase):
                 r = db.recipe(rid)
                 self.assertIsNone(r["source"])                                 # never handed out as a link
                 self.assertEqual(r["source_text"], db.source_stored(s))        # the card shows the raw text
-                self.assertIsNone(api.recipe_short(dict(r))["source"])
-                self.assertIsNone([x for x in api.recipes(status="ok") if x["id"] == rid][0]["source"])
+                short = api.recipe_short(dict(r))
+                self.assertEqual((short["source"], short["source_text"]), (None, db.source_stored(s)))
+                listed = [x for x in api.recipes(status="ok") if x["id"] == rid][0]
+                self.assertEqual((listed["source"], listed["source_text"]), (None, db.source_stored(s)))
         for s in WEB:
             r = db.recipe(db.save_recipe(dict(RECIPE, source=s)))
             self.assertEqual((r["source"], r["source_text"]), (s, s))
-        self.assertEqual(api.recipe_short({"id": 1}), {"id": 1})
+            self.assertEqual(api.recipe_short(dict(r))["source_text"], s)       # a web source carries the text too
+        self.assertEqual(api.recipe_short({"id": 1}), {"id": 1})                # nothing to add without a source
 
     def pasted(self, url, given=None):
         data = {"@type": "Recipe", "name": "Dal", "recipeIngredient": RECIPE["ingredients"], "recipeInstructions": ["Kochen.", "Essen."], "url": url}
@@ -81,14 +91,18 @@ class Source(unittest.TestCase):
         self.assertEqual(db.rows("SELECT source FROM recipes ORDER BY id DESC LIMIT 1")[0]["source"], "WhatsApp: Oma")
 
     def test_from_mealie(self):
-        for s, there in (*((s, None) for s in NOT_WEB), *((s, s) for s in WEB)):
+        """An import keeps the source as given – a web address becomes a link, any other text (per the 0.9.3.7
+        changelog) is kept and shown as text, not dropped to “no source”."""
+        for s in NOT_WEB + WEB:
             with self.subTest(s):
                 db.reconnect(":memory:")
                 z = mock.Mock()
                 z.items.return_value = ["dal"]
                 z.recipe.return_value = {"name": "Dal", "id": None, "source": s, "ingredients": RECIPE["ingredients"], "steps": ["Kochen."]}
                 mealie._expiry(z, P)
-                self.assertEqual([x["source"] for x in db.rows("SELECT source FROM recipes")], [there])
+                rows = db.rows("SELECT id, source FROM recipes")
+                self.assertEqual([x["source"] for x in rows], [db.source_stored(s)])        # kept as given
+                self.assertEqual(db.recipe(rows[0]["id"])["source"], db.source_web(s))      # a link only for a real web address
 
     def test_editing_and_accepting_never_lose_a_source(self):
         """An old source of any kind stays through an edit or an accept, with or without the field; the card shows it as text."""
@@ -121,6 +135,35 @@ class Source(unittest.TestCase):
                 rid = db.save_recipe(dict(RECIPE, source=s))
                 self.assertEqual(recipe_print.sheet(db.recipe(rid))["source"], db.source_stored(s))
 
+    def test_a_text_source_shows_in_every_view(self):
+        """“Omas Kochbuch” is kept and shown as text in the recipe, the short form, the recipes list, the duplicates
+        view and in print – never as a link and never as “no source”."""
+        text = "Omas Kochbuch"
+        rid = db.save_recipe(dict(RECIPE, source=text))
+        db.save_recipe(dict(RECIPE, title="Dal 2", source=text))
+        r = db.recipe(rid)
+        self.assertEqual((r["source"], r["source_text"]), (None, text))                       # recipe detail
+        short = api.recipe_short(dict(r))
+        self.assertEqual((short["source"], short["source_text"]), (None, text))               # short form
+        listed = [x for x in api.recipes(status="ok") if x["id"] == rid][0]
+        self.assertEqual((listed["source"], listed["source_text"]), (None, text))             # recipes list
+        dupe = preferences.duplicates()[0]
+        self.assertEqual(dupe["reason"], _("same source"))                                    # paired on the raw source
+        for side in ("a", "b"):
+            self.assertEqual((dupe[side]["source"], dupe[side]["source_text"]), (None, text))  # duplicates view
+        self.assertEqual(recipe_print.sheet(r)["source"], text)                               # print footer
+
+    def test_new_import_needs_a_web_address(self):
+        """Re-import works from a web address; a text source gives a clear message (400), not “does not exist” (404)."""
+        web = db.save_recipe(dict(RECIPE, source="https://example.org/dal"))
+        with mock.patch.object(api, "import_trigger", return_value="job1") as trig:
+            self.assertEqual(api.handle(self.me, "POST", "/recipe/%d/new_import" % web, {}, {}), (200, {"job": "job1"}))
+        trig.assert_called_once_with("https://example.org/dal", mock.ANY)
+        txt = db.save_recipe(dict(RECIPE, source="Omas Kochbuch"))
+        status, body = api.handle(self.me, "POST", "/recipe/%d/new_import" % txt, {}, {})
+        self.assertEqual(status, 400)                                                   # a clean message, not 404 “does not exist”
+        self.assertEqual(body["error"], _('This recipe has no web address to import from again.'))
+
     def test_a_very_long_source_is_read_at_once(self):
         start = time.thread_time()
         for s in ("a" * 50000, " " * 50000 + "javascript:", "a+" * 25000):
@@ -129,17 +172,25 @@ class Source(unittest.TestCase):
         self.assertLess(time.thread_time() - start, 1)
 
     @unittest.skipUnless(NODE, "node not installed")
-    def test_the_card_links_only_web_addresses(self):
+    def test_the_card_links_only_the_server_s_web_address(self):
+        """The card gets (source, source_text) from the server. It makes a link ONLY from source (the value the server
+        already validated); it never turns source_text into a link on its own, so values new URL() would “repair”
+        (https:/a.de, http:foo.de, https:///x) stay plain text."""
+        cases = [[db.source_web(s), db.source_stored(s)] for s in NOT_WEB + WEB]
+        cases += [[None, "https:/a.de"], [None, "http:foo.de"], [None, "https:///x"]]   # server said: not a web address
         shown = run(r"""
 const c = card({ _el: (tag, cls, text) => ({ tag, text, href: "" }) });
-const show = (s) => { const e = c._sourceShown(s); return [e.tag, e.href, e.tag === "a" ? "" : e.text]; };
+const show = ([source, text]) => { const e = c._sourceShown(source, text); return [e.tag, e.href, e.tag === "a" ? "" : e.text]; };
 console.log(JSON.stringify(%s.map(show)));
-""" % json.dumps(NOT_WEB + WEB))
-        for s, (tag, href, text) in zip(NOT_WEB + WEB, shown, strict=True):
-            with self.subTest(s):
-                self.assertEqual(tag, "a" if s in WEB else "div")
-                self.assertEqual(href.lower().startswith("http"), s in WEB)
-                self.assertTrue(s in WEB or text.endswith(s))
+""" % json.dumps(cases))
+        for (source, text), (tag, href, shown_text) in zip(cases, shown, strict=True):
+            with self.subTest((source, text)):
+                if source:
+                    self.assertEqual(tag, "a")
+                    self.assertTrue(href.lower().startswith("http"))
+                else:
+                    self.assertEqual(tag, "div")
+                    self.assertTrue(shown_text.endswith(text))
 
 
 if __name__ == "__main__":
