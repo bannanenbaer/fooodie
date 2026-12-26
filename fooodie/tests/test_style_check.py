@@ -102,6 +102,31 @@ class StyleOfNewCode(unittest.TestCase):
              "new.py:81: long has 81 lines, at most 80", "other.js:2: long has 81 lines, at most 80",
              "same.py:1: old has 81 lines, at most 80"])
 
+    def test_a_piece_of_a_long_function_is_new(self):
+        steps = ["    step(%d)\n" % n for n in range(200)]
+        self.base = self.commit({"long.py": "def long() -> None:\n" + "".join(steps)})
+        pieces = "def piece() -> None:\n%s\n\ndef long() -> None:\n    piece()\n%s"
+        self.assertEqual(self.check({"long.py": pieces % ("".join(steps[:100]), "".join(steps[100:]))}),
+                         ["long.py:1: piece has 101 lines, at most 80"])
+        around = "def around() -> None:\n    x = 1\n    def old(a):\n        return a\n" + "".join(steps[:100])
+        self.assertEqual(self.check({"long.py": "", "app.py": around}), ["app.py:1: around has 104 lines, at most 80"])
+
+    def test_an_old_function_that_grows_and_a_method_of_another_class(self):
+        method = "class %s:\n    def run(self) -> None:\n%s"
+        lines = ["        step(%d)\n" % n for n in range(300)]
+        self.base = self.commit({"grows.py": method % ("A", "".join(lines[:90]))})
+        grown = method % ("A", "".join(lines[:250]))
+        self.assertEqual(self.check({"grows.py": grown.replace("(self)", "(self, a: int)")}), [])
+        both = method % ("A", "".join(lines[:90])) + "\n\n" + method % ("B", "".join(lines[200:290]))
+        self.assertEqual(self.check({"grows.py": both, "app.py": OLD_PY}), ["grows.py:96: B.run has 91 lines, at most 80"])
+
+    def test_the_settings_of_git_and_the_folder_do_not_matter(self):
+        self.git("config", "diff.noprefix", "true")
+        found = ["app.py:6: 121 characters, at most 120"]
+        self.assertEqual(self.check({"app.py": OLD_PY + "#%s\n" % ("x" * 120), "sub/a.txt": ""}), found)
+        with contextlib.chdir("sub"), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(style.main(["--base", self.base]), 1)
+
     @needs_ruff
     def test_annotations(self):
         added = ("\n\nclass A:\n    async def _new(self, a, *b, **c):  # noqa\n        return a\n\n"

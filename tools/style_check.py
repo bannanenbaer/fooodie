@@ -14,6 +14,7 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 
 from patch_coverage import changed, git
 
@@ -48,7 +49,9 @@ def removed_lines(diff: str) -> set[str]:
 
 def functions(path: str, text: str) -> list[Function]:
     if path.endswith(".py"):
-        return [(node.name, node.lineno, node.end_lineno or node.lineno) for node in ast.walk(ast.parse(text))
+        nodes = list(ast.walk(ast.parse(text)))
+        owner = {part: node.name + "." for node in nodes if isinstance(node, ast.ClassDef) for part in node.body}
+        return [(owner.get(node, "") + node.name, node.lineno, node.end_lineno or node.lineno) for node in nodes
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
     lines, out = text.split("\n"), []
     for first, line in enumerate(lines, 1):
@@ -57,6 +60,19 @@ def functions(path: str, text: str) -> list[Function]:
             ends = (n for n, later in enumerate(lines[first:], first + 1) if later.startswith(found[1] + "}"))
             out.append((found[2], first, next(ends, len(lines))))
     return out
+
+
+def bodies(path: str, text: str) -> list[Counter[str]]:
+    """The lines of every function of a file, without their indentation."""
+    lines = [line.strip() for line in text.split("\n")]
+    return [Counter(lines[first - 1:last]) for _name, first, last in functions(path, text)]
+
+
+def renamed(body: Counter[str], old: list[Counter[str]]) -> bool:
+    """Whether a function is one from before under another name: most of the old one is in it, and most of it is old.
+    A piece cut out of a longer function is a new function."""
+    shared = ((body & before).total() for before in old)
+    return any(3 * same > 2 * before.total() and 2 * same > body.total() for same, before in zip(shared, old, strict=True))
 
 
 def not_annotated(text: str) -> list[tuple[int, str]]:
@@ -69,8 +85,10 @@ def not_annotated(text: str) -> list[tuple[int, str]]:
     return [(found["location"]["row"], found["message"]) for found in json.loads(run.stdout)]
 
 
-def findings(path: str, text: str, before: str, added: set[int], removed: set[str]) -> list[tuple[int, str]]:
-    """(line, what is wrong) for the added lines of a file; before: its text at the base."""
+def findings(path: str, text: str, added: set[int], removed: set[str], known: set[str],
+             old: list[Counter[str]]) -> list[tuple[int, str]]:
+    """(line, what is wrong) for the added lines of a file. known: the names of its functions at the base;
+    old: the functions of all changed files there."""
     lines = text.split("\n")
     fresh = {n for n in added if lines[n - 1].strip() not in removed}
     out = [(n, "%d characters, at most %d" % (len(lines[n - 1]), LINE_MAX)) for n in fresh
@@ -78,11 +96,9 @@ def findings(path: str, text: str, before: str, added: set[int], removed: set[st
            and not (path.endswith(".js") and TRANSLATION.fullmatch(lines[n - 1]))]
     if "tests" in path.split("/"):
         return sorted(out)
-    known = {name for name, _first, _last in functions(path, before)}
     everything = functions(path, text)
-    # new: a name the file did not have, and mostly new lines (else it was only renamed)
-    new = {first: (name, last - first + 1) for name, first, last in everything if first in fresh and name not in known
-           and 2 * len(fresh.intersection(range(first, last + 1))) > last - first + 1}
+    new = {first: (name, last - first + 1) for (name, first, last), body in zip(everything, bodies(path, text), strict=True)
+           if first in fresh and name not in known and not renamed(body, old)}
     out += [(first, "%s has %d lines, at most %d" % (name, size, FUNCTION_MAX)) for first, (name, size) in new.items()
             if size > FUNCTION_MAX]
     if new and path.endswith(".py"):
@@ -99,10 +115,13 @@ def main(argv: list[str] | None = None) -> int:
     diff = git_text("diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", base, "HEAD", "--",
                     ":/*.py", ":/*.js")
     there = set(git_text("ls-tree", "-r", "--full-tree", "--name-only", base).splitlines())
+    touched = set(re.findall(r"^--- a/(.+?)\t?$", diff, re.M))
+    before = {path: git_text("show", "%s:%s" % (base, path)) for path in sorted(touched & there)}
+    old = [body for path, text in before.items() for body in bodies(path, text)]
     removed, bad = removed_lines(diff), 0
     for path, added in sorted(changed(diff).items()):
-        before = git_text("show", "%s:%s" % (base, path)) if path in there else ""
-        for line, message in findings(path, git_text("show", "HEAD:" + path), before, added, removed):
+        known = {name for name, _first, _last in functions(path, before.get(path, ""))}
+        for line, message in findings(path, git_text("show", "HEAD:" + path), added, removed, known, old):
             print("- %s:%d: %s" % (path, line, message))
             bad += 1
     print("\n%d findings." % bad if bad else "What this change adds keeps to the style.")
