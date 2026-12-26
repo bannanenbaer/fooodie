@@ -1539,5 +1539,6 @@
 "incomplete: %s": "onvolledig: %s",
 "no JSON in the answer": "geen JSON in het antwoord",
 "{0} of 5 stars": "{0} van 5 sterren",
-"“no recipe”, although the text lists ingredients": "‘geen recept’, terwijl de tekst ingrediënten opsomt"
+"“no recipe”, although the text lists ingredients": "‘geen recept’, terwijl de tekst ingrediënten opsomt",
+"This recipe has no web address to import from again.": "Dit recept heeft geen webadres om opnieuw te importeren."
 }
