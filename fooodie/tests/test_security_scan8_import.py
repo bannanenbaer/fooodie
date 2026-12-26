@@ -168,6 +168,41 @@ class Pictures(Folder):
             self.assertEqual(recipe_import.off_images_with_ai([good, path], left)[0]["title"], "Dal")
         self.assertEqual(left, [path])                                 # the good one is read, the other one named
 
+    def test_broken_exif_data_costs_no_picture(self):
+        from PIL import Image
+        exif = Image.Exif()
+        exif[0x0112], exif[0x010e] = 6, "text"
+        good = exif.tobytes()
+        for form in ("PNG", "WEBP", "JPEG"):
+            for data, size in ((good, (300, 400)), (b"Exif\0\0XXXXXXXXXXXX", (400, 300)), (good[:12], (400, 300))):
+                out = io.BytesIO()
+                Image.new("RGB", (400, 300), "red").save(out, form, exif=data)
+                path, target = self.file("p", out.getvalue()), os.path.join(self.tmp, "o.png")
+                with self.subTest(form=form, data=data):
+                    self.assertEqual(recipe_import.image_small(out.getvalue(), 1600).size, size)
+                    with Image.open(io.BytesIO(base64.b64decode(read.jpeg_b64(path)))) as im:
+                        self.assertEqual(im.size, size)
+                    read._prepare(path, target)
+                    with Image.open(target) as im:
+                        self.assertEqual(im.width > im.height, size[0] > size[1])
+
+    def test_every_orientation_is_turned_as_pillow_does(self):
+        from PIL import Image, ImageOps
+        im = Image.new("RGB", (4, 3), "white")
+        im.putpixel((0, 0), (255, 0, 0))
+        im.putpixel((1, 0), (0, 0, 255))
+        for n in range(10):
+            im.getexif()[0x0112] = n
+            with self.subTest(orientation=n):
+                turned = read.upright(im)
+                self.assertEqual((turned.size, turned.tobytes()), (ImageOps.exif_transpose(im).size, ImageOps.exif_transpose(im).tobytes()))
+
+    def test_a_damaged_picture_is_an_oserror_when_it_is_made_smaller(self):
+        for size in (100, 1600):                                       # made smaller, and small enough as it is
+            for where in ("PIL.Image.open", "PIL.JpegImagePlugin.JpegImageFile.load"):
+                with self.subTest(size=size, where=where), mock.patch(where, side_effect=RuntimeError("YUV")):
+                    self.assertRaisesRegex(OSError, "damaged", recipe_import.image_small, picture(), size)
+
     def test_a_picture_left_out_is_named_in_the_hint(self):
         good, bad = self.file("good.jpg", picture()), self.file("bad.jpg", scans(picture(progressive=True), 200))
         answer = {"recipe_found": True, "title": "Dal", "ingredients": ["200 g Linsen", "1 Zwiebel"], "steps": ["Kochen."]}
@@ -592,6 +627,18 @@ class Pasted(unittest.TestCase):
                     mock.patch.object(recipe_import, "report"):
                 self.assertEqual(recipe_import._image_url(image), expected)
                 self.assertEqual(recipe_import.off_pasted(text, "https://a.example/dal")["title"], "Dal")
+
+    def test_a_page_with_an_address_that_is_none_keeps_its_recipe(self):
+        recipe = {"@type": "Recipe", "name": "Dal", "recipeIngredient": ["200 g Linsen", "1 Zwiebel"], "recipeInstructions": ["Kochen."]}
+        for address in ("https://[bad/1.jpg", "//["):
+            data = json.dumps(dict(recipe, image=address))
+            for page in ('<script type="application/ld+json">%s</script>' % data,
+                         '<meta property="og:image" content="%s"><script type="application/ld+json">%s</script>' % (address, json.dumps(recipe))):
+                with self.subTest(page=page), mock.patch.object(net, "internal", return_value=False), \
+                        mock.patch.object(net, "fetch", return_value=(page.encode(), "text/html", "https://a.example/dal")) as fetch, \
+                        mock.patch.object(recipe_import, "report"):
+                    r = recipe_import.page_load_plain("https://a.example/dal")
+                    self.assertEqual((r["recipe"]["title"], r["image"], fetch.call_count), ("Dal", None, 1))
 
     def test_step_pictures_of_pasted_data_share_one_limit(self):
         text = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": ["200 g Linsen", "1 Zwiebel"], "recipeInstructions": [

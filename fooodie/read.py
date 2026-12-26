@@ -16,6 +16,7 @@ import glob
 import io
 import os
 import re
+import struct
 import subprocess
 import tempfile
 import typing
@@ -121,13 +122,27 @@ def jpeg_check(data):
 
 
 @contextlib.contextmanager
-def _damaged():
+def damaged():
     """Pillow has no single error for damaged data: AVIF ends in a RuntimeError or a SyntaxError. All become an OSError, as
     for the other formats, so the callers can tell a picture that cannot be read from a program that failed."""
     try:
         yield
     except (RuntimeError, SyntaxError) as e:
         raise OSError("damaged picture: %s" % e) from e
+
+
+def upright(in_):
+    """The decoded picture turned as its EXIF data says, itself if there is nothing to turn. Only the orientation is read:
+    ImageOps.exif_transpose also writes the rest anew, and broken EXIF data ended there in errors of many kinds. A picture
+    whose orientation cannot be read stays as it is – its pixels are fine."""
+    from PIL import Image
+    turn = Image.Transpose
+    try:
+        how = {2: turn.FLIP_LEFT_RIGHT, 3: turn.ROTATE_180, 4: turn.FLIP_TOP_BOTTOM, 5: turn.TRANSPOSE, 6: turn.ROTATE_270,
+               7: turn.TRANSVERSE, 8: turn.ROTATE_90}.get(in_.getexif().get(0x0112))
+    except (SyntaxError, struct.error, LookupError, ValueError, TypeError, AttributeError, OSError):
+        return in_
+    return in_ if how is None else in_.transpose(how)
 
 
 def open_picture(data, most=None, formats=PICTURE_FORMATS):
@@ -138,7 +153,7 @@ def open_picture(data, most=None, formats=PICTURE_FORMATS):
     raw = bytes(data) if isinstance(data, (bytes, bytearray)) else pathlib.Path(data).read_bytes()
     jpeg_check(raw)
     try:
-        with _damaged():
+        with damaged():
             in_: Image.Image = Image.open(io.BytesIO(raw), formats=formats)
     except Image.DecompressionBombError:
         raise ValueError("image too large") from None
@@ -158,9 +173,9 @@ def _prepare(path, target):
     if in_.width * in_.height > (60_000_000 if in_.mode in ("1", "L", "P") else FULL_DECODE_PIXELS):
         in_.close()
         raise ValueError("image too large")
-    with _damaged():
+    with damaged():
         in_.load()
-    ImageOps.exif_transpose(in_, in_place=True)      # turned in place: no second full copy (F19)
+    in_ = upright(in_)                               # no second full copy of one that needs no turning (F19)
     in_ = in_.convert("L")
     if max(in_.size) < 1800:                         # enlarge small photos, Tesseract likes ~300 dpi
         f = 1800 / max(in_.size)
@@ -285,13 +300,12 @@ def draft_size(in_, size, least=0):
 
 def jpeg_b64(path, size=1600):
     """Image for the image model: JPEG, max. 1600 px, base64."""
-    from PIL import ImageOps
     in_ = open_picture(path)
     in_.draft("RGB", draft_size(in_, size))
     if in_.width * in_.height > FULL_DECODE_PIXELS:        # draft() makes a JPEG at most 8 times smaller (F16)
         in_.close()
         raise ValueError("image too large")
-    with _damaged():
+    with damaged():
         in_.load()
     if in_.mode in ("1", "P"):
         # Pillow shrinks these modes with nearest neighbour: thin strokes of a scanned page would vanish. Converted
@@ -299,7 +313,7 @@ def jpeg_b64(path, size=1600):
         src, in_ = in_, in_.convert("L" if in_.mode == "1" else "RGB")
         src.close()
     in_.thumbnail((size, size))                  # shrink first, then turn and convert the small picture: no full copies
-    in_ = ImageOps.exif_transpose(in_).convert("RGB")
+    in_ = upright(in_).convert("RGB")
     b = io.BytesIO()
     in_.save(b, "JPEG", quality=85)
     return base64.b64encode(b.getvalue()).decode()
