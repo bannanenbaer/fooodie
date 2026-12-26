@@ -5,6 +5,8 @@
 """The allergies in the family on the printed recipe, in the PDF and from the voice assistant: at the ingredient and the
 step, never whose; what could not be checked is said as clearly as in the app."""
 import datetime
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -27,6 +29,11 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         db.reconnect(":memory:")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        key = mock.patch.object(preferences, "KEY", os.path.join(folder.name, "v.key"))
+        key.start()
+        self.addCleanup(key.stop)
         assist._cook.clear()
         i18n.apply("en")
         self.addCleanup(i18n.apply, None)
