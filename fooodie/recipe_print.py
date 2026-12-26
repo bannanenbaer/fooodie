@@ -91,9 +91,6 @@ def scale(line, f):
     return fresh + line[m.end():]
 
 
-_MARKED_PARTS = ("ingredients", "steps", "info")
-
-
 def _allergy_mark(marked: dict[str, Any], part: str, i: int) -> str:
     """“ ⚠ allergy” behind a line somebody in the family must not eat, else nothing. The sign stays with its word."""
     return _(" ⚠ allergy").replace("⚠ ", "⚠\u00a0") if i in marked[part] else ""
@@ -110,8 +107,9 @@ def _allergy_notes(marks: dict[str, Any]) -> list[tuple[str, bool]]:
         notes.append((unchecked, True))
     today = datetime.date.today().strftime("%d.%m.%Y")
     # each one key of the language files, so in one piece
+    named = any(marks.get(part) for part in ingredients.MARKED_PARTS)
     explained = ("⚠ allergy: someone in the family must not eat this. As of %s – allergies can change, "
-                 "always check the ingredients yourself.") if any(marks.get(part) for part in _MARKED_PARTS) else \
+                 "always check the ingredients yourself.") if named else \
         "Allergies as of %s – they can change, always check the ingredients yourself."
     return [*notes, (_(explained) % today, False)]
 
@@ -139,13 +137,13 @@ def sheet(r, servings=None, image=None, step_images=None):
     # a step with a picture stays a step (also a “Tipp:” one) – by the stored flags, as card and voice, even if reading
     # the picture failed now; pictures handed over directly count too
     keep = db.step_keep(r) | {i for i, v in enumerate(step_images or []) if v}
-    view = ingredients.view_steps([str(x) for x in r.get("steps") or []], keep)
-    texts = [t for t, _o in view]
-    origin = [o for _t, o in view]
-    mapped = ingredients.mapped_view([str(x) for x in r.get("steps") or []], keep)
+    stored = [str(x) for x in r.get("steps") or []]
+    view = ingredients.view_fields(stored, keep)
+    texts, origin = view["view_steps"], view["view_origin"]
+    mapped = ingredients.mapped_view(stored, keep)
     mapping = ingredients.step_mapping(r.get("ingredients") or [], mapped, r.get("title") or "") if texts else []
     marks = r.get("allergy") or {"unknown": True}
-    marked = {part: marks.get(part) or [] for part in _MARKED_PARTS}
+    marked = {part: marks.get(part) or [] for part in ingredients.MARKED_PARTS}
     needs = [[str(scaled[i]) + _allergy_mark(marked, "ingredients", i)
               for i in m if i < len(scaled) and scaled[i]] for m in mapping]
     pictures = step_images or []
@@ -157,8 +155,7 @@ def sheet(r, servings=None, image=None, step_images=None):
     return {"title": str(r.get("title") or ""), "meta": " · ".join(meta), "servings": n, "ingredients": items,
             # the printed footer is escaped text, never a link, so it shows the source as typed (a web address or plain words)
             "steps": texts, "step_needs": needs, "source": str(r.get("source_text") or r.get("source") or ""), "image": image, "step_images": step_pics,
-            "info": ingredients.view_info([str(x) for x in r.get("steps") or []], keep),
-            "tips": ingredients.view_tips([str(x) for x in r.get("steps") or []], keep),
+            "info": view["view_info"], "tips": view["view_tips"],
             "marked": marked, "allergy_notes": _allergy_notes(marks)}
 
 
@@ -190,11 +187,11 @@ def html(s, language="de"):
                     for i, (kind, t) in enumerate(s["ingredients"]))
     n = len(s["steps"])
 
-    def step(i: int, t: str, b: bytes | None, need: list[str], tips: list[str]) -> str:
+    def step(i: int, text: str, image: bytes | None, need: list[str], tips: list[str]) -> str:
         above = '<div class="need">%s</div>' % _with_sign(_("For this: ") + " · ".join(need)) if need else ""
-        below = '<img class="step" src="data:image/jpeg;base64,%s">' % base64.b64encode(b).decode() if b else ""
+        below = '<img class="step" src="data:image/jpeg;base64,%s">' % base64.b64encode(image).decode() if image else ""
         hints = "".join('<div class="need">%s</div>' % _esc(_("Tip: ") + x) for x in tips)     # the tip under its step
-        return '<li>%s<span class="txt">%s%s</span>%s%s</li>' % (above, _esc(t), mark("steps", i), hints, below)
+        return '<li>%s<span class="txt">%s%s</span>%s%s</li>' % (above, _esc(text), mark("steps", i), hints, below)
     parts = zip(s["steps"], s.get("step_images") or [None] * n, s.get("step_needs") or [[]] * n,
                 s.get("tips") or [[]] * n, strict=False)
     steps = "".join(step(i, *part) for i, part in enumerate(parts))

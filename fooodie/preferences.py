@@ -869,7 +869,6 @@ def _allergies() -> tuple[list[Any], bool]:
     return entries, whole
 
 
-_MARKED_PARTS = ("ingredients", "steps", "info")
 # (state, recipe) -> places: a long recipe takes seconds, and is opened again and again
 _marks_found = kept.Kept(400_000)
 
@@ -896,7 +895,7 @@ def marks(recipe: dict[str, Any]) -> dict[str, Any]:
 
 def _held(places: dict[str, Any]) -> int:
     """What kept places weigh, in characters: some ten for each number."""
-    return 10 * sum(len(places[part]) for part in _MARKED_PARTS)
+    return 10 * sum(len(places[part]) for part in ingredients.MARKED_PARTS)
 
 
 def _line_names(line: str, entries: list[Any]) -> bool:
@@ -924,7 +923,7 @@ def marks_or_unknown(recipe: dict[str, Any]) -> dict[str, Any]:
 
 def _places(recipe: dict[str, Any], steps: list[str], entries: list[Any], unread: bool) -> dict[str, Any]:
     """The places for marks(): entries are what somebody must not eat, unread: the steps are too long to be looked at."""
-    places: dict[str, Any] = {part: [] for part in _MARKED_PARTS}
+    places: dict[str, Any] = {part: [] for part in ingredients.MARKED_PARTS}
     if entries:
         places["ingredients"] = [i for i, line in enumerate(recipe["ingredients"]) if _line_names(str(line), entries)]
     if entries and not unread:

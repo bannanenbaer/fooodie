@@ -1252,6 +1252,10 @@ def view_info(steps, keep=()):
     return _view(steps, keep)[2]
 
 
+# where a recipe as shown can carry an allergy mark (preferences.marks, print, voice)
+MARKED_PARTS = ("ingredients", "steps", "info")
+
+
 def view_fields(steps: list[str], keep: Collection[int] = ()) -> dict[str, Any]:
     """A recipe's steps as shown, the way the card gets them: view_origin is the index of the stored step (pictures and
     notes belong to it), view_info the trivia below the steps, view_tips the tips per shown step."""

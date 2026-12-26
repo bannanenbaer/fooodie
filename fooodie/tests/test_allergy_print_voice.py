@@ -130,7 +130,8 @@ class Spoken(Base):
         dish = "Attention, allergy: 50 grams parmesan" + MORE + " " + FITS_NOT
         self.assertIn(dish + " Step 1 of 4: Cook the tomatoes.", start)
         self.assertTrue(start.endswith("Cook the tomatoes."))                      # nothing of it in the first step
-        self.assertEqual(self.ask("next"), "Step 2 of 4: Add the parmesan. Attention, allergy: 50 grams parmesan" + MORE)
+        self.assertEqual(self.ask("next"), "Step 2 of 4: Add the parmesan. "
+                                           "Attention, allergy: 50 grams parmesan" + MORE)
         self.assertEqual(self.ask("next"), "Step 3 of 4: Sprinkle with peanuts. Attention, allergy in this step.")
         self.assertTrue(self.ask("next").endswith("Kiwi goes with it. Attention, allergy in this step."))
         self.assertNotIn("Quibbelanna", start)
