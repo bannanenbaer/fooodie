@@ -68,55 +68,110 @@ class UiCooking(AssistBase):
         self.assertEqual(A._cook, {})
 
     def test_close_without_open_page(self):
-        A._cook["dev"] = self.voice()
+        A._cook["dev", None] = self.voice()
         self.assertEqual(A.ui_cooking("Alex", {"action": "close", "recipe_id": self.dal}), {"ok": True})
-        self.assertEqual(list(A._cook), ["dev"])
+        self.assertEqual(list(A._cook), [("dev", None)])
 
     def test_open_moves_the_voice_session_along(self):
-        A._cook["dev"] = self.voice(who="Alex")
-        A._cook["other"] = dict(self.voice(), who="Sam")
+        A._cook["dev", "Alex"] = self.voice(who="Alex")
+        A._cook["other", "Sam"] = self.voice(who="Sam")
         A.ui_cooking("Alex", {"action": "step", "recipe_id": self.dal, "step": 1})
-        self.assertEqual(A._cook["dev"]["step"], 1)
-        self.assertEqual(A._cook["other"]["step"], 0)               # another person's speaker stays where it is
+        self.assertEqual(A._cook["dev", "Alex"]["step"], 1)
+        self.assertEqual(A._cook["other", "Sam"]["step"], 0)               # another person's speaker stays where it is
         self.assertTrue(A._cook["ui:Alex"]["ui"])
 
 
 class Cook(AssistBase):
     def test_old_sessions_dropped_and_table_bounded(self):
-        A._cook["stale"] = self.voice(ts=0)
+        A._cook["stale", None] = self.voice(ts=0)
         for n in range(50):
-            A._cook["dev%d" % n] = self.voice(ts=time.time() - 100 + n)
+            A._cook["dev%d" % n, None] = self.voice(ts=time.time() - 100 + n)
         answer = A.cook("new", "Lentil dal", "", "en")
         self.assertIn("Step 1 of 2", answer)
-        self.assertNotIn("stale", A._cook)
-        self.assertNotIn("dev0", A._cook)                           # the oldest made room
+        self.assertNotIn(("stale", None), A._cook)
+        self.assertNotIn(("dev0", None), A._cook)                           # the oldest made room
         self.assertEqual(len(A._cook), 50)
-        self.assertEqual(A._cook["new"]["step"], 0)
+        self.assertEqual(A._cook["new", None]["step"], 0)
+
+    def test_nobody_pushes_out_the_sessions_of_others(self):
+        A.ui_cooking("Alex", {"action": "open", "recipe_id": self.dal, "step": 0})
+        long_ago = time.time() - 99
+        A._cook["kitchen", None] = self.voice(ts=long_ago)
+        A._cook["phone", "Alex"] = self.voice(ts=long_ago, who="Alex")
+        for n in range(A.OWN_SESSIONS + 5):
+            A.cook("dev%d" % n, "Lentil dal", "", "en", "Sam")
+        self.assertLessEqual({"ui:Alex", ("kitchen", None), ("phone", "Alex")}, set(A._cook))
+        self.assertEqual([key for key in A._cook if key[1] == "Sam"],
+                         [("dev%d" % n, "Sam") for n in range(5, A.OWN_SESSIONS + 5)])
 
 
 class Steps(AssistBase):
     def test_stale_voice_session_is_forgotten(self):
-        A._cook["dev"] = self.voice(ts=0)
+        A._cook["dev", None] = self.voice(ts=0)
         with self.assertRaisesRegex(A.Error, "Nothing is being cooked"):
             A.step("dev", "next")
-        self.assertNotIn("dev", A._cook)
+        self.assertNotIn(("dev", None), A._cook)
 
     def test_stale_page_of_the_person_is_ignored(self):
-        A._cook["dev"] = self.voice()
+        A._cook["dev", None] = self.voice()
         A._cook["ui:Alex"] = dict(self.voice(step=1, ts=0), ui=True, who="Alex")
         self.assertIn("Step 2 of 2", A.step("dev", "next", "Alex"))
-        self.assertEqual(A._cook["dev"]["step"], 1)
+        self.assertEqual(A._cook["dev", None]["step"], 1)
+
+    def test_another_persons_session_is_left_alone(self):
+        """Also for people who may plan, and whatever device is named."""
+        A.ui_cooking("Alex", {"action": "open", "recipe_id": self.dal, "step": 0})
+        A._cook["phone", "Alex"] = self.voice(who="Alex")
+        before = {key: dict(session) for key, session in A._cook.items()}
+        for device in ("ui:Alex", "phone"):
+            for person, who in (("person", "Sam"), ("read", "Sam"), ("household", None)):
+                for intent in ("cook", "next", "retry", "end"):
+                    with self.subTest(device=device, person=person, intent=intent):
+                        if (person, intent) != ("household", "cook"):
+                            A.ui_cooking("Kim", {"action": "open", "recipe_id": self.dal, "step": 0})    # no single page
+                            self.said(intent, device, (person, who))
+                        self.assertEqual({key: A._cook[key] for key in before}, before)
+
+    def said(self, intent, device, speaker):
+        return A.answer({"intent": intent, "dish": "Lentil dal" if intent == "cook" else "", "device": device,
+                         "language": "en"}, None, speaker)["answer"]
+
+    def test_the_kitchen_speaker_goes_on_for_who_may_plan(self):
+        A._cook["kitchen", None] = self.voice()
+        self.assertIn("Step 2 of 2", self.said("next", "kitchen", ("person", "Sam")))
+        self.assertEqual(A._cook["kitchen", None]["step"], 1)
+
+    def test_who_may_only_view_leaves_the_kitchen_speaker_alone(self):
+        """Neither named, nor by a session or a page of their own with the same recipe."""
+        A._cook["kitchen", None] = kitchen = self.voice()
+        with mock.patch.object(A.plan, "access", return_value="read"):
+            self.assertIn("Nothing is being cooked", self.said("next", "kitchen", ("read", "Sam")))
+            self.said("cook", "phone", ("read", "Sam"))
+            self.assertIn("Step 2 of 2", self.said("next", "phone", ("read", "Sam")))
+            A.ui_cooking("Sam", {"action": "open", "recipe_id": self.dal, "step": 1})
+            self.assertEqual(kitchen["step"], 0)
+            self.said("end", "phone", ("read", "Sam"))
+        self.assertEqual(A._cook, {("kitchen", None): kitchen})
+        with mock.patch.object(A.plan, "access", return_value="full"):
+            A.ui_cooking("Sam", {"action": "open", "recipe_id": self.dal, "step": 1})
+        self.assertEqual(kitchen["step"], 1)
+
+    def test_two_people_without_a_device_id(self):
+        for who in ("Alex", "Sam"):
+            self.said("cook", "", ("person", who))
+        self.assertIn("Step 2 of 2", self.said("next", "", ("person", "Alex")))
+        self.assertIn("Step 1 of 2", self.said("retry", "", ("person", "Sam")))
 
     def test_end_closes_every_speaker_of_the_recipe(self):
-        A._cook["dev1"] = self.voice()
-        A._cook["dev2"] = self.voice()
+        A._cook["dev1", None] = self.voice()
+        A._cook["dev2", None] = self.voice()
         self.assertEqual(A.step("dev1", "end"), "Enjoy your meal!")
         self.assertEqual(A._cook, {})
         self.event.assert_called_once_with("end", self.dal, 2, None)
 
     def test_last_step_closes_page_and_speakers(self):
         A._cook["ui:Alex"] = dict(self.voice(step=1), ui=True, who="Alex")
-        A._cook["dev2"] = self.voice(step=1, who="Alex")
+        A._cook["dev2", "Alex"] = self.voice(step=1, who="Alex")
         self.assertEqual(A.step("dev1", "next", "Alex"), "That was the last step. Enjoy your meal!")
         self.assertEqual(A._cook, {})
         self.event.assert_called_once_with("step", self.dal, 2, "Alex")
