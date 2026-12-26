@@ -6165,7 +6165,7 @@ const FOOODIE_WHOLE = ["Erdnuss", "Kuhmilch", "Schlagsahne", "Vollkornmehl"];   
 const FOOODIE_HANGING = (() => {
   const and = "(?:[,/&+]|(?:und|oder|bzw|sowie|en|of|u(?=\\.))\\b\\.?)", end = "(?![a-zäöüß]))", any = "[a-zäöüß]{0,15}?";
   // the last word only gives a size or shape (allergens._NO_SIZE): it names no food, so no hanging word is completed from it
-  const noSize = "(?![a-zäöüß]*?(?:gro(?:ß|ss)|förmig|formig)(?:e[nrs]?)?(?![a-zäöüß]))";
+  const noSize = "(?![a-zäöüß]*?(?:gro(?:ß|ss)|dick|förmig|formig)(?:e[nrs]?)?(?![a-zäöüß]))";
   const to = ")[-‐‑–](?=\\s?" + and + "(?:\\s|" + and + "|[a-zäöüß]{2,15}[-‐‑–]){0,12}" + noSize;
   return new RegExp("(?:^|[^a-zäöüß])(?:(erd" + to + "(?!muskat|butternu|genu)" + any + "(?:n[uü](?:ss|ß)[a-zäöüß]{0,12}|kerne?n?)" + end
     + "|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer|h|koe(?:ien)?|geiten|schapen|(?:half)?volle|magere|karne|rauwe" + to + any + "(?:milch|melk)" + end
@@ -6194,7 +6194,7 @@ const fooodieStepFood = (t) => t.replace(/ (an?|the|each|every|one|your|this|per
 // each hanging word with the last one, for own words: “Him- und Brombeeren” (allergens.hung)
 const FOOODIE_HUNG = (() => {
   const and = "(?:[,/&+]|(?:und|oder|bzw|sowie|en|of|u(?=\\.))\\b\\.?)";
-  const noSize = "(?!\\p{L}*?(?:gro(?:ß|ss)|förmig|formig)(?:e[nrs]?)?(?!\\p{L}))";    // the last word is only a size/shape
+  const noSize = "(?!\\p{L}*?(?:gro(?:ß|ss)|dick|förmig|formig)(?:e[nrs]?)?(?!\\p{L}))";    // the last word is only a size/shape
   return new RegExp("(?:^|[^\\p{L}])(\\p{L}{2,15})[‐‑–\\-](?=\\s?" + and + "(?:\\s|" + and + "|\\p{L}{2,15}[‐‑–\\-]){0,12}" + noSize + "(\\p{L}{4,30})(?![\\p{L}‐‑–\\-]))", "giu");
 })();
 const fooodieHung = (text) => [...String(text || "").normalize("NFC").replace(FOOODIE_INVISIBLE, "").matchAll(FOOODIE_HUNG)].map((m) => [m[1], m[2]]);

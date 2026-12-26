@@ -42,7 +42,8 @@ LINES = (("milk", "For the rice: milk and sugar"), ("milk", "coconut - cream"), 
          ("milk", "200 ml koe- of havermelk"), ("milk", "geiten- en/of amandelmelk"), ("milk", "halfvolle- of sojamelk"),
          ("milk", "slag- of kokosroom"), ("gluten", "200 g volkoren- of rijstmeel"), ("milk", "\uff2dilch"),
          ("peanuts", "Erd- und Walnüsse zugeben"),                                       # F61 still warns for the real nut
-         ("peanuts", "Erd- und walnussgroße Kugeln formen, Erdnüsse darüberstreuen"))     # the size word is ignored, the plain nut is not
+         ("peanuts", "Erd- und walnussgroße Kugeln formen, Erdnüsse darüberstreuen"),     # the size word is ignored, the plain nut is not
+         ("peanuts", "Erd- und Walnussdicksaft"))                                         # “dick” inside a food word is no size
 # compounds, not hanging words: every allergen in them is still found
 COMPOUNDS = (("eggs fish crustaceans soy shellfish peanuts", "2 EL Pad-Thai-Erdnuss-Sauce"), ("gluten soy peanuts", "Soy-Sauce-Erdnuss-Dip"),
              ("fish nuts", "Sea-Bass-Walnuss-Kruste"), ("fish peanuts", "Nam-Pla-Erdnuss-Dip"), ("fish nuts", "Loup-de-Mer-Walnuss"),
@@ -56,7 +57,8 @@ HARMLESS = (("milk", "400 ml Kokosmilch"), ("milk", "Kokos- und Hafermilch"), ("
             ("peanuts", "Erd- und Genuss"), ("peanuts", "Erd- und Butternusskürbis"), ("milk", "Kuh- und Walnüsse"),
             ("milk", "Schlag- und Hafermilch"), ("gluten", "Vollkorn- und Kokosmilch"), ("peanuts", "Pferd- und Walnüsse"),
             ("milk", "haver- of amandelmelk"), ("gluten", "rijst- en maismeel"),
-            ("peanuts", "Erd- und walnussgroße Kugeln formen"), ("peanuts", "Erd- und nussförmige Plätzchen formen"))      # only a size/shape, no nut
+            ("peanuts", "Erd- und walnussgroße Kugeln formen"), ("peanuts", "Erd- und nussförmige Plätzchen formen"),      # only a size/shape, no nut
+            ("peanuts", "Erd- und walnussdicke Scheiben schneiden"))        # “-dick” as the whole last word is a size
 # own words, a text, and whether they are in it
 OWN = (("Himbeeren", "200 g Him- und Brombeeren", True), ("Johannisbeeren", "Rote Johannis-, Him- oder Brombeeren", True),
        ("Süßkartoffel", "Süß- und Salatkartoffeln", True), ("Knoblauch", "Knob- und Bärlauch", True), ("Himbeeren", "Him\u00ad- und Brombeeren", True),
@@ -67,7 +69,9 @@ OWN = (("Himbeeren", "200 g Him- und Brombeeren", True), ("Johannisbeeren", "Rot
        ("Reis", "Kräuter- oder Weißweinessig", False), ("Reh", "500 g Rinder- und Schweinehack", False), ("Kakao", "Paprika- und Karottenstreifen", False),
        ("Chili", "Lauch- und Petersilie", False), ("M&M's", "100 g M&M\u00b4s", True), ("M&M\u00b4s", "100 g M&M's", True),
        ("Himbeeren", "Him- und brombeerengroße Kugeln formen", False),                        # only a size, no berry
-       ("Himbeeren", "Him- und brombeerengroße Kugeln formen, Himbeeren untermischen", True))  # the plain berry still warns
+       ("Himbeeren", "Him- und brombeerengroße Kugeln formen, Himbeeren untermischen", True),  # the plain berry still warns
+       ("Himbeeren", "Him- und brombeerdicke Kugeln formen", False),                           # whole last word is the size “-dick”
+       ("Himbeeren", "Him- und Brombeerdicksaft zugeben", True))                               # “dick” is only inside the food word
 
 
 def seconds(work):

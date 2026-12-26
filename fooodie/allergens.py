@@ -60,7 +60,7 @@ def fold(t):
 _AND = r"(?:[,/&+]|(?:und|oder|bzw|sowie|en|of|u(?=\.))\b\.?)"
 # the last word only gives a size or shape (“…nussgroße”, “…beerenförmig”): it names no food of its own, so no hanging word is
 # completed from it, yet the same food named plainly anywhere else still warns (the card uses the same tail)
-_SIZE_WORD = r"(?:gro(?:ß|ss)|förmig|formig)(?:e[nrs]?)?"
+_SIZE_WORD = r"(?:gro(?:ß|ss)|dick|förmig|formig)(?:e[nrs]?)?"   # only the whole last word (a size/shape), not “…dicksaft”
 _NO_SIZE = r"(?![a-zäöüß]*?" + _SIZE_WORD + r"(?![a-zäöüß]))"                                 # … and the last word is no size/shape
 _TO = r")[-‐‑–](?=\s?" + _AND + r"(?:\s|" + _AND + r"|[a-zäöüß]{2,15}[-‐‑–]){0,12}" + _NO_SIZE   # … up to the last word, which has the end
 _HANGING = re.compile(r"(?:^|[^a-zäöüß])(?:(erd" + _TO + r"(?!muskat|butternu|genu)[a-zäöüß]{0,15}?(?:n[uü](?:ss|ß)[a-zäöüß]{0,12}|kerne?n?)(?![a-zäöüß]))"
