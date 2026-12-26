@@ -394,8 +394,9 @@ def _resort():
         shopping_fill(only_sort=True)
 
 
-def _list_rename(old, new):
-    """An open entry gets another name, or goes when the new one is on the list already. plan.Unavailable: the list is busy."""
+def _list_rename(old: str, new: str, locked: bool = False) -> None:
+    """An open entry gets another name, or goes when the new one is on the list already. locked: the caller holds the
+    list; otherwise plan.Unavailable when it is busy."""
     entity, on_it = _items(), open_shopping_list()
     if old not in on_it:
         return
@@ -408,15 +409,25 @@ def _list_rename(old, new):
             return {"items": pending}
         rest = [o for o in pending if o != old]
         return {"items": scanner.new_list(rest, new)["items"] or rest}
-    with _list_lock():
+    with contextlib.nullcontext() if locked else _list_lock():
         ha.shopping_list_new(entity, make)
 
 
-def _scanned_rename(old, new):
-    """In the background: rewriting the list takes a while, and what goes wrong is no error of the scan – the next one
-    of the same package tries again. So a busy list is not waited for either: the integration's pool has 3 workers."""
-    with runtime.keep_going(), contextlib.suppress(plan.Unavailable):
-        _list_rename(old, new)
+_scanned_names: dict[str, str] = {}      # entries on the list whose name a later scan has found: old -> new
+_RENAME_QUEUED = threading.Lock()        # as _RESORT_QUEUED: one job waits for the list, for all of them
+
+
+def _scanned_rename(old: str, new: str) -> None:
+    """In the background, as rewriting the list takes a while. A busy list is waited for: the tablet has already said
+    that the product is on it, and the empty package may be gone."""
+    _scanned_names[old] = new
+    if not _RENAME_QUEUED.acquire(blocking=False):
+        return
+    with runtime.keep_going(), _list_lock(wait=False):
+        _RENAME_QUEUED.release()                          # from here on a new scan queues the next job
+        while _scanned_names:
+            with runtime.keep_going():                    # one that fails does not keep the others from their name
+                _list_rename(*_scanned_names.popitem(), locked=True)
 
 
 def barcode_name(ean, name):

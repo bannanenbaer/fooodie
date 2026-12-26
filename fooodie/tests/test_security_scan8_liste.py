@@ -362,18 +362,42 @@ class Pantry(Data):
             job(*args)
             self.assertIn(unnamed, todo.names())
             todo.wrong.clear()
-            with mock.patch.object(api, "FILL_WAIT", 0.01), api._list_lock():
-                job(*args)                                                        # the list is busy: given up, no worker is kept
-            self.assertIn(unnamed, todo.names())
             jobs.clear()
             api.barcode_scan("4006381333931")                                     # the next scan tries again
             job, args = jobs.pop()
             job(*args)
         self.assertEqual(todo.names(), ["Quibbelkram"])
 
+    def test_a_busy_list_is_renamed_as_soon_as_it_is_free(self):
+        """One job waits for all of them, so no more than one worker is kept; one that fails does not stop the others."""
+        renamed = []
+
+        def rename(old, new, locked):
+            renamed.append((old, new, locked))
+            if old == "b":
+                raise plan.Unavailable("no answer")
+        with mock.patch.object(api, "_list_rename", side_effect=rename), mock.patch("traceback.print_exc") as log:
+            with api._list_lock():
+                waiting = threading.Thread(target=api._scanned_rename, args=("a", "Reis"), daemon=True)
+                waiting.start()
+                deadline = time.monotonic() + 5
+                while not api._RENAME_QUEUED.locked() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                for old, new in (("b", "Milch"), ("c", "Mehl")):
+                    others = threading.Thread(target=api._scanned_rename, args=(old, new), daemon=True)
+                    others.start()
+                    others.join(5)
+                    self.assertFalse(others.is_alive())                           # not waiting itself
+                self.assertEqual(renamed, [])
+            waiting.join(5)
+        self.assertFalse(waiting.is_alive())
+        self.assertEqual(sorted(renamed), [("a", "Reis", True), ("b", "Milch", True), ("c", "Mehl", True)])
+        log.assert_called_once()                                                  # said in the log
+        self.assertFalse(api._RENAME_QUEUED.locked() or api._scanned_names)
+
     def test_the_list_is_renamed_in_the_language_of_the_scan(self):
         jobs, seen = self.scans("todo.e", Todo(), "Quibbelkram"), []
-        with mock.patch.object(api, "_list_rename", side_effect=lambda *_a: seen.append(i18n.language())):
+        with mock.patch.object(api, "_list_rename", side_effect=lambda *_a, **_kw: seen.append(i18n.language())):
             for _scan in range(2):
                 with i18n.temporarily("fr"):
                     api.barcode_scan("4006381333931")
