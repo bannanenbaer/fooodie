@@ -148,7 +148,8 @@ const real = {};
 for (const n of ["_zLi", "_recipeSteps", "_stepTips"]) real[n] = Card.prototype[n];
 // what a view says: [the marks, the warnings] (the space that keeps sign and word together read as an ordinary one)
 const plain = (said) => said.map((texts) => texts.map((text) => text.replaceAll("\u00a0", " ")));
-const said7 = (box) => { const all = box.all(); return plain([all.filter((x) => x.className.split(" ").includes("brand")).map((x) =>
+const said7 = (box) => { const all = box.all(), marks = all.filter((x) => x.className.split(" ").includes("brand"));
+  return plain([marks.map((x) =>
   (x.parent.tagName === "li" || /^c-text|step-info/.test(x.parent.className) ? x.parent.textContent : "rest") + x.textContent),
   all.filter((x) => x.className === "warning").map((x) => x.textContent)]); };
 const views = async (allergy, mine) => {
@@ -252,12 +253,13 @@ class EveryView(unittest.TestCase):
         r = run("""let fail = null; const c = card({ _rcache: { 1: { id: 1, allergy: { state: "old", ingredients: [0] } } },
             _api: async () => { if (fail) throw fail; return { id: 1, allergy: { state: "now", unknown: true } }; } });
           const out = []; fail = new Error("no network"); out.push(await c._recipeFresh(1));
-          for (const [id, status] of [[1, 403], [1, 400], [2, 0]]) { fail = Object.assign(new Error("no"), { status });
+          for (const [id, status] of [[1, 403], [1, 400], [2, 0], [1, 404]]) { fail = Object.assign(new Error("no"), { status, own: status !== 404 });
             out.push(await c._recipeFresh(id).catch(() => "thrown")); }
           fail = null; await c._recipeFresh(1); out.push(!!c._cached(1)); c._rcacheAt[1] -= 61000; out.push(!!c._cached(1));   // not fully checked: a minute
           console.log(JSON.stringify(out));""")
-        self.assertEqual(r, [{"id": 1, "allergy": {"state": "old", "ingredients": [0], "unknown": True}},
-                             "thrown", "thrown", "thrown", True, False])
+        kept = {"id": 1, "allergy": {"state": "old", "ingredients": [0], "unknown": True}}
+        # refused, gone, never read; the 404 is Home Assistant's, still without its Fooodie
+        self.assertEqual(r, [kept, "thrown", "thrown", "thrown", kept, True, False])
 
     def test_nothing_found(self):
         r = self.views({"ingredients": [], "steps": [], "info": [], "checked": True, "state": "now"})

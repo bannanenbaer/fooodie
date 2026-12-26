@@ -718,6 +718,11 @@ function fooodieTakeParam(value) {
     return true;
   } catch (e) { return false; }
 }
+// Fooodie itself said no for good – not: no session, too slow, too many at once, or Home Assistant without its Fooodie
+function fooodieSaidNo(error) {
+  const status = Number(error && error.status) || 0;
+  return status >= 400 && status < 500 && ![401, 408, 429].includes(status) && error.own !== false;
+}
 function fooodieRefusals(source) { return ((window.__fooodieRefusals || {})[source]) || 0; }
 function fooodieRefusedNow(source) {
   const at = Date.now();
@@ -2726,7 +2731,7 @@ class AppleFooodieCard extends HTMLElement {
       const ingr = this._el("div", "ingredients"); d.append(ingr);
       if (!g.activity) d.append(this._cookedButton(t));
       const render_view = (r) => {
-        // no steps here. The day itself says that a dish does not suit everyone, but only while all allergies can be read
+        // no steps here. The day itself says that a dish does not suit everyone, but only if all allergies can be read
         const notice = this._allergyNotice(r, !!(r.allergy || {}).unknown && this._allergyInSteps(r));
         if (!r.ingredients.length) {
           const none = r.status === "note" ? T("Note – no recipe") : T("No ingredients stored.");
@@ -3232,16 +3237,17 @@ class AppleFooodieCard extends HTMLElement {
       return r;
     } catch (e) {
       const old = this._rcache[id];
-      if (!old || (e && e.status >= 400 && e.status < 500)) throw e;      // an answer: refused, or the recipe is gone
+      const refused = [401, 403].includes(Number(e && e.status));
+      if (!old || refused || fooodieSaidNo(e)) throw e;                   // (the recipe is gone, too)
       return this._marksOld(old);
     }
   }
   _marksOld(r) { return { ...r, allergy: { ...r.allergy, unknown: true } }; }
-  // one of my allergies or dislikes in an ingredient line; family: someone else's, as the server found it
   // the sign stays with the word after it; the line may break before it, or a long word pushes the mark off the screen
   _allergyMark(mine) {
     return this._el("span", "brand", (mine ? T(" ⚠ your allergy") : T(" ⚠ allergy")).replace("⚠ ", "⚠\u00a0"));
   }
+  // one of my allergies or dislikes in an ingredient line; family: someone else's, as the server found it
   _zMark(li, z, family) {
     const heading = this._about(z), kind = heading ? this._stepAllergy(heading) && "allergy" : this._myHits(z);
     const mine = kind === "allergy";
@@ -3618,10 +3624,7 @@ class AppleFooodieCard extends HTMLElement {
         const heard = Date.now() - r.at >= 6 * 3600e3                    // Fooodie itself forgets it after 6 hours
           // ago (seconds): opened since then, by whichever card or device of this person, it stays open
           || await this._api("assist/cooking", { action: "close", recipe_id: r.recipe_id, step: r.step,
-            ago: Math.max(0, Math.round((Date.now() - r.at) / 1000)) }).then(() => true, (e) => {
-            const status = Number(e && e.status) || 0;                   // refused for good – not: too many at once, no session
-            return status >= 400 && status < 500 && ![401, 408, 429].includes(status) && e.own !== false;
-          });
+            ago: Math.max(0, Math.round((Date.now() - r.at) / 1000)) }).then(() => true, fooodieSaidNo);
         // started again before this was answered: it may have got there after the start, so that is said once more
         if (heard && sent.sync && page.said.recipe_id === r.recipe_id) sent.sync();
         if (heard) this._cookEnds((all) => all.filter((o) => !(o.recipe_id === r.recipe_id && o.at === r.at)));
