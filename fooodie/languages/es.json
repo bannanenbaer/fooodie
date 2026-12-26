@@ -271,7 +271,7 @@
 "At most %d days at once.": "Como mucho %d días a la vez.",
 "At most %d entries per list.": "Como mucho %d entradas por lista.",
 "At most 20 activities.": "Como mucho 20 actividades.",
-"The recipe is very long: only the first %d ingredients and %d steps were kept.": "La receta es muy larga: solo se han guardado los primeros %d ingredientes y %d pasos.",
+"The recipe is very long, part of it is missing: at most %d ingredients and %d steps are kept.": "La receta es muy larga y falta una parte: se guardan como mucho %d ingredientes y %d pasos.",
 "At most {0} photos/PDFs at once: only the first {1} of {2} are imported. Tap “Import”": "Como mucho {0} fotos/PDF a la vez: solo se importan los primeros {1} de {2}. Toca «Importar»",
 "At most 8 photos/PDFs at once.": "Como mucho 8 fotos/PDF a la vez.",
 "Auto (HA language)": "Automático (idioma de HA)",

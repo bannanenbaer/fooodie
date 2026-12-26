@@ -1058,6 +1058,15 @@ def _large_url(u):
 
 
 IMPORT_TIME = 300                 # seconds a whole import may spend fetching (page, pictures, step pictures)
+STEP_IMAGES_TIME = 100            # … and its step pictures alone: the recipe and its main picture go first
+
+
+def too_long(lines: int, steps: int, hint: str | None) -> str | None:
+    """The hint of an import, with a word on it if the recipe has more ingredients or steps than are kept."""
+    if lines <= ingredients.LINES_MAX and steps <= ingredients.STEPS_MAX:
+        return hint
+    said = _("The recipe is very long, part of it is missing: at most %d ingredients and %d steps are kept.")
+    return " ".join([said % (ingredients.LINES_MAX, ingredients.STEPS_MAX), hint or ""]).strip()
 
 
 def _referer(url):
@@ -1072,6 +1081,8 @@ def _step_images_load(ctx, urls, referer, until=None):
     `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11). As many
     as a recipe keeps steps."""
     res, total = [], 0
+    end = time.monotonic() + STEP_IMAGES_TIME
+    until = end if until is None else min(until, end)
     for u in urls[:ingredients.STEPS_MAX]:
         b = None
         for candidate in (_large_url(u) if u else []):

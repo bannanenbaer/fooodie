@@ -4885,18 +4885,13 @@ class AppleFooodieCard extends HTMLElement {
     const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
     // photos (cookbook) and PDFs – uploading only in the sidebar (via the dashboard the files would be too large)
-    let files = [], reading = false, previewedFrom = "";
+    const picked = { files: [], reading: false };
+    let previewedFrom = "";
     const fz = this._el("div", "row");
     const dinfo = this._el("span", "small");
     if (this._c.direct) {
       const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*,application/pdf"; choice.multiple = true; choice.hidden = true;
-      choice.addEventListener("change", async () => {
-        dinfo.textContent = T("Preparing …"); reading = true;
-        try { files = await Promise.all([...choice.files].slice(0, FOOODIE_FILES_MAX).map((d) => this._fileRead(d))); }
-        catch (e) { files = []; this._message(T("Could not read the file: ") + e.message, true); }
-        reading = false;
-        dinfo.textContent = files.length ? this._filesChosen(choice.files.length, files.length) : "";
-      });
+      choice.addEventListener("change", () => this._filesPick([...choice.files], picked, dinfo));
       fz.append(choice, this._button(T("📷 Photo / PDF"), () => choice.click()), dinfo);
     } else {
       fz.append(this._button(T("📷 Photo / PDF – in the sidebar"), () => { this._to(); this._sidebar(); }));
@@ -4910,24 +4905,24 @@ class AppleFooodieCard extends HTMLElement {
     const start = async (anyway = false) => {
       if (go.disabled) return;                                             // running or under review: Enter/Ctrl+Enter wait too
       if (off.querySelector(".row.bottom [data-busy]")) return;           // “Accept”/“Discard” of the preview still on its way
-      if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
+      if (picked.reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
       const shownNow = off.querySelector(".row.bottom") ? off.fooodieRecipe : null;
-      if (shownNow && left.length === 1 && [shownNow.source, previewedFrom].includes(left[0]) && !text.value.trim() && !files.length) {
+      if (shownNow && left.length === 1 && [shownNow.source, previewedFrom].includes(left[0]) && !text.value.trim() && !picked.files.length) {
         this._message(T("This recipe is open below – accept or discard it first.")); return;      // not read a second time
       }
       // a single link still open for review goes first in the queue of the new links
       // also a single new link while one is open: first the open one, then the new one
-      if ((left.length > 1 || (shownNow && left.length === 1)) && !text.value.trim() && !files.length) return this._batchImport(left, off, go, shownNow, session);
+      if ((left.length > 1 || (shownNow && left.length === 1)) && !text.value.trim() && !picked.files.length) return this._batchImport(left, off, go, shownNow, session);
       const t = text.value.trim();
-      if (!url.value.trim() && !t && !files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
+      if (!url.value.trim() && !t && !picked.files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
       go.disabled = true;
       this._importBar = this._meter();
-      off.replaceChildren(this._importBar.el, this._el("div", "small", files.length ? T("Photos/PDFs take 1–3 minutes – with “–” at the top you can minimise the window meanwhile.")
+      off.replaceChildren(this._importBar.el, this._el("div", "small", picked.files.length ? T("Photos/PDFs take 1–3 minutes – with “–” at the top you can minimise the window meanwhile.")
         : T("With AI it can take 1–2 minutes – with “–” at the top you can minimise the window meanwhile.")));
-      this._state(files.length ? 3 : 2, files.length ? T("Uploading …") : T("Starting …"));
-      const from = url.value.trim(), sent = files;
-      let r = await this._run(() => this._api("import", { url: from, text: t, files, anyway }), false);
+      this._state(picked.files.length ? 3 : 2, picked.files.length ? T("Uploading …") : T("Starting …"));
+      const from = url.value.trim(), sent = picked.files;
+      let r = await this._run(() => this._api("import", { url: from, text: t, files: sent, anyway }), false);
       if (this._importGone(session)) return;   // closed meanwhile: a newer import keeps its progress (this one waits under “Review”)
       if (r && r.already_there) {
         const old = r.already_there; r = null;
@@ -4966,7 +4961,7 @@ class AppleFooodieCard extends HTMLElement {
           go.disabled = false;                   // ready for review: more links may follow (this one is reviewed first)
           previewedFrom = from; this._preview(off, j.recipe);
           if (text.value.trim() === t) text.value = "";            // read: not sent again with the next links
-          if (files === sent && sent.length) { files = []; dinfo.textContent = ""; }
+          if (picked.files === sent && sent.length) { picked.files = []; dinfo.textContent = ""; }
         } else this._state(j.progress || 0, j.step || T("Waiting …"));
       }, 2500);
     };
@@ -5052,12 +5047,21 @@ class AppleFooodieCard extends HTMLElement {
     }, 2500);
   }
 
-  // shrink a photo (max. 2400 px, JPEG) or keep a PDF unchanged -> {name, data: base64}
-  _filesChosen(chosen, taken) {
-    const tooMany = chosen > taken;
-    if (tooMany) return T`At most ${taken} photos/PDFs at once: only the first ${taken} of ${chosen} are imported. Tap “Import”`;
-    return T`${taken} ${taken === 1 ? T("file") : T("files")} selected – tap “Import”`;
+  // the files chosen for an import, read into picked.files; chosen anew meanwhile: only the last choice counts
+  async _filesPick(chosen, picked, info) {
+    const taken = Math.min(chosen.length, FOOODIE_FILES_MAX);
+    let read = [];
+    picked.reading = chosen; info.textContent = T("Preparing …");
+    try { read = await Promise.all(chosen.slice(0, taken).map((d) => this._fileRead(d))); }
+    catch (e) { if (picked.reading === chosen) this._message(T("Could not read the file: ") + e.message, true); }
+    if (picked.reading !== chosen) return;
+    picked.reading = false; picked.files = read;
+    const all = chosen.length;
+    if (!read.length) info.textContent = "";
+    else if (all === taken) info.textContent = T`${taken} ${taken === 1 ? T("file") : T("files")} selected – tap “Import”`;
+    else info.textContent = T`At most ${taken} photos/PDFs at once: only the first ${taken} of ${all} are imported. Tap “Import”`;
   }
+  // shrink a photo (max. 2400 px, JPEG) or keep a PDF unchanged -> {name, data: base64}
   async _fileRead(d) {
     const b64 = (blob) => new Promise((ok, f) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = f; r.readAsDataURL(blob); });
     if (d.type === "application/pdf" || /\.pdf$/i.test(d.name)) return { name: d.name, data: await b64(d) };

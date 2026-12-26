@@ -341,7 +341,7 @@ def draft(text):
     end = len(text) if len(text) <= TEXT_MAX else text.rfind("\n", 0, TEXT_MAX) + 1 or TEXT_MAX
     d = _draft(text[:end])
     d["steps"] += [_bare(z) for z in without_refs(text[end:]).replace("\r", "").split("\n") if z.strip()]
-    fits = [z for z in d["ingredients"] if len(z) <= ingredients.LINE_MAX][:200]
+    fits = [z for z in d["ingredients"] if len(z) <= ingredients.LINE_MAX][:ingredients.LINES_MAX]
     left = collections.Counter(d["ingredients"]) - collections.Counter(fits)
     steps: list[str] = []
     for z in [*left.elements(), *d["steps"]]:

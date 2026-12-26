@@ -9,6 +9,7 @@ import api
 import db
 import i18n
 import ingredients
+import mealie
 import recipe_import
 from tests.test_card_cook_reconnect import go
 from tests.test_card_startup import NODE
@@ -30,7 +31,7 @@ class LongRecipe(unittest.TestCase):
         return db.recipe(db.one("SELECT MAX(id) i FROM recipes")["i"])
 
     def test_what_does_not_fit_is_said(self):
-        said = "The recipe is very long: only the first 200 ingredients and 150 steps were kept."
+        said = "The recipe is very long, part of it is missing: at most 200 ingredients and 150 steps are kept."
         for lines, steps, hint, expected in ((201, 1, "Checked.", said + " Checked."), (1, 151, None, said),
                                              (200, 150, "Checked.", "Checked.")):
             with self.subTest(lines=lines, steps=steps):
@@ -45,14 +46,55 @@ class LongRecipe(unittest.TestCase):
             pictures = recipe_import._step_images_load(None, addresses, "https://a.example/")
         self.assertEqual([bool(picture) for picture in pictures], [True] * ingredients.STEPS_MAX + [False])
 
+    def test_slow_step_pictures_leave_time_for_the_main_picture(self):
+        clock = [1000.0]
+
+        def slow(*_args, until, **_more):
+            if clock[0] >= until:
+                raise OSError("too late")
+            clock[0] += 5
+            return b"x" * 1001, "image/jpeg", ""
+        most = recipe_import.STEP_IMAGES_TIME
+        for until, seconds in ((1300, most), (1050, 50), (None, most)):
+            clock[0] = 1000.0
+            with mock.patch.object(recipe_import.net, "fetch", side_effect=slow), \
+                    mock.patch.object(recipe_import.time, "monotonic", side_effect=lambda: clock[0]):
+                pictures = recipe_import._step_images_load(None, ["https://a.example/1.jpg"] * 150, "", until)
+            self.assertEqual((clock[0] - 1000, len(pictures)), (seconds, 150))
+
+    def test_a_long_recipe_from_mealie(self):
+        class Mealie:
+            def items(self):
+                return ["pan"]
+
+            def recipe(self, _slug):
+                return {"name": "Pan", "ingredients": ["1 egg"] * 201, "steps": ["Stir."]}
+        mealie._expiry(Mealie(), "Alex")
+        self.assertIn("part of it is missing", db.one("SELECT hint FROM recipes WHERE mealie_slug='pan'")["hint"])
+
 
 @unittest.skipUnless(NODE, "node not installed")
 class ChosenFiles(unittest.TestCase):
     def test_more_than_can_be_taken_is_said(self):
-        r = go("""const c = make("first");
-out.said = [c._filesChosen(1, 1), c._filesChosen(8, 8), c._filesChosen(10, 8)];""")
-        self.assertEqual(r["said"], ["1 file selected – tap “Import”", "8 files selected – tap “Import”",
-                         "At most 8 photos/PDFs at once: only the first 8 of 10 are imported. Tap “Import”"])
+        """… and chosen anew while the first files are still being read: only the last choice counts."""
+        r = go("""const c = make("first"), info = {}, picked = { files: [], reading: false }; let failed = 0;
+c._fileRead = (d) => new Promise((ok, no) => { d.ok = () => ok(d.name); d.no = () => no(new Error("broken")); });
+c._message = () => { failed += 1; };
+const files = (n, name) => Array.from({ length: n }, (_, j) => ({ name: name + j }));
+const pick = async (chosen) => {
+  const p = c._filesPick(chosen, picked, info); chosen.forEach((d) => d.ok && d.ok()); await p;
+  return [info.textContent, picked.files.length, picked.reading]; };
+out.one = await pick(files(1, "a")); out.ten = await pick(files(10, "b"));
+const first = files(3, "c"), second = files(5, "d"), p = c._filesPick(first, picked, info);
+out.anew = await pick(second); first[0].no(); await p; out.late = [info.textContent, picked.files[0], failed];
+const bad = files(1, "e"), q = c._filesPick(bad, picked, info); bad[0].no(); await q;
+out.bad = [info.textContent, picked.files, picked.reading, failed];""")
+        self.assertEqual(r, {
+            "one": ["1 file selected – tap “Import”", 1, False],
+            "ten": ["At most 8 photos/PDFs at once: only the first 8 of 10 are imported. Tap “Import”", 8, False],
+            "anew": ["5 files selected – tap “Import”", 5, False],
+            "late": ["5 files selected – tap “Import”", "d0", 0],
+            "bad": ["", [], False, 1]})
 
 
 if __name__ == "__main__":

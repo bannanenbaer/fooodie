@@ -1275,7 +1275,7 @@ def groups_catch_up():
                 done = True
                 continue
             new = [str(z)[:ingredients.LINE_MAX] for z in new]     # a heading of the page as long as a line may be (F8)
-            if len(new) > 200:                  # more than 200 lines with the headings: no line of the recipe may go
+            if len(new) > ingredients.LINES_MAX:      # too many with the headings: no line of the recipe may go
                 new = plain
             if any(ingredients.is_heading(z) for z in new):
                 # only if nothing changed since reading (e.g. being edited right now); the old list is kept with it
@@ -1450,14 +1450,6 @@ def _import_draft(jid):
     return draft
 
 
-def _too_long(lines: int, steps: int, hint: str | None) -> str | None:
-    """The hint of an import, with a word on what is left out of a recipe with that many ingredients and steps."""
-    if lines <= ingredients.LINES_MAX and steps <= ingredients.STEPS_MAX:
-        return hint
-    said = _("The recipe is very long: only the first %d ingredients and %d steps were kept.")
-    return " ".join([said % (ingredients.LINES_MAX, ingredients.STEPS_MAX), hint or ""]).strip()
-
-
 def _import_job(jid, j):
     def preliminary():       # the entry taken over from Mealie that this import replaces
         return db.one("SELECT id, image FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'",
@@ -1481,7 +1473,7 @@ def _import_job(jid, j):
         # only as many lines as a recipe keeps (db.save_recipe) go through the brand rules (scan 2026-12-19 F11)
         joined = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()]
         steps = [z for z in data.get("steps") or [] if z is not None and str(z).strip()]
-        data["hint"] = _too_long(len(joined), len(steps), data.get("hint"))
+        data["hint"] = recipe_import.too_long(len(joined), len(steps), data.get("hint"))
         data["ingredients"] = joined[:ingredients.LINES_MAX]
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
         language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
