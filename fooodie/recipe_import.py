@@ -499,7 +499,7 @@ def pictures_take(away, keep):
         try:
             with _IMAGE_LOCK:                  # the small copy is made anew: away's may be missing or out of reach
                 small = _jpeg(ImageOps.fit(image_small(data, 1600), (480, 360)), quality=78)
-        except (OSError, ValueError, SyntaxError):         # a damaged file (cut off, no picture): taken over as it is, no reason not to merge
+        except (OSError, ValueError):                      # a damaged file (cut off, no picture): taken over as it is, no reason not to merge
             small = data
         for name, content in (("%d.jpg" % keep, data), ("%d_small.jpg" % keep, small)):
             _store(name, content)
@@ -694,7 +694,8 @@ def _image_url(x):
     if isinstance(x, list):
         return _image_url(x[0]) if x else None
     if isinstance(x, dict):
-        return x.get("url") or x.get("contentUrl")
+        # the address may be a list or an object of its own; what is no text is no address
+        return _image_url(x.get("url")) or _image_url(x.get("contentUrl"))
     return None
 
 
@@ -1676,7 +1677,10 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
     og = [c.group(1) for c in (_CONTENT.search(x) for x in og_images(page)) if c]
     image_url = (r or {}).get("image_url") or (html.unescape(og[0]) if og else None)
     if image_url:
-        image_url = urllib.parse.urljoin(final, image_url)
+        try:
+            image_url = urllib.parse.urljoin(final, image_url)
+        except ValueError:                          # no address (“https://[…”): the recipe comes without its picture
+            image_url = None
     base = steps or ((r or {}).get("steps") if complete(r) else None) or []
     step_images = []
     if base:
@@ -1719,12 +1723,14 @@ def image_open(data, size=2400, least=0):
 def image_small(data, size, min_side=0):
     """A picture at most `size` px, upright and RGB: made smaller first, so turning and converting copy only the small
     one (not the full size two times over, F6). None if its shorter side is below min_side before it is made smaller."""
-    from PIL import ImageOps
+    import read
     in_ = image_open(data, size, min_side)          # draft() keeps every side at min_side or more: judged as sent
     if min(in_.size) < min_side:
         return None
-    in_.thumbnail((size, size))
-    return ImageOps.exif_transpose(in_).convert("RGB")
+    with read.damaged():
+        in_.thumbnail((size, size))
+        in_.load()                                  # thumbnail leaves a small picture undecoded
+    return read.upright(in_).convert("RGB")
 
 
 def picture_jpeg(data):
