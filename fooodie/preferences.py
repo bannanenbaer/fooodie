@@ -869,6 +869,9 @@ def _allergies():
     return res, whole
 
 
+_marks_found = kept.Kept(400_000)        # (state, recipe) -> places: a long recipe takes seconds, and is opened again and again
+
+
 def marks(r):
     """Where a recipe as shown (api._recipe_shown) names what somebody in the family must not eat, for every view and every
     device: only the places, never who or what. -> {ingredients, steps, info: the lines, shown steps and lines below them;
@@ -876,8 +879,18 @@ def marks(r):
     to look as if all were well; checked: there are allergies at all; state}"""
     now = state()
     entries, whole = _allergies()
-    lines, steps = [str(z) for z in r["ingredients"]], [str(s) for s in r["steps"]]
+    steps = [str(s) for s in r["steps"]]
     unread = bool(entries) and sum(map(len, steps)) > CHECK_MAX
+    text = repr([r[k] for k in ("ingredients", "steps", "view_steps", "view_origin", "view_tips", "view_info")] + [unread])
+    # how many entries could be read belongs to it: what was found without the others is not the answer once they are there
+    key = (now, len(entries), hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest())
+    places = _marks_found.get(key, len, lambda: _places(r, steps, entries, unread)) if now else _places(r, steps, entries, unread)
+    return {**places, "unknown": unread or not whole, "checked": bool(entries) or not whole, "state": now}
+
+
+def _places(r, steps, entries, unread):
+    """The places for marks(): entries are what somebody must not eat, unread: the steps are too long to be looked at."""
+    lines = [str(z) for z in r["ingredients"]]
 
     def in_line(z):
         texts, hung = _recipe_texts({"ingredients": [z]}), _hung(z)
@@ -903,8 +916,7 @@ def marks(r):
         res["steps"] = sorted(shown)
     # the plan's own check has the last word: what it finds and no place shows is said for the whole dish
     found = not unread and bool(hits(r, [("", "allergy", m) for m in entries])["allergy"])
-    return {**res, "more": found and not any(res.values()), "unknown": unread or not whole, "checked": bool(entries) or not whole,
-            "state": now}
+    return {**res, "more": found and not any(res.values())}
 
 
 # ---------------------------------------------------------------- duplicate recipes

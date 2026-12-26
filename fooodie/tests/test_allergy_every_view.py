@@ -93,6 +93,36 @@ class Server(unittest.TestCase):
         with mock.patch.object(preferences, "marks", side_effect=RuntimeError("odd")), mock.patch("traceback.print_exc"):
             self.assertEqual(api._recipe_shown(db.recipe(rid), None)["allergy"], {"unknown": True})
 
+    def test_found_once_for_the_same_recipe_and_list(self):
+        rid = self.recipe(["2 Kiwis", "200 ml Milch"], ["Rühren."])
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        first = self.marks(rid)[1]
+        with mock.patch.object(preferences, "_places", side_effect=AssertionError("asked again")):
+            self.assertEqual(self.marks(rid)[1], first)
+        preferences.enter("Quibbelbert", "allergy", "Milch")                       # another list: looked at again
+        self.assertEqual(self.marks(rid)[1]["ingredients"], [0, 1])
+
+    def test_what_was_missed_during_a_disturbance_is_not_kept(self):
+        """One entry stays unreadable: “not everything” before and after, but not the same marks."""
+        rid = self.recipe(["2 Kiwis"], [])
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        preferences.enter("Quibbelbert", "allergy", "Milch")
+        db.run("UPDATE preferences SET value='v2g:broken' WHERE who='Quibbelbert'")
+        with mock.patch.object(preferences, "_snapshot", side_effect=OSError("no key")):
+            self.assertEqual(self.marks(rid)[1], {**SHOWN, "unknown": True})
+        self.assertEqual(self.marks(rid)[1], {**SHOWN, "ingredients": [0], "unknown": True})
+
+    def test_the_preview_of_an_import_has_the_marks(self):
+        rid = self.recipe(["2 Kiwis"], ["Rühren."])
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        jid = db.run("INSERT INTO imports (url, who, status, ts, auto, recipe_id) VALUES (?,?,?,?,?,?)", "https://a", "Quibbelanna", "done", 1.0, 0, rid)
+        self.addCleanup(db.run, "DELETE FROM imports WHERE id=?", jid)
+        def asked():
+            return api.route(api.Caller(safe_who="Quibbelanna"), "GET", "/import/%d" % jid, {}, {})["recipe"]
+        self.assertEqual(asked()["allergy"]["ingredients"], [0])
+        db.run("DELETE FROM recipes WHERE id=?", rid)
+        self.assertIsNone(asked())
+
     def test_steps_too_long_to_be_read(self):
         rid = self.recipe(["2 Kiwis"], ["Rühren und warten.", "Kochen."])
         with mock.patch.object(preferences, "CHECK_MAX", 10):
@@ -184,6 +214,47 @@ class EveryView(unittest.TestCase):
         r = self.views({"more": True, "checked": True, "state": "now"})
         for name in ("recipe", "day", "tv", "all"):
             self.assertEqual(r[name], [[], [FITS_NOT]], name)
+
+    def test_found_and_not_fully_checked_are_both_said(self):
+        r = self.views({**OURS, "unknown": True})
+        self.assertEqual(r["tv"][1], [FITS_NOT, NOT_CHECKED])
+        self.assertEqual(self.views({"more": True, "unknown": True})["recipe"][1], [FITS_NOT, NOT_CHECKED])
+
+    def test_a_recipe_without_ingredients(self):
+        r = run(VIEWS + """const c = make("day", { _recipeFresh: async () => ({ id: 7, ingredients: [], steps: ["Rühren."], allergy: { unknown: true } }),
+            _imageBox: () => el("i"), _avatars: () => el("i"), _details: () => el("i"), _cookedButton: () => el("i"), _dayName: () => ["", ""],
+            _statusChip: () => null, _statusText: () => "", _rating: () => null, _show() {}, _plan: { voters: [], hints: [] } });
+          const d = c._detailColumn({ date: "2026-12-26", status: "listed", winner: 1, courses: [], missing: [],
+            suggestions: [{ id: 1, recipe_id: 7, title: "Dal", votes: [], for_it: [], must: [], against: [] }] });
+          await settle(); console.log(JSON.stringify(said7(d)));""")
+        self.assertEqual(r, [[], [NOT_CHECKED]])
+
+    def test_a_heading_with_my_own_allergy(self):
+        r = self.views(OURS, [{"kind": "allergy", "value": "Nusssoße"}])
+        self.assertEqual(r["recipe"][0][0], "Nusssoße ⚠ your allergy")
+
+    def test_cooking_with_marks_that_could_not_be_read_anew(self):
+        """Fooodie out of reach: the marks known so far, and that they may be old. The answer comes late: its marks."""
+        r = run(VIEWS + """const old = recipe7(%s), seen = [];
+          const c = make("a", { ...real, _api: async () => { throw new Error("no network"); } }); dash.append(c); await settle();
+          await c._cooking_mode(old, "", null); await settle(); await tap(c, "Next"); seen.push(said7(c.tree.querySelector(".cook")));
+          c._cookEnd(); let come; const wait = new Promise((ok) => { come = ok; });
+          const d = make("b", { ...real, _api: (p) => (p === "recipe/7" ? wait : Promise.resolve({})) }); dash.append(d); await settle();
+          d._cooking_mode(old, "", null, { began: now, step: 1, timers: [] }); await pass(5000); seen.push(said7(d.tree.querySelector(".cook")));
+          come(recipe7({ ...old.allergy, steps: [], state: "new" })); await settle(); seen.push(said7(d.tree.querySelector(".cook")));
+          console.log(JSON.stringify(seen));""" % json.dumps({**OURS, "state": "old"}))
+        marked = [["Kiwi und Senf zugeben. ⚠ allergy"], [NOT_CHECKED]]
+        self.assertEqual(r, [marked, marked, [[], []]])
+
+    def test_read_anew_or_as_it_was(self):
+        r = run("""let fail = null; const c = card({ _rcache: { 1: { id: 1, allergy: { state: "old", ingredients: [0] } } },
+            _api: async () => { if (fail) throw fail; return { id: 1, allergy: { state: "now", unknown: true } }; } });
+          const out = []; fail = new Error("no network"); out.push(await c._recipeFresh(1));
+          for (const [id, status] of [[1, 403], [2, 0]]) { fail = Object.assign(new Error("no"), { status });
+            out.push(await c._recipeFresh(id).catch(() => "thrown")); }
+          fail = null; await c._recipeFresh(1); out.push(!!c._cached(1)); c._rcacheAt[1] -= 61000; out.push(!!c._cached(1));   // not fully checked: a minute
+          console.log(JSON.stringify(out));""")
+        self.assertEqual(r, [{"id": 1, "allergy": {"state": "old", "ingredients": [0], "unknown": True}}, "thrown", "thrown", True, False])
 
     def test_nothing_found(self):
         r = self.views({"ingredients": [], "steps": [], "info": [], "checked": True, "state": "now"})
