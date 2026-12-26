@@ -149,6 +149,25 @@ class Pictures(Folder):
                     mock.patch.object(read, "ocr_image", side_effect=OSError(28, "no space left")):
                 self.assertRaisesRegex(OSError, "no space", recipe_import.off_files, [bad])           # not the picture's fault
 
+    def test_a_damaged_picture_is_unreadable_whatever_the_library_calls_it(self):
+        # AVIF: RuntimeError or SyntaxError, when it is opened or only when it is decoded
+        path, target = self.file("p.jpg", picture()), os.path.join(self.tmp, "o.png")
+        for error in (RuntimeError("Failed to decode frame 0"), SyntaxError("BMFF parsing failed")):
+            for where in ("PIL.Image.open", "PIL.JpegImagePlugin.JpegImageFile.load"):
+                with self.subTest(error=error, where=where), mock.patch(where, side_effect=error):
+                    self.assertRaisesRegex(OSError, "damaged", read.jpeg_b64, path)
+                    self.assertRaisesRegex(OSError, "damaged", read._prepare, path, target)
+        answer = {"recipe_found": True, "title": "Dal", "ingredients": ["200 g Linsen", "1 Zwiebel"], "steps": ["Kochen."]}
+        good, decode, left = self.file("good.jpg", picture()), read.jpeg_b64, []
+
+        def damaged(p):
+            with mock.patch("PIL.Image.open", side_effect=RuntimeError("frame 0")) if p == path else contextlib.nullcontext():
+                return decode(p)
+        with mock.patch.object(recipe_import, "report"), mock.patch.object(read, "jpeg_b64", side_effect=damaged), \
+                mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")):
+            self.assertEqual(recipe_import.off_images_with_ai([good, path], left)[0]["title"], "Dal")
+        self.assertEqual(left, [path])                                 # the good one is read, the other one named
+
     def test_a_picture_left_out_is_named_in_the_hint(self):
         good, bad = self.file("good.jpg", picture()), self.file("bad.jpg", scans(picture(progressive=True), 200))
         answer = {"recipe_found": True, "title": "Dal", "ingredients": ["200 g Linsen", "1 Zwiebel"], "steps": ["Kochen."]}
@@ -562,6 +581,17 @@ class Pasted(unittest.TestCase):
         r = api.batch_import(["https://a.example/\nx", "https://a.example/dal"], A, report=False)
         self.assertEqual((r["imports"], r["error_count"]), (1, 1))
         self.assertTrue(api.import_trigger("https://a.example/Käse spätzle?x=1#y", A))
+
+    def test_an_odd_picture_address_does_not_cost_the_recipe(self):
+        url = "https://a.example/1.jpg"
+        for image, expected in (({"url": True}, None), ({"url": {"@id": url}}, None), ({"url": [url]}, url), ({"url": {"url": url}}, url),
+                                ({"url": 7, "contentUrl": url}, url), ([{"url": url}], url)):
+            text = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": ["200 g Linsen", "1 Zwiebel"], "image": image,
+                               "recipeInstructions": [{"@type": "HowToStep", "text": "Kochen.", "image": image}]})
+            with self.subTest(image=image), mock.patch.object(net, "fetch", return_value=(b"x" * 2000, "image/jpeg", "u")), \
+                    mock.patch.object(recipe_import, "report"):
+                self.assertEqual(recipe_import._image_url(image), expected)
+                self.assertEqual(recipe_import.off_pasted(text, "https://a.example/dal")["title"], "Dal")
 
     def test_step_pictures_of_pasted_data_share_one_limit(self):
         text = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": ["200 g Linsen", "1 Zwiebel"], "recipeInstructions": [

@@ -694,7 +694,8 @@ def _image_url(x):
     if isinstance(x, list):
         return _image_url(x[0]) if x else None
     if isinstance(x, dict):
-        return x.get("url") or x.get("contentUrl")
+        # the address may be a list or an object of its own; what is no text is no address
+        return _image_url(x.get("url")) or _image_url(x.get("contentUrl"))
     return None
 
 

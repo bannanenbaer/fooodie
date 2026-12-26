@@ -120,6 +120,16 @@ def jpeg_check(data):
         pos += max(2, int.from_bytes(data[pos:pos + 2], "big"))
 
 
+@contextlib.contextmanager
+def _damaged():
+    """Pillow has no single error for damaged data: AVIF ends in a RuntimeError or a SyntaxError. All become an OSError, as
+    for the other formats, so the callers can tell a picture that cannot be read from a program that failed."""
+    try:
+        yield
+    except (RuntimeError, SyntaxError) as e:
+        raise OSError("damaged picture: %s" % e) from e
+
+
 def open_picture(data, most=None, formats=PICTURE_FORMATS):
     """Open a picture from outside (bytes or a path) – the one way for all of them. Only formats that decode to the size
     their header states; JPEG up to JPEG_PIXELS, anything else up to `most` (FULL_DECODE_PIXELS), and see jpeg_check.
@@ -128,7 +138,8 @@ def open_picture(data, most=None, formats=PICTURE_FORMATS):
     raw = bytes(data) if isinstance(data, (bytes, bytearray)) else pathlib.Path(data).read_bytes()
     jpeg_check(raw)
     try:
-        in_: Image.Image = Image.open(io.BytesIO(raw), formats=formats)
+        with _damaged():
+            in_: Image.Image = Image.open(io.BytesIO(raw), formats=formats)
     except Image.DecompressionBombError:
         raise ValueError("image too large") from None
     # MPO: a JPEG with further pictures behind the first one (phones)
@@ -147,6 +158,8 @@ def _prepare(path, target):
     if in_.width * in_.height > (60_000_000 if in_.mode in ("1", "L", "P") else FULL_DECODE_PIXELS):
         in_.close()
         raise ValueError("image too large")
+    with _damaged():
+        in_.load()
     ImageOps.exif_transpose(in_, in_place=True)      # turned in place: no second full copy (F19)
     in_ = in_.convert("L")
     if max(in_.size) < 1800:                         # enlarge small photos, Tesseract likes ~300 dpi
@@ -278,6 +291,8 @@ def jpeg_b64(path, size=1600):
     if in_.width * in_.height > FULL_DECODE_PIXELS:        # draft() makes a JPEG at most 8 times smaller (F16)
         in_.close()
         raise ValueError("image too large")
+    with _damaged():
+        in_.load()
     if in_.mode in ("1", "P"):
         # Pillow shrinks these modes with nearest neighbour: thin strokes of a scanned page would vanish. Converted
         # first (at most FULL_DECODE_PIXELS – JPEG never has these modes), the shrink averages them into gray
