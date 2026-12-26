@@ -2939,11 +2939,7 @@ class AppleFooodieCard extends HTMLElement {
     const w = this._el("div", "recipe-page");
     const z = this._el("div", "row");
     const term = this._el("input", "input"); term.placeholder = T("Search recipes …"); term.value = this._rsuche || "";
-    // short labels: the segment must never wrap (iPhone, iPad) – the full text is the tooltip
-    const sort = this._segment([["az", "A–Z", T("Alphabetical")], ["long", T("Rarely"), T("Not cooked for a while")], ["often", T("Often"), T("Cooked often")],
-      ["new", T("New"), T("Newest first")]], this._rsort || "az",
-      (w) => { this._rsort = w; this._mem("sorting", w); if (this._rz) fill(this._rz); });
-    sort.classList.add("sort-seg");
+    const sort = this._sortBar(() => { if (this._rz) fill(this._rz); });
     z.append(term, sort);
     const filter = this._filterBar("filter_recipes", false, () => { if (this._rz) fill(this._rz); });
     const hint = this._el("div", "small filter-hint");
@@ -2952,12 +2948,8 @@ class AppleFooodieCard extends HTMLElement {
     const fill = (rz) => {
       raster.replaceChildren();
       const f = filter.apply_now(rz, term.value);
-      let l = f.items;
-      hint.textContent = [f.active || f.terms ? `${l.length} ${l.length === 1 ? T("Recipe") : T("Recipes")}` : "", f.hint].filter(Boolean).join(" · ");
-      const never = "0000";
-      if (sort.value === "long") l = l.slice().sort((a, b) => (a.last_used || never).localeCompare(b.last_used || never));
-      if (sort.value === "often") l = l.slice().sort((a, b) => (b.times || 0) - (a.times || 0));
-      if (sort.value === "new") l = l.slice().sort((a, b) => (b.created || 0) - (a.created || 0));
+      const l = this._inOrder(f.items);
+      hint.textContent = [f.active || f.terms ? this._recipeCount(l.length) : "", f.hint].filter(Boolean).join(" · ");
       for (const r of l) raster.append(this._tile(r));
       if (!l.length) raster.append(this._searchLeft(f.terms, f.active ? () => { term.value = ""; this._rsuche = ""; filter.off(); } : null));
     };
@@ -2969,6 +2961,44 @@ class AppleFooodieCard extends HTMLElement {
     raster.append(this._el("div", "small", T("Loading recipes …")));
     this._recipes().then(fill).catch((e) => raster.replaceChildren(this._el("div", "hint", e.message)));
     return w;
+  }
+
+  // the order of the recipes, one for every list of them (remembered per person)
+  _sortBar(atChange) {
+    // short labels: the segment must never wrap (iPhone, iPad) – the full text is the tooltip
+    const bar = this._segment([["az", "A–Z", T("Alphabetical")], ["long", T("Rarely"), T("Not cooked for a while")],
+      ["often", T("Often"), T("Cooked often")], ["new", T("New"), T("Newest first")]], this._rsort || "az",
+      (order) => { this._rsort = order; this._mem("sorting", order); atChange(); });
+    bar.classList.add("sort-seg");
+    return bar;
+  }
+  _inOrder(recipes) {        // they come sorted by name: the order among equals
+    const before = {
+      long: (a, b) => (a.last_used || "").localeCompare(b.last_used || ""),      // never cooked comes first
+      often: (a, b) => (b.times || 0) - (a.times || 0),
+      new: (a, b) => (b.created || 0) - (a.created || 0),
+    }[this._rsort];
+    return before ? recipes.slice().sort(before) : recipes;
+  }
+  _recipeCount(n) { return `${n} ${n === 1 ? T("Recipe") : T("Recipes")}`; }
+
+  // the recipes to choose a dish from in a dialog: filters, order and every match of the search as a tile
+  async _dishChoice(dialog, term, grid, tile) {
+    let recipes = null, wait = null;
+    const draw = () => {
+      if (!recipes) return;
+      const found = filter.apply_now(recipes, term.value);
+      hint.textContent = [this._recipeCount(found.items.length), found.hint].filter(Boolean).join(" · ");
+      grid.replaceChildren(...this._inOrder(found.items).map(tile));
+      if (found.items.length) return;
+      grid.append(this._searchLeft(found.terms, found.active ? () => { term.value = ""; filter.off(); } : null));
+    };
+    const filter = this._filterBar(null, true, draw);
+    const hint = this._el("div", "small filter-hint");
+    dialog.append(filter.el, this._sortBar(draw), hint, grid);
+    term.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(draw, 150); });
+    recipes = await this._recipes();
+    draw(); term.focus();
   }
 
   _tile(r) {
@@ -4772,24 +4802,11 @@ class AppleFooodieCard extends HTMLElement {
         b.title = T("No cooking on this day"); actRow.append(b);
       }
     }).catch(() => actRow.remove());
-    let rz = null;
-    const filter = this._filterBar(null, true, () => { if (rz) render_view(); });
-    const hint = this._el("div", "small filter-hint");
-    f.append(filter.el, hint);
-    const items = this._el("div", "list choice-grid"); f.append(items);
-    rz = await this._recipes();
-    const render_view = () => {
-      items.replaceChildren();
-      const fl = filter.apply_now(rz, term.value);
-      hint.textContent = [`${fl.items.length} ${fl.items.length === 1 ? T("Recipe") : T("Recipes")}`, fl.hint].filter(Boolean).join(" · ");
-      for (const r of fl.items.slice(0, 80)) {
-        const z = this._el("button", "line choice-k"); z.append(this._imageBox(r, "mini"), this._el("div", "v-name", r.title));
-        z.addEventListener("click", () => choose(r.id));
-        items.append(z);
-      }
-      if (!items.children.length) items.append(this._searchLeft(fl.terms, fl.active ? () => { term.value = ""; filter.off(); } : null));
-    };
-    term.addEventListener("input", render_view); render_view(); term.focus();
+    await this._dishChoice(f, term, this._el("div", "list choice-grid"), (r) => {
+      const z = this._el("button", "line choice-k"); z.append(this._imageBox(r, "mini"), this._el("div", "v-name", r.title));
+      z.addEventListener("click", () => choose(r.id));
+      return z;
+    });
   }
 
   async _f_manual() {
@@ -4831,24 +4848,12 @@ class AppleFooodieCard extends HTMLElement {
     const back = () => this._show("manual");
     f.append(this._button(g ? T`Stays as planned: ${g.title}` : T("Leave free"), () => { delete this._manual.choice[date]; back(); }, "button wide"));
     const term = this._el("input", "input"); term.placeholder = T("Search recipes …"); f.append(term);
-    let rz = null;
-    const filter = this._filterBar(null, true, () => { if (rz) render_view(); });
-    const hint = this._el("div", "small filter-hint");
-    const raster = this._el("div", "raster small-grid"); f.append(filter.el, hint, raster);
-    rz = await this._recipes();
-    const render_view = () => {
-      raster.replaceChildren();
-      const fl = filter.apply_now(rz, term.value);
-      hint.textContent = [`${fl.items.length} ${fl.items.length === 1 ? T("Recipe") : T("Recipes")}`, fl.hint].filter(Boolean).join(" · ");
-      for (const r of fl.items) {
-        const k = this._el("button", "tile tile-button");
-        k.append(this._imageBox(r, "tile-image"), this._el("div", "kname", r.title));
-        k.addEventListener("click", () => { this._manual.choice[date] = r; back(); });
-        raster.append(k);
-      }
-      if (!raster.children.length) raster.append(this._searchLeft(fl.terms, fl.active ? () => { term.value = ""; filter.off(); } : null));
-    };
-    term.addEventListener("input", render_view); render_view(); term.focus();
+    await this._dishChoice(f, term, this._el("div", "raster small-grid"), (r) => {
+      const k = this._el("button", "tile tile-button");
+      k.append(this._imageBox(r, "tile-image"), this._el("div", "kname", r.title));
+      k.addEventListener("click", () => { this._manual.choice[date] = r; back(); });
+      return k;
+    });
   }
 
   async _f_import() {
@@ -7915,6 +7920,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .filter-bar.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 /* recipes: the sort segment never wraps (0.9.2) */
 .sort-seg { flex-wrap:nowrap; flex:none; } .sort-seg .seg { white-space:nowrap; }
+.f-content > .sort-seg { display:flex; } .f-content > .sort-seg .seg { flex:1 1 0; min-width:0; text-align:center; }
 @media (max-width: 600px) {
   .recipe-page > .row { flex-wrap:wrap; } .recipe-page > .row > .input { flex:1 1 100%; min-width:0; }
   .sort-seg { display:flex; width:100%; box-sizing:border-box; } .sort-seg .seg { flex:1 1 0; min-width:0; padding:7px 4px; text-align:center; }
@@ -8488,7 +8494,7 @@ select option { color: var(--ef-text); background: var(--card-background-color, 
   transition: transform .12s, box-shadow .15s; }
 .line.choice-k:hover { box-shadow: var(--ef-gloss), 0 0 0 2px var(--ef-accent); } .line.choice-k:active { transform: scale(.97); }
 .line.choice-k .mini { width:100%; height:auto; aspect-ratio: 4 / 3; border-radius:0; }
-.line.choice-k .v-name { padding:9px 11px 11px; font-size:13.5px; font-weight:650; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.line.choice-k .v-name { margin:9px 11px 11px; min-height:2.5em; font-size:13.5px; font-weight:650; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 /* switches instead of boxes (e.g. “Fix right away”) */
 .admin-choice { gap:10px; padding:10px 12px; border-radius:14px; background-color: var(--ef-glass); border:.5px solid var(--ef-glass-edge); }
 .admin-choice input, .sett-row input[type=checkbox] { appearance:none; -webkit-appearance:none; width:44px; height:26px; border-radius:999px; margin:0; position:relative; cursor:pointer; flex:none;
