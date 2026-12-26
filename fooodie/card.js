@@ -1711,6 +1711,7 @@ class AppleFooodieCard extends HTMLElement {
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
+      for (const look of this._marksOpen || []) look();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
       if (s && s.timers) this._timersWatch();     // kitchen timers running (also set on another device): show them here
       await this._trLoad();
@@ -3223,9 +3224,9 @@ class AppleFooodieCard extends HTMLElement {
     if (!known) this._myPreferences().then(draw);
   }
   // a recipe read before – not one whose marks are older than the last change of an allergy. One not fully checked
-  // counts for a minute: it is to be asked for again, but not at every redraw
+  // (or without marks, as saving returns it) is asked for again, but not at every redraw: once a minute
   _cached(id) {
-    const r = this._rcache[id], a = r && r.allergy, now = this._plan && this._plan.allergies;
+    const r = this._rcache[id], a = r && (r.allergy || { unknown: true }), now = this._plan && this._plan.allergies;
     if (a && now && a.state !== now) return undefined;
     return a && a.unknown && Date.now() - ((this._rcacheAt || {})[id] || 0) >= 60000 ? undefined : r;
   }
@@ -3245,6 +3246,32 @@ class AppleFooodieCard extends HTMLElement {
     }
   }
   _marksOld(r) { return { ...r, allergy: { ...r.allergy, unknown: true } }; }
+  // a view that stays open (recipe dialog, cooking mode): after every load of the plan its marks are read again if they
+  // are older than it, or incomplete. open(): is it still there? show(): draws the marks of r
+  _followMarks(r, open, show) {
+    let shown = r.allergy, asked = 0;         // its own: another view may share the recipe and draw first
+    const look = async () => {
+      const now = this._plan && this._plan.allergies;
+      if (!open()) {
+        if (this.isConnected) this._marksOpen.delete(look);     // else the card is only out of the page for a moment
+        return;
+      }
+      if (!now || (shown && shown.state === now && !shown.unknown)) return;
+      const no = asked += 1, late = await this._recipeFresh(r.id).catch(() => null);
+      if (!open() || no !== asked) return;                // closed, or a newer question is on its way
+      // the recipe itself was changed: the new places do not fit the text on the screen
+      const allergy = (late && this._sameText(late, r) ? late : this._marksOld(r)).allergy;
+      if (JSON.stringify(allergy) === JSON.stringify(shown)) return;
+      r.allergy = shown = allergy;                   // in the recipe itself: a note being saved is written into it, too
+      show();
+    };
+    (this._marksOpen = this._marksOpen || new Set()).add(look);
+  }
+  // do the places of the marks in one fit the other?
+  _sameText(a, b) {
+    const text = (r) => JSON.stringify([r.ingredients, r.steps, r.view_steps, r.view_info]);
+    return text(a) === text(b);
+  }
   // the sign stays with the word after it; the line may break before it, or a long word pushes the mark off the screen
   _allergyMark(mine) {
     return this._el("span", "brand", (mine ? T(" ⚠ your allergy") : T(" ⚠ allergy")).replace("⚠ ", "⚠\u00a0"));
@@ -4186,12 +4213,12 @@ class AppleFooodieCard extends HTMLElement {
       where.forEach((top, x) => { const part = top && k.querySelector(parts[x]); if (part) part.scrollTop = top; });
     };
     this._withMine(() => { if (sessionOpen) draw(); });
-    // the answer came after all: its marks, if it is still the recipe on the screen
-    const text = (recipe) => JSON.stringify([recipe.ingredients, recipe.steps, recipe.view_steps, recipe.view_info]);
+    // the answer came after all: its marks, if it is still the recipe on the screen and nothing newer has answered
     fresh.then((late) => {
-      if (!sessionOpen || late === r || text(late) !== text(r)) return;
-      r = { ...r, allergy: late.allergy }; draw(); keep();
+      if (!sessionOpen || late === r || !r.allergy.unknown || !this._sameText(late, r)) return;
+      r.allergy = late.allergy; draw(); keep();
     }).catch(() => {});
+    this._followMarks(r, () => sessionOpen, () => { draw(); keep(); });
     told(true);
     keep();
     if (!this.isConnected) this._cookHold();           // taken out while the recipe loaded
@@ -5227,23 +5254,12 @@ class AppleFooodieCard extends HTMLElement {
       zkopf.append(this._portionsChoice(r, fill));        // follows a change in the cooking mode or another card, too
     }
     fill(r.id ? this._factor(r) : 1);
-    target.append(zkopf, ...this._allergyNotice(r), ul, note);
-    target.append(this._el("h4", null, T("Method")));
-    const ol = this._el("ol");
-    const shown = this._recipeSteps(r);
-    shown.steps.forEach((s, i) => {
-      const li = this._el("li", null, s);
-      li.append(...this._stepTips(shown.tips[i]));
-      const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
-      this._stepMark(li, [s, ...(shown.tips[i] || [])], this._allergyAt(r, "steps", i));
-      const b = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
-      if (b) { b.classList.add("small"); li.append(b); }
-      ol.append(li);
-    });
-    target.append(ol);
-    (r.view_info || []).forEach((x, j) => {                  // trivia: no step to cook
-      const info = this._el("div", "small step-info", x);
-      this._stepMark(info, [x], this._allergyAt(r, "info", j)); target.append(info);
+    const notices = this._el("div", "notices"), method = this._recipeMethod(r);
+    notices.append(...this._allergyNotice(r));
+    target.append(zkopf, notices, ul, note, this._el("h4", null, T("Method")), ...method.nodes);
+    // an allergy entered while the recipe is open: only the marks are drawn again, an open tip stays open
+    if (r.id) this._followMarks(r, () => ul.isConnected, () => {
+      notices.replaceChildren(...this._allergyNotice(r)); fill(this._factor(r)); method.mark();
     });
     if (r.source_text || r.source) target.append(this._sourceShown(r.source, r.source_text));
     if (r.id && r.status !== "preview") {
@@ -5253,6 +5269,30 @@ class AppleFooodieCard extends HTMLElement {
       reveal();
       target.append(box);
     }
+  }
+
+  // the steps of a recipe view and the trivia below them; mark(): their marks, again when they have changed
+  _recipeMethod(r) {
+    const list = this._el("ol"), shown = this._recipeSteps(r), lines = [];
+    shown.steps.forEach((step, i) => {
+      const li = this._el("li", null, step);
+      li.append(...this._stepTips(shown.tips[i]));
+      const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
+      lines.push([li, [step, ...(shown.tips[i] || [])], "steps", i]);
+      const image = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
+      if (image) { image.classList.add("small"); li.append(image); }
+      list.append(li);
+    });
+    const trivia = (r.view_info || []).map((line, j) => {                  // no step to cook
+      const info = this._el("div", "small step-info", line);
+      lines.push([info, [line], "info", j]);
+      return info;
+    });
+    const mark = () => {
+      for (const [node, texts, kind, i] of lines) this._stepMark(node, texts, this._allergyAt(r, kind, i));
+    };
+    mark();
+    return { nodes: [list, ...trivia], mark };
   }
 
   // kind / effort / cost – the AI plan follows them (only main dishes, nothing elaborate/expensive on weekdays)
@@ -5716,13 +5756,12 @@ class AppleFooodieCard extends HTMLElement {
   }
   // named only in the method, not among the ingredients – the plan looks here, too
   _stepMark(node, texts, family) {
-    let mark = null;
     const draw = () => {
-      const mine = texts.some((x) => this._stepAllergy(x));
+      const mine = texts.some((x) => this._stepAllergy(x)), before = node.querySelector(".step-allergy");
+      if (before) before.remove();
       if (!mine && !family) return;
-      const now = this._allergyMark(mine);
-      if (mark) mark.textContent = now.textContent;
-      else { mark = now; mark.className += " step-allergy"; node.append(mark); }
+      const mark = this._allergyMark(mine); mark.className += " step-allergy";
+      node.append(mark, ...node.querySelectorAll(".s-image"));      // at the text, the picture stays below
     };
     if (family) draw();                    // the family's does not wait for my own list
     return this._myPreferences().then(draw);
@@ -8195,6 +8234,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .editor-help { margin:-2px 0 6px; opacity:.8; }
 .classification { gap:6px; flex-wrap:wrap; margin:6px 0; align-items:center; }
 .menu-row { font-size:12px; opacity:.75; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.notices { display:contents; }
 .menu { margin:10px 0 6px; } .menu h4 { margin:0 0 6px; }
 .menu .course { display:flex; align-items:center; gap:8px; padding:6px 10px; margin:4px 0; border-radius:12px; background:var(--ef-surface, rgba(127,127,127,.12)); }
 .menu .g-name { flex:1; text-align:left; background:none; border:0; color:inherit; font:inherit; padding:0; cursor:pointer; }
@@ -8533,10 +8573,10 @@ li .brand { font-size:12px; font-weight:500; }
 .f-content h4 { margin:8px 2px 0; font-size:17px; font-weight:800; letter-spacing:-.01em; }
 .i-head { align-items:center; justify-content:space-between; }
 .i-head h4 { margin:0; }
-.i-head + ul { list-style:none; padding:0; margin:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:6px 10px; line-height:1.35; }
-.i-head + ul li { padding:8px 12px; border-radius:12px; background-color: color-mix(in srgb, var(--ef-text) 6%, transparent); }
-.i-head + ul li.i-group { grid-column: 1 / -1; background:none; padding:8px 0 0; font-weight:700; }
-.i-head + ul li.allergy { background-color: rgba(255,69,58,.16); } .i-head + ul li.dislike { background-color: rgba(255,159,10,.14); }
+.i-head ~ ul { list-style:none; padding:0; margin:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:6px 10px; line-height:1.35; }
+.i-head ~ ul li { padding:8px 12px; border-radius:12px; background-color: color-mix(in srgb, var(--ef-text) 6%, transparent); }
+.i-head ~ ul li.i-group { grid-column: 1 / -1; background:none; padding:8px 0 0; font-weight:700; }
+.i-head ~ ul li.allergy { background-color: rgba(255,69,58,.16); } .i-head ~ ul li.dislike { background-color: rgba(255,159,10,.14); }
 .i-head ~ ol { list-style:none; padding:0; margin:0; counter-reset: schritt; display:flex; flex-direction:column; gap:10px; line-height:1.5; }
 .i-head ~ ol > li { counter-increment: schritt; position:relative; padding:12px 14px 12px 54px; border-radius:18px;
   background-color: var(--ef-glass); background-image: var(--ef-sheen); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss); }

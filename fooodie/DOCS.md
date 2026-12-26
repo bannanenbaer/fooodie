@@ -22,7 +22,7 @@ Canadian lists – also match their typical ingredients in all six languages, e.
 The automatic (AI) plan never picks a dish with an allergy. Anyone can still suggest such a dish by hand – it then shows
 an allergy warning in the plan. The recipe, cooking mode and the TV view mark the ingredients – recipe and cooking mode the steps, too – that anyone
 in the family must not eat: “⚠ allergy” without a name, on every device; your own as “⚠ your allergy” in your sidebar. So others can see what is
-avoided, but not by whom; the lists themselves never leave the server.
+avoided, but not by whom; nobody sees another person's list.
 A printed recipe and the PDF have the same marks and the date they were made – allergies entered later are not on the
 paper. The voice assistant names the ingredients when cooking starts and again at their step; a voice service in the cloud
 gets these sentences like everything else it reads out. If the allergies cannot be checked, views, paper and voice say so. If stored allergies cannot be read
