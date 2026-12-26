@@ -115,6 +115,7 @@ def record(lang):
         with mock.patch("urllib.request.urlopen", side_effect=lambda *a, **k: opener.open(*a, **k)):
             out = {"lang": lang, "built": today.isoformat(), "ids": ids, "who": d["who"], "people": d["people"], "admins": d["admins"],
                    "status": get("status"), "recipes": get("recipes")["recipes"], "filter": get("filter"), "activities": get("activities"),
+                   "sides": get("sides"),
                    "pantry": get("pantry")["pantry"], "stock": get("stock"), "plan": get("plan?days=7&key=" + device)}
             out["recipe"] = {str(i): get("recipe/%d" % i) for i in sorted({r["id"] for r in out["recipes"]})}
             out["settings"] = demo_settings(d)

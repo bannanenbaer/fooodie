@@ -118,10 +118,11 @@
       return res;
     }
     dayCourses(lang, date) {
-      const order = ["starter", "side", "dessert"];
+      const order = ["starter", "side", "dessert"], signs = { starter: "🥗", side: "🍽️", dessert: "🍰" };
       return this.courses.filter((c) => c.date === date).sort((a, b) => a.ts - b.ts).map((c) => {
         const r = c.recipe_id ? this.recipe(lang, c.recipe_id) : null;
-        return { id: c.id, date: c.date, kind: c.kind, recipe_id: c.recipe_id, text: c.text, who: c.who, ts: c.ts, title: (r && r.title) || c.text, image: r ? r.image : null };
+        const ready = c.kind === "side" && c.text ? this.rec(lang).sides.sides.find((s) => s.name === c.text) : null;
+        return { emoji: (ready && ready.emoji) || signs[c.kind], id: c.id, date: c.date, kind: c.kind, recipe_id: c.recipe_id, text: c.text, who: c.who, ts: c.ts, title: (r && r.title) || c.text, image: r ? r.image : null };
       }).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
     }
     plan(lang, q) {
@@ -243,6 +244,7 @@
           }
           if (p === "filter") return [200, clone(rec.filter)];
           if (p === "activities") return [200, clone(rec.activities)];
+          if (p === "sides") return [200, clone(rec.sides)];
           if (p === "pantry") return [200, { pantry: clone(this.pantry[l2]) }];
           if (p === "stock") return [200, clone(this.stock[l2])];
           if (p === "poll") return [200, this.cards(lang, q.get("who") || who)];

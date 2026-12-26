@@ -82,7 +82,8 @@ def _used_by(name, day):
         r = db.recipe(rid) if rid else None
         if r:
             lines += [(z, ingredients_ai.recipe_scope(rid)) for z in prep.to_buy(r["ingredients"])]
-    lines += [(g["text"], "") for g in plan.courses(day.isoformat()) if not g["recipe_id"] and g["text"]]
+    lines += [(z, "") for g in plan.courses(day.isoformat()) if not g["recipe_id"] and g["text"]
+              for z in prep.to_buy(plan.course_lines(g))]
     return any(t["name"] == name for z, scope in lines for t in ingredients_ai.split(z, scope))
 
 

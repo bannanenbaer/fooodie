@@ -1,0 +1,145 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Ready side dishes: the list of the settings, their sign in the plan, the amount on the shopping list, allergies."""
+import datetime as dt
+import unittest
+from unittest import mock
+
+import activities
+import allergens
+import bought
+import db
+import plan
+import shopping
+import sides
+from tests.test_http_api import A, Base
+
+B = "Alex Example"
+
+
+class Sides(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        db.con().executescript(
+            "CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);")
+        self.d = (plan.today() + dt.timedelta(days=1)).isoformat()
+
+    def dish(self, servings):
+        rid = db.save_recipe({"title": "Gulasch", "ingredients": ["500 g Rindergulasch"], "steps": ["Kochen."],
+                              "servings": servings})
+        plan.suggest(self.d, rid, B)
+
+    def side(self, text):
+        plan.course_add(self.d, "side", B, text=text)
+
+    def bought(self):
+        return [t for t in shopping.compute([], start=self.d, days=1)["items"] if "gulasch" not in t]
+
+    def save(self, *entries):
+        return sides.save([dict(zip(("emoji", "name", "amount"), e, strict=True)) for e in entries],
+                          sides.listing()["revision"])
+
+    def test_the_defaults_in_every_language(self):
+        for language, first in (("de", "Reis"), ("en", "Rice"), ("es", "Arroz"), ("fr", "Riz"), ("it", "Riso"),
+                                ("nl", "Rijst"), ("pl", "Rice")):
+            with mock.patch("i18n.default", return_value=language):
+                names = [s["name"] for s in sides.listing()["sides"]]
+                self.assertEqual((names[0], len(names)), (first, 8))
+
+    def test_save_and_conflict(self):
+        old = sides.listing()["revision"]
+        now = sides.save([{"emoji": "🌽", "name": "  Mais \n süß ", "amount": "1 Kolben"}], old)
+        self.assertEqual(now["sides"], [{"emoji": "🌽", "name": "Mais süß", "amount": "1 Kolben"}])
+        late = sides.save([], old)
+        self.assertTrue(late["conflict"])
+        self.assertEqual((late["sides"], late["revision"]), (now["sides"], now["revision"]))
+        self.assertEqual(sides.save([], now["revision"])["sides"], [])      # an empty list stays empty
+        self.assertIsNone(sides.find("Reis"))
+
+    def test_what_cannot_be_saved(self):
+        for wrong in (None, [{"name": "x%d" % i} for i in range(31)], ["Reis"], [{"name": " "}],
+                      [{"name": "Reis"}, {"name": "reis"}], [{"name": "Reis", "amount": "etwas"}]):
+            with self.assertRaises(ValueError):
+                sides.save(wrong, sides.listing()["revision"])
+        self.assertEqual(len(sides.listing()["sides"]), 8)
+        long = self.save(("🍚" * 9, "n" * 50, "1" + "g" * 30))["sides"][0]
+        self.assertEqual([len(long[k]) for k in ("emoji", "name", "amount")], [8, 40, 20])
+
+    def test_the_sign_in_the_plan(self):
+        rid = db.save_recipe({"title": "Pudding", "ingredients": ["1 l Milch"], "steps": ["Kochen."]})
+        plan.course_add(self.d, "starter", B, text="Reis")
+        for text in ("Kartoffeln", "rice", "Eigener Dip"):       # a default in any language, whatever is set now
+            self.side(text)
+        plan.course_add(self.d, "side", B, recipe_id=rid)
+        plan.course_add(self.d, "dessert", B, text="Obst")
+        self.assertEqual([g["emoji"] for g in plan.courses(self.d)], ["🥗", "🥔", "🍚", "🍽️", "🍽️", "🍰"])
+        self.save(("🥔", "Salzkartoffeln", ""), ("", "Rice", ""))      # renamed: the plan keeps the name
+        self.assertEqual([(g["title"], g["emoji"]) for g in plan.courses(self.d)][1:3],
+                         [("Kartoffeln", "🍽️"), ("rice", "🍽️")])
+
+    def test_the_amount_for_the_servings_of_the_dish(self):
+        self.dish(4)
+        for text in ("Reis", "Kartoffeln", "Salat"):
+            self.side(text)
+        self.assertEqual(sorted(self.bought()), ["Kartoffeln: 1 kg", "Reis: 300 g", "Salat"])
+        self.assertEqual(sorted(t for t in shopping.new_compute(["Reis: 300 g", "Seife"], start=self.d, days=1)["items"]
+                                if "Reis" in t or "Seife" in t), ["Reis: 300 g", "Seife"])
+
+    def test_without_servings_or_dish(self):
+        self.dish(None)
+        self.side("Reis")
+        self.assertEqual(self.bought(), ["Reis: 300 g"])
+        db.run("DELETE FROM suggestions")
+        with mock.patch("plan.voters", return_value=["A", "B"]), mock.patch("plan.read_only", return_value=["B", "C"]):
+            self.assertEqual(plan.persons(self.d), 3)
+        with mock.patch("plan.voters", return_value=[]), mock.patch("plan.read_only", return_value=[]):
+            self.assertEqual(plan.persons(self.d), 1)
+        plan.suggest(self.d, activities.items()[0]["recipe_id"], B)      # leftovers have no servings
+        self.assertEqual(plan.persons(self.d), len(plan.voters() + plan.read_only()))
+
+    def test_allergies(self):
+        def warned(allergy):
+            with mock.patch("plan.allergy_entries", return_value=[(B, "allergy", allergens.GROUPS[allergy])]):
+                return [c["title"] for c in plan.overview(self.d, 1)["days"][0]["courses"] if c["fits_not"]]
+        for text in ("Reis", "Nudeln", "Kartoffelpüree", "Brot"):
+            self.side(text)
+        self.assertEqual(warned("gluten"), ["Nudeln", "Brot"])
+        self.assertEqual(warned("milk"), ["Kartoffelpüree"])
+        db.run("DELETE FROM courses")
+        for text in ("Püree", "Mash", "Tomatenpüree"):       # alone it is made of potatoes
+            self.side(text)
+        self.assertEqual(warned("milk"), ["Püree", "Mash"])
+
+    def test_used_up_as_it_was_bought(self):
+        """What is bought is found again by the line with the amount: an AI may have renamed just that one."""
+        self.dish(2)
+        self.side("Arroz")
+        with mock.patch("ingredients_ai.split", return_value=[]) as split:
+            bought._used_by("reis", dt.date.fromisoformat(self.d))
+        self.assertIn(mock.call("150 g Arroz", ""), split.call_args_list)
+
+    def test_mashed_potatoes_hold_milk_in_every_language(self):
+        mash = [names for emoji, _amount, names in sides.DEFAULT if emoji == "🥣"][0]
+        for name in (*mash, "Kartoffelbrei", "Kartoffelstampf", "Puré de papas", "Stamppot", "Erdapfelpüree",
+                     "Écrasé de pommes de terre", "Aardappel puree"):
+            self.assertTrue(allergens.GROUPS["milk"].hits(name), name)
+
+
+class Interface(Base):
+    def test_only_administrators_change_the_list(self):
+        code, now = self.ingress(A, "/api/sides")
+        self.assertEqual((code, len(now["sides"])), (200, 8))
+        self.assertEqual(self.ingress(A, "/api/sides", admin=False), (code, now))     # everybody sees the buttons
+        self.assertEqual(self.as_device(A, "/api/sides"), (code, now))
+        new = {"sides": [{"emoji": "🌽", "name": "Mais", "amount": ""}], "revision": now["revision"]}
+        self.assertEqual(self.as_device(A, "/api/sides", new)[0], 400)
+        self.assertEqual(self.ingress(A, "/api/sides", new, admin=False)[0], 400)
+        self.assertEqual(self.ingress(A, "/api/sides", dict(new, sides=[{}]))[0], 400)
+        self.assertEqual(len(sides.listing()["sides"]), 8)
+        self.assertEqual(self.ingress(A, "/api/sides", new)[1]["sides"], new["sides"])
+
+
+if __name__ == "__main__":
+    unittest.main()

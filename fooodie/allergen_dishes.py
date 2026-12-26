@@ -86,6 +86,9 @@ DISHES = (
     ("nuts", "romesco"),
     ("crustaceans", "kroepoek|krupuk|prawn cracker"),
     ("milk", "tzatziki|tsatsiki|zaziki|=raita"),
+    ("milk", "kartoffelpuree|kartoffelbrei|kartoffelstampf|kartoffelstock|kartoffelmus|stampfkartoffel|mashed potato|potato mash|potato puree"
+             "|puree de pommes de terre|puree de pomme de terre|ecrase de pommes de terre|ecrase de pomme de terre|erdapfelpuree|aardappel puree"
+             "|pure de patata|pure de papa|pure di patat|purea di patat|aardappelpuree|stamppot"),
     ("sesame", "baba ganoush|baba ghanoush|baba ganous"),
     ("peanuts soy", "satay|=sate|satesauce|satesosse|satesaus|erdnusssauce|erdnusssosse|peanut sauce"),
     ("gluten celery", "=gravy|bratensauce|bratensosse|jus de roti"),

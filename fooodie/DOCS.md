@@ -67,8 +67,13 @@ In the recipe editor, “🌐 Translate into my language” lets the AI translat
 editor first – nothing is saved until you press Save.
 
 ## Settings
-Only Home Assistant administrators see ⚙. The settings are grouped: People, Planning (incl. activities), Voting, Reminders,
-Shopping, AI, Import (bookmarklet, Mealie), Language, Storage & security, Tools. Changes are saved immediately.
+Only Home Assistant administrators see ⚙. The settings are grouped: People, Planning (incl. activities and side dishes),
+Voting, Reminders, Shopping, AI, Import (bookmarklet, Mealie), Language, Storage & security, Tools. Changes are saved
+immediately; the side dishes with their own Save button.
+
+The ready side dishes under Planning are offered as buttons when a side is added to a day. With an amount per person the
+shopping list multiplies it by the servings of the day's main dish – without one, by the number of people in Fooodie. A dish
+chosen after the side is on the list already does not change that amount.
 
 ## Network
 Fooodie fetches recipe pages, pictures and the free picture service itself, directly from the address it has checked

@@ -75,11 +75,10 @@ def _section_name(a):
 def _day_lines(d, lines_all):
     """The ingredient lines of a day's meals into lines_all (one group per recipe, free courses together)."""
     for g in plan.courses(d):
-        large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
-        if large:
-            lines_all[ingredients_ai.recipe_scope(g["recipe_id"])] = list(large["ingredients"])
+        if g["recipe_id"]:
+            lines_all[ingredients_ai.recipe_scope(g["recipe_id"])] = plan.course_lines(g)
         else:
-            lines_all[""].append(g["text"])
+            lines_all[""] += plan.course_lines(g)
     rid = plan.winner_recipe(d)
     if rid:
         lines_all[ingredients_ai.recipe_scope(rid)] = list((db.recipe(rid) or {}).get("ingredients") or [])
@@ -179,12 +178,12 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                 continue
             if not _chosen(days_choice, d, key):
                 continue
-            large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
-            lines = large["ingredients"] if large else [g["text"]]
+            scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g["recipe_id"] else ""
             new_days.append({"date": d, "key": key, "title": "+ " + g["title"], "course": g["kind"]})
             hold = (held, classify, "+ " + g["title"]) if _hold(d, later, remember, key, release) else None
-            for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
-                for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
+            # no headings, nothing the recipe makes itself (“Sud der Marinade”)
+            for z in prep.to_buy(plan.course_lines(g)):
+                for x in ingredients_ai.split(z, scope):
                     x["recipe"] = g["title"]
                     _take(x, d, key, remember, pantry, parts, left_out, hold, classify)
             if remember:
@@ -285,9 +284,7 @@ def _meal(d, key):
     g = next((g for g in plan.courses(d) if -g["id"] == key), None)
     if g is None:
         return None
-    large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
-    return ("+ " + g["title"], large["ingredients"] if large else [g["text"]],
-            ingredients_ai.recipe_scope(g["recipe_id"]) if large else "")
+    return "+ " + g["title"], plan.course_lines(g), ingredients_ai.recipe_scope(g["recipe_id"]) if g["recipe_id"] else ""
 
 
 def _due_rows():
@@ -721,12 +718,11 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
             chosen.add((d, key))
             scope = ingredients_ai.recipe_scope(key) if key > 0 else ""
             if key < 0:               # a course: its recipe or its text (Codex 8 – it was added again on top)
-                g = db.one("SELECT recipe_id, text FROM courses WHERE id=?", -key) or {}
-                scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g.get("recipe_id") else ""
-                r = db.recipe(g["recipe_id"]) if g.get("recipe_id") else {"ingredients": [g["text"]] if g.get("text") else []}
+                g = db.one("SELECT * FROM courses WHERE id=?", -key)
+                scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g and g["recipe_id"] else ""
+                lines = plan.course_lines(g) if g else []
             else:
-                r = db.recipe(key)
-            lines = (r or {}).get("ingredients") or []
+                lines = (db.recipe(key) or {}).get("ingredients") or []
             had += _needs(lines, scope, d, key)
             for z in lines:
                 for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
