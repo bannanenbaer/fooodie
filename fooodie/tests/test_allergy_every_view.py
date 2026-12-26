@@ -146,10 +146,11 @@ const recipe7 = (allergy) => ({ id: 7, title: "Dal", ingredients: ["## Nusssoße
   steps: ["Rühren.", "Kiwi und Senf zugeben.", "Essen."], view_info: ["Info: mit Senf."], allergy });
 const real = {};
 for (const n of ["_zLi", "_recipeSteps", "_stepTips"]) real[n] = Card.prototype[n];
-// what a view says: [the marks, the warnings]
-const said7 = (box) => { const all = box.all(); return [all.filter((x) => x.className.split(" ").includes("brand")).map((x) =>
+// what a view says: [the marks, the warnings] (the space that keeps sign and word together read as an ordinary one)
+const plain = (said) => said.map((texts) => texts.map((text) => text.replaceAll("\u00a0", " ")));
+const said7 = (box) => { const all = box.all(); return plain([all.filter((x) => x.className.split(" ").includes("brand")).map((x) =>
   (x.parent.tagName === "li" || /^c-text|step-info/.test(x.parent.className) ? x.parent.textContent : "rest") + x.textContent),
-  all.filter((x) => x.className === "warning").map((x) => x.textContent)]; };
+  all.filter((x) => x.className === "warning").map((x) => x.textContent)]); };
 const views = async (allergy, mine) => {
   const r = recipe7(allergy), res = {};
   const plan = { voters: [], admins: [], hints: [], allergies: "now", days: [{ date: "2026-12-26", status: "listed", winner: 1, courses: [], missing: [],
@@ -218,6 +219,7 @@ class EveryView(unittest.TestCase):
     def test_found_and_not_fully_checked_are_both_said(self):
         r = self.views({**OURS, "unknown": True})
         self.assertEqual(r["tv"][1], [FITS_NOT, NOT_CHECKED])
+        self.assertEqual(r["day"][1], [FITS_NOT, NOT_CHECKED])                     # no steps there either
         self.assertEqual(self.views({"more": True, "unknown": True})["recipe"][1], [FITS_NOT, NOT_CHECKED])
 
     def test_a_recipe_without_ingredients(self):
@@ -250,11 +252,12 @@ class EveryView(unittest.TestCase):
         r = run("""let fail = null; const c = card({ _rcache: { 1: { id: 1, allergy: { state: "old", ingredients: [0] } } },
             _api: async () => { if (fail) throw fail; return { id: 1, allergy: { state: "now", unknown: true } }; } });
           const out = []; fail = new Error("no network"); out.push(await c._recipeFresh(1));
-          for (const [id, status] of [[1, 403], [2, 0]]) { fail = Object.assign(new Error("no"), { status });
+          for (const [id, status] of [[1, 403], [1, 400], [2, 0]]) { fail = Object.assign(new Error("no"), { status });
             out.push(await c._recipeFresh(id).catch(() => "thrown")); }
           fail = null; await c._recipeFresh(1); out.push(!!c._cached(1)); c._rcacheAt[1] -= 61000; out.push(!!c._cached(1));   // not fully checked: a minute
           console.log(JSON.stringify(out));""")
-        self.assertEqual(r, [{"id": 1, "allergy": {"state": "old", "ingredients": [0], "unknown": True}}, "thrown", "thrown", True, False])
+        self.assertEqual(r, [{"id": 1, "allergy": {"state": "old", "ingredients": [0], "unknown": True}},
+                             "thrown", "thrown", "thrown", True, False])
 
     def test_nothing_found(self):
         r = self.views({"ingredients": [], "steps": [], "info": [], "checked": True, "state": "now"})
@@ -262,6 +265,7 @@ class EveryView(unittest.TestCase):
 
     def test_a_recipe_kept_with_older_marks_is_read_again(self):
         r = run("""const c = card({ _plan: { allergies: "now" }, _rcache: { 1: { id: 1, allergy: { state: "now" } }, 2: { id: 2, allergy: { state: "old" } },
-          3: { id: 3, allergy: { state: "now", unknown: true } }, 4: { id: 4 } } });
-          console.log(JSON.stringify([1, 2, 3, 4, 5].map((n) => !!c._cached(n))));""")
-        self.assertEqual(r, [True, False, False, True, False])
+          3: { id: 3, allergy: { state: "now", unknown: true } }, 4: { id: 4 },
+          6: { id: 6, allergy: { state: "old", unknown: true } } }, _rcacheAt: { 6: Date.now() } });
+          console.log(JSON.stringify([1, 2, 3, 4, 5, 6].map((n) => !!c._cached(n))));""")
+        self.assertEqual(r, [True, False, False, True, False, False])

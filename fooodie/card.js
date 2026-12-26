@@ -2296,8 +2296,8 @@ class AppleFooodieCard extends HTMLElement {
         const meta = [r.servings && T`${r.servings} servings`, r.minutes && T`${r.minutes} min`].filter(Boolean).join(" · ");
         if (meta) tx.append(this._el("div", "tvmeta", meta));
         // the TV shows no steps and 16 ingredients: what is found elsewhere is said for the whole dish
-        const a = r.allergy || {}, elsewhere = [a.steps, a.info].some((x) => (x || []).length) || (a.ingredients || []).some((j) => j >= 16);
-        tx.append(...this._allergyNotice(r, elsewhere));
+        const further = ((r.allergy || {}).ingredients || []).some((j) => j >= 16);
+        tx.append(...this._allergyNotice(r, further || this._allergyInSteps(r)));
         if (r.ingredients.length) {
           const ul = this._el("ul"); tx.append(ul);
           this._withMine(() => ul.replaceChildren(...r.ingredients.slice(0, 16).map((_z, j) => this._zShown(r, j, 1))));
@@ -2306,7 +2306,10 @@ class AppleFooodieCard extends HTMLElement {
       };
       const id = Number(a.recipe_id);
       if (this._cached(id)) reveal(this._cached(id));
-      else this._recipeFresh(id).then((r) => { if ((this._round || {}).recipe_id == id) reveal(r); }).catch(() => ov.remove());
+      else {
+        this._recipeFresh(id).then((recipe) => { if ((this._round || {}).recipe_id == id) reveal(recipe); })
+          .catch(() => ov.remove());
+      }
     }
   }
 
@@ -2723,9 +2726,14 @@ class AppleFooodieCard extends HTMLElement {
       const ingr = this._el("div", "ingredients"); d.append(ingr);
       if (!g.activity) d.append(this._cookedButton(t));
       const render_view = (r) => {
-        if (!r.ingredients.length) { ingr.replaceChildren(this._el("div", "none-yet", r.status === "note" ? T("Note – no recipe") : T("No ingredients stored.")), ...this._allergyNotice(r)); return; }
+        // no steps here. The day itself says that a dish does not suit everyone, but only while all allergies can be read
+        const notice = this._allergyNotice(r, !!(r.allergy || {}).unknown && this._allergyInSteps(r));
+        if (!r.ingredients.length) {
+          const none = r.status === "note" ? T("Note – no recipe") : T("No ingredients stored.");
+          ingr.replaceChildren(this._el("div", "none-yet", none), ...notice); return;
+        }
         ingr.replaceChildren(this._el("h4", null, T("Ingredients") + (r.servings ? T` (${r.servings} servings)` : "")));
-        ingr.append(...this._allergyNotice(r));
+        ingr.append(...notice);
         const ul = this._el("ul"); ingr.append(ul);
         this._withMine(() => ul.replaceChildren(...r.ingredients.slice(0, 14).map((_z, j) => this._zShown(r, j, 1))));
         if (r.ingredients.length > 14) {
@@ -2734,7 +2742,8 @@ class AppleFooodieCard extends HTMLElement {
             const rest = r.ingredients.map((z, j) => [z, j]).slice(14);
             const mine = rest.some(([z]) => !this._about(z) && this._myHits(z) === "allergy");
             more.replaceChildren(this._el("span", null, T`… and ${r.ingredients.length - 14} more`));
-            if (mine || rest.some(([, j]) => this._allergyAt(r, "ingredients", j))) more.append(this._el("span", "brand", mine ? T(" ⚠ your allergy") : T(" ⚠ allergy")));
+            const family = rest.some(([, j]) => this._allergyAt(r, "ingredients", j));
+            if (mine || family) more.append(this._allergyMark(mine));
           });
         }
         const abbr = this._el("div", "row");
@@ -3191,12 +3200,16 @@ class AppleFooodieCard extends HTMLElement {
   }
   // somebody in the family must not eat what is named there (the server's answer: only the places, preferences.marks)
   _allergyAt(r, part, j) { return !!(r.allergy && (r.allergy[part] || []).includes(j)); }
+  _allergyInSteps(r) {
+    const places = r.allergy || {};
+    return [places.steps, places.info].some((lines) => (lines || []).length > 0);
+  }
   // what the marks cannot say: not (fully) checked, and found without a place this view shows (elsewhere)
   _allergyNotice(r, elsewhere = false) {
-    const a = r.allergy || { unknown: true }, out = [];
-    if (a.more || elsewhere) out.push(this._fitsNot());
-    if (a.unknown) out.push(this._el("div", "warning", T("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.")));
-    return out;
+    const allergy = r.allergy || { unknown: true }, notices = [];
+    if (allergy.more || elsewhere) notices.push(this._fitsNot());
+    if (allergy.unknown) notices.push(this._el("div", "warning", T(FOOODIE_ALLERGY_UNCHECKED)));
+    return notices;
   }
   // draw now, and again once my own list is there (the first time in this page): the family's marks do not wait for it
   _withMine(draw) {
@@ -3204,11 +3217,12 @@ class AppleFooodieCard extends HTMLElement {
     draw();
     if (!known) this._myPreferences().then(draw);
   }
-  // a recipe read before – not one whose marks are older than the last change of an allergy; one not fully checked: for a minute
+  // a recipe read before – not one whose marks are older than the last change of an allergy. One not fully checked
+  // counts for a minute: it is to be asked for again, but not at every redraw
   _cached(id) {
     const r = this._rcache[id], a = r && r.allergy, now = this._plan && this._plan.allergies;
-    if (a && a.unknown) return Date.now() - ((this._rcacheAt || {})[id] || 0) < 60000 ? r : undefined;
-    return a && now && a.state !== now ? undefined : r;
+    if (a && now && a.state !== now) return undefined;
+    return a && a.unknown && Date.now() - ((this._rcacheAt || {})[id] || 0) >= 60000 ? undefined : r;
   }
   // read it now; Fooodie out of reach: the one read before, which then says that its marks may be old
   async _recipeFresh(id) {
@@ -3218,16 +3232,28 @@ class AppleFooodieCard extends HTMLElement {
       return r;
     } catch (e) {
       const old = this._rcache[id];
-      if (!old || [401, 403].includes(Number(e && e.status))) throw e;
+      if (!old || (e && e.status >= 400 && e.status < 500)) throw e;      // an answer: refused, or the recipe is gone
       return this._marksOld(old);
     }
   }
   _marksOld(r) { return { ...r, allergy: { ...r.allergy, unknown: true } }; }
   // one of my allergies or dislikes in an ingredient line; family: someone else's, as the server found it
+  // the sign stays with the word after it; the line may break before it, or a long word pushes the mark off the screen
+  _allergyMark(mine) {
+    return this._el("span", "brand", (mine ? T(" ⚠ your allergy") : T(" ⚠ allergy")).replace("⚠ ", "⚠\u00a0"));
+  }
   _zMark(li, z, family) {
     const heading = this._about(z), kind = heading ? this._stepAllergy(heading) && "allergy" : this._myHits(z);
-    if (family && kind !== "allergy") { li.classList.add("allergy"); li.title = T("Allergy or intolerance in the family"); li.append(this._el("span", "brand", T(" ⚠ allergy"))); return; }
-    if (kind) { li.classList.add(kind === "allergy" ? "allergy" : "dislike"); li.title = kind === "allergy" ? T("Your allergy/intolerance") : T("You don't like this"); li.append(this._el("span", "brand", kind === "allergy" ? T(" ⚠ your allergy") : T(" · you don't like this"))); }
+    const mine = kind === "allergy";
+    if (mine || family) {
+      li.classList.add("allergy");
+      li.title = mine ? T("Your allergy/intolerance") : T("Allergy or intolerance in the family");
+      li.append(this._allergyMark(mine));
+    } else if (kind) {
+      li.classList.add("dislike");
+      li.title = T("You don't like this");
+      li.append(this._el("span", "brand", T(" · you don't like this")));
+    }
   }
   // ---------- servings: convert amounts at the start of the line (“2 EL”, “½ Bund”, “2-3 Zwiebeln”, “1,5 l”)
   _scale(line, f) {
@@ -4156,8 +4182,11 @@ class AppleFooodieCard extends HTMLElement {
     };
     this._withMine(() => { if (sessionOpen) draw(); });
     // the answer came after all: its marks, if it is still the recipe on the screen
-    const same = (x) => ["ingredients", "steps", "view_steps", "view_info"].every((key) => JSON.stringify(x[key]) === JSON.stringify(r[key]));
-    fresh.then((x) => { if (sessionOpen && x !== r && same(x)) { r = { ...r, allergy: x.allergy }; draw(); keep(); } }).catch(() => {});
+    const text = (recipe) => JSON.stringify([recipe.ingredients, recipe.steps, recipe.view_steps, recipe.view_info]);
+    fresh.then((late) => {
+      if (!sessionOpen || late === r || text(late) !== text(r)) return;
+      r = { ...r, allergy: late.allergy }; draw(); keep();
+    }).catch(() => {});
     told(true);
     keep();
     if (!this.isConnected) this._cookHold();           // taken out while the recipe loaded
@@ -5100,6 +5129,7 @@ class AppleFooodieCard extends HTMLElement {
       let pending = 0, ok = 0, total = 0;
       try {
         for (const j of r.jobs) {
+          if (read[j]) { ok++; total += 100; continue; }
           let x; try { x = await this._api(`import/${j}`); } catch (e) { pending++; continue; }   // asked again next round
           const z = lines[j];
           total += x.status === "done" || x.status === "error" ? 100 : (x.progress || 0);
@@ -5685,8 +5715,9 @@ class AppleFooodieCard extends HTMLElement {
     const draw = () => {
       const mine = texts.some((x) => this._stepAllergy(x));
       if (!mine && !family) return;
-      const text = mine ? T(" ⚠ your allergy") : T(" ⚠ allergy");
-      if (mark) mark.textContent = text; else node.append(mark = this._el("span", "brand step-allergy", text));
+      const now = this._allergyMark(mine);
+      if (mark) mark.textContent = now.textContent;
+      else { mark = now; mark.className += " step-allergy"; node.append(mark); }
     };
     if (family) draw();                    // the family's does not wait for my own list
     return this._myPreferences().then(draw);
@@ -6189,7 +6220,8 @@ AppleFooodieCard.prototype._f_preferences = async function () {
       for (const e of there) {
         const z = this._el("div", "line");
         z.append(this._el("div", "v-name", e.value), this._button(T("Remove"), async () => {
-          const r = await this._run(() => this._api("preferences/away", { id: e.id }), false); if (r) { this._prefs(r); render_view(r.owned); this._ts = 0; this._dataState = null; this._load(); }
+          const left = await this._run(() => this._api("preferences/away", { id: e.id }), false);
+          if (left) { this._prefs(left); render_view(left.owned); this._ts = 0; this._dataState = null; this._load(); }
         }, "button small"));
         items.append(z);
       }
@@ -6216,6 +6248,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
 
 // Welcome: allergies on the first ever start of a person (common ones as one-tap chips, anything else typed in)
 const FOOODIE_ALLERGENS = ["nuts", "peanuts", "gluten", "milk", "eggs", "fish", "shellfish", "soy", "celery", "mustard", "sesame", "lupin", "sulphites"];
+const FOOODIE_ALLERGY_UNCHECKED = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.";
 // said where allergies are entered: what the others see of them
 const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone who cooks, on every device: as “⚠ allergy” at the ingredient or step, without names.";
 // Shown wherever allergies are entered or highlighted: matching only sees the words of the ingredient list
@@ -8170,7 +8203,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .classification select.input { width:auto; padding:4px 8px; }
 .warning { font-size:12.5px; color:#FF9F0A; margin-top:2px; }
 li.allergy, .step-allergy { color:#FF6961; font-weight:600; } li.dislike { color: var(--ef-muted); }
-li .brand { font-size:12px; font-weight:500; } .brand { white-space:nowrap; }
+li .brand { font-size:12px; font-weight:500; }
 .cook .brand, .cook > .warning, .tvtext .brand { font-size:inherit; }     /* read from a distance: as large as the text */
 .duplicate { border:.5px solid var(--ef-line); border-radius:14px; padding:8px 10px; margin-bottom:10px; display:flex; flex-direction:column; gap:4px; }
 .button.small { padding:4px 10px; font-size:12.5px; }

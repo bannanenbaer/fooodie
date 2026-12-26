@@ -2133,8 +2133,8 @@ def route(c, method, p, q, d, own=None):
                 j["draft"] = recipe_text.draft(t)
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
         if j and j["recipe_id"]:
-            r = db.recipe(j["recipe_id"])
-            j["recipe"] = r and _recipe_shown(r, safe)      # the preview shows what the recipe shows, with its allergies
+            recipe = db.recipe(j["recipe_id"])
+            j["recipe"] = recipe and _recipe_shown(recipe, safe)      # the preview has the allergy marks, too
         return j or {"status": "unknown"}
     if p == "/suggestion" and method == "POST":
         if d.get("change"):
