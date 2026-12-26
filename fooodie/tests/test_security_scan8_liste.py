@@ -318,6 +318,26 @@ class Pantry(Data):
             self.assertTrue(pantry.product(ean)["known"])
         ask.assert_called_once()                                                 # known now: not asked any more
 
+    def test_the_entry_of_an_unnamed_product_gets_its_name(self):
+        """Scanned while the look-ups were busy, then again: one entry on the list, not the placeholder and the name."""
+        ean, product = "4006381333931", {"name": "Quibbelkram", "ingredient": "", "amount": 1, "unit": "stk"}
+        for entries, after in (([], ["Quibbelkram"]), (["Quibbelkram"], ["Quibbelkram"])):
+            db.run("DELETE FROM products")
+            todo = Todo(*entries)
+            with self.subTest(entries=entries), mock.patch.object(ha, "available", return_value=True), \
+                    mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.e"}), mock.patch.object(ha, "call_service", todo), \
+                    mock.patch.object(ha, "state", side_effect=lambda *_a, t=todo: {"state": str(len(t.items)), "attributes": {}}), \
+                    mock.patch.object(scanner, "duplicate", return_value=False), mock.patch.object(runtime, "spawn"), \
+                    mock.patch.object(api, "FILL_WAIT", 0.1), mock.patch("builtins.print"), \
+                    mock.patch.object(pantry, "product", side_effect=[plan.Unavailable("busy"), dict(product)]) as asked:
+                unnamed = api.barcode_scan(ean)["text"]
+                self.assertEqual(todo.names(), [*entries, unnamed])
+                with api._list_lock():                                            # the list is busy: nothing added beside it
+                    self.assertTrue(api.barcode_scan(ean)["already_on_it"])
+                self.assertEqual(todo.names(), [*entries, unnamed])
+                self.assertTrue(api.barcode_scan(ean)["already_on_it"])           # the next scan renames it
+                self.assertEqual((todo.names(), asked.call_count), (after, 2))
+
     def test_a_slot_is_waited_for(self):
         slots = runtime.Slots(1, 1)
         slots.acquire("a")

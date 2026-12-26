@@ -354,8 +354,13 @@ def barcode_scan(code, source="", turn=None):
     info["on_list"], info["already_on_it"] = False, False
     if ha.available():
         if _items():
-            entity = _items()
-            if scanner.already_on_it(open_shopping_list(), info["text"]):
+            entity, pending, unnamed = _items(), open_shopping_list(), _(scanner.UNKNOWN) % ean
+            if info["known"] and unnamed in pending:
+                # on the list since a scan that could not look it up: that entry gets the name, no second one is added
+                with contextlib.suppress(plan.Unavailable):           # the list busy: the next scan renames it
+                    _list_rename(unnamed, info["text"])
+                info["already_on_it"] = True
+            elif scanner.already_on_it(pending, info["text"]):
                 info["already_on_it"] = True
             else:
                 # Add it right away (instant feedback on the tablet); sorting it into its shop section
@@ -389,6 +394,23 @@ def _resort():
         shopping_fill(only_sort=True)
 
 
+def _list_rename(old, new):
+    """An open entry gets another name; on a to-do list it goes when the new name is there already.
+    plan.Unavailable: the list is busy."""
+    entity = _items()
+    if old not in open_shopping_list():
+        return
+    if entity == ha.EINKAUFSLISTE:
+        ha.shopping_rename(entity, old, new)
+        return
+
+    def make(pending):
+        rest = [o for o in pending if o != old]
+        return {"items": scanner.new_list(rest, new)["items"] or rest}
+    with _list_lock():
+        ha.shopping_list_new(entity, make)
+
+
 def barcode_name(ean, name):
     try:
         t = scanner.set_name(ean, name)
@@ -397,17 +419,10 @@ def barcode_name(ean, name):
     busy = None
     if ha.available():
         with runtime.keep_going():          # the name is remembered anyway
-            entity = _items()
-            if t["old"] in open_shopping_list() and entity == ha.EINKAUFSLISTE:
-                ha.shopping_rename(entity, t["old"], t["new"])
-            elif t["old"] in open_shopping_list():
-                try:
-                    with _list_lock():
-                        ha.shopping_list_new(entity, lambda pending: {
-                            "items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
-                            or [o for o in pending if o != t["old"]]})
-                except plan.Unavailable as e:
-                    busy = e
+            try:
+                _list_rename(t["old"], t["new"])
+            except plan.Unavailable as e:
+                busy = e
     if busy:
         raise busy                          # the name is kept – the list entry not renamed yet: “try again in a moment”
     return {"ok": True, "text": t["new"], "unknown": scanner.unknown()}
