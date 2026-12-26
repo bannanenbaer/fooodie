@@ -1,0 +1,196 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""An allergy of anyone in the family is marked in every view that shows a recipe – recipe, cooking mode, the day on a
+kitchen tablet, TV –, without a name on shared devices; what cannot be checked is said."""
+import json
+import sqlite3
+import unittest
+from unittest import mock
+
+import api
+import db
+import plan
+import preferences
+from tests.test_card_cook_reconnect import PAGE
+from tests.test_card_startup import NODE, run
+
+SHOWN = {"ingredients": [], "steps": [], "info": [], "more": False, "unknown": False, "checked": True}
+
+
+class Server(unittest.TestCase):
+    def setUp(self):
+        db.run("DELETE FROM preferences")
+        self.addCleanup(db.run, "DELETE FROM preferences")
+
+    def recipe(self, ingredients, steps, **more):
+        rid = db.save_recipe({"title": "Quibbelpfanne", "ingredients": ingredients, "steps": steps, **more})
+        self.addCleanup(db.run, "DELETE FROM recipes WHERE id=?", rid)
+        return rid
+
+    def marks(self, rid, who=None):
+        r = api._recipe_shown(db.recipe(rid), who)
+        return r, {k: v for k, v in r["allergy"].items() if k != "state"}
+
+    def test_the_places_and_nothing_else(self):
+        rid = self.recipe(["## Für den Teig", "200 ml Milch", "1 Apfel", "2 Kiwis"],
+                          ["Milch erwärmen.", "Apfel schneiden.", "TIPP: Mit Kiwi belegen.", "Backen. Info: Schmeckt auch mit Erdnüssen."])
+        self.assertEqual(self.marks(rid)[1], {**SHOWN, "checked": False})          # nobody has an allergy
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        preferences.enter("Quibbelbert", "allergy", "Milch")
+        preferences.enter("Quibbelbert", "allergy", "Erdnüsse")
+        preferences.enter("Quibbelbert", "dislike", "Apfel")
+        r, a = self.marks(rid)
+        self.assertEqual(a["ingredients"], [1, 3])                                 # (what someone only dislikes is nobody's business)
+        for i, s in enumerate(r["view_steps"]):
+            self.assertEqual(i in a["steps"], "Milch" in s or any("Kiwi" in t for t in r["view_tips"][i]), s)
+        self.assertEqual([i for i, s in enumerate(r["view_info"]) if "Erdnüssen" in s], a["info"])
+        self.assertTrue(a["steps"] and a["info"])
+        self.assertEqual((a["more"], a["unknown"], a["checked"]), (False, False, True))
+        said = json.dumps(r["allergy"], ensure_ascii=False)
+        for secret in ("Quibbel", "Kiwi", "Milch", "Erdn", "Apfel", "dislike"):    # neither who nor what
+            self.assertNotIn(secret, said)
+
+    def test_it_agrees_with_the_plan(self):
+        preferences.enter("Quibbelanna", "allergy", "Eier")
+        preferences.enter("Quibbelanna", "allergy", "Topfen")
+        for ingredients, steps in ((["2 Eier"], ["Rühren."]), (["1 Eimer Wasser"], ["In den Töpfen kochen."]), (["Mehl"], ["Ei trennen."]),
+                                   (["250 g Topfen"], []), (["## Für die Eiercreme", "Zucker"], ["Rühren."]), (["Reis"], [])):
+            rid = self.recipe(ingredients, steps)
+            a = self.marks(rid)[1]
+            with self.subTest(ingredients=ingredients, steps=steps):
+                self.assertEqual(bool(a["ingredients"] or a["steps"] or a["info"] or a["more"]),
+                                 bool(preferences.hits(db.recipe(rid))["allergy"]))
+
+    def test_found_without_a_place_is_said_for_the_dish(self):
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        rid = self.recipe(["1 Apfel"], ["Schneiden."])
+        with mock.patch.object(preferences, "hits", return_value={"allergy": {""}, "dislike": set()}):
+            self.assertEqual(self.marks(rid)[1], {**SHOWN, "more": True})
+
+    def test_a_step_shown_in_parts(self):
+        """Found only in the whole step: each of its parts is marked."""
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        r = {"ingredients": ["1 Apfel"], "steps": ["Rühren.", "Ki|wi schneiden."], "view_steps": ["Rühren.", "Ki", "wi schneiden."],
+             "view_origin": [0, 1, 1], "view_tips": [[], [], []], "view_info": []}
+        with mock.patch.object(preferences.allergens, "word_in_food", side_effect=lambda _m, text, _full: "Ki|wi" in text), \
+                mock.patch.object(preferences, "_step_text", side_effect=lambda s: s):
+            self.assertEqual(preferences.marks(r)["steps"], [1, 2])
+
+    def test_what_cannot_be_checked_is_said(self):
+        rid = self.recipe(["2 Kiwis", "200 ml Milch"], ["Rühren."])
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        preferences.enter("Quibbelbert", "allergy", "Milch")
+        db.run("UPDATE preferences SET value='v2g:broken' WHERE who='Quibbelbert'")
+        self.assertEqual(self.marks(rid)[1], {**SHOWN, "ingredients": [0], "unknown": True})      # what can be read still counts
+        for name, error in (("_snapshot", OSError("no key")), ("_tables", sqlite3.OperationalError("locked"))):
+            r = self.marks(rid)[0]
+            with self.subTest(name), mock.patch.object(preferences, name, side_effect=error):
+                a = preferences.marks(r)
+            a.pop("state")
+            self.assertEqual(a, {**SHOWN, "unknown": True})
+        with mock.patch.object(preferences, "marks", side_effect=RuntimeError("odd")), mock.patch("traceback.print_exc"):
+            self.assertEqual(api._recipe_shown(db.recipe(rid), None)["allergy"], {"unknown": True})
+
+    def test_steps_too_long_to_be_read(self):
+        rid = self.recipe(["2 Kiwis"], ["Rühren und warten.", "Kochen."])
+        with mock.patch.object(preferences, "CHECK_MAX", 10):
+            self.assertFalse(self.marks(rid)[1]["unknown"])                        # nobody has an allergy
+            preferences.enter("Quibbelanna", "allergy", "Kiwi")
+            self.assertEqual(self.marks(rid)[1], {**SHOWN, "ingredients": [0], "unknown": True})
+
+    def test_marks_of_an_older_list_are_known(self):
+        rid = self.recipe(["2 Kiwis"], [])
+        before = plan.overview(days=1)["allergies"]
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        now = plan.overview(days=1)["allergies"]
+        self.assertNotEqual(before, now)
+        self.assertEqual(api._recipe_shown(db.recipe(rid), None)["allergy"]["state"], now)
+        with mock.patch.object(preferences, "_tables", side_effect=sqlite3.OperationalError("locked")):
+            self.assertEqual(preferences.state(), "")
+
+
+VIEWS = PAGE + r"""
+const recipe7 = (allergy) => ({ id: 7, title: "Dal", ingredients: ["## Nusssoße", "1 Zwiebel", "2 Kiwis", ...Array(15).fill("1 Apfel"), "Senf"],
+  steps: ["Rühren.", "Kiwi und Senf zugeben.", "Essen."], view_info: ["Info: mit Senf."], allergy });
+const real = {};
+for (const n of ["_zLi", "_recipeSteps", "_stepTips"]) real[n] = Card.prototype[n];
+// what a view says: [the marks, the warnings]
+const said7 = (box) => { const all = box.all(); return [all.filter((x) => x.className.split(" ").includes("brand")).map((x) =>
+  (x.parent.tagName === "li" || /^c-text|step-info/.test(x.parent.className) ? x.parent.textContent : "rest") + x.textContent),
+  all.filter((x) => x.className === "warning").map((x) => x.textContent)]; };
+const views = async (allergy, mine) => {
+  const r = recipe7(allergy), res = {};
+  const plan = { voters: [], admins: [], hints: [], allergies: "now", days: [{ date: "2026-12-26", status: "listed", winner: 1, courses: [], missing: [],
+    suggestions: [{ id: 1, recipe_id: 7, title: "Dal", votes: [], for_it: [], must: [], against: [] }] }] };
+  const stub = () => el("span"), o = { ...real, _c: { size: "calendar", direct: mine ? "http://app" : undefined }, _plan: plan, _round: { recipe_id: 7 },
+    _imageBox: stub, _avatars: stub, _details: stub, _cookedButton: stub, _dayName: () => ["", ""], _statusChip: () => null, _statusText: () => "",
+    _rating: () => null, _classification: stub, _filterTags: stub, _imageField: stub, _show() {},
+    _api: async (p) => (p === "preferences" ? { owned: mine } : p === "recipe/7" ? r : {}) };
+  const c = make("views", o); dash.append(c); await settle();
+  const fresh = () => { c._vl = undefined; c._vlRead = null; c._rcache = {}; };
+  fresh(); const dialog = el("div"); top.append(dialog); c._recipeView(dialog, r); await settle(); res.recipe = said7(dialog);
+  fresh(); const day = c._detailColumn(plan.days[0]); await settle(); res.day = said7(day);
+  fresh(); const tv = el("div"); c._tvView(tv); await settle(); res.tv = said7(tv);
+  fresh(); await c._cooking_mode({ id: 7 }, "2026-12-26", null); await settle();
+  const cook = () => said7(c.tree.querySelector(".cook"));
+  res.cook = [cook()]; await tap(c, "Next"); res.cook.push(cook()); await tap(c, "Next"); res.cook.push(cook());
+  await tap(c, "All ingredients"); res.all = cook(); c._cookCleanup();
+  return res;
+};
+"""
+OURS = {"ingredients": [0, 2, 18], "steps": [1], "info": [0], "checked": True, "state": "now"}
+FITS_NOT = "⚠ not suitable for everyone (allergy)"
+NOT_CHECKED = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself."
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class EveryView(unittest.TestCase):
+    maxDiff = None
+
+    def views(self, allergy, mine=None):
+        return run(VIEWS + "console.log(JSON.stringify(await views(%s, %s)));" % (json.dumps(allergy), json.dumps(mine)))
+
+    def test_a_shared_device(self):
+        """The kitchen tablet and the TV: marked at the ingredient and the step, without a name and not as “your”."""
+        lines, step, info = ["Nusssoße ⚠ allergy", "2 Kiwis ⚠ allergy"], "Kiwi und Senf zugeben. ⚠ allergy", "Info: mit Senf. ⚠ allergy"
+        self.assertEqual(self.views(OURS), {
+            "recipe": [[*lines, "Senf ⚠ allergy", step, info], []],
+            "day": [[*lines, "rest ⚠ allergy"], []],
+            "tv": [lines, [FITS_NOT]],                                             # no steps there, and not every ingredient
+            "cook": [[[], []], [[step], []], [[info], []]],
+            "all": [[*lines, "Senf ⚠ allergy", info], []]})
+
+    def test_my_own_device(self):
+        """Mine is “your allergy”; what someone else in the family must not eat is marked, too."""
+        r = self.views(OURS, [{"kind": "allergy", "value": "Kiwi"}])
+        lines, step, info = ["Nusssoße ⚠ allergy", "2 Kiwis ⚠ your allergy"], "Kiwi und Senf zugeben. ⚠ your allergy", "Info: mit Senf. ⚠ allergy"
+        self.assertEqual(r["recipe"], [[*lines, "Senf ⚠ allergy", step, info], []])
+        self.assertEqual(r["day"], [[*lines, "rest ⚠ allergy"], []])
+        self.assertEqual(r["cook"], [[[], []], [[step], []], [[info], []]])
+        self.assertEqual(r["all"], [[*lines, "Senf ⚠ allergy", info], []])
+
+    def test_not_checked_is_said_in_every_view(self):
+        for allergy in ({"unknown": True}, None):                                  # None: an answer without the check
+            r = self.views(allergy)
+            for i, x in enumerate(r.pop("cook")):
+                r["cook%d" % i] = x
+            for name, said in r.items():
+                with self.subTest(allergy=allergy, view=name):
+                    self.assertEqual(said, [[], [NOT_CHECKED]])
+
+    def test_found_without_a_place(self):
+        r = self.views({"more": True, "checked": True, "state": "now"})
+        for name in ("recipe", "day", "tv", "all"):
+            self.assertEqual(r[name], [[], [FITS_NOT]], name)
+
+    def test_nothing_found(self):
+        r = self.views({"ingredients": [], "steps": [], "info": [], "checked": True, "state": "now"})
+        self.assertEqual([r["recipe"], r["day"], r["tv"], r["all"], *r["cook"]], [[[], []]] * 7)
+
+    def test_a_recipe_kept_with_older_marks_is_read_again(self):
+        r = run("""const c = card({ _plan: { allergies: "now" }, _rcache: { 1: { id: 1, allergy: { state: "now" } }, 2: { id: 2, allergy: { state: "old" } },
+          3: { id: 3, allergy: { state: "now", unknown: true } }, 4: { id: 4 } } });
+          console.log(JSON.stringify([1, 2, 3, 4, 5].map((n) => !!c._cached(n))));""")
+        self.assertEqual(r, [True, False, False, True, False])

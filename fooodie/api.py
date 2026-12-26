@@ -1636,6 +1636,9 @@ def _recipe_shown(r, who):
     # “Marinade from step 2” – a tip is read with its step (two sauces, one of them in a tip: no wrong reference)
     r["view_components"] = ingredients.step_components(r["ingredients"], [" ".join([t, *tp]) for t, tp in
                                                                            zip(r["view_steps"], r["view_tips"], strict=True)])
+    r["allergy"] = {"unknown": True}                              # said by every view, unless the check gets through
+    with runtime.keep_going():
+        r["allergy"] = preferences.marks(r)
     return r
 
 

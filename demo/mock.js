@@ -139,7 +139,7 @@
         }
         out.push(t);
       }
-      return { days: out, plans: [], hints: [], voters: this.people, admins: this.admins };
+      return { days: out, plans: [], hints: [], voters: this.people, admins: this.admins, allergies: this.rec(lang).plan.allergies };
     }
     cards(lang, who) {
       if (!this.poll || !this.people.includes(who)) return { cards: [] };

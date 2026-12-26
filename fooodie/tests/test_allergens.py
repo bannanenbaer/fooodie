@@ -581,9 +581,9 @@ class Steps(unittest.TestCase):
         """“Info: …” is taken out of the last step for display; the plan reads the step as it is stored, so the mark must not be missing."""
         card = card_source()
         code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
-        methods = card[card.index("  _stepMark(node, texts) {"):card.index("  _myHits(ingredient) {")]
-        self.assertIn("this._stepMark(li, [s, ...(shown.tips[i] || [])]);", card)
-        self.assertIn("this._stepMark(info, [x]);", card)
+        methods = card[card.index("  _stepMark(node, texts, family) {"):card.index("  _myHits(ingredient) {")]
+        self.assertIn('this._stepMark(li, [s, ...(shown.tips[i] || [])], this._allergyAt(r, "steps", i));', card)
+        self.assertIn('this._stepMark(info, [x], this._allergyAt(r, "info", j));', card)
         texts = ["Info: Mit gehackten Erdnüssen bestreuen schmeckt es noch besser.", "Info: Eine britische Erfindung."]
         js = "const T = (t) => t;" + code + "class C {" + methods + "}\nconst c = new C();" \
             + "c._myPreferences = async () => { c._vl = [{ kind: 'allergy', value: 'peanuts', match: %s }]; };" % json.dumps(
@@ -602,7 +602,7 @@ class Disclaimer(unittest.TestCase):
         card = card_source()
         self.assertIn('const FOOODIE_ALLERGY_NOTE = "%s' % self.NOTE, card)
         for start, end in (("prototype._f_welcome = ", "\n};"), ("prototype._f_preferences = ", "\n};"),
-                           ("const fill = (f) => {", "target.append(zkopf, ul, note);")):
+                           ("const fill = (f) => {", "target.append(zkopf, ...this._allergyNotice(r), ul, note);")):
             i = card.index(start)
             self.assertIn("T(FOOODIE_ALLERGY_NOTE)", card[i:card.index(end, i) + len(end)], start)
 

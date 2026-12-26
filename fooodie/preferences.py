@@ -8,17 +8,20 @@ Health data (allergies) are stored encrypted with AES-256-GCM, which every syste
 and the person and the kind of entry as associated data, so an entry cannot be moved to another person unnoticed. The
 key is only on the VM (preferences.key2 in /data; in the integration in the fooodie folder of the Home Assistant
 configuration directory), not in the database – so the NAS backup only
-contains unreadable data. Everyone sees only their own entries; the others only notice the effect (the AI plan leaves
-out matching dishes, hint “does not suit everyone” without names). The entries never go to an AI.
+contains unreadable data. Everyone sees only their own entries; the others notice the effect: the AI plan leaves out
+matching dishes, and a recipe marks the ingredients and steps somebody must not eat (marks) – without names, and never
+the list itself. The entries never go to an AI.
 """
 import base64
 import collections
 import contextlib
 import difflib
 import errno
+import hashlib
 import os
 import pathlib
 import re
+import sqlite3
 import threading
 import time
 import unicodedata
@@ -831,6 +834,77 @@ def hits(recipe, entries=None):
         if yes:
             res[kind].add(who)
     return res
+
+
+def state():
+    """Changes with every entry added or removed, and says nothing else about them: whoever keeps a recipe with its marks
+    (the card) sees by it that they are old. "" if the store cannot be read."""
+    try:
+        _tables()
+        rows = db.rows("SELECT id, kind, value FROM preferences ORDER BY id")
+    except sqlite3.Error:
+        return ""
+    return hashlib.sha256(repr([(r["id"], r["kind"], r["value"]) for r in rows]).encode()).hexdigest()[:16]
+
+
+def _allergies():
+    """-> (what somebody in the family must not eat, all of it readable?). Unlike planning_entries the readable ones count
+    even when others cannot be read: a mark more helps, and the view says that something is missing."""
+    try:
+        _tables()
+        # IS NOT: a row whose kind is missing (damaged) counts as an allergy, as in plan.allergy_entries
+        rows = "FROM preferences WHERE kind IS NOT 'dislike'"
+        if not db.one("SELECT 1 " + rows + " LIMIT 1"):
+            return [], True
+        c, found = _snapshot("SELECT who, kind, value " + rows)
+    except (ImportError, OSError, ValueError, sqlite3.Error):
+        return [], False
+    res: list[Any] = []
+    whole = True
+    for r in found:
+        try:
+            res += _matchers(_decrypt(c, r["who"], r["kind"], r["value"]))
+        except ValueError:
+            whole = False
+    return res, whole
+
+
+def marks(r):
+    """Where a recipe as shown (api._recipe_shown) names what somebody in the family must not eat, for every view and every
+    device: only the places, never who or what. -> {ingredients, steps, info: the lines, shown steps and lines below them;
+    more: it does not suit everyone, but no place can be named; unknown: not everything could be checked – to be said, not
+    to look as if all were well; checked: there are allergies at all; state}"""
+    now = state()
+    entries, whole = _allergies()
+    lines, steps = [str(z) for z in r["ingredients"]], [str(s) for s in r["steps"]]
+    unread = bool(entries) and sum(map(len, steps)) > CHECK_MAX
+
+    def in_line(z):
+        texts, hung = _recipe_texts({"ingredients": [z]}), _hung(z)
+        heading = ingredients.is_heading(z)
+        return any((m.in_step(z) if heading else m.hits(z)) if isinstance(m, allergens.Group)
+                   else any(m in t for t in texts) or _in_hung(m, hung) for m in entries)
+
+    def in_step(s):
+        return any(m.in_step(s) if isinstance(m, allergens.Group)
+                   else _in_hung(m, _hung(s)) or allergens.word_in_food(m, _step_text(s), getattr(m, "full", "")) for m in entries)
+    res: dict[str, Any] = {"ingredients": [], "steps": [], "info": []}
+    if entries:
+        res["ingredients"] = [i for i, z in enumerate(lines) if in_line(z)]
+    if entries and not unread:
+        origin = r["view_origin"]
+        res["info"] = [i for i, s in enumerate(r["view_info"]) if in_step(s)]
+        shown = {i for i, (s, tips) in enumerate(zip(r["view_steps"], r["view_tips"], strict=True)) if any(map(in_step, [s, *tips]))}
+        for o, s in enumerate(steps):           # a long step is shown in parts: found only in the whole, each part counts
+            if res["info"] and o == origin[-1]:     # (cut from the last step: the line below it has the mark)
+                continue
+            if in_step(s) and not any(origin[i] == o for i in shown):
+                shown |= {i for i, x in enumerate(origin) if x == o}
+        res["steps"] = sorted(shown)
+    # the plan's own check has the last word: what it finds and no place shows is said for the whole dish
+    found = not unread and bool(hits(r, [("", "allergy", m) for m in entries])["allergy"])
+    return {**res, "more": found and not any(res.values()), "unknown": unread or not whole, "checked": bool(entries) or not whole,
+            "state": now}
 
 
 # ---------------------------------------------------------------- duplicate recipes

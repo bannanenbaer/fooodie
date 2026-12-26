@@ -75,7 +75,7 @@ corrected afterwards in a built-in editor.
   The image service you chose gets this description, or without one the title, main ingredients and your wish. Phone numbers
   and mail addresses are left out as far as Fooodie recognises them.
 - **Pantry** (optional) – scan barcodes (Open Food Facts), expiry dates, minimum stock.
-- **Ratings, allergies & preferences** – preferences are stored encrypted and only shown to their owner. Common allergens (the 14 EU allergens, in all six languages) also match their typical ingredients, e.g. “shellfish” → shrimp, mussels.
+- **Ratings, allergies & preferences** – preferences are stored encrypted and only shown to their owner. Recipes, cooking mode and the TV mark what somebody in the family must not eat, without names. Common allergens (the 14 EU allergens, in all six languages) also match their typical ingredients, e.g. “shellfish” → shrimp, mussels.
   > **Note:** Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.
 - **Reminders** via the Home Assistant companion app (vote, thaw, missing groceries).
 - **Voice assistant** – “What's for dinner today?”, cooking step by step by voice, shopping list, planning and voting through
