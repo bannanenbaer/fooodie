@@ -647,5 +647,6 @@
  "does not match the text: %s": "passt nicht zum Text: %s",
  "incomplete: %s": "unvollständig: %s",
  "no JSON in the answer": "kein JSON in der Antwort",
- "“no recipe”, although the text lists ingredients": "„kein Rezept“, obwohl der Text Zutaten auflistet"
+ "“no recipe”, although the text lists ingredients": "„kein Rezept“, obwohl der Text Zutaten auflistet",
+ "This recipe has no web address to import from again.": "Dieses Rezept hat keine Webadresse, von der neu importiert werden kann."
 }

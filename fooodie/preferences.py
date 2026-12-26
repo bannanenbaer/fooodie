@@ -847,6 +847,14 @@ def duplicates():
     return duplicate_search()[0]
 
 
+def _with_source_text(pairs):
+    for p in pairs:
+        for side in ("a", "b"):
+            p[side]["source_text"] = db.source_stored(p[side]["source"])   # a text source still shows, not “no source”
+            p[side]["source"] = db.source_web(p[side]["source"])           # the link value only (None for a text source)
+    return pairs
+
+
 def duplicate_search():
     """Find similar recipes: same source or a very similar title (or the same ingredients) -> (pairs, all compared?). It ends after
     DUPLICATES_SECONDS: some thousand crafted titles would take hours (F48)."""
@@ -862,7 +870,7 @@ def duplicate_search():
     for i, a in enumerate(rz):
         for b in rz[i + 1:]:
             if time.monotonic() > end:
-                return pairs, False
+                return _with_source_text(pairs), False
             reason = None
             if a["source"] and a["source"] == b["source"]:
                 reason = _('same source')
@@ -879,7 +887,7 @@ def duplicate_search():
             if reason:
                 pairs.append({"a": {"id": a["id"], "title": a["title"], "source": a["source"], "image": a["image"]},
                               "b": {"id": b["id"], "title": b["title"], "source": b["source"], "image": b["image"]}, "reason": reason})
-    return pairs, True
+    return _with_source_text(pairs), True
 
 
 def merge(keep, away):

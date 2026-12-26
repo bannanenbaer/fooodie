@@ -11,6 +11,7 @@ import re
 import sqlite3
 import threading
 import time
+from urllib.parse import urlsplit
 
 import kept
 import migrate
@@ -363,6 +364,8 @@ def recipe(rid, full=True):
     if r:
         for own in ("groups_tried", "picture_order", "picture_removed"):
             r.pop(own, None)
+        r["source_text"] = source_stored(r["source"])                # the card shows this as text (a link only for http/https)
+        r["source"] = source_web(r["source"])                        # every other client gets only a safe web value (old data too)
         r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))
         stored = r["ingredients"], r["steps"]
         lines, steps = _plain.get((*stored, ingredients.list_language()), sum(len(x or "") for x in stored),
@@ -407,9 +410,28 @@ def _number(x):
         return None
 
 
+def source_stored(text):
+    """A source as it is kept: the text as typed, trimmed – nothing is refused or dropped (“Omas Kochbuch”, “WhatsApp: Oma”)."""
+    return str(text or "").strip()[:1000] or None
+
+
+def source_web(text):
+    """The one rule: the address only if it is a clean web address – http:// or https:// with a real host and no
+    whitespace anywhere, otherwise None. A link is made only from this, so anything else is shown as plain text and
+    can never run as a script or open an app."""
+    text = source_stored(text)
+    if not text or re.search(r"[\s\x00-\x1f\x7f]", text):   # whitespace or a control char is never part of a web address
+        return None
+    try:                                              # malformed (e.g. “http://[bad”) raises in urlsplit or on .hostname
+        parts = urlsplit(text)
+        return text if parts.scheme in ("http", "https") and parts.hostname else None
+    except ValueError:
+        return None
+
+
 def save_recipe(d, rid=None):
     import ingredients as _z      # headings in one form (“Für die Soße:” -> “## Für die Soße”)
-    fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": (str(d["source"])[:1000] if d.get("source") else None),
+    fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": source_stored(d.get("source")),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
                   "ingredients": json.dumps(_z.groups_normal(text_list(d.get("ingredients"), 200, 300)), ensure_ascii=False),
                   "steps": json.dumps(text_list(d.get("steps"), 150, _z.STEP_MAX), ensure_ascii=False), "status": d.get("status", "ok"),

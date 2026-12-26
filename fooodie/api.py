@@ -930,6 +930,11 @@ def poll_send(who, start, days, test=False):
     return a
 
 
+def _stored_source(rid):
+    row = db.one("SELECT source FROM recipes WHERE id=?", rid)
+    return row["source"] if row else None
+
+
 def recipe_new(d):
     """Recipe written by hand (family recipe, from memory …) – accepted right away."""
     title = str(d.get("title") or "").strip()
@@ -947,7 +952,7 @@ def recipe_new(d):
     ingredients, steps = lines(d.get("ingredients")), lines(d.get("steps"))
     if not ingredients:
         raise plan.Error(_('Please enter at least one ingredient.'))
-    source = str(d.get("source") or "").strip() or None
+    source = db.source_stored(d.get("source"))
     rid = db.save_recipe(dict(title=title, ingredients=ingredients, steps=steps, source=source, status="ok",
                                    origin="self", image=0, **numbers))
     return db.recipe(rid)
@@ -1459,7 +1464,13 @@ def _duplicates():
 
 
 def recipe_short(r):
-    return {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
+    # r is a raw recipe row OR a db.recipe() dict (which already carries source_text); in both cases source_text ends up
+    # right because setdefault reads short["source"] while it is still the raw value, before source_web reduces it.
+    short = {k: r[k] for k in ("id", "title", "source", "source_text", "image", "servings", "minutes", "status", "hint") if k in r}
+    if "source" in short:
+        short.setdefault("source_text", db.source_stored(short["source"]))   # the raw text, so a non-web source still shows
+        short["source"] = db.source_web(short["source"])                     # the link value only (None for a text source)
+    return short
 
 
 # recipe_id -> (ingredients JSON, features) – classifying takes time and only changes with the ingredients
@@ -1500,6 +1511,8 @@ def recipes(search="", status="ok"):
     cooked = plan.cooked()
     stars = preferences.sections()
     for r in res:
+        r["source_text"] = db.source_stored(r["source"])     # kept so a text source (“Omas Kochbuch”) is not shown as “no source”
+        r["source"] = db.source_web(r["source"])
         r["stars"] = stars.get(r["id"])
         g = cooked.get(r["id"])
         r["last_used"], r["times"] = (g["last_used"], g["times"]) if g else (None, 0)
@@ -1937,6 +1950,7 @@ def route(c, method, p, q, d, own=None):
             r["status"] = "ok"
             r["hint"] = None
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
+            r["source"] = _stored_source(rid)        # accept does not change the source – keep it exactly (not lost)
             db.save_recipe(r, rid)
             fresh = db.recipe(rid)
             if not fresh:                       # discarded meanwhile (another tap or device): nothing to accept any more
@@ -1974,9 +1988,9 @@ def route(c, method, p, q, d, own=None):
             if "title" in d and not str(d["title"]).strip():
                 raise plan.Error(_('The title must not be empty.'))
             shown = list(r["ingredients"])
-            for k in ("title", "source"):
-                if k in d:
-                    r[k] = (str(d[k] or "").strip() or None) if k == "source" else str(d[k]).strip()
+            if "title" in d:
+                r["title"] = str(d["title"]).strip()
+            r["source"] = db.source_stored(d["source"]) if "source" in d else _stored_source(rid)   # as typed, or keep; refuse nothing
             for k in ("servings", "minutes"):
                 if k in d:
                     try:
@@ -2077,7 +2091,9 @@ def route(c, method, p, q, d, own=None):
                 return recipe_translate.translate(r, d.get("target"))
             except recipe_translate.Error as e:
                 raise plan.Error(str(e)) from e
-        if act == "new_import" and r.get("source"):
+        if act == "new_import":
+            if not r.get("source"):      # r["source"] is the web value only; a text source cannot be re-imported
+                raise plan.Error(_('This recipe has no web address to import from again.'))
             return {"job": import_trigger(r["source"], who)}
         return None
     m = re.match(r"^/image64/(\d+)(?:_s(\d+))?$", p)
