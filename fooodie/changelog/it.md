@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.3.7 – ora gli indirizzi di origine delle ricette vengono controllati
+
+- **L'origine di una ricetta diventa un link solo se è un indirizzo web** (http:// o https://). Tutto il resto viene mantenuto e mostrato come testo.
+
 ## 0.9.3.6 – la modalità cucina resta aperta quando cade il Wi-Fi
 
 ### Modalità cucina

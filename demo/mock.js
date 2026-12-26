@@ -92,7 +92,7 @@
         const r = this.recipe(lang, s.recipe_id) || {};
         const votes = s.votes.filter((v) => W.includes(v.who)).sort((a, b) => a.ts - b.ts).map((v) => ({ who: v.who, value: v.value }));
         return { id: s.id, date: s.date, recipe_id: s.recipe_id, author: s.author, ts: s.ts, source: s.source, plan_id: null, note: s.note,
-          fixed: s.fixed, title: r.title || "?", image: r.image || 0, minutes: r.minutes || null, recipe_source: r.source || null,
+          fixed: s.fixed, title: r.title || "?", image: r.image || 0, minutes: r.minutes || null,
           activity: r.status === "activity" ? 1 : 0, emoji: r.emoji || null, votes,
           for_it: votes.filter((v) => v.value === "yes" || v.value === "must").map((v) => v.who),
           against: votes.filter((v) => v.value === "no").map((v) => v.who), must: votes.filter((v) => v.value === "must").map((v) => v.who) };
