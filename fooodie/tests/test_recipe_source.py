@@ -45,6 +45,8 @@ class Source(unittest.TestCase):
             self.assertIsNone(db.source_web(s), s)
         for s in WEB:
             self.assertEqual(db.source_web(s), s)
+        for s in ("http://exa\x00mple.de", "https://a.de/\x01x", "http://a.de/\x7fx", "https://a\x1fb.de"):
+            self.assertIsNone(db.source_web(s), repr(s))        # an embedded control char is never part of a web address
 
     def test_what_is_stored_and_handed_out(self):
         for s in NOT_WEB:

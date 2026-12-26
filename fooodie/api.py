@@ -1459,6 +1459,8 @@ def _import_job(jid, j):
 
 
 def recipe_short(r):
+    # r is a raw recipe row OR a db.recipe() dict (which already carries source_text); in both cases source_text ends up
+    # right because setdefault reads short["source"] while it is still the raw value, before source_web reduces it.
     short = {k: r[k] for k in ("id", "title", "source", "source_text", "image", "servings", "minutes", "status", "hint") if k in r}
     if "source" in short:
         short.setdefault("source_text", db.source_stored(short["source"]))   # the raw text, so a non-web source still shows

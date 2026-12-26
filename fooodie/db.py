@@ -407,7 +407,7 @@ def source_web(text):
     whitespace anywhere, otherwise None. A link is made only from this, so anything else is shown as plain text and
     can never run as a script or open an app."""
     text = source_stored(text)
-    if not text or re.search(r"\s", text):            # a space, tab or newline is never part of a web address
+    if not text or re.search(r"[\s\x00-\x1f\x7f]", text):   # whitespace or a control char is never part of a web address
         return None
     try:                                              # malformed (e.g. “http://[bad”) raises in urlsplit or on .hostname
         parts = urlsplit(text)
