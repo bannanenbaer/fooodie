@@ -288,7 +288,7 @@ def _number(t, small=True):
 
 
 _PATTERN: dict[str, list[tuple[int, str, str, re.Pattern[str], re.Pattern[str] | None]]] = {}
-_INDEX: dict[str, tuple[dict[str, list[int]], list[int]]] = {}          # per language: first three letters -> patterns
+_INDEX: dict[str, tuple[dict[str, list[int]], list[int], list[str]]] = {}      # per language: first three letters -> patterns
 WORD_TO_KEY: dict[str, str] = {}
 RENAMED: dict[str, str] = {"loaf": "bread", "loaves": "bread", "lente-uien": "lente-ui"}     # names of their own until 0.9.3.5 -> the name now
 PLURAL_ONLY: dict[str, str] = {}      # plurals the list writes that are no catalogue word: only as the whole name (“choux”, not “choux de Bruxelles”)
@@ -350,7 +350,7 @@ def _pattern(german=None):
         short: list[int] = []
         for i, x in enumerate(m):
             (index.setdefault(x[6][:3], []) if len(x[6]) >= 3 else short).append(i)
-        _INDEX[german] = (index, short)                 # first: whoever finds the patterns finds their index too
+        _INDEX[german] = (index, short, [x[6] for x in m])      # first: whoever finds the patterns finds their index too
         _PATTERN[german] = [(x[0], x[2], x[3], x[4], x[5]) for x in m]
     return _PATTERN[german]
 
@@ -366,11 +366,12 @@ def _catalog_hits(name, _german):
     Whole word or word ending ("Knoblauchzehen", "Hähnchenbrustfilets", "Bio-Eier")."""
     n = re.sub(r"\s+", " ", " " + re.sub(r"[^a-zäöüßàâáãçéèêëíìîïñóòôõúùûœæ\- ]", " ", name.lower()) + " ")
     patterns = _pattern(_german)
-    index, short = _INDEX[_german]
+    index, short, words = _INDEX[_german]
     near = set(short)
     for i in range(len(n) - 2):
         near.update(index.get(n[i:i + 3], ()))
-    for _, key, canon, whole, end_date in (patterns[i] for i in sorted(near)):   # in the catalogue's order, as before
+    # in the catalogue's order, as before; of a line made of word beginnings over 1,000 patterns are near, but their words are not in it (F75)
+    for _, key, canon, whole, end_date in (patterns[i] for i in sorted(near) if words[i] in n):
         t = whole.search(n) or (end_date.search(n) if end_date else None)
         if t:
             return canon, key, t.group(1)
@@ -423,6 +424,7 @@ _OPEN_END = re.compile(r"^[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛.,/ -]*(?:[A-Za-z
 
 
 LINE_MAX = 300                    # longest ingredient line the database keeps (db.save_recipe)
+LINES_MAX = 200                   # … and how many of them
 
 
 def lines_join(items):
@@ -432,7 +434,10 @@ def lines_join(items):
     (German: “salt to taste” after “grains of paradise” stays apart). Saved recipes are not touched."""
     out: list[str] = []
     cut = False                    # the line before was cut to LINE_MAX: its end is no real end, nothing joins it
+    count = 0
     for z in items or []:
+        if count > LINES_MAX:      # the lines a recipe keeps are complete: thousands more would only be looked up (F33)
+            break
         t = _BROKEN_HYPHEN.sub("-", re.sub(r"\s+", " ", str(z)[:LINE_MAX]).strip())     # as saved: 300 (F38)
         m = _OPEN_END.match(out[-1]) if out and not cut else None
         cut = len(str(z)) > LINE_MAX
@@ -442,6 +447,7 @@ def lines_join(items):
             out[-1] += " " + t
         else:
             out.append(t)
+            count += bool(t)
     return out
 
 
@@ -1313,6 +1319,7 @@ def _without_dish_name(text, name):
 
 
 MAPPING_WORK = 200_000             # fits() calls one step mapping may make
+MAPPING_WORDS = 20_000             # different step words one mapping remembers (a real recipe has some hundred)
 COMPONENTS_TEXT = 60_000           # characters of all steps step_components reads (a real recipe: some 10,000)
 MIXTURE_WORDS = 500                # different “…-Teig”/“…-Masse” words one step mapping searches the list for
 
@@ -1355,19 +1362,21 @@ def step_mapping(ingredients_list, steps, title=""):
         return w[:5] == z[:5] or z.startswith(w) or (len(z) >= 5 and w.startswith(z))
 
     # index instead of “every word with every word”: the same word or the same 4-letter beginning are the only candidates
-    exact: dict[str, set[int]] = {}
-    begin: dict[str, dict[str, set[int]]] = {}
+    # the lines of a word as the bits of one number: a set of 200 lines per step word took 1.7 GB for a crafted recipe (F6)
+    exact: dict[str, int] = {}
+    begin: dict[str, dict[str, int]] = {}
     for i, ws in enumerate(words_per):
         for z in ws:
-            exact.setdefault(z, set()).add(i)
+            exact[z] = exact.get(z, 0) | 1 << i
             if len(z) >= 4:
-                begin.setdefault(z[:4], {}).setdefault(z, set()).add(i)     # each word once per beginning
-    remembered = {}
+                begin.setdefault(z[:4], {})[z] = exact[z]     # each word once per beginning
+    remembered: dict[str, int] = {}
     work = [0]                           # fits() calls so far: real recipes need a few thousand at most
 
     def hits(w):
-        if w not in remembered:
-            t = set(exact.get(w, ()))
+        t = remembered.get(w)
+        if t is None:
+            t = exact.get(w, 0)
             bucket = begin.get(w[:4], {}) if len(w) >= 4 else {}
             # a crafted recipe (all words “aaaa…”, or many distinct ones against a full bucket) must not cost
             # seconds per view: buckets over 200 words, and any work past MAPPING_WORK, are left out (F39)
@@ -1376,8 +1385,9 @@ def step_mapping(ingredients_list, steps, title=""):
                 for z, i in bucket.items():
                     if fits(w, z):
                         t |= i
-            remembered[w] = t
-        return remembered[w]
+            if len(remembered) < MAPPING_WORDS:
+                remembered[w] = t
+        return t
 
     listed = " ".join(str(z).lower()[:500] for z in ingredients_list if not is_heading(z))
 
@@ -1397,9 +1407,10 @@ def step_mapping(ingredients_list, steps, title=""):
         named = _without_dish_name(raw, name)          # the dish's name first: “Nuss-Nougat-Creme zugeben” may be it
         rest = _MIXTURE.sub(mixture, named)  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
         words = set(re.findall(r"[a-zäöüß]{2,}", rest)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
-        idx = set()
+        found = 0
         for w in words:
-            idx |= hits(w)
+            found |= hits(w)
+        idx = {i for i in range(len(words_per)) if found >> i & 1}
         if named != raw:                         # the dish's whole name was in the step: the lines that are it
             idx |= set(holders)
         res.append(sorted(idx))

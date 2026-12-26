@@ -590,6 +590,7 @@
 "No dish is fixed for this day.": "Voor deze dag ligt geen gerecht vast.",
 "No dishes in this period.": "Geen gerechten in deze periode.",
 "No duplicate recipes found. 👍": "Geen dubbele recepten gevonden. 👍",
+"The search took too long and was stopped – there may be more duplicates.": "Het zoeken duurde te lang en is gestopt – er kunnen meer dubbele recepten zijn.",
 "No filters yet.": "Nog geen filters.",
 "No image given.": "Geen afbeelding opgegeven.",
 "No ingredients are saved for %s.": "Voor %s zijn geen ingrediënten opgeslagen.",

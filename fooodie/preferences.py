@@ -12,6 +12,7 @@ contains unreadable data. Everyone sees only their own entries; the others only 
 out matching dishes, hint “does not suit everyone” without names). The entries never go to an AI.
 """
 import base64
+import collections
 import contextlib
 import difflib
 import errno
@@ -27,6 +28,7 @@ import allergens
 import brands
 import db as db
 import ingredients
+import kept
 from i18n import _
 import runtime
 
@@ -531,11 +533,20 @@ def my_at(who, date):
 
 # ---------------------------------------------------------------- preferences (encrypted)
 def _norm(t):
-    """Small letters without accents (“Açaí” is “acai”), digits and single spaces; the same in card.js (_myNorm)."""
-    t = unicodedata.normalize("NFD", unicodedata.normalize("NFC", t or "").lower())
+    """Small letters without accents (“plátano” is “platano”, F62), digits and single spaces; the same in card.js (_myNorm)."""
+    return _norm_lines((t or "").replace("\n", "")).strip()
+
+
+_ACCENTS = re.compile("[\u00a8\u00af\u00b4\u00b8\u02d8-\u02dd]")
+
+
+def _norm_lines(t):
+    """_norm for several lines at once."""
+    # (“ﬁ” as one character, from a PDF, is “fi”; an accent of its own, “M&M´s”, goes: NFKD would make a space of it)
+    t = unicodedata.normalize("NFKD", _ACCENTS.sub("", unicodedata.normalize("NFC", t).lower()))
     for a, b in (("ß", "ss"), ("œ", "oe"), ("æ", "ae")):
         t = t.replace(a, b)
-    return re.sub(r" {2,}", " ", re.sub(r"[^a-z0-9 ]", "", t)).strip()        # (“Creme - fraiche” is “Creme fraiche”)
+    return re.sub(r" {2,}", " ", re.sub(r"[^a-z0-9 \n]", "", t))              # (“Creme - fraiche” is “Creme fraiche”)
 
 
 def _stem(t):
@@ -569,13 +580,40 @@ def _matchers(value):
     return res
 
 
-def _step_texts(step):
-    """A step in its parts (allergens.step_parts), and as a whole for an entry of several words, to look for one's own words in:
-    other characters as a space, and left out as in _norm (“E-120” is “e120” there).
+_own_food = kept.Kept(4_000_000)      # steps made ready for own words: the plan asks for the same ones for every day
+
+
+def _step_text(step):
+    """A step in its parts (allergens.step_parts), and as a whole for an entry of several words, to look for one's own words in, one
+    per line: other characters as a space, and left out as in _norm (“E-120” is “e120” there; “|” keeps the two apart).
     Pots (“Töpfen”) are written out: without the dots they would read like Topfen, the curd cheese."""
-    whole = unicodedata.normalize("NFC", step)
-    texts = [allergens.POTS.sub("toepfen", s) for s in (*allergens.step_parts(whole), whole)]
-    return [_norm(re.sub(r"[^\w]|_", " ", s)) + " | " + _norm(s) for s in texts]
+    def make():
+        whole = allergens.POTS.sub("toepfen", unicodedata.normalize("NFC", step))
+        parts = "\n".join(allergens.step_parts(whole)) + "\n"
+        spaced = _norm_lines(re.sub(r"[^\w\n]|_", " ", parts + whole.replace("\n", " ")))
+        left_out = _norm_lines(parts + whole.replace("\n", ""))
+        return allergens.own_food(spaced.replace("\n", " |\n") + " |\n| " + left_out.replace("\n", "\n| "))
+    return _own_food.get(step, len(step), make)
+
+
+_hung_words = kept.Kept(4_000_000)
+
+
+def _hung(text):
+    """The hanging words of a line or step (allergens.hung) -> {the word: {the last words whose end it shares}}, as _norm writes them."""
+    def make():
+        res: dict[str, set[str]] = {}
+        for word, last in allergens.hung(text):
+            res.setdefault(_norm(word), set()).add(_norm(last))
+        return res
+    return _hung_words.get(text, lambda res: len(text) + 400 * sum(map(len, res.values())), make)
+
+
+def _in_hung(own, words):
+    """Whether an own word is meant by a hanging one: “Himbeeren” in “Him- und Brombeeren” – it starts with “him”, and the last word
+    has the rest of it (its stem, at least four letters: “Rote” is not in “Rot- oder Weißkohl”). words: _hung() of the text. Same: card.js, _myHung."""
+    full = getattr(own, "full", "")
+    return any(full[i:max(len(own), i + 4)] in last for i in range(2, len(full) - 3) for last in words.get(full[:i], ()))
 
 
 def enter(who, kind, value):
@@ -585,9 +623,14 @@ def enter(who, kind, value):
     value = str(value or "").strip()[:60]
     if len(_norm(value)) < 3:
         raise ValueError(_('Please at least 3 letters (e.g. “nuts”, “coriander”).'))
-    with _moved:                       # the rows and whether an old key is unreadable right now: one state
-        c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
-        waiting = not _state["moved"] and _state.get("waiting")
+    with _moved:                       # looked up, counted and added as one: many at once cannot pass the limit (F70)
+        return _enter(who, kind, value)
+
+
+def _enter(who, kind, value):
+    # the rows and whether an old key is unreadable right now: one state
+    c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
+    waiting = not _state["moved"] and _state.get("waiting")
     if _NOT_ON_DISK in c:              # key not readable right now: never checked against a list missing entries
         raise c[_NOT_ON_DISK]
     mine = _entries(c, rows, who)
@@ -742,22 +785,50 @@ def _recipe_texts(recipe):
     return parts
 
 
+_groups_found = kept.Kept(4_000_000)      # recipe text -> {(kind, allergen group): found?}; own words are quick, and nobody's business
+CHECK_MAX = 200_000         # characters of all steps the check reads (a real recipe: some 10,000)
+
+
 def hits(recipe, entries=None):
     """-> {"allergy": {who…}, "dislike": {who…}} for a recipe
 
     Allergen groups look at the whole ingredient lines, like the card – the parsed names drop words that matter
     (“Buchweizenmehl” -> “weizenmehl”, “Kokosmilch” stays but “Sojamilch” -> “milch”).
-    An allergy looks at the steps, too: “50 g Erdnüsse zerstoßen” may be written only there."""
+    An allergy looks at the steps, too: “50 g Erdnüsse zerstoßen” may be written only there. Steps longer than CHECK_MAX are
+    not read (F18): then the dish suits nobody with an allergy – never “nothing found”."""
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
     lines = recipe.get("ingredients") or []
     steps = [str(s) for s in recipe.get("steps") or []]
-    texts, step_texts = _recipe_texts(recipe), [t for s in steps for t in _step_texts(s)]
-    for who, kind, m in (entries if entries is not None else planning_entries()):
+    unread = sum(map(len, steps)) > CHECK_MAX
+    entries = entries if entries is not None else planning_entries()
+    own = any(not isinstance(m, allergens.Group) for _who, _kind, m in entries)
+    texts = _recipe_texts(recipe) if own else set()
+    # looked up once and not for every entry: those of a crafted recipe are too many to be remembered
+    hung_lines = [z for z in map(_hung, map(str, lines)) if z] if own else []
+    hung_steps = [z for z in map(_hung, steps) if z] if own and not unread else []
+
+    def found(kind, m, group):
         # (a heading names what is made, like a step: “Für den Kuchen”)
-        if any(m.in_step(z) if ingredients.is_heading(z) else m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
-            res[kind].add(who)
-        elif kind == "allergy" and (any(m.in_step(s) for s in steps) if isinstance(m, allergens.Group) else
-                                    any(allergens.word_in_step(m, t, getattr(m, "full", "")) for t in step_texts)):
+        if any(m.in_step(z) if ingredients.is_heading(z) else m.hits(z) for z in lines) if group else any(m in t for t in texts):
+            return True
+        if not group and any(_in_hung(m, z) for z in hung_lines):
+            return True
+        if kind != "allergy" or unread:
+            return kind == "allergy"
+        if group:
+            return any(m.in_step(s) for s in steps)
+        return any(_in_hung(m, z) for z in hung_steps) or any(allergens.word_in_food(m, _step_text(s), getattr(m, "full", "")) for s in steps)
+
+    # the plan asks for the same recipe on every day and in every open card (F34)
+    known = _groups_found.get((tuple(map(str, lines)), tuple(steps)), sum(map(len, steps)) + sum(len(str(z)) for z in lines), dict)
+    for who, kind, m in entries:
+        if not isinstance(m, allergens.Group):
+            yes = found(kind, m, False)
+        elif (kind, m) in known:
+            yes = known[kind, m]
+        else:
+            yes = known[kind, m] = found(kind, m, True)
+        if yes:
             res[kind].add(who)
     return res
 
@@ -769,30 +840,54 @@ def _title_norm(t):
     return re.sub(r"\s+", " ", t).strip()
 
 
+DUPLICATES_SECONDS = 20         # one search for duplicates; 1,000 ordinary recipes take about a second
+
+
 def duplicates():
-    """Find similar recipes: same source or a very similar title (or the same ingredients)."""
+    return duplicate_search()[0]
+
+
+def _with_source_text(pairs):
+    for p in pairs:
+        for side in ("a", "b"):
+            p[side]["source_text"] = db.source_stored(p[side]["source"])   # a text source still shows, not “no source”
+            p[side]["source"] = db.source_web(p[side]["source"])           # the link value only (None for a text source)
+    return pairs
+
+
+def duplicate_search():
+    """Find similar recipes: same source or a very similar title (or the same ingredients) -> (pairs, all compared?). It ends after
+    DUPLICATES_SECONDS: some thousand crafted titles would take hours (F48)."""
+    end = time.monotonic() + DUPLICATES_SECONDS
     rz = db.rows("SELECT id, title, source, image, ingredients FROM recipes WHERE status='ok' ORDER BY id")
-    pairs, seen = [], set()
+    pairs: list[dict[str, Any]] = []
+    bits: dict[tuple[str, int], int] = {}            # “the second a” -> its bit: the letters two titles share are counted at once
+    for r in rz:
+        r["name"], r["letters"], count = _title_norm(r["title"]), 0, collections.Counter[str]()
+        for x in r["name"]:
+            count[x] += 1
+            r["letters"] |= 1 << bits.setdefault((x, count[x]), len(bits))
     for i, a in enumerate(rz):
         for b in rz[i + 1:]:
+            if time.monotonic() > end:
+                return _with_source_text(pairs), False
             reason = None
             if a["source"] and a["source"] == b["source"]:
                 reason = _('same source')
             else:
-                q = difflib.SequenceMatcher(None, _title_norm(a["title"]), _title_norm(b["title"])).ratio()
+                least = 0.7 if a["ingredients"] == b["ingredients"] else 0.88
+                both = len(a["name"]) + len(b["name"])
+                if both and 2.0 * (a["letters"] & b["letters"]).bit_count() / both < least:
+                    continue                          # too few letters in common for any order of them
+                q = difflib.SequenceMatcher(None, a["name"], b["name"]).ratio()
                 if q >= 0.88:
                     reason = _('almost the same title')
-                elif q >= 0.7 and a["ingredients"] == b["ingredients"]:
+                elif q >= least:
                     reason = _('same ingredients')
-            if reason and (a["id"], b["id"]) not in seen:
-                seen.add((a["id"], b["id"]))
+            if reason:
                 pairs.append({"a": {"id": a["id"], "title": a["title"], "source": a["source"], "image": a["image"]},
                               "b": {"id": b["id"], "title": b["title"], "source": b["source"], "image": b["image"]}, "reason": reason})
-    for p in pairs:
-        for side in ("a", "b"):
-            p[side]["source_text"] = db.source_stored(p[side]["source"])   # a text source still shows, not “no source”
-            p[side]["source"] = db.source_web(p[side]["source"])
-    return pairs
+    return _with_source_text(pairs), True
 
 
 def merge(keep, away):
