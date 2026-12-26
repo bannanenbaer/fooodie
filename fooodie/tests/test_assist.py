@@ -118,7 +118,8 @@ class Answer(Reason):
             A.ui_cooking(P, dict(close, ago="x"))
 
     def test_a_card_asks_what_was_said(self):
-        """Home Assistant lets only administrators follow the event: everybody else's card asks, and hears only its own person."""
+        """Home Assistant lets only administrators follow the event: everybody else's card asks, and hears only its
+        own person."""
         def heard(since="", who=P):
             return api.handle(api.Caller(safe_who=who), "GET", "/assist/cooking", {"since": since}, {})
         status, first = heard()

@@ -323,14 +323,15 @@ def _cooking_event(action, recipe_id, step_index, who=None):
             ha.fire_event("fooodie_cooking_step", data)
 
 
-def heard(who, since):
-    """What was said about cooking pages after number “since” (empty: nothing yet, only the number to go on from) – for this
-    confirmed person: their own and what the household said, nobody else's."""
+def heard(who: str, since: str | None) -> dict[str, Any]:
+    """What was said about cooking pages after number “since” (empty: nothing yet, only the number to go on from) – for
+    this confirmed person: their own and what the household said, nobody else's."""
     after = int(since) if since else None
     with _lock:
         said = list(_said)
-    return {"last": said[-1][0] if said else _said_from,
-            "events": [data for number, person, data in said if after is not None and number > after and person in (None, who)]}
+    events = [data for number, person, data in said
+              if after is not None and number > after and person in (None, who)]
+    return {"last": said[-1][0] if said else _said_from, "events": events}
 
 
 def _ui_key(who):

@@ -13,7 +13,11 @@ from tests.test_card_startup import NODE
 # the event for administrators, and Fooodie with what was said since a number
 SAID = r"""
 let subs = [], gone = 0, rights = false, on_ = true, last = 100, spoken = [], fail = null; const asked = [];
-connection.subscribeEvents = async (f, name) => { subs.push([f, name]); if (!rights) throw new Error("Unauthorized"); return () => { gone += 1; }; };
+connection.subscribeEvents = async (f, name) => {
+  subs.push([f, name]);
+  if (!rights) throw new Error("Unauthorized");
+  return () => { gone += 1; };
+};
 const speak = (action, step, o = {}) => { spoken.push([last += 1, { action, step, recipe_id: 7, ...o }]); };
 const fooodie = async (p, b) => {
   if (!p.startsWith("assist/cooking?")) return api(p, b);
@@ -48,14 +52,16 @@ speak("end", 3); await pass(2100); out.end = at(c); asked.length = 0; await pass
 rights = true; const c = await cook(true); await pass(10e3); out.admin = [subs.length, asked.length];
 subs[0][0]({ data: { action: "step", step: 1, recipe_id: 7 } }); out.event = at(c);
 await tap(c, "✕"); out.off = gone;
-rights = false; subs = []; await c._cooking_mode({ id: 7 }, "2026-12-25", null); await settle();       // rights taken away since
+rights = false; subs = [];                                                          // rights taken away since
+await c._cooking_mode({ id: 7 }, "2026-12-25", null); await settle();
 speak("step", 2); await pass(2100); out.refused = [subs.length, at(c)];
 """)
         self.assertEqual(r, {"admin": [1, 0], "event": "Step 2 of 3", "off": 1, "refused": [1, "Step 3 of 3"]})
 
     def test_nothing_to_wait_for(self):
-        """No voice assistant, an older Fooodie, no access: asked once. Too many requests or a proxy's answer: again later."""
-        for how, more in (("on_ = false", False), ("fail = { status: 404, own: true }", False), ("fail = { status: 400, own: true }", False),
+        """No voice assistant, an older Fooodie, no access: asked once. Too many requests or a proxy: again later."""
+        for how, more in (("on_ = false", False), ("fail = { status: 404, own: true }", False),
+                          ("fail = { status: 400, own: true }", False),
                           ("fail = { status: 429, own: true }", True), ("fail = { status: 404, own: false }", True),
                           ("fail = { status: 502, own: false }", True)):
             with self.subTest(how):
@@ -66,11 +72,13 @@ await cook(false); await pass(600e3); out.n = asked.length;
                 self.assertLess(r["n"], 30)
 
     def test_after_a_time_without_a_connection(self):
-        """What was said meanwhile counts – unless somebody paged here since: then this page is right, and Fooodie hears so."""
+        """What was said meanwhile counts – unless somebody paged here since: then this page is right, and Fooodie
+        hears so."""
         r = go(SAID + r"""
 const c = await cook(false); await pass(4100);
 offline = true; await pass(20e3); speak("step", 2); offline = false; await pass(31e3); out.said = at(c);
-offline = true; await pass(20e3); speak("step", 2); await tap(c, "‹ Back"); await tap(c, "‹ Back"); posts.length = 0; offline = false;
+offline = true; await pass(20e3); speak("step", 2); await tap(c, "‹ Back"); await tap(c, "‹ Back");
+posts.length = 0; offline = false;
 await pass(31e3); out.paged = [at(c), posts.at(-1)];
 speak("step", 1); await pass(2100); out.on = at(c);
 document.hidden = true; asked.length = 0; speak("step", 2); await pass(20e3); out.hidden = [asked.length, at(c)];

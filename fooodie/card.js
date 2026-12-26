@@ -3807,7 +3807,8 @@ class AppleFooodieCard extends HTMLElement {
     e.append(k);
     k.tabIndex = -1; k.focus({ preventScroll: true });
     let i = 0, allIngredients = !!(kept && kept.all), lock = null, clock = null, factor = 1;
-    let unsubscribe = null, askClock = null, sessionOpen = true, listAsked = 0;   // listAsked: when the list applied last was asked for
+    let unsubscribe = null, askClock = null, sessionOpen = true;
+    let listAsked = 0;                                 // when the list applied last was asked for
     const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
     const stopCooking = () => {
       if (!sessionOpen) return;
@@ -4198,7 +4199,8 @@ class AppleFooodieCard extends HTMLElement {
     if (!this.isConnected) this._cookHold();           // taken out while the recipe loaded
     // “next step” said to the voice assistant: the page follows
     const follow = (data) => {
-      if (!sessionOpen || !data || Number(data.recipe_id) !== Number(r.id) || (data.who && data.who !== this._who)) return;
+      if (!sessionOpen || !data || Number(data.recipe_id) !== Number(r.id)) return;
+      if (data.who && data.who !== this._who) return;
       if (data.action === "end") { end_date(); return; }
       const target = Number(data.step);
       if (Number.isInteger(target) && target >= 0 && target <= n && target !== i) { i = target; draw(); }
@@ -4211,7 +4213,7 @@ class AppleFooodieCard extends HTMLElement {
       try {
         if (!document.hidden) {
           const x = await this._api(`assist/cooking?since=${since === null ? "" : since}`);
-          if (!sessionOpen || !x || !x.on || !Number.isInteger(x.last)) return;       // no voice assistant: nothing to wait for
+          if (!sessionOpen || !x || !x.on || !Number.isInteger(x.last)) return;       // no voice assistant
           since = x.last;
           // after a time without a connection: paged here meanwhile, this page is right (it has told Fooodie so)
           if (!missed || asked === i) (x.events || []).forEach(follow);
@@ -4219,8 +4221,7 @@ class AppleFooodieCard extends HTMLElement {
           missed = 0; asked = i;
         }
       } catch (e) {
-        const status = Number(e && e.status) || 0;                     // an older Fooodie, or not for this person
-        if (status >= 400 && status < 500 && ![401, 408, 429].includes(status) && e.own !== false) return;
+        if (fooodieSaidNo(e)) return;                                  // an older Fooodie, or not for this person
         missed += 1; pause = Math.min(30000, 2000 * 2 ** missed);
       }
       if (sessionOpen) askClock = setTimeout(ask, pause);
