@@ -501,7 +501,7 @@ class Write(Writing):
         # another list is filled by now, or the note is damaged: nothing is left over there
         left()
         self.assertEqual(ha._left_over("todo.other"), {})
-        db.run("UPDATE remembered SET value='x' WHERE name='list_left_over'")
+        db.run("UPDATE remembered SET value='x' WHERE name='list_left_over:todo.e'")
         self.assertEqual(ha._left_over("todo.e"), {})
 
     def test_changed_while_an_amount_is_put_back(self):
@@ -614,6 +614,20 @@ class Write(Writing):
         todo = Todo("3 Eier", "1 Milch", sums=True).on("add_item", 3, edited(9)).on("add_item", 4, "refuse")
         self.assertEqual(self.write(todo, new, plan.Unavailable), ["3 Eier", "9 Milch"])
 
+    def test_an_amount_set_before_its_own_add_on_a_list_that_adds_up(self):
+        def edited(todo):
+            todo.items[1]["summary"] = "5 Brot"
+        for new, there in (("1 Brot", "5 Brot"), ("3 Brot", "8 Brot")):             # (the meals add to it: more, never less)
+            for fill in (True, False):
+                todo = Todo("8 Eier", "1 Brot", sums=True).on("add_item", 2, edited)
+                self.assertEqual(self.write(todo, ["8 Eier", new], fill=fill), ["8 Eier", there])
+
+        def between(todo):                       # between the look at the first add and the second one
+            todo.items[0]["summary"] = "20 Milch"
+            return "ignore"
+        todo = Todo("1 Milch", sums=True).on("add_item", 1, lambda t: t.items[0].update(summary="4 Milch")).on("add_item", 2, between)
+        self.assertEqual(self.write(todo, ["1 Milch"]), ["20 Milch"])
+
     def test_what_an_entry_grew_by(self):
         for old, text, now, same in (("500 g Mehl", "1 kg Mehl", "1 ¹/₂ Kilogramm Mehl", True), ("½ l Milch", "1 l Milch", "1½ Liter Milch", True),
                                      ("1 Milch", "2 Milch", "9 Milch", False), ("Tee", "Tee", "2 Tee", False), ("1 l Milch", "2 Milch", "3 l Milch", False)):
@@ -718,7 +732,7 @@ class Write(Writing):
         self.assertEqual(self.late(todo, lambda todo: None, ["2 Eier"]), ["2 Eier"])
         def much_later(todo):
             turns_up(todo)
-            db.run("UPDATE remembered SET value=replace(value, ?, ?) WHERE name='list_left_over'",
+            db.run("UPDATE remembered SET value=replace(value, ?, ?) WHERE name='list_left_over:todo.e'",
                    str(ha._unsure("todo.e")[0][3]), "1")
         self.assertEqual(self.late(Todo("Salz"), much_later, ["2 Eier"]), ["Salz", "2 Eier"])
 
@@ -766,7 +780,7 @@ class Write(Writing):
         todo.items.append({"summary": "2 Eier (Bio)", "uid": "hand"})
         counted = []
         self.write(todo, lambda pending: counted.extend(pending) or pending)
-        self.assertEqual((counted, todo.names()), (["Salz", "2 Eier (Bio)"], ["Salz", "2 Eier (Bio)"]))
+        self.assertEqual((counted, todo.names()), (["Salz"], ["2 Eier (Bio)", "Salz"]))      # (stays as it is)
         todo = Todo("Salz").on("add_item", 1, "ignore").on("add_item", 2, "refuse")
         todo.on("get_items", 2, lambda t: t.items.append({"summary": "2 TL Cranberrys", "uid": "hand"}))
         self.write(todo, ["Cranberrys: 2 EL", "Brot"], RuntimeError)

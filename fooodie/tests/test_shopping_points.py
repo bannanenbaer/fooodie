@@ -299,7 +299,7 @@ class OnlySorted(Base):
         db.run("INSERT INTO pantry VALUES ('butter',0,1)")
         lists = []
 
-        def write(entity, items, written, fill):
+        def write(entity, items, written, fill, sorting):
             lists.append((items(["3 Kartoffeln", "2 Eier", "300 ml Sahne"])["items"], fill))
             return {"items": lists[-1][0], "days": [], "left_out": []}
         with mock.patch.object(api.ha, "available", return_value=True), mock.patch.object(api, "_items", return_value="todo.x"), \

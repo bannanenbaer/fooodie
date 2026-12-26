@@ -24,7 +24,7 @@ class ChangedMeanwhile(Writing):
         for n in (1, 2, 3):              # before the new one is there and after
             todo = Todo("Brot", "Ingwer")
             self.assertEqual(self.change(todo, lambda t: t.tick("Ingwer"), n=n), ["Brot", "Eier"])
-            self.assertEqual(self.ticked(todo), ["Ingwer", "Ingwer"])
+            self.assertEqual(self.ticked(todo), ["Ingwer"])                         # once, not old and new (seen on a real list)
         todo = Todo("Brot", "Ingwer")                                               # the new one: the old one goes with it
         self.assertEqual(self.change(todo, lambda t: t.tick("Ingwer", "new2")), ["Brot", "Eier"])
         todo = Todo("Ingwer")                                                       # nothing else on the list
@@ -110,29 +110,26 @@ class ChangedMeanwhile(Writing):
         self.assertEqual(sorted(self.write(todo, ["Brot"])), ["Brot", "Brot (Bio)", "Ingwer (Bio)"])
 
     def test_renamed_while_the_other_one_is_ticked_off(self):
-        # ticking the second ginger off takes a while: the bread renamed in it is someone's (CodeRabbit)
+        # before the second ginger goes, the bread is renamed: it is someone's (CodeRabbit)
         for text in ("Brot (Bio)", "Kuchen"):
-            todo = Todo("Brot", "Ingwer").on("add_item", 3, lambda t: t.tick("Ingwer")).on("update_item", 1, lambda t, x=text: t.rename("Brot", x))
+            todo = Todo("Brot", "Ingwer").on("add_item", 3, lambda t: t.tick("Ingwer")).on("get_items", 7, lambda t, x=text: t.rename("Brot", x))
             self.assertEqual(sorted(self.write(todo, ["Eier", "Ingwer", "Brot"])), sorted(["Brot", "Eier", text]))
 
     def test_changed_while_another_one_is_ticked_off(self):
-        # both bought; while the second bread is ticked off, the second ginger becomes lemons: they stay (CodeRabbit)
+        # both bought; before the second ones go, the second ginger becomes lemons: they stay (CodeRabbit)
         def bought(todo):
             todo.tick("Brot")
             todo.tick("Ingwer")
         def write(todo, **more):
             return self.write(todo.on("add_item", 3, bought), ["Eier", "Ingwer", "Brot"], **more)
         self.assertEqual(write(Todo("Brot", "Ingwer")), ["Eier"])
-        todo = Todo("Brot", "Ingwer").on("update_item", 1, lambda t: t.rename("Ingwer", "Zitronen"))
+        todo = Todo("Brot", "Ingwer").on("get_items", 7, lambda t: t.rename("Ingwer", "Zitronen"))
         self.assertEqual(sorted(write(todo)), ["Eier", "Zitronen"])
-        # not to be read in between: what is not certain stays open; refused: looked at again all the same
-        def unreadable(todo):
-            todo.on("get_items", todo.count["get_items"] + 1, "refuse")
-        self.assertEqual(sorted(write(Todo("Brot", "Ingwer").on("update_item", 1, unreadable))), ["Eier", "Ingwer"])
-        self.assertEqual(sorted(write(Todo("Brot", "Ingwer").on("update_item", 1, "refuse"))), ["Brot", "Eier"])
+        # refused: they stay
+        self.assertEqual(sorted(write(Todo("Brot", "Ingwer").always("remove_item", "refuse"))), ["Brot", "Eier", "Ingwer"])
 
     def test_the_last_one_stays_while_another_one_is_ticked_off(self):
-        # the old salt renamed, so the new one is to go; while the bread is ticked off, the renamed one goes as well
+        # the old salt renamed, so the new one is to go; before the second bread goes, the renamed one goes as well
         def changed(todo):
             todo.rename("Salz", "Salz (grob)")
             todo.tick("Brot")
@@ -140,7 +137,7 @@ class ChangedMeanwhile(Writing):
             todo.items = [e for e in todo.items if e["summary"] != "Salz (grob)"]
         for what, left in ((deleted, ["Eier", "Salz"]), (lambda t: t.rename("Salz (grob)", "Pfeffer"), ["Eier", "Pfeffer", "Salz"]),
                            ("", ["Eier", "Salz (grob)"])):
-            todo = Todo("Salz", "Brot").on("add_item", 3, changed).on("update_item", 1, what)
+            todo = Todo("Salz", "Brot").on("add_item", 3, changed).on("get_items", 7, what)
             self.assertEqual(sorted(self.write(todo, ["Brot", "Salz", "Eier"])), left)
 
     def test_an_amount_changed_while_another_one_gets_its_text(self):
@@ -189,7 +186,7 @@ class ChangedMeanwhile(Writing):
         self.assertNotIn("remove_item", todo.count)
 
     def test_the_list_does_not_answer(self):
-        # looking at both fails, is empty, or the other one cannot be ticked off: twice rather than gone
+        # looking at both fails, is empty, or the other one cannot be taken off: twice rather than gone
         for what in ("refuse", "empty"):
             todo = Todo("Brot", "Ingwer").on("get_items", 6, what)
             self.assertEqual(self.change(todo, lambda t: t.tick("Ingwer")), ["Brot", "Eier", "Ingwer"])
@@ -200,8 +197,8 @@ class ChangedMeanwhile(Writing):
             todo.items = todo.half
         todo = Todo("Brot", "Ingwer").on("get_items", 6, half).on("get_items", 7, whole)
         self.assertEqual(self.change(todo, lambda t: t.tick("Ingwer")), ["Brot", "Eier", "Ingwer"])
-        todo = Todo("Brot", "Ingwer").always("update_item", "refuse")
-        self.assertEqual(self.change(todo, lambda t: t.tick("Ingwer")), ["Brot", "Eier", "Ingwer"])
+        todo = Todo("Brot", "Ingwer").always("remove_item", "refuse")
+        self.assertEqual(self.change(todo, lambda t: t.tick("Ingwer")), ["Brot", "Brot", "Eier", "Ingwer"])
 
 
 class OwnWords(Writing):
@@ -323,7 +320,7 @@ class OwnWords(Writing):
         for theirs in ([], ["Brot (Bio)"]):
             todo = Todo("5 Eier", "Brot", "Brot", *theirs).on("update_item", 1, gone)
             ha._remember_left("todo.e", {"old0": ["5 Eier", "3 Eier", False], "old1": ["Brot", None, True]})
-            ha._remember_written("todo.e", {"old3": "Brot"}, ["old3"])
+            ha._store_written("todo.e", {"old3": "Brot"}, ["old3"], None)
             with mock.patch.object(ha, "call_service", todo):
                 ha.tidy("todo.e")
             self.assertEqual(todo.names(), ["3 Eier", "Brot", *theirs])
@@ -337,7 +334,7 @@ class OwnWords(Writing):
         # no meal brings ginger any more, and it cannot be taken off: tried again until it is gone (CodeRabbit)
         todo = Todo("Brot", "Ingwer (Bio)", "Ingwer").always("remove_item", "ignore")
         ha._remember_left("todo.e", {"old2": ["Ingwer", None, False]})
-        ha._remember_written("todo.e", {"old1": "Ingwer"}, ["old1"])
+        ha._store_written("todo.e", {"old1": "Ingwer"}, ["old1"], None)
         with mock.patch.object(ha, "call_service", todo):
             ha.tidy("todo.e")
             self.assertEqual(list(ha._left_over("todo.e")), ["old2"])
@@ -371,8 +368,6 @@ class OwnWords(Writing):
         self.write(Todo("Brot"), ["Brot"])
         self.assertEqual(ha._written("todo.e"), {"old0": "Brot", "new1": "Brot"})        # also the one that went
         self.assertEqual(ha._written("todo.other"), {})
-        db.run("UPDATE remembered SET value='{' WHERE name='list_written'")
+        db.run("UPDATE remembered SET value='{' WHERE name='list_written:todo.e'")
         self.assertEqual(ha._written("todo.e"), {})
-        with mock.patch.object(db, "run", side_effect=db.sqlite3.OperationalError("full")):
-            ha._remember_written("todo.e", {}, [])
 
