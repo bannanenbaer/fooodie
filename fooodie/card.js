@@ -3232,13 +3232,15 @@ class AppleFooodieCard extends HTMLElement {
   // read it now; Fooodie out of reach: the one read before, which then says that its marks may be old
   async _recipeFresh(id) {
     try {
-      const r = this._rcache[id] = await this._api(`recipe/${id}`);
+      const r = await this._api(`recipe/${id}`);
+      if (!r || !r.id) throw new Error(T("Home Assistant not reachable"));    // a sign-in page or a proxy answered, no recipe
+      this._rcache[id] = r;
       (this._rcacheAt = this._rcacheAt || {})[id] = Date.now();
       return r;
     } catch (e) {
-      const old = this._rcache[id];
-      const refused = [401, 403].includes(Number(e && e.status));
-      if (!old || refused || fooodieSaidNo(e)) throw e;                   // (the recipe is gone, too)
+      if (fooodieSaidNo(e)) delete this._rcache[id];                      // gone: not back with the next lost connection
+      const old = this._rcache[id], refused = [401, 403].includes(Number(e && e.status));
+      if (!old || refused) throw e;
       return this._marksOld(old);
     }
   }
@@ -5107,7 +5109,7 @@ class AppleFooodieCard extends HTMLElement {
           if (this._importGone(session)) return;   // the window was closed (maybe another import started): the rest waits under “Review”
           let now = queue[i];
           try { now = (await this._api(`recipe/${now.id}`)) || now; }
-          catch (e) { if (e && (e.status === 400 || e.status === 404)) continue; }   // discarded on another device: skipped
+          catch (e) { if (fooodieSaidNo(e) && e.status !== 403) continue; }   // discarded on another device: skipped
           if (this._importGone(session)) return;   // (network trouble: shown as read, “Accept” can be tried again)
           if (now.status === "ok") continue;                                         // accepted on another device
           this._preview(review, now, () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" });
@@ -5518,7 +5520,7 @@ class AppleFooodieCard extends HTMLElement {
       let end = await this._run(() => this._api(`recipe/${r.id}/${act}`, {}), false) ? (act === "accept" ? "ok" : "gone") : null;
       if (!end) {                              // maybe done after all (an answer lost on the way) or decided elsewhere
         try { const now = await this._api(`recipe/${r.id}`); end = now && now.status === "ok" ? "ok" : null; }
-        catch (e) { end = e && (e.status === 400 || e.status === 404) ? "gone" : null; }
+        catch (e) { end = fooodieSaidNo(e) && e.status !== 403 ? "gone" : null; }
         if (!end) { free.forEach((b) => { b.disabled = false; }); return; }   // still a preview, or unknown: try again
       }
       this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // the recipe list is read again (with it, or without)
