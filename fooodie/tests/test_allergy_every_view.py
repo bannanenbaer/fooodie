@@ -5,7 +5,9 @@
 """An allergy of anyone in the family is marked in every view that shows a recipe – recipe, cooking mode, the day on a
 kitchen tablet, TV –, without a name on shared devices; what cannot be checked is said."""
 import json
+import os
 import sqlite3
+import tempfile
 import unittest
 from unittest import mock
 
@@ -21,6 +23,11 @@ SHOWN = {"ingredients": [], "steps": [], "info": [], "more": False, "unknown": F
 
 class Server(unittest.TestCase):
     def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        key = mock.patch.object(preferences, "KEY", os.path.join(folder.name, "v.key"))
+        key.start()
+        self.addCleanup(key.stop)
         db.run("DELETE FROM preferences")
         self.addCleanup(db.run, "DELETE FROM preferences")
 
@@ -112,6 +119,15 @@ class Server(unittest.TestCase):
             self.assertEqual(self.marks(rid)[1], {**SHOWN, "unknown": True})
         self.assertEqual(self.marks(rid)[1], {**SHOWN, "ingredients": [0], "unknown": True})
 
+    def test_other_entries_readable_than_before(self):
+        """As many could be read as the last time, but not the same ones."""
+        rid = self.recipe(["2 Kiwis", "200 ml Milch"], [])
+        seen = []
+        for entry in ("Kiwi", "Milch"):
+            with mock.patch.object(preferences, "_allergies", return_value=(preferences._matchers(entry), False)):
+                seen.append(self.marks(rid)[1]["ingredients"])
+        self.assertEqual(seen, [[0], [1]])
+
     def test_the_preview_of_an_import_has_the_marks(self):
         rid = self.recipe(["2 Kiwis"], ["Rühren."])
         preferences.enter("Quibbelanna", "allergy", "Kiwi")
@@ -145,7 +161,7 @@ VIEWS = PAGE + r"""
 const recipe7 = (allergy) => ({ id: 7, title: "Dal", ingredients: ["## Nusssoße", "1 Zwiebel", "2 Kiwis", ...Array(15).fill("1 Apfel"), "Senf"],
   steps: ["Rühren.", "Kiwi und Senf zugeben.", "Essen."], view_info: ["Info: mit Senf."], allergy });
 const real = {};
-for (const n of ["_zLi", "_recipeSteps", "_stepTips"]) real[n] = Card.prototype[n];
+for (const n of ["_zLi", "_recipeSteps", "_stepTips", "_notes"]) real[n] = Card.prototype[n];
 // what a view says: [the marks, the warnings] (the space that keeps sign and word together read as an ordinary one)
 const plain = (said) => said.map((texts) => texts.map((text) => text.replaceAll("\u00a0", " ")));
 const said7 = (box) => { const all = box.all(), marks = all.filter((x) => x.className.split(" ").includes("brand"));
@@ -249,6 +265,89 @@ class EveryView(unittest.TestCase):
         marked = [["Kiwi und Senf zugeben. ⚠ allergy"], [NOT_CHECKED]]
         self.assertEqual(r, [marked, marked, [[], []]])
 
+    def follow(self, script):
+        """An open recipe dialog and cooking mode at step 2. The script loads the plan (load) after an allergy was
+        entered (entered); the answers of Fooodie come from “answer”: null = out of reach, a promise = later."""
+        return run(VIEWS + """
+          const seen = [], old = recipe7({ steps: [], ingredients: [], info: [], state: "now" }), asked = []; let answer = old, saved = {};
+          const OURS = %s; dash.kids = [];
+          const c = make("a", { ...real, _message() {}, _rating: () => null, _classification: () => el("i"),
+            _filterTags: () => el("i"), _imageField: () => el("i"),
+            _plan: { voters: [], admins: [], hints: [], allergies: "now" },
+            _api: async (p) => { if (p !== "recipe/7") return saved; asked.push(p); const now = await answer;
+              if (!now) throw new Error("no network"); return structuredClone(now); } });
+          Object.defineProperty(c, "_may", { value: true }); dash.append(c); await settle();
+          const dialog = el("div"); top.append(dialog); c._recipeView(dialog, old); await settle();
+          await c._cooking_mode(old, "", null); await settle(); await tap(c, "Next");
+          const cook = c.tree.querySelector(".cook");
+          const load = async () => { for (const look of c._marksOpen) look(); await settle(); };
+          const entered = (state) => { c._plan = { ...c._plan, allergies: state }; };
+          const both = () => [said7(dialog), said7(cook)], field = (view) => view.querySelector(".notes textarea");
+          const notes = (view) => view.querySelectorAll(".note-text").map((x) => x.textContent);
+          const save = (view) => view.querySelectorAll("button").find((b) => b.textContent === "Save note").act();
+          """ % json.dumps({**OURS, "state": "new"}) + script + """
+          console.log(JSON.stringify(seen));""")
+
+    MARKED = [[["Nusssoße ⚠ allergy", "2 Kiwis ⚠ allergy", "Senf ⚠ allergy", "Kiwi und Senf zugeben. ⚠ allergy",
+                "Info: mit Senf. ⚠ allergy"], []], [["Kiwi und Senf zugeben. ⚠ allergy"], []]]
+
+    def test_an_allergy_entered_while_a_recipe_is_open(self):
+        r = self.follow("""
+          field(cook).value = "less salt"; asked.length = 0;
+          await load(); seen.push(asked.length);                             // nothing changed: nothing asked
+          const step = dialog.querySelectorAll("li").find((x) => x.textContent.startsWith("Kiwi"));
+          entered("new"); answer = recipe7(OURS); await load(); seen.push(both(), field(cook).value);
+          seen.push(step.isConnected);                                       // not drawn anew: an open tip stays open
+          answer = recipe7({ ...OURS, steps: [], state: "newer" }); entered("newer"); await load(); seen.push(both()[1]);
+          dialog.remove(); c._cookCleanup(); await load(); seen.push(c._marksOpen.size);""")
+        self.assertEqual(r, [0, self.MARKED, "less salt", True, [[], []], 0])
+
+    def test_an_allergy_entered_while_fooodie_cannot_be_asked(self):
+        r = self.follow("""entered("new");
+          for (answer of [null, { ...recipe7(OURS), steps: ["Backen."] }, recipe7(OURS)]) { await load(); seen.push(both()); }""")
+        self.assertEqual(r[:2], [[[[], [NOT_CHECKED]]] * 2] * 2)       # not reached; the text is another one now
+        self.assertEqual(r[2], self.MARKED)                            # and there again
+
+    def test_a_note_being_saved_while_the_marks_come(self):
+        r = self.follow("""let done; saved = new Promise((ok) => { done = ok; });
+          for (const view of [dialog, cook]) { field(view).value = "more salt"; save(view); }
+          entered("new"); answer = recipe7(OURS); await load(); done({ id: 1 }); await settle();
+          seen.push(both(), notes(dialog), notes(cook));""")
+        self.assertEqual(r, [self.MARKED, ["more salt"], ["more salt"]])
+
+    def test_the_answer_asked_for_last_counts(self):
+        r = self.follow("""let late; entered("half"); answer = new Promise((ok) => { late = ok; }); await load();
+          entered("new"); answer = recipe7(OURS); await load();
+          late(recipe7({ ...OURS, ingredients: [], steps: [], info: [], state: "half" })); await settle(); seen.push(both());""")
+        self.assertEqual(r, [self.MARKED])
+
+    def test_the_first_answer_of_cooking_mode_comes_last(self):
+        """Cooking goes on after a reload, Fooodie is slow, and an allergy is entered before its first answer is there."""
+        r = self.follow("""c._cookEnd(); let late; answer = new Promise((ok) => { late = ok; });
+          c._cooking_mode(old, "", null, { began: now, step: 1, timers: [] }); await pass(5000);
+          const view = c.tree.querySelector(".cook"); entered("new"); answer = recipe7(OURS); await load(); seen.push(said7(view));
+          late(recipe7({ steps: [], ingredients: [], info: [], state: "now" })); await settle(); seen.push(said7(view));""")
+        self.assertEqual(r, [self.MARKED[1]] * 2)
+
+    def test_a_recipe_just_created(self):
+        """Saving returns it without marks: said at once, and checked with the load of the plan that follows."""
+        r = self.follow("""const fresh = recipe7(undefined), view = el("div"); top.append(view); c._cookEnd();
+          delete fresh.allergy; c._rcache[7] = structuredClone(fresh); seen.push(!!c._cached(7));    // not kept for the plan
+          c._recipeView(view, fresh); await settle(); seen.push(said7(view));
+          answer = recipe7({ ...OURS, state: "now" }); await load(); seen.push(said7(view));""")
+        self.assertEqual(r, [False, [[], [NOT_CHECKED]], self.MARKED[0]])
+
+    def test_a_card_out_of_the_page_for_a_moment(self):
+        r = self.follow("""dash.leave(c); dialog.remove(); entered("new"); answer = recipe7(OURS); await load();
+          dash.append(c); top.append(dialog); await load(); seen.push(both());""")
+        self.assertEqual(r, [self.MARKED])
+
+    def test_the_lists_of_a_recipe_lie_beside_their_heading(self):
+        """The style sheet finds them there (.i-head ~ ul, .i-head ~ ol)."""
+        r = self.follow("""const beside = dialog.querySelector(".i-head").parent;
+          seen.push(...["ul", "ol"].map((x) => dialog.querySelector(x).parent === beside));""")
+        self.assertEqual(r, [True, True])
+
     def test_read_anew_or_as_it_was(self):
         r = run("""let fail = null; const c = card({ _rcache: { 1: { id: 1, allergy: { state: "old", ingredients: [0] } } },
             _api: async () => { if (fail) throw fail; return { id: 1, allergy: { state: "now", unknown: true } }; } });
@@ -281,4 +380,4 @@ class EveryView(unittest.TestCase):
           3: { id: 3, allergy: { state: "now", unknown: true } }, 4: { id: 4 },
           6: { id: 6, allergy: { state: "old", unknown: true } } }, _rcacheAt: { 6: Date.now() } });
           console.log(JSON.stringify([1, 2, 3, 4, 5, 6].map((n) => !!c._cached(n))));""")
-        self.assertEqual(r, [True, False, False, True, False, False])
+        self.assertEqual(r, [True, False, False, False, False, False])
