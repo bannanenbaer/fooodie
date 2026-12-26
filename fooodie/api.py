@@ -1459,8 +1459,11 @@ def _import_job(jid, j):
 
 
 def recipe_short(r):
-    short = {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
-    return dict(short, source=db.source_web(short["source"])) if "source" in short else short
+    short = {k: r[k] for k in ("id", "title", "source", "source_text", "image", "servings", "minutes", "status", "hint") if k in r}
+    if "source" in short:
+        short.setdefault("source_text", db.source_stored(short["source"]))   # the raw text, so a non-web source still shows
+        short["source"] = db.source_web(short["source"])                     # the link value only (None for a text source)
+    return short
 
 
 # recipe_id -> (ingredients JSON, features) – classifying takes time and only changes with the ingredients
@@ -1501,6 +1504,7 @@ def recipes(search="", status="ok"):
     cooked = plan.cooked()
     stars = preferences.sections()
     for r in res:
+        r["source_text"] = db.source_stored(r["source"])     # kept so a text source (“Omas Kochbuch”) is not shown as “no source”
         r["source"] = db.source_web(r["source"])
         r["stars"] = stars.get(r["id"])
         g = cooked.get(r["id"])
@@ -2080,7 +2084,9 @@ def route(c, method, p, q, d, own=None):
                 return recipe_translate.translate(r, d.get("target"))
             except recipe_translate.Error as e:
                 raise plan.Error(str(e)) from e
-        if act == "new_import" and r.get("source"):
+        if act == "new_import":
+            if not r.get("source"):      # r["source"] is the web value only; a text source cannot be re-imported
+                raise plan.Error(_('This recipe has no web address to import from again.'))
             return {"job": import_trigger(r["source"], who)}
         return None
     m = re.match(r"^/image64/(\d+)(?:_s(\d+))?$", p)

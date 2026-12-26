@@ -11,6 +11,7 @@ import re
 import sqlite3
 import threading
 import time
+from urllib.parse import urlsplit
 
 import migrate
 import runtime
@@ -402,10 +403,17 @@ def source_stored(text):
 
 
 def source_web(text):
-    """The one rule: the address only if it is a clean web address (http:// or https://), otherwise None. A link is made
-    only from this, so anything else is shown as plain text and can never run as a script or open an app."""
+    """The one rule: the address only if it is a clean web address – http:// or https:// with a real host and no
+    whitespace anywhere, otherwise None. A link is made only from this, so anything else is shown as plain text and
+    can never run as a script or open an app."""
     text = source_stored(text)
-    return text if text and re.match(r"https?://[^\s/]", text, re.I | re.A) else None
+    if not text or re.search(r"\s", text):            # a space, tab or newline is never part of a web address
+        return None
+    try:                                              # malformed (e.g. “http://[bad”) raises in urlsplit or on .hostname
+        parts = urlsplit(text)
+        return text if parts.scheme in ("http", "https") and parts.hostname else None
+    except ValueError:
+        return None
 
 
 def save_recipe(d, rid=None):

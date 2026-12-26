@@ -1583,11 +1583,12 @@ class AppleFooodieCard extends HTMLElement {
       localStorage.removeItem("fooodie_device");
     } catch (e) { /* no storage */ }
   }
-  // where a recipe comes from: a link only for a web address – anything else (“Grandma's cookbook”) is plain text
-  _sourceShown(source) {
+  // where a recipe comes from: a link only when the server returned a web address (source); anything else
+  // (“Grandma's cookbook”) is the plain text (sourceText). The card never turns text into a link on its own.
+  _sourceShown(source, sourceText) {
     let url = null;
-    try { url = new URL(source); } catch (e) { /* plain words */ }
-    if (!url || !["http:", "https:"].includes(url.protocol)) return this._el("div", "small", `${T("Source")}: ${source}`);
+    if (source) { try { url = new URL(source); } catch (e) { /* server value unusable */ } }
+    if (!url || !["http:", "https:"].includes(url.protocol)) return this._el("div", "small", `${T("Source")}: ${sourceText || source}`);
     const a = this._el("a", "link", T("Open original page ↗"));
     a.href = url.href; a.target = "_blank"; a.rel = "noopener";
     return a;
@@ -5152,7 +5153,7 @@ class AppleFooodieCard extends HTMLElement {
       const info = this._el("div", "small step-info", x);
       this._stepMark(info, [x]); target.append(info);
     }
-    if (r.source_text || r.source) target.append(this._sourceShown(r.source_text || r.source));
+    if (r.source_text || r.source) target.append(this._sourceShown(r.source, r.source_text));
     if (r.id && r.status !== "preview") {
       target.append(this._el("h4", null, T("Notes & comments")));
       const box = this._el("div");
@@ -6255,7 +6256,7 @@ AppleFooodieCard.prototype._f_duplicates = async function () {
       box.append(this._el("div", "small", p.reason));
       for (const [keep, away] of [[p.a, p.b], [p.b, p.a]]) {
         const z = this._el("div", "line");
-        const tx = this._el("div", "text"); tx.append(this._el("div", "v-name", keep.title), this._el("div", "meta", keep.source || T("no source")));
+        const tx = this._el("div", "text"); tx.append(this._el("div", "v-name", keep.title), this._el("div", "meta", keep.source_text || keep.source || T("no source")));
         z.append(this._imageBox(keep, "mini"), tx, this._button(T("Keep"), async () => {
           if (!confirm(T`Keep “${keep.title}” and merge “${away.title}” into it? Plan, notes and stars move along.`)) return;
           const r = await this._run(() => this._api("duplicates/together", { keep: keep.id, away: away.id }));
