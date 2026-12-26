@@ -190,6 +190,16 @@ class Prompts(Data):
         self.assertNotIn("other things", prompt)
         self.assertEqual(got, {"quibbelkram": "Getränke"})
 
+    def test_long_and_quoted_product_names_are_asked(self):
+        long, quoted, plain = "barilla quibbel alla genovese senza aglio 190", 'l\'original "quibbelbert"', "l'original quibbelbert"
+        answer = {long: "Nudeln, Reis & Konserven", plain: "Kühlregal"}
+        with mock.patch.object(ai, "question_json", return_value=(answer, "test")) as ask, mock.patch("builtins.print"):
+            got = shopping.sections_learn([long, quoted, plain])
+        self.assertEqual(got, {long: "Nudeln, Reis & Konserven", quoted: "Kühlregal", plain: "Kühlregal"})
+        self.assertEqual(ask.call_args[0][0].count("quibbelbert"), 1)            # both are one question, without the quotes
+        self.assertNotIn('"quibbelbert"', ask.call_args[0][0])
+        self.assertTrue(ask.call_args[1]["check"]({plain: "Kühlregal"}) is None)
+
     def test_a_section_is_asked_again_some_day(self):
         db.run("INSERT INTO section_memory VALUES ('quibbelkram','Getränke')")
         db.run("INSERT INTO section_asked VALUES ('quibbelkram',?)", time.time() - 100 * 86400)
@@ -294,6 +304,19 @@ class Pantry(Data):
             self.assertEqual(scan(codes[0]), 200)
         self.assertEqual(seen, [200])
         self.assertEqual({x["ean"] for x in scanner.unknown()}, set(codes))
+
+    def test_a_product_kept_without_a_name_is_looked_up_again(self):
+        ean, busy = "4006381333931", mock.Mock(side_effect=plan.Unavailable("busy"))
+        answer = mock.MagicMock()
+        answer.__enter__.return_value.read.return_value = json.dumps({"status": 1, "product": {"product_name": "Hafermilch"}}).encode()
+        with mock.patch.object(ha, "available", return_value=False), mock.patch.object(scanner, "duplicate", return_value=False), \
+                mock.patch("builtins.print"), mock.patch("urllib.request.urlopen", return_value=answer) as ask:
+            self.assertFalse(api.barcode_scan(ean, turn=busy)["known"])
+            self.assertEqual([x["ean"] for x in scanner.unknown()], [ean])
+            self.assertEqual(api.barcode_scan(ean)["name"], "Hafermilch")
+            self.assertEqual(scanner.unknown(), [])
+            self.assertTrue(pantry.product(ean)["known"])
+        ask.assert_called_once()                                                 # known now: not asked any more
 
     def test_a_slot_is_waited_for(self):
         slots = runtime.Slots(1, 1)
@@ -414,6 +437,8 @@ class Printing(Data):
             Image.new("RGB", (32, 32)).save(out, kind)
             files[kind] = out.getvalue()
         with mock.patch.object(api, "_picture", files.get), mock.patch("traceback.print_exc") as trace:
+            with mock.patch("PIL.Image.open", side_effect=RuntimeError("Failed to decode image")):        # a damaged AVIF
+                self.assertEqual(api._sheet_pictures(["small"]), [None])
             got = api._sheet_pictures(["small", None, "wide", "junk", "text", "gone"])
             self.assertEqual((got[0], got[1], got[3:]), (small, None, [None, None, None]))
             # only what may be opened anywhere else: a TIFF or ICO file on the share is not drawn either

@@ -166,7 +166,7 @@ def product(ean, turn=None):
     if not 8 <= len(ean) <= EAN_MAX:
         raise plan.Error(_('Not a valid barcode.'))
     p = db.one("SELECT * FROM products WHERE ean=?", ean)
-    if p:
+    if p and (p["name"] or p["ingredient"]):          # (kept without a name: the look-up failed or was busy then – asked again)
         p["known"] = True
         return p
     name, brand, amount, unit, source = "", "", 1.0, "stk", None
