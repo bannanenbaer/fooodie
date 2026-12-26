@@ -20,6 +20,7 @@ import api
 import bought
 import db
 import ha
+import i18n
 import pantry
 import plan
 import printer
@@ -361,11 +362,25 @@ class Pantry(Data):
             job(*args)
             self.assertIn(unnamed, todo.names())
             todo.wrong.clear()
+            with mock.patch.object(api, "FILL_WAIT", 0.01), api._list_lock():
+                job(*args)                                                        # the list is busy: given up, no worker is kept
+            self.assertIn(unnamed, todo.names())
             jobs.clear()
             api.barcode_scan("4006381333931")                                     # the next scan tries again
             job, args = jobs.pop()
             job(*args)
         self.assertEqual(todo.names(), ["Quibbelkram"])
+
+    def test_the_list_is_renamed_in_the_language_of_the_scan(self):
+        jobs, seen = self.scans("todo.e", Todo(), "Quibbelkram"), []
+        with mock.patch.object(api, "_list_rename", side_effect=lambda *_a: seen.append(i18n.language())):
+            for _scan in range(2):
+                with i18n.temporarily("fr"):
+                    api.barcode_scan("4006381333931")
+            job, args = jobs.pop()
+            with i18n.temporarily("en"):
+                job(*args)
+        self.assertEqual(seen, ["fr"])
 
     def test_on_the_einkaufsliste_the_placeholder_goes_too(self):
         for entries, added in ((["Milch 1,5 %"], []), ([], ["Milch"])):

@@ -357,7 +357,8 @@ def barcode_scan(code, source="", turn=None):
             entity, pending, unnamed = _items(), open_shopping_list(), _(scanner.UNKNOWN) % ean
             if info["known"] and unnamed in pending:
                 # on the list since a scan that could not look it up: that entry gets the name, no second one is added
-                runtime.spawn(_scanned_rename, unnamed, info["text"])
+                # (in the language of the scan: the whole list is written anew)
+                runtime.spawn_or(lambda: None, _scanned_rename, unnamed, info["text"])
                 info["already_on_it"] = True
             elif scanner.already_on_it(pending, info["text"]):
                 info["already_on_it"] = True
@@ -393,9 +394,8 @@ def _resort():
         shopping_fill(only_sort=True)
 
 
-def _list_rename(old, new, wait=True):
-    """An open entry gets another name, or goes when the new one is on the list already. wait: see _list_lock
-    (plan.Unavailable: the list is busy)."""
+def _list_rename(old, new):
+    """An open entry gets another name, or goes when the new one is on the list already. plan.Unavailable: the list is busy."""
     entity, on_it = _items(), open_shopping_list()
     if old not in on_it:
         return
@@ -408,15 +408,15 @@ def _list_rename(old, new, wait=True):
             return {"items": pending}
         rest = [o for o in pending if o != old]
         return {"items": scanner.new_list(rest, new)["items"] or rest}
-    with _list_lock(wait=wait):
+    with _list_lock():
         ha.shopping_list_new(entity, make)
 
 
 def _scanned_rename(old, new):
     """In the background: rewriting the list takes a while, and what goes wrong is no error of the scan – the next one
-    of the same package tries again."""
-    with runtime.keep_going():
-        _list_rename(old, new, wait=False)
+    of the same package tries again. So a busy list is not waited for either: the integration's pool has 3 workers."""
+    with runtime.keep_going(), contextlib.suppress(plan.Unavailable):
+        _list_rename(old, new)
 
 
 def barcode_name(ean, name):
