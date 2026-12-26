@@ -94,7 +94,8 @@ FILL_WAIT = 5
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
-ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|sides|mealie|key|duplicates|filter|reminders/test|timers/announce|learning|db)")
+ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|sides|mealie|key|duplicates|filter"
+                        r"|reminders/test|timers/announce|learning|db)")
 FREE = {"/device", "/remember", "/preferences", "/preferences/away", "/assist/cooking", "/timers"}  # every confirmed person, not only voters
 TIMER_STOP = re.compile(r"^/timers/\d+/stop$")
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)

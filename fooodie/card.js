@@ -2865,8 +2865,12 @@ class AppleFooodieCard extends HTMLElement {
     const title = { starter: T("Starter"), side: T("Side"), dessert: T("Dessert") }[kind];
     const f = this._window(T`${title} for ${this._courseDay(t.date)}`);
     const search = Object.assign(this._el("input", "input"), { placeholder: kind === "side" ? T("Search recipes or just type, e.g. rice") : T("Search recipes …") });
-    const add = async (what) => { if (await this._run(() => this._api("course", { date: t.date, kind, ...what }))) this._to(); };
-    const free = this._button(T("✓ Add as text"), () => { const v = search.value.trim(); if (v) add({ text: v }); }, "button blue");
+    const add = async (what) => {
+      if (await this._run(() => this._api("course", { date: t.date, kind, ...what }))) this._to();
+    };
+    const free = this._button(T("✓ Add as text"), () => {
+      const v = search.value.trim(); if (v) add({ text: v });
+    }, "button blue");
     const hint = this._el("div", "small filter-hint"), items = this._el("div", "course-list");
     f.append(search);
     if (kind === "side") f.append(this._readySides(search, (name) => add({ text: name })));
@@ -7536,7 +7540,8 @@ AppleFooodieCard.prototype._sideRow = function (sides, i, changed) {
   // all rows are drawn anew: the focus goes on to the same button of the row at “to”, or the next one that works there
   const redraw = (to, which) => {
     const box = row.parentNode; changed(true);
-    const next = box.children[Math.min(to, sides.length - 1)], all = next ? [...next.querySelector(".side-buttons").children] : [];
+    const next = box.children[Math.min(to, sides.length - 1)];
+    const all = next ? [...next.querySelector(".side-buttons").children] : [];
     const target = [all[which], ...all].find((b) => b && !b.disabled);
     if (target) target.focus();
   };

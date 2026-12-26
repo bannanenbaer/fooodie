@@ -284,7 +284,8 @@ def _meal(d, key):
     g = next((g for g in plan.courses(d) if -g["id"] == key), None)
     if g is None:
         return None
-    return "+ " + g["title"], plan.course_lines(g), ingredients_ai.recipe_scope(g["recipe_id"]) if g["recipe_id"] else ""
+    scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g["recipe_id"] else ""
+    return "+ " + g["title"], plan.course_lines(g), scope
 
 
 def _due_rows():

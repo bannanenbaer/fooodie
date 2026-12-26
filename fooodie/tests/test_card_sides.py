@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""card.js: the ready side dishes – as buttons when a side is added, in the settings, their signs in the menu (in node)."""
+"""card.js: the ready side dishes – as buttons when a side is added, in the settings, their signs in the menu
+(in node)."""
 import unittest
 
 from tests.test_card_dish_choice import STAGE
@@ -14,7 +15,8 @@ El.prototype.addEventListener = function (ev, fn) {         // several listeners
   const before = this.on[ev]; this.on[ev] = before ? (e) => { before(e); fn(e); } : fn;
 };
 Object.defineProperty(El.prototype, "parentNode", { get() { return this.parent; } });
-const list = () => ({ revision: "1", sides: [{ emoji: "🍚", name: "Rice", amount: "75 g" }, { emoji: "", name: "Salad", amount: "" },
+const list = () => ({ revision: "1", sides: [
+  { emoji: "🍚", name: "Rice", amount: "75 g" }, { emoji: "", name: "Salad", amount: "" },
   { emoji: "🥔", name: "Potatoes", amount: "250 g" }] });
 const open = (o = {}) => {
   const c = stage({ _courseDay: (d) => d, said: [], _message(m, red) { this.said.push([m, !!red]); },
@@ -57,12 +59,14 @@ press(c, "↓"); press(c, "✕", 2); press(c, "＋ Side"); res.names = names(c);
 type(c.dialog.querySelectorAll(".act-name")[2], "Corn");
 // drawn again before it was saved: nothing typed is lost
 c.dialog.replaceChildren(); await c._sidesConfigure(c.dialog); res.kept = names(c);
-c.answer = () => { throw new Error("no name"); }; press(c, "Save"); await settle(); res.failed = [names(c), !!c._sidesDraft];
+c.answer = () => { throw new Error("no name"); }; press(c, "Save"); await settle();
+res.failed = [names(c), !!c._sidesDraft];
 c.answer = (d) => ({ ...d, revision: "2" }); press(c, "Save"); await settle();
 res.saved = [c.sent.at(-1)[1].sides.map((s) => s.name), [...c.said], c._sidesDraft];
 // typed on while the save is under way: that stays, and goes out with the new revision
 type(c.dialog.querySelectorAll(".act-name")[0], "Kale"); press(c, "Save");
-type(c.dialog.querySelectorAll(".act-name")[0], "Kales"); await settle(); res.typed = [names(c)[0], c._sidesDraft.revision];
+type(c.dialog.querySelectorAll(".act-name")[0], "Kales"); await settle();
+res.typed = [names(c)[0], c._sidesDraft.revision];
 c.answer = () => ({ ...list(), conflict: true }); press(c, "Save"); await settle();
 res.conflict = [names(c), c.said.at(-1), c._sidesDraft];
 console.log(JSON.stringify(res));
@@ -76,10 +80,13 @@ console.log(JSON.stringify(res));
                                          ["Changed by someone else meanwhile – shown again.", True], None])
 
     def test_one_save_after_the_other(self):
-        """Edited and saved, or drawn again, while a save is under way: everything arrives, with the revision it needs."""
+        """Edited and saved, or drawn again, while a save is under way: everything arrives, with the
+        revision it needs."""
         r = go(SIDES + r"""
-const res = {}, c = open(); let done; c.answer = (d) => new Promise((ok) => { done = () => ok({ ...d, revision: d.revision + "+" }); });
-await c._sidesConfigure(c.dialog); const save = () => c.dialog.querySelectorAll("button").find((b) => b.textContent === "Save");
+const res = {}, c = open(); let done;
+c.answer = (d) => new Promise((ok) => { done = () => ok({ ...d, revision: d.revision + "+" }); });
+await c._sidesConfigure(c.dialog);
+const save = () => c.dialog.querySelectorAll("button").find((b) => b.textContent === "Save");
 type(c.dialog.querySelectorAll(".act-name")[0], "Kale"); press(c, "Save"); await settle();
 type(c.dialog.querySelectorAll(".act-name")[1], "Corn"); res.off = save().disabled;
 c.dialog.replaceChildren(); const again = c._sidesConfigure(c.dialog); await settle(); res.waits = names(c);
@@ -98,7 +105,8 @@ console.log(JSON.stringify(res));
         r = go(SIDES + r"""
 const c = open(), seen = []; await c._sidesConfigure(c.dialog);
 const on = () => seen.push(root.activeElement.attrs["aria-label"]);
-press(c, "↓", 0); on(); root.activeElement.act(); on(); press(c, "✕", 0); on(); press(c, "✕", 1); on(); press(c, "✕", 0); on();
+press(c, "↓", 0); on(); root.activeElement.act(); on();
+press(c, "✕", 0); on(); press(c, "✕", 1); on(); press(c, "✕", 0); on();
 console.log(JSON.stringify([seen, names(c)]));
 """)
         # at the end “down” has nowhere to go: the button beside it; the last row removed: nothing to go to
@@ -114,8 +122,8 @@ console.log(JSON.stringify([c.dialog.querySelector(".act-list").children[0].text
 
     def test_signs_in_the_menu(self):
         r = go(SIDES + r"""
-const seen = [], c = Object.defineProperty(open({ _imageBox: (g) => { seen.push(g.emoji); return el("div", "mini"); } }),
-  "_may", { value: true });
+const seen = [], _imageBox = (g) => { seen.push(g.emoji); return el("div", "mini"); };
+const c = Object.defineProperty(open({ _imageBox }), "_may", { value: true });
 const [menu] = c._menu({ date: "d", suggestions: [], courses: [{ id: 1, kind: "side", title: "Rice", emoji: "🍚" }] });
 console.log(JSON.stringify([seen, menu.querySelector(".g-name").textContent,
   menu.querySelector(".course-buttons").children.map((b) => b.textContent)]));

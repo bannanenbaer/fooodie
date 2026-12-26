@@ -99,7 +99,8 @@ def find(name: str) -> dict[str, str] | None:
 
 
 def in_full(name: str) -> str:
-    """The name of a course for the allergy check: “Püree” alone is mashed potatoes, with milk (“Tomatenpüree” is not)."""
+    """The name of a course for the allergy check: “Püree” alone is mashed potatoes, with milk
+    (“Tomatenpüree” is not)."""
     alone = allergens.fold(name) in ("puree", "pure", "purea", "mash", "stampf")
     return "%s (%s)" % (name, "Kartoffelpüree") if alone else name
 

@@ -122,7 +122,9 @@
       return this.courses.filter((c) => c.date === date).sort((a, b) => a.ts - b.ts).map((c) => {
         const r = c.recipe_id ? this.recipe(lang, c.recipe_id) : null;
         const ready = c.kind === "side" && c.text ? this.rec(lang).sides.sides.find((s) => s.name === c.text) : null;
-        return { emoji: (ready && ready.emoji) || signs[c.kind], id: c.id, date: c.date, kind: c.kind, recipe_id: c.recipe_id, text: c.text, who: c.who, ts: c.ts, title: (r && r.title) || c.text, image: r ? r.image : null };
+        return { emoji: (ready && ready.emoji) || signs[c.kind], id: c.id, date: c.date, kind: c.kind,
+          recipe_id: c.recipe_id, text: c.text, who: c.who, ts: c.ts,
+          title: (r && r.title) || c.text, image: r ? r.image : null };
       }).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
     }
     plan(lang, q) {
