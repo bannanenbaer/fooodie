@@ -933,7 +933,7 @@ def _places(recipe: dict[str, Any], steps: list[str], entries: list[Any], unread
         places["info"] = [i for i, line in enumerate(recipe["view_info"]) if _step_names(line, entries)]
         shown = {i for i, (step, tips) in enumerate(zip(recipe["view_steps"], recipe["view_tips"], strict=True))
                  if any(_step_names(text, entries) for text in (step, *tips))}
-        for stored, step in enumerate(steps):   # a long step is shown in parts: found only in the whole, each part counts
+        for stored, step in enumerate(steps):   # a long step is shown in parts: found only in the whole, all count
             if places["info"] and stored == origin[-1]:     # (cut from the last step: the line below it has the mark)
                 continue
             if _step_names(step, entries) and not any(origin[i] == stored for i in shown):

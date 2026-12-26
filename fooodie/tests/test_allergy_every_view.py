@@ -148,7 +148,8 @@ const real = {};
 for (const n of ["_zLi", "_recipeSteps", "_stepTips"]) real[n] = Card.prototype[n];
 // what a view says: [the marks, the warnings] (the space that keeps sign and word together read as an ordinary one)
 const plain = (said) => said.map((texts) => texts.map((text) => text.replaceAll("\u00a0", " ")));
-const said7 = (box) => { const all = box.all(); return plain([all.filter((x) => x.className.split(" ").includes("brand")).map((x) =>
+const said7 = (box) => { const all = box.all(), marks = all.filter((x) => x.className.split(" ").includes("brand"));
+  return plain([marks.map((x) =>
   (x.parent.tagName === "li" || /^c-text|step-info/.test(x.parent.className) ? x.parent.textContent : "rest") + x.textContent),
   all.filter((x) => x.className === "warning").map((x) => x.textContent)]); };
 const views = async (allergy, mine) => {
@@ -252,12 +253,24 @@ class EveryView(unittest.TestCase):
         r = run("""let fail = null; const c = card({ _rcache: { 1: { id: 1, allergy: { state: "old", ingredients: [0] } } },
             _api: async () => { if (fail) throw fail; return { id: 1, allergy: { state: "now", unknown: true } }; } });
           const out = []; fail = new Error("no network"); out.push(await c._recipeFresh(1));
-          for (const [id, status] of [[1, 403], [1, 400], [2, 0]]) { fail = Object.assign(new Error("no"), { status });
-            out.push(await c._recipeFresh(id).catch(() => "thrown")); }
+          const read = async (id, status, own) => {
+            fail = Object.assign(new Error("no"), { status, own });
+            out.push(await c._recipeFresh(id).catch(() => "thrown")); };
+          await read(1, 401, false); await read(1, 403, false); await read(2, 0); await read(1, 404, false);
+          await read(1, 400, true); await read(1, 0);                     // gone, then no connection
           fail = null; await c._recipeFresh(1); out.push(!!c._cached(1)); c._rcacheAt[1] -= 61000; out.push(!!c._cached(1));   // not fully checked: a minute
           console.log(JSON.stringify(out));""")
-        self.assertEqual(r, [{"id": 1, "allergy": {"state": "old", "ingredients": [0], "unknown": True}},
-                             "thrown", "thrown", "thrown", True, False])
+        kept = {"id": 1, "allergy": {"state": "old", "ingredients": [0], "unknown": True}}
+        # refused twice, never read; the 404 is Home Assistant's, still without its Fooodie; gone, and it stays gone
+        self.assertEqual(r, [kept, "thrown", "thrown", "thrown", kept, "thrown", "thrown", True, False])
+
+    def test_an_answer_that_is_no_recipe_replaces_nothing(self):
+        r = run("""const c = card({ _rcache: { 1: { id: 1, allergy: { state: "old" } } } }), out = [];
+          for (const answer of [null, "<html>Sign in</html>"]) {
+            c._api = async () => answer;
+            out.push((await c._recipeFresh(1)).allergy.unknown, c._rcache[1].id); }
+          console.log(JSON.stringify(out));""")
+        self.assertEqual(r, [True, 1, True, 1])
 
     def test_nothing_found(self):
         r = self.views({"ingredients": [], "steps": [], "info": [], "checked": True, "state": "now"})
