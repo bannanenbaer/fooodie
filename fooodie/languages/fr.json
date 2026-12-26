@@ -1123,7 +1123,7 @@
 "Recipe copied ✓\nIn Fooodie: ＋ Recipe → paste into “Paste recipe text” (Ctrl+V or long-press).": "Recette copiée ✓\nDans Fooodie : ＋ Recette → colle-la dans « Coller le texte de la recette » (Ctrl+V ou appui long).",
 "No recipe data found – page text copied.\nPaste it in Fooodie under “Paste recipe text”.": "Aucune donnée de recette trouvée – texte de la page copié.\nColle-le dans Fooodie sous « Coller le texte de la recette ».",
 "Every user of Home Assistant can call a rest_command with any path and data, also people who may only view: a key in it gives all of them its rights. So never put a “full” key there; a “read only” key also shows the family data to people who are not listed in Fooodie.": "Tout utilisateur de Home Assistant peut appeler un rest_command avec n'importe quel chemin et n'importe quelles données, même ceux qui peuvent seulement consulter : une clé placée dedans donne ses droits à tous. N'y mets donc jamais une clé « complet » ; une clé « lecture seule » montre aussi les données de la famille aux personnes qui ne sont pas inscrites dans Fooodie.",
-"At most %d suggestions per day – delete one first.": "Au maximum %d suggestions par jour – supprimes-en une d'abord.",
+"At most %d suggestions per day – delete one first or ask an admin.": "Au maximum %d suggestions par jour – supprimes-en une d'abord ou demande à un administrateur.",
 "Enough recipes translated for today (%d). Try again tomorrow.": "Assez de recettes traduites pour aujourd'hui (%d). Réessaie demain.",
 "This recipe is too long to translate (more than %d characters).": "Cette recette est trop longue à traduire (plus de %d caractères).",
 "kilos": "kilos",

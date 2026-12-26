@@ -144,13 +144,17 @@ def suggest(date, recipe_id, who, source="manual", plan_id=None, note=None, ball
         return _suggest_rows(date, recipe_id, who, source, plan_id, note, ballot)[0]
 
 
+def _day_full():
+    return _("At most %d suggestions per day – delete one first or ask an admin.") % SUGGESTIONS_MAX
+
+
 def _suggest_rows(date, recipe_id, who, source, plan_id, note, ballot):
     """suggest() inside a transaction the caller holds -> (id, the suggestion that was there already or None)."""
     if not db.one("SELECT id FROM recipes WHERE id=? AND status<>'preview'", recipe_id):
         raise Error(_('Recipe %s does not exist.') % recipe_id)
     old = db.one("SELECT * FROM suggestions WHERE date=? AND recipe_id=?", date, recipe_id)
     if not old and source != "ai" and _full(date):       # (the AI plan leaves full days out before it chooses)
-        raise Error(_("At most %d suggestions per day – delete one first.") % SUGGESTIONS_MAX)
+        raise Error(_day_full())
     vid = old["id"] if old else db.run(
         "INSERT INTO suggestions (date, recipe_id, author, ts, source, plan_id, note) VALUES (?,?,?,?,?,?,?)",
         date, recipe_id, who, time.time(), source, plan_id, note)
@@ -859,8 +863,10 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     empty = [d for d in data if d in replace or not db.one("SELECT 1 FROM suggestions WHERE date=?", d) or day(d)["status"] == "rejected"]
     full = [d for d in empty if _full(d)]
     empty = [d for d in empty if d not in full]
+    # said beside the plan: these days stay as they are
+    left_out = [{"days": full, "text": "%s: %s" % (", ".join(DAY_NAME[_date(d).weekday()] for d in full), _day_full())}] if full else []
     if full and not empty:
-        raise Error(_("At most %d suggestions per day – delete one first.") % SUGGESTIONS_MAX)
+        raise Error(_day_full())
     if not empty:
         raise Error(_('All days already have suggestions.'))
     for d in empty:
@@ -1044,7 +1050,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     choice.update(act_choice)
     empty = sorted(set(empty) | set(act_choice))
     if not empty:
-        return {"id": None, "days": [], "hints": hints, "searched": searched}
+        return {"id": None, "days": [], "hints": left_out + hints, "searched": searched}
     pid = db.run("INSERT INTO plans (kind, author, start, end_date, ts) VALUES ('ai',?,?,?,?)", who, empty[0], empty[-1], time.time())
     for d in empty:
         parts = []
@@ -1057,7 +1063,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
                                                                   _date(soon[z]["expiry"]).strftime("%d.%m.")) for z in uses[choice[d]]))
         suggest(d, choice[d], "AI", source="ai", plan_id=pid, ballot=False, note=" · ".join(parts) or None)
     info = plan_info(pid)
-    info["hints"] = sorted(hints, key=lambda h: str((h.get("days") or [""])[0]))       # by date, like in the week view
+    info["hints"] = sorted(left_out + hints, key=lambda h: str((h.get("days") or [""])[0]))       # by date, like in the week view
     info["searched"] = searched
     return info
 

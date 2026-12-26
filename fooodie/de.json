@@ -365,7 +365,7 @@
  "Sunday": "Sonntag",
  "TV could not be started: %s": "Fernseher ließ sich nicht starten: %s",
  "Taken over from pasted text.": "Aus eingefügtem Text übernommen.",
- "At most %d suggestions per day – delete one first.": "Höchstens %d Vorschläge pro Tag – bitte zuerst einen löschen.",
+ "At most %d suggestions per day – delete one first or ask an admin.": "Höchstens %d Vorschläge pro Tag – bitte zuerst einen löschen oder einen Admin fragen.",
  "Enough recipes translated for today (%d). Try again tomorrow.": "Für heute sind genug Rezepte übersetzt (%d). Bitte morgen wieder versuchen.",
  "This recipe is too long to translate (more than %d characters).": "Dieses Rezept ist zu lang zum Übersetzen (mehr als %d Zeichen).",
  "Taken over via the bookmarklet.": "Über das Lesezeichen übernommen.",

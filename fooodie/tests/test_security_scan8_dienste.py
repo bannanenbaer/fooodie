@@ -397,9 +397,21 @@ class Plan(unittest.TestCase):
         plan.suggest(day_in(2), ids[-1], P)
         with self.assertRaisesRegex(plan.Error, str(plan.SUGGESTIONS_MAX)):
             plan.ai_plan(P, day_in(1), 1, do_search=False, replace=[day_in(1)])
-        plan.ai_plan(P, day_in(1), 3, do_search=False, replace=[day_in(1)])         # the full day is left out, the free one is filled
+        made = plan.ai_plan(P, day_in(1), 3, do_search=False, replace=[day_in(1)])  # the full day is left out, the free one is filled
+        said = [h for h in made["hints"] if h["days"] == [day_in(1)]]               # … and that is said
+        self.assertIn(str(plan.SUGGESTIONS_MAX), said[0]["text"])
         self.assertEqual(db.one("SELECT COUNT(*) n FROM suggestions WHERE date=?", day_in(1))["n"], plan.SUGGESTIONS_MAX)
         self.assertTrue(db.one("SELECT 1 FROM suggestions WHERE date=?", day_in(3)))
+
+    def test_a_full_day_is_said_when_nothing_is_planned_either(self):
+        side = db.save_recipe({"title": "Bratkartoffeln", "ingredients": ["500 g Kartoffeln"], "steps": ["Braten."]})
+        db.run("UPDATE recipes SET kind='side' WHERE id=?", side)
+        plan.suggest(day_in(2), self.rid, P)                                       # the only dish is there already
+        for r in (self.rid, side):
+            plan.suggest(day_in(1), r, P)
+        with mock.patch.object(plan, "SUGGESTIONS_MAX", 2):
+            made = plan.ai_plan(P, day_in(1), 2, do_search=False, replace=[day_in(1), day_in(2)])
+        self.assertEqual((made["id"], [h["days"] for h in made["hints"]]), (None, [[day_in(1)], [day_in(2)]]))
 
     def test_allergies_are_checked_once_per_recipe(self):
         # F49: the same dish on many days
