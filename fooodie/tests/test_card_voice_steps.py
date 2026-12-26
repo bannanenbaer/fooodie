@@ -12,7 +12,8 @@ from tests.test_card_startup import NODE
 
 # the event for administrators, and Fooodie with what was said since a number
 SAID = r"""
-let subs = [], gone = 0, rights = false, on_ = true, last = 100, spoken = [], fail = null; const asked = [];
+let subs = [], gone = 0, rights = false, on_ = true, last = 100, paged = 100, spoken = [], fail = null, slow = 0, lost = false;
+const asked = [], later = (ms) => new Promise((done) => setTimeout(done, ms));
 connection.subscribeEvents = async (f, name) => {
   subs.push([f, name]);
   if (!rights) throw new Error("Unauthorized");
@@ -20,11 +21,19 @@ connection.subscribeEvents = async (f, name) => {
 };
 const speak = (action, step, o = {}) => { spoken.push([last += 1, { action, step, recipe_id: 7, ...o }]); };
 const fooodie = async (p, b) => {
-  if (!p.startsWith("assist/cooking?")) return api(p, b);
+  if (!p.startsWith("assist/cooking?")) {
+    if (lost && p === "assist/cooking") throw new Error("no network");
+    const x = await api(p, b);
+    if (p === "assist/cooking") paged = last;
+    return x;
+  }
   const since = p.split("since=")[1]; asked.push(since);
   if (offline) throw new Error("no network");
   if (fail) throw Object.assign(new Error("no"), fail);
-  return { on: on_, last, events: since ? spoken.filter(([no]) => no > Number(since)).map(([, e]) => e) : [] };
+  const after = Math.max(paged, Number(since)), events = spoken.filter(([no]) => no > after).map(([, e]) => e);
+  const x = { on: on_, last, events };
+  if (slow) await later(slow);
+  return x;
 };
 const cook = async (admin) => {
   const c = make("first", { _api: fooodie }); c._h.user.is_admin = admin; dash.append(c); await settle();
@@ -86,6 +95,79 @@ document.hidden = false; await pass(2100); out.seen = at(c);
 """)
         self.assertEqual(r, {"said": "Step 3 of 3", "paged": ["Step 1 of 3", ["step", 0, "there"]], "on": "Step 2 of 3",
                              "hidden": [0, "Step 2 of 3"], "seen": "Step 3 of 3"})
+
+    def test_said_and_tapped_close_together(self):
+        """Whatever came last counts, also while an answer is under way or after one that failed."""
+        r = go(SAID + r"""
+const c = await cook(false); await pass(2100);
+speak("step", 1); await tap(c, "Next ›"); await tap(c, "Next ›"); await pass(6e3); out.tapped = [at(c), posts.at(-1)[1]];
+slow = 500; speak("step", 0); await pass(2100); await tap(c, "‹ Back"); slow = 0; await pass(6e3); out.underWay = at(c);
+fail = { status: 429, own: true }; await pass(2100); fail = null; await tap(c, "‹ Back"); posts.length = 0;
+speak("step", 2); await pass(9e3); out.said = [at(c), posts.length];
+""")
+        self.assertEqual(r, {"tapped": ["Step 3 of 3", 2], "underWay": "Step 2 of 3", "said": ["Step 3 of 3", 0]})
+
+    def test_goes_on_after_an_answer_that_never_or_wrongly_came(self):
+        for how in ("slow = 1e9", "on_ = null; last = null", "fail = { status: 502, own: false }"):
+            with self.subTest(how):
+                r = go(SAID + how + r""";
+const c = await cook(false); await pass(1e3); slow = 0; on_ = true; last = 100; fail = null;
+speak("step", 1); await pass(31e3); out.at = at(c);
+""")
+                self.assertEqual(r["at"], "Step 2 of 3")
+
+    def test_the_connection_is_back(self):
+        """What was said meanwhile comes first, then Fooodie hears that the page is open."""
+        r = go(SAID + r"""
+const c = await cook(false); await pass(2100);
+document.hidden = true; speak("step", 2); posts.length = 0; for (const f of ready) f(); await settle();
+out.back = [at(c), [...posts]]; document.hidden = false; asked.length = 0; await pass(10100); out.asked = asked.length;
+on_ = false; await pass(2100); posts.length = 0; for (const f of ready) f(); await settle(); out.off = posts;
+""")
+        self.assertEqual(r, {"back": ["Step 3 of 3", [["open", 2, "there"]]], "asked": 5, "off": [["open", 2, "there"]]})
+
+    def test_closed_before_home_assistant_refuses(self):
+        r = go(SAID + r"""
+let refuse_; connection.subscribeEvents = () => new Promise((_, no) => { refuse_ = no; });
+lost = true; const c = await cook(true); await tap(c, "✕"); lost = false; await pass(31e3); out.end = posts.at(-1);
+posts.length = asked.length = 0; refuse_(new Error("Unauthorized")); await settle(); await pass(60e3); out.r = [posts, asked];
+""")
+        self.assertEqual(r, {"end": ["close", 0, "there"], "r": [[], []]})
+        r = go(SAID + r"""
+const c = await cook(false); await pass(2100); await tap(c, "✕"); asked.length = 0; await pass(9e3); out.asked = asked;
+""")
+        self.assertEqual(r["asked"], [])
+
+    def test_one_question_at_a_time(self):
+        """Also if the connection comes back several times, during a question, or while questions fail."""
+        r = go(SAID + r"""
+const c = await cook(false); await pass(2100); slow = 500; await pass(2000);
+for (let j = 0; j < 5; j++) { for (const f of ready) f(); await pass(100); }
+slow = 0; await pass(5e3); asked.length = 0; await pass(20e3); out.n = asked.length;
+fail = { status: 502, own: false }; await pass(2100); posts.length = 0; for (const f of ready) f(); await settle();
+out.failing = [...posts]; fail = null; speak("step", 1); await pass(31e3); out.back = [at(c), posts];
+""")
+        self.assertEqual(r, {"n": 10, "failing": [], "back": ["Step 2 of 3", [["open", 1, "there"]]]})
+
+    def test_a_report_without_an_answer(self):
+        """The newest step is told once more, before anything is asked; a report refused for good is not."""
+        r = go(SAID + r"""
+const c = await cook(false), order = []; let how = null; await pass(2100);
+c._api = (p, b) => {
+  if (p.startsWith("assist")) order.push(b ? "told" : "asked");
+  return b && how ? how() : fooodie(p, b);
+};
+how = () => new Promise(() => {}); await tap(c, "Next ›"); await pass(3e3); await tap(c, "Next ›"); asked.length = 0;
+await pass(9e3); out.asked = asked.length; how = null; posts.length = order.length = 0; await pass(31e3);
+out.told = [...posts]; out.first = order[0];
+speak("step", 0); await pass(2100); out.at = at(c);
+let refused = 0; how = async () => { refused += 1; throw Object.assign(new Error("no"), { status: 400, own: true }); };
+await tap(c, "Next ›"); await pass(20e3); out.refused = refused;
+let answers = []; how = () => new Promise((ok, no) => answers.push({ ok, no })); asked.length = 0;
+await tap(c, "Next ›"); await tap(c, "‹ Back"); answers[0].ok(); await pass(3e3); out.older = asked.length;
+""")
+        self.assertEqual(r, {"asked": 0, "told": [["step", 2, "there"]], "first": "told", "at": "Step 1 of 3",
+                             "refused": 1, "older": 0})
 
 
 if __name__ == "__main__":

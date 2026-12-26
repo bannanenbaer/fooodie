@@ -310,13 +310,17 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
     return " ".join(before), " ".join(after)
 
 
+def _last_said() -> int:
+    return _said[-1][0] if _said else _said_from
+
+
 def _cooking_event(action, recipe_id, step_index, who=None):
     """Tell a visible cooking page: kept for the cards that ask, and as an event (best effort)."""
     data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
     if who:
         data["who"] = who
     with _lock:
-        _said.append(((_said[-1][0] if _said else _said_from) + 1, who or None, data))
+        _said.append((_last_said() + 1, who or None, data))
     with runtime.keep_going():            # visual sync must not break voice answers
         import ha
         if ha.available():
@@ -324,14 +328,21 @@ def _cooking_event(action, recipe_id, step_index, who=None):
 
 
 def heard(who: str, since: str | None) -> dict[str, Any]:
-    """What was said about cooking pages after number “since” (empty: nothing yet, only the number to go on from) – for
-    this confirmed person: their own and what the household said, nobody else's."""
+    """What was said about cooking pages after number “since” (empty: since the page told Fooodie its step) – for this
+    confirmed person: their own and what the household said, nobody else's. What was said before the page was turned by
+    hand is over (“paged” of ui_cooking)."""
     after = int(since) if since else None
     with _lock:
-        said = list(_said)
-    events = [data for number, person, data in said
-              if after is not None and number > after and person in (None, who)]
-    return {"last": said[-1][0] if said else _said_from, "events": events}
+        said = [entry for entry in _said if entry[1] in (None, who)]
+        page = _cook.get(_ui_key(who)) or {"recipe_id": None, "paged": _last_said()}
+    last = said[-1][0] if said else _said_from
+    if after is None:
+        after = page["paged"]
+    elif after > last:                     # a number of before a restart, with a clock that was ahead
+        after = 0
+    events = [data for number, _person, data in said
+              if number > after and (number > page["paged"] or data["recipe_id"] != page["recipe_id"])]
+    return {"last": last, "events": events}
 
 
 def _ui_key(who):
@@ -371,7 +382,8 @@ def ui_cooking(who, data):
         if action not in ("open", "step"):
             raise Error(_("Invalid cooking page action."))
         before = _cook.get(key) or {}
-        _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who}
+        _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who,
+                      "paged": _last_said()}
         if action == "step" and before.get("recipe_id") == recipe_id and time.time() - before["ts"] <= COOK_APPLIES:
             # what the voice has said about allergies (_allergy_words) is not said again
             _cook[key].update({said: before[said] for said in ("told", "unchecked") if said in before})

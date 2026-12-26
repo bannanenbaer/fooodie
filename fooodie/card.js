@@ -3809,7 +3809,16 @@ class AppleFooodieCard extends HTMLElement {
     let i = 0, allIngredients = !!(kept && kept.all), lock = null, clock = null, factor = 1;
     let unsubscribe = null, askClock = null, sessionOpen = true;
     let listAsked = 0;                                 // when the list applied last was asked for
-    const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
+    // Fooodie hears each step shown here. turns: how often; telling: under way; untold: it did not arrive
+    let turns = 0, telling = null, untold = false;
+    const syncCooking = (action) => {
+      const turn = turns += 1;
+      const done = (failed) => { if (turn === turns) { telling = null; untold = failed; } };
+      telling = _withDeadline(this._api("assist/cooking", { action, recipe_id: r.id, step: i }), 10000)
+        .then(() => done(false), (e) => done(!fooodieSaidNo(e)));
+      return telling;
+    };
+    let ask = null, reopen = false;                    // ask: this card asks Fooodie what was said (see below)
     const stopCooking = () => {
       if (!sessionOpen) return;
       sessionOpen = false;
@@ -3856,7 +3865,11 @@ class AppleFooodieCard extends HTMLElement {
     const keep = (left) => fooodieRefusals(source) === refusals && this._cookKeep({ began, recipe: r, date, step: i, all: allIngredients,
       timers: timers.filter((t) => t.id).map((t) => ({ id: t.id, key: t.key, label: t.label, seconds: t.min * 60, end: t.end })) }, left);
     const told = (open) => {                         // Fooodie: this recipe is open – or no longer
-      sent.sync = open ? () => syncCooking("open", i) : null;
+      sent.sync = !open ? null : () => {
+        if (!ask) { syncCooking("open"); return; }
+        reopen = true;                                 // first what was said meanwhile, then the step
+        if (askClock) { clearTimeout(askClock); ask(); }
+      };
       if (!open) { this._cookEnded(r.id, i); return; }
       this._cookEnds((all) => all.filter((x) => x.recipe_id !== r.id));       // open again: its end is no longer true
       sent.sync();
@@ -3877,7 +3890,7 @@ class AppleFooodieCard extends HTMLElement {
     const mapping = shown.mapping, components = shown.components;
     if (kept) i = Math.max(0, Math.min(n, Math.trunc(kept.step) || 0));      // the recipe may be shorter now
     const firstPart = (j) => j === 0 || origin[j] !== origin[j - 1];       // the step picture only on the first part
-    const go_to = (d) => { const j = i + d; if (j >= 0 && j <= n) { i = j; draw(); syncCooking("step", i); } };
+    const go_to = (d) => { const j = i + d; if (j >= 0 && j <= n) { i = j; draw(); syncCooking("step"); } };
     // kitchen timers keep running while you page through the steps: they sit in the bottom bar, one per step,
     // counted from their end time (a phone that slept a while still shows the right rest)
     const timers = [];
@@ -4119,7 +4132,7 @@ class AppleFooodieCard extends HTMLElement {
           const ul = this._el("ul", "c-made-list");
           for (const c of made) {
             const li = this._el("li");
-            li.append(this._button(`${c.name} · ${T`from step ${c.step + 1}`}`, () => { i = c.step; draw(); syncCooking("step", i); const h = k.querySelector(".c-number"); if (h) { h.tabIndex = -1; h.focus(); } }, "c-made"));
+            li.append(this._button(`${c.name} · ${T`from step ${c.step + 1}`}`, () => { i = c.step; draw(); syncCooking("step"); const h = k.querySelector(".c-number"); if (h) { h.tabIndex = -1; h.focus(); } }, "c-made"));
             ul.append(li);
           }
           box.append(ul);
@@ -4206,32 +4219,45 @@ class AppleFooodieCard extends HTMLElement {
       if (Number.isInteger(target) && target >= 0 && target <= n && target !== i) { i = target; draw(); }
     };
     // Home Assistant lets only administrators follow this event: everybody else's card asks Fooodie itself
-    let since = null, missed = 0, asked = i;
-    const ask = async () => {
-      if (!sessionOpen) return;
-      let pause = 2000;
-      try {
-        if (!document.hidden) {
-          const x = await this._api(`assist/cooking?since=${since === null ? "" : since}`);
-          if (!sessionOpen || !x || !x.on || !Number.isInteger(x.last)) return;       // no voice assistant
-          since = x.last;
-          // after a time without a connection: paged here meanwhile, this page is right (it has told Fooodie so)
-          if (!missed || asked === i) (x.events || []).forEach(follow);
-          if (missed && asked !== i && sessionOpen) syncCooking("step", i);
-          missed = 0; asked = i;
+    let since = "", missed = 0;
+    const listen = async () => {
+      // Fooodie knows what was said before the page was turned here, once it has heard of that
+      if (untold && !telling) syncCooking("step");
+      while (telling) await telling;
+      if (untold) throw new Error("not reached");
+      const turn = turns, x = await _withDeadline(this._api(`assist/cooking?since=${since}`), 10000);
+      if (x && x.on === false) return false;                           // no voice assistant: nothing to wait for
+      if (!x || !Number.isInteger(x.last)) throw new Error("no answer");
+      if (!sessionOpen || turn !== turns) return true;                 // turned here meanwhile: asked again
+      since = x.last;
+      (x.events || []).forEach(follow);
+      return true;
+    };
+    const startAsking = () => {
+      if (!sessionOpen) return;                        // refused only after the page was closed
+      ask = async () => {
+        askClock = null;
+        let pause = 2000, more = true;
+        try {
+          if (!document.hidden || reopen) more = await listen();
+          missed = 0;
+        } catch (e) {
+          more = !fooodieSaidNo(e);                                    // an older Fooodie, or not for this person
+          missed += 1; pause = Math.min(30000, 2000 * 2 ** missed);
         }
-      } catch (e) {
-        if (fooodieSaidNo(e)) return;                                  // an older Fooodie, or not for this person
-        missed += 1; pause = Math.min(30000, 2000 * 2 ** missed);
-      }
-      if (sessionOpen) askClock = setTimeout(ask, pause);
+        if (!sessionOpen) return;
+        if (!more) ask = null;
+        if (reopen && !(more && missed)) { reopen = false; syncCooking("open"); }
+        if (more) askClock = setTimeout(ask, pause);
+      };
+      ask();
     };
     const connection = this._h && this._h.connection;
     if (connection && connection.subscribeEvents && !(this._h.user && this._h.user.is_admin === false)) {
       connection.subscribeEvents((event) => follow(event && event.data), "fooodie_cooking_step").then((off) => {
         if (sessionOpen) unsubscribe = off; else off();
-      }).catch(ask);
-    } else ask();
+      }).catch(startAsking);
+    } else startAsking();
   }
 
   // ---------- pantry
