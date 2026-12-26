@@ -269,7 +269,8 @@ class EveryView(unittest.TestCase):
         """An open recipe dialog and cooking mode at step 2. The script loads the plan (load) after an allergy was
         entered (entered); the answers of Fooodie come from “answer”: null = out of reach, a promise = later."""
         return run(VIEWS + """
-          const seen = [], old = recipe7({ steps: [], ingredients: [], info: [], state: "now" }), asked = []; let answer = old, saved = {};
+          const seen = [], old = recipe7({ steps: [], ingredients: [], info: [], state: "now" }), asked = [];
+          let answer = old, saved = {};
           const OURS = %s; dash.kids = [];
           const c = make("a", { ...real, _message() {}, _rating: () => null, _classification: () => el("i"),
             _filterTags: () => el("i"), _imageField: () => el("i"),
@@ -298,13 +299,15 @@ class EveryView(unittest.TestCase):
           const step = dialog.querySelectorAll("li").find((x) => x.textContent.startsWith("Kiwi"));
           entered("new"); answer = recipe7(OURS); await load(); seen.push(both(), field(cook).value);
           seen.push(step.isConnected);                                       // not drawn anew: an open tip stays open
-          answer = recipe7({ ...OURS, steps: [], state: "newer" }); entered("newer"); await load(); seen.push(both()[1]);
+          answer = recipe7({ ...OURS, steps: [], state: "newer" }); entered("newer"); await load();
+          seen.push(both()[1]);
           dialog.remove(); c._cookCleanup(); await load(); seen.push(c._marksOpen.size);""")
         self.assertEqual(r, [0, self.MARKED, "less salt", True, [[], []], 0])
 
     def test_an_allergy_entered_while_fooodie_cannot_be_asked(self):
         r = self.follow("""entered("new");
-          for (answer of [null, { ...recipe7(OURS), steps: ["Backen."] }, recipe7(OURS)]) { await load(); seen.push(both()); }""")
+          for (answer of [null, { ...recipe7(OURS), steps: ["Backen."] }, recipe7(OURS)]) {
+            await load(); seen.push(both()); }""")
         self.assertEqual(r[:2], [[[[], [NOT_CHECKED]]] * 2] * 2)       # not reached; the text is another one now
         self.assertEqual(r[2], self.MARKED)                            # and there again
 
@@ -318,21 +321,25 @@ class EveryView(unittest.TestCase):
     def test_the_answer_asked_for_last_counts(self):
         r = self.follow("""let late; entered("half"); answer = new Promise((ok) => { late = ok; }); await load();
           entered("new"); answer = recipe7(OURS); await load();
-          late(recipe7({ ...OURS, ingredients: [], steps: [], info: [], state: "half" })); await settle(); seen.push(both());""")
+          late(recipe7({ ...OURS, ingredients: [], steps: [], info: [], state: "half" })); await settle();
+          seen.push(both());""")
         self.assertEqual(r, [self.MARKED])
 
     def test_the_first_answer_of_cooking_mode_comes_last(self):
-        """Cooking goes on after a reload, Fooodie is slow, and an allergy is entered before its first answer is there."""
+        """Cooking goes on after a reload, Fooodie is slow: an allergy is entered before its first answer is there."""
         r = self.follow("""c._cookEnd(); let late; answer = new Promise((ok) => { late = ok; });
           c._cooking_mode(old, "", null, { began: now, step: 1, timers: [] }); await pass(5000);
-          const view = c.tree.querySelector(".cook"); entered("new"); answer = recipe7(OURS); await load(); seen.push(said7(view));
-          late(recipe7({ steps: [], ingredients: [], info: [], state: "now" })); await settle(); seen.push(said7(view));""")
+          const view = c.tree.querySelector(".cook"); entered("new"); answer = recipe7(OURS); await load();
+          seen.push(said7(view));
+          late(recipe7({ steps: [], ingredients: [], info: [], state: "now" })); await settle();
+          seen.push(said7(view));""")
         self.assertEqual(r, [self.MARKED[1]] * 2)
 
     def test_a_recipe_just_created(self):
         """Saving returns it without marks: said at once, and checked with the load of the plan that follows."""
         r = self.follow("""const fresh = recipe7(undefined), view = el("div"); top.append(view); c._cookEnd();
-          delete fresh.allergy; c._rcache[7] = structuredClone(fresh); seen.push(!!c._cached(7));    // not kept for the plan
+          delete fresh.allergy; c._rcache[7] = structuredClone(fresh);
+          seen.push(!!c._cached(7));                                         // not kept for the plan
           c._recipeView(view, fresh); await settle(); seen.push(said7(view));
           answer = recipe7({ ...OURS, state: "now" }); await load(); seen.push(said7(view));""")
         self.assertEqual(r, [False, [[], [NOT_CHECKED]], self.MARKED[0]])
