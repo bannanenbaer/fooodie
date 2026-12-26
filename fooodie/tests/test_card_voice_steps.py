@@ -12,7 +12,8 @@ from tests.test_card_startup import NODE
 
 # the event for administrators, and Fooodie with what was said since a number
 SAID = r"""
-let subs = [], gone = 0, rights = false, on_ = true, last = 100, paged = 100, spoken = [], fail = null, slow = 0, lost = false;
+let subs = [], gone = 0, rights = false, on_ = true, last = 100, paged = 100, spoken = [];
+let fail = null, slow = 0, lost = false;
 const asked = [], later = (ms) => new Promise((done) => setTimeout(done, ms));
 connection.subscribeEvents = async (f, name) => {
   subs.push([f, name]);
@@ -100,7 +101,8 @@ document.hidden = false; await pass(2100); out.seen = at(c);
         """Whatever came last counts, also while an answer is under way or after one that failed."""
         r = go(SAID + r"""
 const c = await cook(false); await pass(2100);
-speak("step", 1); await tap(c, "Next ›"); await tap(c, "Next ›"); await pass(6e3); out.tapped = [at(c), posts.at(-1)[1]];
+speak("step", 1); await tap(c, "Next ›"); await tap(c, "Next ›"); await pass(6e3);
+out.tapped = [at(c), posts.at(-1)[1]];
 slow = 500; speak("step", 0); await pass(2100); await tap(c, "‹ Back"); slow = 0; await pass(6e3); out.underWay = at(c);
 fail = { status: 429, own: true }; await pass(2100); fail = null; await tap(c, "‹ Back"); posts.length = 0;
 speak("step", 2); await pass(9e3); out.said = [at(c), posts.length];
@@ -124,13 +126,15 @@ document.hidden = true; speak("step", 2); posts.length = 0; for (const f of read
 out.back = [at(c), [...posts]]; document.hidden = false; asked.length = 0; await pass(10100); out.asked = asked.length;
 on_ = false; await pass(2100); posts.length = 0; for (const f of ready) f(); await settle(); out.off = posts;
 """)
-        self.assertEqual(r, {"back": ["Step 3 of 3", [["open", 2, "there"]]], "asked": 5, "off": [["open", 2, "there"]]})
+        self.assertEqual(r, {"back": ["Step 3 of 3", [["open", 2, "there"]]], "asked": 5,
+                             "off": [["open", 2, "there"]]})
 
     def test_closed_before_home_assistant_refuses(self):
         r = go(SAID + r"""
 let refuse_; connection.subscribeEvents = () => new Promise((_, no) => { refuse_ = no; });
 lost = true; const c = await cook(true); await tap(c, "✕"); lost = false; await pass(31e3); out.end = posts.at(-1);
-posts.length = asked.length = 0; refuse_(new Error("Unauthorized")); await settle(); await pass(60e3); out.r = [posts, asked];
+posts.length = asked.length = 0; refuse_(new Error("Unauthorized")); await settle(); await pass(60e3);
+out.r = [posts, asked];
 """)
         self.assertEqual(r, {"end": ["close", 0, "there"], "r": [[], []]})
         r = go(SAID + r"""

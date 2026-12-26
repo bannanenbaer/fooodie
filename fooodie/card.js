@@ -4132,7 +4132,11 @@ class AppleFooodieCard extends HTMLElement {
           const ul = this._el("ul", "c-made-list");
           for (const c of made) {
             const li = this._el("li");
-            li.append(this._button(`${c.name} · ${T`from step ${c.step + 1}`}`, () => { i = c.step; draw(); syncCooking("step"); const h = k.querySelector(".c-number"); if (h) { h.tabIndex = -1; h.focus(); } }, "c-made"));
+            li.append(this._button(`${c.name} · ${T`from step ${c.step + 1}`}`, () => {
+              i = c.step; draw(); syncCooking("step");
+              const heading = k.querySelector(".c-number");
+              if (heading) { heading.tabIndex = -1; heading.focus(); }
+            }, "c-made"));
             ul.append(li);
           }
           box.append(ul);

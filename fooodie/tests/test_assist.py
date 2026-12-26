@@ -130,13 +130,13 @@ class Answer(Reason):
         on.start()
         self.addCleanup(on.stop)
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
-        self.ask(intent="next", device="kitchen", language="en")                 # (no Home Assistant to tell: kept all the same)
+        self.ask(intent="next", device="kitchen", language="en")          # (kept without Home Assistant, too)
         said = {"action": "step", "recipe_id": self.lasagne, "step": 1, "who": P}
         _status, now = heard(str(first["last"]))
         self.assertEqual(now, {"on": True, "last": first["last"] + 1, "events": [said]})
         self.assertEqual(heard()[1]["events"], [said])                           # asked late: all since it was opened
         self.assertEqual(heard(str(now["last"]))[1]["events"], [])
-        self.assertEqual(heard(str(first["last"]), "Sam")[1]["events"], [])       # somebody else's page is nobody's business
+        self.assertEqual(heard(str(first["last"]), "Sam")[1]["events"], [])       # somebody else's page
         A._cooking_event("step", self.curry, 0)                                  # the household: whoever has it open
         self.assertEqual([e["recipe_id"] for e in heard(str(now["last"]), "Sam")[1]["events"]], [self.curry])
         self.assertEqual((heard("x")[0], heard(who=None)[0]), (400, 400))
