@@ -2948,7 +2948,7 @@ class AppleFooodieCard extends HTMLElement {
     const fill = (rz) => {
       raster.replaceChildren();
       const f = filter.apply_now(rz, term.value);
-      const l = this._inOrder(f.items);
+      const l = this._inOrder(f.items, sort.value);
       hint.textContent = [f.active || f.terms ? this._recipeCount(l.length) : "", f.hint].filter(Boolean).join(" · ");
       for (const r of l) raster.append(this._tile(r));
       if (!l.length) raster.append(this._searchLeft(f.terms, f.active ? () => { term.value = ""; this._rsuche = ""; filter.off(); } : null));
@@ -2972,12 +2972,12 @@ class AppleFooodieCard extends HTMLElement {
     bar.classList.add("sort-seg");
     return bar;
   }
-  _inOrder(recipes) {        // they come sorted by name: the order among equals
+  _inOrder(recipes, order) {        // they come sorted by name: the order among equals
     const before = {
       long: (a, b) => (a.last_used || "").localeCompare(b.last_used || ""),      // never cooked comes first
       often: (a, b) => (b.times || 0) - (a.times || 0),
       new: (a, b) => (b.created || 0) - (a.created || 0),
-    }[this._rsort];
+    }[order];
     return before ? recipes.slice().sort(before) : recipes;
   }
   _recipeCount(n) { return `${n} ${n === 1 ? T("Recipe") : T("Recipes")}`; }
@@ -2986,16 +2986,16 @@ class AppleFooodieCard extends HTMLElement {
   async _dishChoice(dialog, term, grid, tile) {
     let recipes = null, wait = null;
     const draw = () => {
-      if (!recipes) return;
+      if (!recipes || !dialog.isConnected) return;
       const found = filter.apply_now(recipes, term.value);
       hint.textContent = [this._recipeCount(found.items.length), found.hint].filter(Boolean).join(" · ");
-      grid.replaceChildren(...this._inOrder(found.items).map(tile));
+      grid.replaceChildren(...this._inOrder(found.items, sort.value).map(tile));
       if (found.items.length) return;
       grid.append(this._searchLeft(found.terms, found.active ? () => { term.value = ""; filter.off(); } : null));
     };
-    const filter = this._filterBar(null, true, draw);
+    const filter = this._filterBar(null, true, draw), sort = this._sortBar(draw);
     const hint = this._el("div", "small filter-hint");
-    dialog.append(filter.el, this._sortBar(draw), hint, grid);
+    dialog.append(filter.el, sort, hint, grid);
     term.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(draw, 150); });
     recipes = await this._recipes();
     draw(); term.focus();
@@ -4803,7 +4803,8 @@ class AppleFooodieCard extends HTMLElement {
       }
     }).catch(() => actRow.remove());
     await this._dishChoice(f, term, this._el("div", "list choice-grid"), (r) => {
-      const z = this._el("button", "line choice-k"); z.append(this._imageBox(r, "mini"), this._el("div", "v-name", r.title));
+      const z = this._el("button", "line choice-k");
+      z.append(this._imageBox(r, "mini"), this._el("div", "v-name", r.title));
       z.addEventListener("click", () => choose(r.id));
       return z;
     });
@@ -8494,7 +8495,9 @@ select option { color: var(--ef-text); background: var(--card-background-color, 
   transition: transform .12s, box-shadow .15s; }
 .line.choice-k:hover { box-shadow: var(--ef-gloss), 0 0 0 2px var(--ef-accent); } .line.choice-k:active { transform: scale(.97); }
 .line.choice-k .mini { width:100%; height:auto; aspect-ratio: 4 / 3; border-radius:0; }
-.line.choice-k .v-name { margin:9px 11px 11px; min-height:2.5em; font-size:13.5px; font-weight:650; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.line.choice-k .v-name { margin:9px 11px 11px; font-size:13.5px; font-weight:650; }
+.line.choice-k .v-name, .small-grid .kname { min-height:2.5em; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2;
+  -webkit-box-orient:vertical; overflow:hidden; -webkit-hyphens:auto; hyphens:auto; overflow-wrap:anywhere; }
 /* switches instead of boxes (e.g. “Fix right away”) */
 .admin-choice { gap:10px; padding:10px 12px; border-radius:14px; background-color: var(--ef-glass); border:.5px solid var(--ef-glass-edge); }
 .admin-choice input, .sett-row input[type=checkbox] { appearance:none; -webkit-appearance:none; width:44px; height:26px; border-radius:999px; margin:0; position:relative; cursor:pointer; flex:none;
