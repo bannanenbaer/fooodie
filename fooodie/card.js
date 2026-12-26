@@ -468,6 +468,8 @@ const FOOODIE_DE = {
 "{0} servings": "{0} Portionen",
 "{0} suggestions": "{0} Vorschläge",
 "{0} {1} selected – tap “Import”": "{0} {1} gewählt – „Importieren“ tippen",
+"At most {0} photos/PDFs at once: only the first {1} of {2} are imported. Tap “Import”":
+  "Höchstens {0} Fotos/PDFs auf einmal: Nur die ersten {1} von {2} werden importiert. „Importieren“ tippen",
 "{0} · created {1} · last used {2}": "{0} · angelegt {1} · zuletzt benutzt {2}",
 "– nothing entered –": "– nichts eingetragen –",
 "not readable – please remove and enter again": "nicht lesbar – bitte entfernen und neu eintragen",
@@ -763,6 +765,7 @@ function fooodieStepMinutes(text) {
   return Number(m[1]) * (hours ? 60 : 1) + (plus ? Number(plus[1]) : 0);
 }
 
+const FOOODIE_FILES_MAX = 8;                 // photos and PDFs of one import, as the server takes them
 class AppleFooodieCard extends HTMLElement {
   // the servings remembered for the person: ONE map for every card on the page (also before any was remembered) –
   // each card changing a map of its own would save over the others' (review on #210)
@@ -4889,10 +4892,10 @@ class AppleFooodieCard extends HTMLElement {
       const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*,application/pdf"; choice.multiple = true; choice.hidden = true;
       choice.addEventListener("change", async () => {
         dinfo.textContent = T("Preparing …"); reading = true;
-        try { files = await Promise.all([...choice.files].slice(0, 8).map((d) => this._fileRead(d))); }
+        try { files = await Promise.all([...choice.files].slice(0, FOOODIE_FILES_MAX).map((d) => this._fileRead(d))); }
         catch (e) { files = []; this._message(T("Could not read the file: ") + e.message, true); }
         reading = false;
-        dinfo.textContent = files.length ? T`${files.length} ${files.length === 1 ? T("file") : T("files")} selected – tap “Import”` : "";
+        dinfo.textContent = files.length ? this._filesChosen(choice.files.length, files.length) : "";
       });
       fz.append(choice, this._button(T("📷 Photo / PDF"), () => choice.click()), dinfo);
     } else {
@@ -5050,6 +5053,11 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   // shrink a photo (max. 2400 px, JPEG) or keep a PDF unchanged -> {name, data: base64}
+  _filesChosen(chosen, taken) {
+    const tooMany = chosen > taken;
+    if (tooMany) return T`At most ${taken} photos/PDFs at once: only the first ${taken} of ${chosen} are imported. Tap “Import”`;
+    return T`${taken} ${taken === 1 ? T("file") : T("files")} selected – tap “Import”`;
+  }
   async _fileRead(d) {
     const b64 = (blob) => new Promise((ok, f) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = f; r.readAsDataURL(blob); });
     if (d.type === "application/pdf" || /\.pdf$/i.test(d.name)) return { name: d.name, data: await b64(d) };

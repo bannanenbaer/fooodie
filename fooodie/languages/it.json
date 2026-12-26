@@ -271,6 +271,8 @@
 "At most %d days at once.": "Al massimo %d giorni alla volta.",
 "At most %d entries per list.": "Al massimo %d voci per elenco.",
 "At most 20 activities.": "Al massimo 20 attività.",
+"The recipe is very long: only the first %d ingredients and %d steps were kept.": "La ricetta è molto lunga: sono stati tenuti solo i primi %d ingredienti e %d passaggi.",
+"At most {0} photos/PDFs at once: only the first {1} of {2} are imported. Tap “Import”": "Al massimo {0} foto/PDF alla volta: vengono importati solo i primi {1} di {2}. Tocca «Importa»",
 "At most 8 photos/PDFs at once.": "Al massimo 8 foto/PDF alla volta.",
 "Auto (HA language)": "Auto (lingua di HA)",
 "Automatic": "Automatico",

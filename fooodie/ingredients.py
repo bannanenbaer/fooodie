@@ -1072,6 +1072,7 @@ def split_long(t):
 
 
 STEP_MAX = 20000         # longest stored step: kept whole (no index shift for step pictures and notes), shown split
+STEPS_MAX = 150          # steps a recipe keeps (its ingredients: LINES_MAX)
 
 
 # trivia a recipe site appends to its last step (“Info: Chicken Tikka Masala is a British invention …”); only markers

@@ -1069,9 +1069,10 @@ def _referer(url):
 
 def _step_images_load(ctx, urls, referer, until=None):
     """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together and none after
-    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11)."""
+    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11). As many
+    as a recipe keeps steps."""
     res, total = [], 0
-    for u in urls[:20]:
+    for u in urls[:ingredients.STEPS_MAX]:
         b = None
         for candidate in (_large_url(u) if u else []):
             if total > 30 * 1024 * 1024:

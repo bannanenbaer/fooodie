@@ -1450,6 +1450,14 @@ def _import_draft(jid):
     return draft
 
 
+def _too_long(lines: int, steps: int, hint: str | None) -> str | None:
+    """The hint of an import, with a word on what is left out of a recipe with that many ingredients and steps."""
+    if lines <= ingredients.LINES_MAX and steps <= ingredients.STEPS_MAX:
+        return hint
+    said = _("The recipe is very long: only the first %d ingredients and %d steps were kept.")
+    return " ".join([said % (ingredients.LINES_MAX, ingredients.STEPS_MAX), hint or ""]).strip()
+
+
 def _import_job(jid, j):
     def preliminary():       # the entry taken over from Mealie that this import replaces
         return db.one("SELECT id, image FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'",
@@ -1471,13 +1479,16 @@ def _import_job(jid, j):
     data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
     if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
         # only as many lines as a recipe keeps (db.save_recipe) go through the brand rules (scan 2026-12-19 F11)
-        data["ingredients"] = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()][:200]
+        joined = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()]
+        steps = [z for z in data.get("steps") or [] if z is not None and str(z).strip()]
+        data["hint"] = _too_long(len(joined), len(steps), data.get("hint"))
+        data["ingredients"] = joined[:ingredients.LINES_MAX]
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
         language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
         data["ingredients"] = [brands.plain(z, language) for z in data["ingredients"]]
         keep = brands.kept(data["ingredients"])
         data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
-                         for z in [z for z in data.get("steps") or [] if z is not None and str(z).strip()][:150]]
+                         for z in steps[:ingredients.STEPS_MAX]]
     with recipe_import.PICTURES:         # “has a picture” and its files as one: merged in between, it would be lost
         old = db.recipe(target["id"]) if target else None        # (deleted or merged meanwhile: a new recipe)
         if old:         # taking over from Mealie: replace the preliminary entry with the fresh data
@@ -2043,7 +2054,7 @@ def route(c, method, p, q, d, own=None):
                 versions, files, here = images, [], False
                 if "steps" in d and any(images):
                     versions, files, here = _step_images_follow(
-                        rid, before["steps"], db.text_list(r["steps"], 150, ingredients.STEP_MAX), images)
+                        rid, before["steps"], db.text_list(r["steps"], ingredients.STEPS_MAX, ingredients.STEP_MAX), images)
                 # as one: an undo in between would take the headings just written away; not saved, whatever it was: the
                 # pictures as before, too
                 with recipe_import.stored_with(files, here) if files else contextlib.nullcontext(), db.transaction():
