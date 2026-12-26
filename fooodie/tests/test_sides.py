@@ -112,6 +112,16 @@ class Sides(unittest.TestCase):
             self.side(text)
         self.assertEqual(warned("milk"), ["Püree", "Mash"])
 
+    def test_mash_in_the_plan_warns_about_milk(self):
+        """With and without the word for potatoes – but not what is mashed of something else."""
+        for text in ("Kartoffelpüree", "Kartoffelbrei", "Kartoffelstampf", "Tomatenpüree", "Apfelbrei"):
+            self.side(text)
+        with mock.patch("plan.allergy_entries", return_value=[(B, "allergy", allergens.GROUPS["milk"])]):
+            courses = plan.overview(self.d, 1)["days"][0]["courses"]
+        self.assertEqual({c["title"]: c["fits_not"] for c in courses},
+                         {"Kartoffelpüree": True, "Kartoffelbrei": True, "Kartoffelstampf": True,
+                          "Tomatenpüree": False, "Apfelbrei": False})
+
     def test_used_up_as_it_was_bought(self):
         """What is bought is found again by the line with the amount: an AI may have renamed just that one."""
         self.dish(2)
