@@ -98,6 +98,8 @@
  "At most %d days at once.": "Höchstens %d Tage auf einmal.",
  "At most 20 activities.": "Höchstens 20 Aktivitäten.",
  "A recipe can have at most %d ingredients.": "Ein Rezept kann höchstens %d Zutaten haben.",
+ "A recipe can have at most %d steps.": "Ein Rezept kann höchstens %d Schritte haben.",
+ "This step is too long, at most %d characters fit: %s": "Dieser Schritt ist zu lang, höchstens %d Zeichen passen: %s",
  "This ingredient is too long, at most %d characters fit: %s": "Diese Zutat ist zu lang, höchstens %d Zeichen passen: %s",
  "At most 8 photos/PDFs at once.": "Höchstens 8 Fotos/PDFs auf einmal.",
  "Baked potatoes with quark": "Ofenkartoffeln mit Quark",

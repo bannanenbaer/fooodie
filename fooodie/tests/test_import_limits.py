@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """What an import cannot take is said, never left out without a word."""
+import threading
 import unittest
 from unittest import mock
 
@@ -19,9 +20,9 @@ class LongRecipe(unittest.TestCase):
         i18n.apply("en")
         self.addCleanup(i18n.apply, None)
 
-    def imported(self, lines, steps, hint):
+    def imported(self, lines, steps, hint, **more):
         recipe = {"title": "Quibble pan", "ingredients": lines, "steps": steps, "source": None, "servings": 4,
-                  "minutes": 5, "image": None, "hint": hint}
+                  "minutes": 5, "image": None, "hint": hint, **more}
         job = db.run("INSERT INTO imports (text, who, status, ts) VALUES ('text', 'Alex', 'open', 0)")
         with mock.patch.object(recipe_import, "off_pasted", return_value=recipe), \
                 mock.patch.object(api.classify, "trigger"), mock.patch.object(api.filters, "trigger"):
@@ -41,8 +42,8 @@ class LongRecipe(unittest.TestCase):
         long = "200 g " + "rice, " * 60 + "peanuts"
         for lines, partly in (([long], ["length"]), (["1 egg", long[:300]], []),
                               (["3 EL rote", "vegane " + "Paste " * 49], ["length"]),
-                              (["1 Pck. Backin für den Teig, " + "fein gesiebt und " * 15 + "mit den Erdnüssen", "200 g Mehl"],
-                               ["length"])):
+                              (["1 Pck. Backin für den Teig, " + "fein gesiebt und " * 15 + "mit den Erdnüssen",
+                                "200 g Mehl"], ["length"])):
             with self.subTest(lines=lines):
                 recipe = self.imported(lines, ["Stir."], "Checked.")
                 self.assertLessEqual(max(map(len, recipe["ingredients"])), ingredients.LINE_MAX)
@@ -51,19 +52,24 @@ class LongRecipe(unittest.TestCase):
     def test_by_hand_it_is_refused(self):
         """… while the one who typed it is still there to shorten it."""
         long, many = ["200 g " + "rice, " * 60 + "peanuts"], ["1 egg"] * 201
+        long_step = ["Stir. " * 4000 + "Add the peanuts."]
         self.assertEqual(api.recipe_new({"title": "Pan", "ingredients": ["1 egg"] * 199 + ["x" * 300]})["ingredients"][-1],
                          "x" * 300)
         rid = db.save_recipe({"title": "Quibble pan", "ingredients": ["1 egg"], "steps": ["Stir."], "status": "preview"})
-        for typed, said in ((long, "This ingredient is too long, at most 300 characters fit: 200 g rice"),
-                            (many, "at most 200 ingredients")):
-            for path, data in (("/recipe/new", {"title": "Pan"}), ("/recipe/%d/edit" % rid, {}),
+        for kind, typed, said in (
+                ("ingredients", long, "This ingredient is too long, at most 300 characters fit: 200 g rice"),
+                ("ingredients", many, "at most 200 ingredients"),
+                ("steps", long_step, "This step is too long, at most 20000 characters fit: Stir."),
+                ("steps", ["Stir."] * 151, "at most 150 steps")):
+            for path, data in (("/recipe/new", {"title": "Pan", "ingredients": ["1 egg"]}), ("/recipe/%d/edit" % rid, {}),
                                ("/recipe/%d/accept" % rid, {})):
                 with self.subTest(path=path, said=said), mock.patch.object(api.plan, "check_who"):
-                    status, answer = api.handle(api.Caller(safe_who="Alex"), "POST", path, {}, dict(data, ingredients=typed))
+                    status, answer = api.handle(api.Caller(safe_who="Alex"), "POST", path, {},
+                                                {**data, kind: typed})
                     self.assertEqual(status, 400, answer)
                     self.assertIn(said, answer["error"])
         kept = db.recipe(rid)
-        self.assertEqual((kept["ingredients"], kept["status"]), (["1 egg"], "preview"))
+        self.assertEqual((kept["ingredients"], kept["steps"], kept["status"]), (["1 egg"], ["Stir."], "preview"))
 
     def test_accepted_as_it_is_stored(self):
         """… not as it is shown: “Backpulver” for “Backin” would push the end of the line out."""
@@ -81,6 +87,25 @@ class LongRecipe(unittest.TestCase):
         with mock.patch.object(recipe_import.net, "fetch", return_value=(b"x" * 1001, "image/jpeg", "")):
             pictures = recipe_import._step_images_load(None, addresses, "https://a.example/")
         self.assertEqual([bool(picture) for picture in pictures], [True] * ingredients.STEPS_MAX + [False])
+
+    def test_step_pictures_are_made_small_before_the_lock(self):
+        """… of the pictures: whoever saves a recipe meanwhile does not wait for them."""
+        free = []
+
+        def small(images):
+            other = threading.Thread(target=lambda: free.append(recipe_import.PICTURES.acquire(blocking=False)
+                                                                and recipe_import.PICTURES.release() is None))
+            other.start()
+            other.join()
+            return [None] * len(images)
+        with mock.patch.object(recipe_import, "step_images_small", side_effect=small):
+            self.imported(["1 egg"], ["Stir."], None, step_images=[b"x"])
+            rid = db.save_recipe({"title": "Pan", "ingredients": ["1 egg"], "steps": ["Stir."],
+                                  "source": "https://a.example/pan"})
+            db.run("UPDATE recipes SET step_images='[]' WHERE id<>?", rid)
+            with mock.patch.object(recipe_import, "step_images_by_page", return_value=[b"x"]):
+                api.step_images_once()
+        self.assertEqual(free, [True, True])
 
     def test_slow_step_pictures_leave_time_for_the_main_picture(self):
         clock = [1000.0]

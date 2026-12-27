@@ -1083,16 +1083,23 @@ def _stored_source(rid):
     return row["source"] if row else None
 
 
-def _ingredients_typed(lines: list[Any] | None) -> list[str]:
-    """Ingredients entered by hand. What a recipe cannot keep is refused: cut off without a word, it could be the
-    allergen."""
+def _typed(kind: str, lines: list[Any] | None) -> list[str]:
+    """The ingredients or steps (kind) entered by hand. What a recipe cannot keep is refused: cut off without a word, it
+    could be the allergen."""
+    if kind == "ingredients":
+        most, longest = ingredients.LINES_MAX, ingredients.LINE_MAX
+        many = _("A recipe can have at most %d ingredients.")
+        long = _("This ingredient is too long, at most %d characters fit: %s")
+    else:
+        most, longest = ingredients.STEPS_MAX, ingredients.STEP_MAX
+        many = _("A recipe can have at most %d steps.")
+        long = _("This step is too long, at most %d characters fit: %s")
     typed = [str(z).strip() for z in lines or [] if str(z).strip()]
-    if len(typed) > ingredients.LINES_MAX:
-        raise plan.Error(_("A recipe can have at most %d ingredients.") % ingredients.LINES_MAX)
-    long = next((z for z in typed if len(z) > ingredients.LINE_MAX), None)
-    if long:
-        raise plan.Error(_("This ingredient is too long, at most %d characters fit: %s")
-                         % (ingredients.LINE_MAX, long[:60] + " …"))
+    if len(typed) > most:
+        raise plan.Error(many % most)
+    for line in typed:
+        if len(line) > longest:
+            raise plan.Error(long % (longest, line[:60] + " …"))
     return typed
 
 
@@ -1114,12 +1121,11 @@ def recipe_new(d):
             numbers[k] = int(d[k]) if d.get(k) not in (None, "") else None
         except (TypeError, ValueError):
             raise plan.Error(_('%s must be a number.') % k.capitalize()) from None
-    typed = _ingredients_typed(d.get("ingredients"))
-    if not typed:
+    lines, steps = _typed("ingredients", d.get("ingredients")), _typed("steps", d.get("steps"))
+    if not lines:
         raise plan.Error(_('Please enter at least one ingredient.'))
-    steps = [str(z).strip() for z in d.get("steps") or [] if str(z).strip()]
     source = db.source_stored(d.get("source"))
-    rid = db.save_recipe(dict(title=title, ingredients=typed, steps=steps, source=source, status="ok",
+    rid = db.save_recipe(dict(title=title, ingredients=lines, steps=steps, source=source, status="ok",
                                    origin="self", image=0, **numbers))
     return db.recipe(rid)
 
@@ -1302,6 +1308,7 @@ def step_images_once(wait=True):
             images = recipe_import.step_images_by_page(r["source"], steps)
         except RuntimeError as e:       # page gone/blocked: remember as done
             print(_('Step pictures for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
+    images = recipe_import.step_images_small(images)
     with recipe_import.PICTURES:            # deleted or merged while the page loaded: no files for nobody
         still = db.one("SELECT steps FROM recipes WHERE id=?", r["id"])
         if still and still["steps"] != r["steps"]:       # edited meanwhile: these pictures belong to other steps – once more
@@ -1641,6 +1648,9 @@ def _import_job(jid, j):
                          for z in steps[:ingredients.STEPS_MAX]]
         if shortened or db.too_long(data["ingredients"], data["steps"]):          # (other words can make a line longer)
             data["not_read"] = [*(data.get("not_read") or []), "length"]
+    step_images = r.get("step_images")
+    if step_images is not None:          # made small before the lock: nobody else waits for it when saving
+        step_images = recipe_import.step_images_small(step_images)
     with recipe_import.PICTURES:         # “has a picture” and its files as one: merged in between, it would be lost
         old = db.recipe(target["id"]) if target else None        # (deleted or merged meanwhile: a new recipe)
         if old:         # taking over from Mealie: replace the preliminary entry with the fresh data
@@ -1654,9 +1664,9 @@ def _import_job(jid, j):
             with runtime.keep_going():       # (else an earlier picture is still there)
                 recipe_import.image_save(rid, r["image"])
                 db.run("UPDATE recipes SET image=? WHERE id=?", now + 1, rid)
-        if r.get("step_images") is not None:     # step pictures (also remember “none”, then they are not fetched later)
+        if step_images is not None:              # step pictures (also remember “none”, then they are not fetched later)
             db.run("UPDATE recipes SET step_images=? WHERE id=?",
-                  json.dumps(recipe_import.step_images_save(rid, r["step_images"])), rid)
+                  json.dumps(recipe_import.step_images_save(rid, step_images)), rid)
     if not (db.one("SELECT classification FROM recipes WHERE id=?", rid) or {}).get("classification"):
         classify.save(rid, classify.estimate(db.recipe(rid)), "rule")     # the AI refines it later
         classify.trigger()
@@ -2167,7 +2177,7 @@ def route(c, method, p, q, d, own=None):
         if act == "accept":
             for k in ("title", "ingredients", "steps", "servings"):
                 if k in d:
-                    r[k] = _ingredients_typed(d[k]) if k == "ingredients" else d[k]
+                    r[k] = _typed(k, d[k]) if k in ("ingredients", "steps") else d[k]
             r.update(_lists_stored(rid, d))
             r["status"] = "ok"
             r["hint"] = None
@@ -2226,10 +2236,9 @@ def route(c, method, p, q, d, own=None):
                         r[k] = int(d[k]) if d[k] not in (None, "") else None
                     except (TypeError, ValueError):
                         raise plan.Error(_('%s must be a number.') % k.capitalize()) from None
-            if "ingredients" in d:
-                r["ingredients"] = _ingredients_typed(d["ingredients"])
-            if "steps" in d:
-                r["steps"] = [str(x).strip() for x in (d["steps"] or []) if str(x).strip()]
+            for k in ("ingredients", "steps"):
+                if k in d:
+                    r[k] = _typed(k, d[k])
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
             with recipe_import.PICTURES:
                 before = db.recipe(rid) or r       # (read again: edited by someone else meanwhile, its pictures moved)
