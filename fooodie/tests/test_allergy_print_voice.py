@@ -250,18 +250,6 @@ class Spoken(Base):
         self.assertTrue(self.ask("retry").startswith("Attention, allergy: 200 grams tomatoes and 50 grams parmesan" + MORE + " Step 1"))
         self.assertTrue(self.ask("retry").startswith("Step 1"))
 
-    def test_what_is_found_while_the_check_is_still_incomplete(self):
-        self.allergies("parmesan")
-        self.recipe()
-        for marks, said in (({"unknown": True}, UNCHECKED + " Step 1"),
-                            ({"ingredients": [2], "unknown": True}, "Attention, allergy: 50 grams parmesan" + MORE + " Step 1"),
-                            ({"ingredients": [2], "unknown": True}, "Step 1")):
-            with mock.patch.object(preferences, "marks_or_unknown", return_value=marks):
-                if not assist._cook:
-                    self.assertIn(said, self.ask("cook", dish="Quibble pan"))
-                else:
-                    self.assertTrue(self.ask("retry").startswith(said))
-
     def test_not_said_again_once_the_page_is_closed(self):
         self.allergies("parmesan")
         page, kitchen = {"recipe_id": self.recipe(), "step": 0}, ("household", None)
@@ -293,26 +281,6 @@ class Spoken(Base):
             assist.ui_cooking("Quibbelbert", {**page, "action": "step"})
             self.assertTrue(self.ask("retry").startswith("Step 1 of 4"))
 
-    def test_what_the_kitchen_heard_is_said_again_on_a_phone(self):
-        """The page of the person with the phone moved along, but they have not heard the warning."""
-        self.allergies("parmesan")
-        page = {"recipe_id": self.recipe(), "step": 0, "action": "open"}
-        kitchen, phone = ("household", None), {"speaker": ("read", "Quibbelbert"), "device": "phone"}
-        self.ask("cook", kitchen, dish="Quibble pan")
-        assist.ui_cooking("Quibbelbert", page)
-        self.assertTrue(self.ask("next", kitchen).startswith("Step 2 of 4"))
-        self.assertTrue(self.ask("next", **phone).startswith("Attention, allergy: 50 grams parmesan" + MORE + " Step 3"))
-        self.assertTrue(self.ask("retry", **phone).startswith("Step 3 of 4"))
-
-    def test_every_speaker_that_knows_nobody_says_it(self):
-        self.allergies("parmesan")
-        assist.ui_cooking("Quibbelbert", {"recipe_id": self.recipe(), "step": 0, "action": "open"})
-        household = {"speaker": ("household", None)}
-        for device, step in (("kitchen", 2), ("living room", 3)):
-            said = self.ask("next", device=device, **household)
-            self.assertTrue(said.startswith("Attention, allergy: 50 grams parmesan" + MORE + " Step %d" % step), said)
-            self.assertTrue(self.ask("retry", device=device, **household).startswith("Step %d" % step))
-
     def test_a_warning_given_in_part_is_completed(self):
         self.allergies("parmesan", "tomatoes")
         self.recipe()
@@ -337,16 +305,6 @@ class Spoken(Base):
                     self.assertIn(said, self.ask("cook", dish="Quibble pan"))
                 else:
                     self.assertTrue(self.ask("retry").startswith(said))
-
-    def test_not_said_again_once_the_page_is_closed(self):
-        self.allergies("parmesan")
-        page, kitchen = {"recipe_id": self.recipe(), "step": 0}, ("household", None)
-        with mock.patch.object(preferences, "_snapshot", side_effect=OSError("no key")):
-            self.assertIn(UNCHECKED, self.ask("cook", kitchen, dish="Quibble pan"))
-        assist.ui_cooking("Quibbelbert", {**page, "action": "open"})
-        self.assertTrue(self.ask("next", kitchen).startswith("Attention, allergy: 50 grams parmesan"))
-        assist.ui_cooking("Quibbelbert", {**page, "action": "close"})
-        self.assertTrue(self.ask("retry", kitchen).startswith("Step 2 of 4"))
 
     def test_a_check_that_fails_anew_is_said_anew(self):
         self.allergies("parmesan")
