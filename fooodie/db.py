@@ -11,7 +11,6 @@ import re
 import sqlite3
 import threading
 import time
-from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -370,17 +369,6 @@ def _without_brands(ingredients_, steps):
 PARTS_NOT_READ = ("text", "pages", "pictures", "length")
 
 
-def _not_read(row: Mapping[str, Any]) -> list[str]:
-    """What an import could not read (PARTS_NOT_READ), as long as nobody has compared the recipe with its original."""
-    return row["read_partly"].split(",") if row["read_partly"] and row["compared_at"] is None else []
-
-
-def read_partly(rid: int) -> list[str]:
-    """recipe(rid)["read_partly"] as it is now."""
-    row = one("SELECT read_partly, compared_at FROM recipes WHERE id=?", rid)
-    return _not_read(row) if row else []
-
-
 def compared(rid: int) -> dict[str, Any] | None:
     """Who compared a partly read recipe with its original, and when; None: nobody (or it was read completely)."""
     r = one("SELECT compared_by who, compared_at ts FROM recipes WHERE id=? AND compared_at IS NOT NULL", rid)
@@ -404,8 +392,9 @@ def recipe(rid, full=True):
     if r:
         for own in ("groups_tried", "picture_order", "picture_removed"):
             r.pop(own, None)
-        r["read_partly"] = _not_read(r)
-        del r["compared_by"], r["compared_at"]           # who has compared it is told by compared() only
+        # what was not read, as long as nobody has compared it; who did is told by compared() only
+        _by, at, partly = r.pop("compared_by"), r.pop("compared_at"), r["read_partly"]
+        r["read_partly"] = partly.split(",") if partly and at is None else []
         r["source_text"] = source_stored(r["source"])                # the card shows this as text (a link only for http/https)
         r["source"] = source_web(r["source"])                        # every other client gets only a safe web value (old data too)
         r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))

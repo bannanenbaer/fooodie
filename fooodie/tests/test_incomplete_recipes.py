@@ -229,6 +229,18 @@ class Said(Case):
         db.run("DELETE FROM recipes WHERE id=?", rid)
         self.assertEqual(preferences.marks_or_unknown(recipe)["state"], "")
 
+    def test_imported_again_with_the_same_gaps(self):
+        """Neither its notice nor its confirmation changes, but its text: open views read it again."""
+        rid = self.imported(["text"])
+        for change in ({"ingredients": ["1 Zwiebel", "50 g Erdnüsse"]}, {"steps": ["Mit Senf kochen."]}):
+            recipe, before = db.recipe(rid), preferences.state()
+            db.save_recipe(dict(db.recipe(rid), not_read=["text"], **change), rid)
+            self.assertNotEqual(preferences.state(), before)
+            self.assertEqual(api._recipe_shown(recipe, None)["allergy"]["state"], "")
+        before = preferences.state()
+        db.save_recipe(dict(db.recipe(rid), title="Anders"), rid)
+        self.assertEqual(preferences.state(), before)
+
     def test_on_paper_and_in_the_pdf(self):
         rid = self.imported(["text"])
         sheet = api._recipe_document(rid, None)[0]
