@@ -3228,25 +3228,42 @@ class AppleFooodieCard extends HTMLElement {
     if (a && now && a.state !== now) return undefined;
     return a && a.unknown && Date.now() - ((this._rcacheAt || {})[id] || 0) >= 60000 ? undefined : r;
   }
-  // a recipe changed here: kept as it is now, or (without r) read anew the next time. A new object, by which a read
-  // that is still on its way sees that its answer is older than the change
+  // a recipe changed here: kept as it is now, or (without r) read anew the next time. Counted, by which a read that is
+  // still on its way sees that its answer is older than the change
   _recipeChanged(id, r) {
-    this._rcache = { ...this._rcache };
+    const changes = this._rcacheChanges = this._rcacheChanges || {};
+    changes[id] = (changes[id] || 0) + 1;
     if (r) this._rcache[id] = r; else delete this._rcache[id];
   }
-  // the same for one part (picture, notes) of a recipe r that is open: the rest stays as it was read
-  _recipePartChanged(r, part) {
-    const kept = this._rcache[r.id];
-    this._recipeChanged(r.id, kept && { ...kept, [part]: r[part] });
+  // the same for one part (picture, notes) of a recipe r that is open. change: recipe -> the part as it is now, asked
+  // for r and for the kept one each: either may have been read later than the other
+  _recipePartChanged(r, change) {
+    const kept = this._rcache[r.id], now = kept && { ...kept, ...change(kept) };
+    Object.assign(r, change(r));
+    this._recipeChanged(r.id, now);
   }
-  // read it now, and again if a recipe or the language was changed here meanwhile: the answer may be the old one,
-  // without what was added and the allergy warning at it
+  // read it now, and again if it or the language was changed here meanwhile: the answer may be the old one, without
+  // what was added and the allergy warning at it. Overtaken by the answer to a later question: that one counts as long
+  // as it is what is kept, also if this one failed. Refused for good is an answer, too: then nothing is kept
   async _recipeReadLatest(id) {
+    const answered = this._rcacheRead = this._rcacheRead || {};
+    const changes = this._rcacheChanges = this._rcacheChanges || {};
+    const first = (this._recipeReads || 0) + 1;    // no answer in the end: what came since the first question is newer
     for (;;) {
-      const kept = this._rcache, r = await this._api(`recipe/${id}`);
-      if (!r || !r.id) throw new Error(T("Home Assistant not reachable"));    // a sign-in page or a proxy answered, no recipe
-      if (kept !== this._rcache) continue;
-      this._rcache[id] = r;
+      const no = this._recipeReads = (this._recipeReads || 0) + 1, kept = this._rcache, before = changes[id];
+      let r, error = null;
+      try { r = await this._api(`recipe/${id}`); }
+      catch (e) { error = e; }
+      // a sign-in page or a proxy answered, no recipe
+      if (!error && (!r || !r.id)) error = new Error(T("Home Assistant not reachable"));
+      const same = kept === this._rcache && before === changes[id], refused = error && fooodieSaidNo(error);
+      const later = answered[id];
+      if (later && later.no > (error && !refused ? first : no) && later.r === this._rcache[id]) return later.r;
+      if (error && !refused) throw error;
+      if (!same) continue;
+      if (refused) { this._recipeChanged(id); throw error; }
+      answered[id] = { no, r };
+      kept[id] = r;
       (this._rcacheAt = this._rcacheAt || {})[id] = Date.now();
       return r;
     }
@@ -3256,7 +3273,6 @@ class AppleFooodieCard extends HTMLElement {
     try {
       return await this._recipeReadLatest(id);
     } catch (e) {
-      if (fooodieSaidNo(e)) this._recipeChanged(id);                     // gone: not back with the next lost connection
       const old = this._rcache[id], refused = [401, 403].includes(Number(e && e.status));
       if (!old || refused) throw e;
       return this._marksOld(old);
@@ -3540,6 +3556,7 @@ class AppleFooodieCard extends HTMLElement {
   _notes(r, step, afterSave, typed) {
     const w = this._el("div", "notes");
     const items = (r.comments || []).filter((k) => (step === undefined ? true : (k.step ?? null) === step));
+    const others = (recipe, id) => (recipe.comments || []).filter((k) => k.id !== id);
     for (const k of items) {
       const z = this._el("div", "note");
       const when = new Date(k.ts * 1000).toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short", year: "2-digit" });
@@ -3549,7 +3566,7 @@ class AppleFooodieCard extends HTMLElement {
         this._el("div", "note-text", k.text));
       if (this._may && (k.who === this._who || this._admin)) z.append(this._button(T("delete"), async () => {
         if (await this._run(() => this._api(`recipe/${r.id}/comment_away`, { id: k.id }), false)) {
-          r.comments = r.comments.filter((x) => x.id !== k.id); this._recipePartChanged(r, "comments"); afterSave();
+          this._recipePartChanged(r, (x) => ({ comments: others(x, k.id) })); afterSave();
         }
       }, "link"));
       w.append(z);
@@ -3567,8 +3584,8 @@ class AppleFooodieCard extends HTMLElement {
         if (x && field.value.trim() === text) field.value = "";          // the field may be kept (typed)
         if (!x) return;
         const note = { id: x.id, who: this._who, text, step: step ?? null, ts: Date.now() / 1000 };
-        r.comments = [...(r.comments || []), note];
-        this._recipePartChanged(r, "comments"); this._message(T("Note saved")); afterSave();
+        this._recipePartChanged(r, (x) => ({ comments: [...others(x, note.id), note] }));
+        this._message(T("Note saved")); afterSave();
       }, "button");
       w.append(field, save);
     }
@@ -5542,8 +5559,7 @@ class AppleFooodieCard extends HTMLElement {
     const idle = (from) => from && [null, document.body].includes(document.activeElement);
     const changed = (version, message, from = focused()) => {
       const place = from && w.parentNode;
-      r.image = version;
-      this._recipePartChanged(r, "image");
+      this._recipePartChanged(r, () => ({ image: version }));
       this._rz = null; this._ts = 0; this._dataState = null; this._load(); if (message) this._message(message);
       done();
       const next = place && place.querySelector(".image-field > button");        // drawn anew: keys go on at the same place
@@ -5561,9 +5577,10 @@ class AppleFooodieCard extends HTMLElement {
       await look(was);
     };
     // refused, as someone else changed the picture meanwhile: show theirs, else every further try would fail as well
+    // (not over one that was set here since)
     const look = async (was) => {
       const now = await this._api(`recipe/${r.id}`).catch(() => null);
-      if (now && (now.image || 0) !== was) changed(now.image || 0);
+      if (now && (r.image || 0) === was && (now.image || 0) !== was) changed(now.image || 0);
     };
     const send = (data) => change("image", data, T("Picture saved"), T("Loading picture …"));
     choice.addEventListener("change", async () => {
