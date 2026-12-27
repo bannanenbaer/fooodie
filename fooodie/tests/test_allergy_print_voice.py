@@ -250,18 +250,6 @@ class Spoken(Base):
         self.assertTrue(self.ask("retry").startswith("Attention, allergy: 200 grams tomatoes and 50 grams parmesan" + MORE + " Step 1"))
         self.assertTrue(self.ask("retry").startswith("Step 1"))
 
-    def test_what_is_found_while_the_check_is_still_incomplete(self):
-        self.allergies("parmesan")
-        self.recipe()
-        for marks, said in (({"unknown": True}, UNCHECKED + " Step 1"),
-                            ({"ingredients": [2], "unknown": True}, "Attention, allergy: 50 grams parmesan" + MORE + " Step 1"),
-                            ({"ingredients": [2], "unknown": True}, "Step 1")):
-            with mock.patch.object(preferences, "marks_or_unknown", return_value=marks):
-                if not assist._cook:
-                    self.assertIn(said, self.ask("cook", dish="Quibble pan"))
-                else:
-                    self.assertTrue(self.ask("retry").startswith(said))
-
     def test_not_said_again_once_the_page_is_closed(self):
         self.allergies("parmesan")
         page, kitchen = {"recipe_id": self.recipe(), "step": 0}, ("household", None)
@@ -292,6 +280,54 @@ class Spoken(Base):
             self.assertTrue(self.ask("retry").startswith(UNCHECKED))
             assist.ui_cooking("Quibbelbert", {**page, "action": "step"})
             self.assertTrue(self.ask("retry").startswith("Step 1 of 4"))
+
+    def test_a_warning_given_in_part_is_completed(self):
+        self.allergies("parmesan", "tomatoes")
+        self.recipe()
+        in_part = {"ingredients": [2], "unknown": True}
+        with mock.patch.object(preferences, "marks_or_unknown", return_value=in_part):
+            start = self.ask("cook", dish="Quibble pan")
+            self.assertIn("Attention, allergy: 50 grams parmesan" + MORE + " " + UNCHECKED, start)
+            self.assertTrue(self.ask("retry").startswith("Step 1"))
+        both = "Attention, allergy: 200 grams tomatoes and 50 grams parmesan" + MORE
+        self.assertTrue(self.ask("retry").startswith(both + " Step 1"))
+        self.assertTrue(self.ask("retry").startswith("Step 1"))
+
+    def test_what_is_found_while_the_check_is_still_incomplete(self):
+        self.allergies("parmesan")
+        self.recipe()
+        found = "Attention, allergy: 50 grams parmesan" + MORE
+        for marks, said in (({"unknown": True}, UNCHECKED + " Step 1"),
+                            ({"ingredients": [2], "unknown": True}, found + " Step 1"),
+                            ({"ingredients": [2], "unknown": True}, "Step 1")):
+            with mock.patch.object(preferences, "marks_or_unknown", return_value=marks):
+                if not assist._cook:
+                    self.assertIn(said, self.ask("cook", dish="Quibble pan"))
+                else:
+                    self.assertTrue(self.ask("retry").startswith(said))
+
+    def test_a_check_that_fails_anew_is_said_anew(self):
+        self.allergies("parmesan")
+        self.recipe()
+        self.ask("cook", dish="Quibble pan")
+        for _time in range(2):
+            with mock.patch.object(preferences, "_snapshot", side_effect=OSError("no key")):
+                self.assertTrue(self.ask("retry").startswith(UNCHECKED + " Step 1"))
+                self.assertTrue(self.ask("retry").startswith("Step 1"))
+            self.assertTrue(self.ask("retry").startswith("Step 1"))
+
+    def test_turned_on_the_screen_while_the_voice_still_checks(self):
+        self.allergies("parmesan")
+        page = {"recipe_id": self.recipe(), "step": 0}
+        assist.ui_cooking("Quibbelbert", {**page, "action": "open"})
+        check = preferences.marks_or_unknown
+
+        def turned(recipe):
+            assist.ui_cooking("Quibbelbert", {**page, "action": "step"})
+            return check(recipe)
+        with mock.patch.object(preferences, "marks_or_unknown", side_effect=turned):
+            self.assertTrue(self.ask("retry").startswith("Attention"))
+        self.assertTrue(self.ask("retry").startswith("Step 1 of 4"))
 
     def test_what_could_not_be_checked_as_cooking_started_is_said_later(self):
         self.allergies("parmesan")
