@@ -441,7 +441,8 @@ def cook(device, dish, day, code, person=None):
         for k in sorted(own, key=lambda k: _cook[k]["ts"])[:-(OWN_SESSIONS - 1)]:
             _cook.pop(k)
         session = _cook[key] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
-        for page in _pages(r["id"], person, now):      # open already: starts anew, too, or “next” would go on where it was
+        # open already: starts anew, too, or “next” would go on where it was
+        for page in _pages(r["id"], person, now):
             page.update(step=0, ts=now)
         _keep_said("start", r["id"], 0, person)
     _cooking_event("start", r["id"], 0, person)
@@ -493,7 +494,8 @@ def step(device, how, person=None, only_own=False):
             event = ("end", r["id"], n, who)
             answer = _("Enjoy your meal!")
         else:
-            new = k["step"] + {"next": 1, "back": -1}.get(how, 0)
+            now_at = min(k["step"], max(n - 1, 0))     # the recipe may have become shorter meanwhile
+            new = now_at + {"next": 1, "back": -1}.get(how, 0)
             if new >= n:
                 close()
                 event = ("step", r["id"], n, who)
