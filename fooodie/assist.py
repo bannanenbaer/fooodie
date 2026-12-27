@@ -301,13 +301,16 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
     before = words(marked, steps, _("Attention, this dish is not suitable for everyone because of an allergy."))
     if marks.get("more"):
         before = [_("Attention, this dish is not suitable for everyone because of an allergy.")]
+    unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.").lstrip("⚠ ")
     if marks.get("unknown"):
-        unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.")
-        before.append(unchecked.lstrip("⚠ "))
+        before.append(unchecked)
     # what could not be checked, or not in full, is said once it can be: it is another sentence then
     before = [said for said in before if not any((listener, said) in session.get("told", ()) for session in sessions)]
     for session in sessions:
-        session.setdefault("told", set()).update((listener, said) for said in before)
+        told = session.setdefault("told", set())
+        told.update((listener, said) for said in before)
+        if not marks.get("unknown"):
+            told.discard((listener, unchecked))     # checked again in full: if it fails anew, that is said anew
     after = words(sorted(set(used[step]) & set(marked)), {step} & steps, _("Attention, allergy in this step."))
     return " ".join(before), " ".join(after)
 
@@ -394,10 +397,10 @@ def ui_cooking(who, data):
             raise Error(_("Invalid cooking page action."))
         before = _cook.get(key) or {}
         _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who,
-                      "paged": _last_said()}
+                      "paged": _last_said(), "told": set()}
         if action == "step" and before.get("recipe_id") == recipe_id and time.time() - before["ts"] <= COOK_APPLIES:
             # what the voice has said about allergies (_allergy_words) is not said again
-            _cook[key]["told"] = before.get("told", set())
+            _cook[key]["told"] = before["told"]     # the same set: a check under way still writes to it
         for _voice_key, voice in _voice_sessions(recipe_id, who, plan.access(who) == "full"):
             voice.update(step=step_index, ts=time.time())
     return {"ok": True}
