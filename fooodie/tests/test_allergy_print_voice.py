@@ -4,9 +4,12 @@
 
 """The allergies in the family on the printed recipe, in the PDF and from the voice assistant: at the ingredient and the
 step, never whose; what could not be checked is said as clearly as in the app."""
+import concurrent.futures
+import contextlib
 import datetime
 import os
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -303,6 +306,23 @@ class Spoken(Base):
                 self.assertTrue(self.ask("retry").startswith(UNCHECKED + " Step 1"))
                 self.assertTrue(self.ask("retry").startswith("Step 1"))
             self.assertTrue(self.ask("retry").startswith("Step 1"))
+
+    def test_two_requests_at_once_say_it_once(self):
+        self.allergies("parmesan")
+        recipe = assist._as_shown(db.recipe(self.recipe()))
+        both = threading.Barrier(2)
+
+        class Session(dict):
+            def get(self, *args):
+                found = set(super().get(*args))
+                with contextlib.suppress(threading.BrokenBarrierError):
+                    both.wait(0.2)                  # until the other one has looked, too – if it can
+                return found
+        session = Session(told=set())
+        with concurrent.futures.ThreadPoolExecutor(2, initializer=i18n.apply, initargs=("en",)) as pool:
+            asked = [pool.submit(assist._allergy_words, recipe, 0, [session], "Quibbelbert") for _time in range(2)]
+            said = [answer.result()[0] for answer in asked]
+        self.assertEqual(sorted(said), ["", "Attention, allergy: 50 grams parmesan" + MORE])
 
     def test_turned_on_the_screen_while_the_voice_still_checks(self):
         self.allergies("parmesan")

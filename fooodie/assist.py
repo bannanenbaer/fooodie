@@ -296,12 +296,14 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
     if marks.get("unknown"):
         before.append(unchecked)
     # what could not be checked, or not in full, is said once it can be: it is another sentence then
-    before = [said for said in before if not any((listener, said) in session.get("told", ()) for session in sessions)]
-    for session in sessions:
-        told = session.setdefault("told", set())
-        told.update((listener, said) for said in before)
-        if not marks.get("unknown"):
-            told.discard((listener, unchecked))     # checked again in full: if it fails anew, that is said anew
+    with _lock:        # looked up and noted as one: two requests at once do not both say it
+        heard = {said for session in sessions for who, said in session.get("told", ()) if who == listener}
+        before = [said for said in before if said not in heard]
+        for session in sessions:
+            told = session.setdefault("told", set())
+            told.update((listener, said) for said in before)
+            if not marks.get("unknown"):
+                told.discard((listener, unchecked))     # checked again in full: if it fails anew, that is said anew
     after = words(sorted(set(used[step]) & set(marked)), {step} & steps, _("Attention, allergy in this step."))
     return " ".join(before), " ".join(after)
 
