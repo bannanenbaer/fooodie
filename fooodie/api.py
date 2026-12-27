@@ -837,6 +837,7 @@ def _recipe_document(rid, servings):
         raise plan.Error(_('Recipe does not exist.'))
     image = _picture(_image_path(rid, False)) if r.get("image") else None
     step_images = [_picture(_image_path(rid, False, i)) if v else None for i, v in enumerate(r.get("step_images") or [])]
+    r["allergy"] = preferences.marks_or_unknown(r)
     s = recipe_print.sheet(r, servings, image, step_images)
     made = {}
 
@@ -1619,26 +1620,19 @@ def _recipe_shown(r, who):
         r["filter_manual"] = [str(k) for k, v in filters.tags_by(r["id"]).items() if v["source"] == "manual"]
     r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"], r["title"])
     r["lead"] = _lead_shown(r)
-    # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
-    # view_origin = index of the stored step (step pictures and notes belong to it)
     r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])
     r["rating"] = preferences.rating(r["id"], who)
     # a stored step with a picture or a note stays a step of its own (also a “Tipp:” one): both stay reachable
     keep = db.step_keep(r)
-    view = ingredients.view_steps(r["steps"], keep)
-    r["view_steps"] = [t for t, _ in view]
-    r["view_origin"] = [o for _, o in view]
-    r["view_info"] = ingredients.view_info(r["steps"], keep)     # trivia and closing wishes, shown below the steps
-    r["view_tips"] = ingredients.view_tips(r["steps"], keep)     # per shown step: its tips (“TIPP: …” steps), to open
-    split = len(view) != len(r["steps"]) or bool(r["view_info"]) or any(r["view_tips"])
+    # long steps are shown split; the stored steps and the editor stay as they are
+    r.update(ingredients.view_fields(r["steps"], keep))
+    split = len(r["view_steps"]) != len(r["steps"]) or bool(r["view_info"]) or any(r["view_tips"])
     r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], ingredients.mapped_view(r["steps"], keep), r["title"])
                              if split else r["step_ingredients"])
     # “Marinade from step 2” – a tip is read with its step (two sauces, one of them in a tip: no wrong reference)
     r["view_components"] = ingredients.step_components(r["ingredients"], [" ".join([t, *tp]) for t, tp in
                                                                            zip(r["view_steps"], r["view_tips"], strict=True)])
-    r["allergy"] = {"unknown": True}                              # said by every view, unless the check gets through
-    with runtime.keep_going():
-        r["allergy"] = preferences.marks(r)
+    r["allergy"] = preferences.marks_or_unknown(r)
     return r
 
 

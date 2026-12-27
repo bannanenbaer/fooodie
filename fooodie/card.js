@@ -321,7 +321,7 @@ const FOOODIE_DE = {
 "You don't like this": "Magst du nicht",
 "Your allergy/intolerance": "Deine Allergie/Unverträglichkeit",
 "allergies and less often what you don't like.": "Allergien und seltener, was du nicht magst.",
-"In recipes your allergies are marked for everyone who cooks, on every device: as “⚠ allergy” at the ingredient or step, without names.": "In Rezepten werden deine Allergien für alle markiert, die kochen, auf jedem Gerät: als „⚠ Allergie“ an der Zutat oder am Schritt, ohne Namen.",
+"In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.": "In Rezepten werden deine Allergien für alle markiert, die kochen, auf jedem Gerät und auf Papier: als „⚠ Allergie“ an der Zutat oder am Schritt, ohne Namen. Auch der Sprachassistent sagt sie.",
 " ⚠ allergy": " ⚠ Allergie",
 "Allergy or intolerance in the family": "Allergie oder Unverträglichkeit in der Familie",
 "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.": "⚠ Allergien können gerade nicht vollständig geprüft werden – bitte prüf die Zutaten selbst.",
@@ -6337,7 +6337,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
 const FOOODIE_ALLERGENS = ["nuts", "peanuts", "gluten", "milk", "eggs", "fish", "shellfish", "soy", "celery", "mustard", "sesame", "lupin", "sulphites"];
 const FOOODIE_ALLERGY_UNCHECKED = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.";
 // said where allergies are entered: what the others see of them
-const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone who cooks, on every device: as “⚠ allergy” at the ingredient or step, without names.";
+const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.";
 // Shown wherever allergies are entered or highlighted: matching only sees the words of the ingredient list
 const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.";
 // A common allergen: the server sends its words with the entry (v.match, from allergens.py) – matched exactly like

@@ -876,7 +876,6 @@ def _allergies() -> tuple[list[Any], bool, str]:
     return entries, whole, _state_of(found)
 
 
-_MARKED_PARTS = ("ingredients", "steps", "info")
 # (state, language, recipe) -> places: a long recipe takes seconds, and is opened again and again
 _marks_found = kept.Kept(400_000)
 
@@ -903,7 +902,7 @@ def marks(recipe: dict[str, Any]) -> dict[str, Any]:
 
 def _held(places: dict[str, Any]) -> int:
     """What kept places weigh, in characters: some ten for each number."""
-    return 10 * sum(len(places[part]) for part in _MARKED_PARTS)
+    return 10 * sum(len(places[part]) for part in ingredients.MARKED_PARTS)
 
 
 def _line_names(line: str, entries: list[Any]) -> bool:
@@ -921,9 +920,17 @@ def _step_names(step: str, entries: list[Any]) -> bool:
                or allergens.word_in_food(entry, _step_text(step), getattr(entry, "full", "")) for entry in entries)
 
 
+def marks_or_unknown(recipe: dict[str, Any]) -> dict[str, Any]:
+    """marks() for a recipe from the database, shown by the card, printed or read out: a check that fails is no reason
+    to show nothing, and not to be passed over either."""
+    with runtime.keep_going():
+        return marks({**ingredients.view_fields(recipe["steps"], db.step_keep(recipe)), **recipe})
+    return {"unknown": True}
+
+
 def _places(recipe: dict[str, Any], steps: list[str], entries: list[Any], unread: bool) -> dict[str, Any]:
     """The places for marks(): entries are what somebody must not eat, unread: the steps are too long to be looked at."""
-    places: dict[str, Any] = {part: [] for part in _MARKED_PARTS}
+    places: dict[str, Any] = {part: [] for part in ingredients.MARKED_PARTS}
     if entries:
         places["ingredients"] = [i for i, line in enumerate(recipe["ingredients"]) if _line_names(str(line), entries)]
     if entries and not unread:
