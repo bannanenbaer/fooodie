@@ -194,6 +194,14 @@ rest_command:
 
 La clé va uniquement dans l'en-tête `X-Api-Key` – jamais dans l'adresse (`?key=…`) ni dans `data`.
 
+> **Qui peut utiliser une telle clé :** tout utilisateur de Home Assistant peut appeler un `rest_command` avec n'importe quel
+> chemin et n'importe quelles données, même s'il peut seulement consulter dans Fooodie ou n'y est pas inscrit. Une clé placée
+> dedans donne ses droits à tous. Ne mets donc jamais une clé **« Complet »** dans un `rest_command`. Avec **« Courses
+> uniquement »**, ils peuvent remplir la liste et scanner des codes-barres ; pour permettre moins, écris l'adresse en entier
+> (`…/api/shopping/fill`) au lieu de `{{ path }}`. Une clé **« Lecture seule »** dans `fooodie_get` leur montre le plan, les
+> recettes et les réserves de la famille, même si « Seulement les personnes indiquées » est activé : ne la mets pas si tu
+> utilises ce réglage.
+
 ### Clés d'appareil (supprimées)
 Jusqu'à 0.9.2.8, les cartes du tableau de bord confirmaient leur appareil et recevaient une clé d'appareil (« Appareil :
 iPad (App) » sous ⚙ Réglages → Clés API). Depuis 0.9.2.10, les cartes parlent à Fooodie via l'Ingress, en tant

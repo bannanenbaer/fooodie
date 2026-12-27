@@ -184,6 +184,12 @@ rest_command:
 
 The key belongs only in the `X-Api-Key` header – never in the address (`?key=…`) or in `data`.
 
+> **Who can use such a key:** every user of Home Assistant can call a `rest_command` with any path and data, also people
+> who may only view in Fooodie or are not listed there. A key in it gives all of them its rights. So never put a **“Full”**
+> key into a `rest_command`. With a **“Shopping only”** key they can fill the list and scan barcodes; to allow less, write
+> the address out (`…/api/shopping/fill`) instead of `{{ path }}`. A **“Read only”** key in `fooodie_get` shows them the
+> family's plan, recipes and pantry, even with “Only the people listed” switched on: leave it out if you use that setting.
+
 ### Device keys (retired)
 Up to 0.9.2.8 dashboard cards confirmed their device and got a device key (“Device: iPad (App)” under ⚙ Settings →
 API keys). Since 0.9.2.10 the cards talk to Fooodie through Ingress, as the logged-in Home Assistant user, so device keys are

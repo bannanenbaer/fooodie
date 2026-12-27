@@ -276,15 +276,9 @@ def _storage_places():
 
 
 def _ollama_models():
-    import urllib.request
-    url = (runtime.get("OLLAMA_URL") or value("ollama_url") or "").rstrip("/")
-    if not url:
-        return []
-    try:
-        with urllib.request.urlopen(url + "/api/tags", timeout=4) as r:
-            return [[m["name"], m["name"]] for m in json.loads(r.read().decode()).get("models") or []]
-    except (OSError, ValueError):         # Ollama not reachable: free text
-        return []
+    import providers
+    url = runtime.get("OLLAMA_URL") or value("ollama_url") or ""
+    return [[m, m] for m in providers.models(url)] if url else []          # not reachable: none, so free text
 
 
 def _todo_lists():

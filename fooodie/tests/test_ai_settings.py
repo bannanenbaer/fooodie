@@ -147,7 +147,7 @@ class OwnImageServer(unittest.TestCase):
             def __exit__(s, *a):
                 return False
 
-            def read(s):
+            def read(s, _most=None):
                 return json.dumps(answer).encode()
         seen = {}
 
@@ -155,7 +155,7 @@ class OwnImageServer(unittest.TestCase):
             seen["url"], seen["data"] = req.full_url, json.loads(req.data)
             return A()
         with mock.patch.dict(os.environ, {"AI_IMAGES": "custom", "IMAGE_SERVER": "http://pc:7860", "IMAGE_SERVER_KIND": kind}), \
-                mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                mock.patch("urllib.request.OpenerDirector.open", side_effect=fake_urlopen):
             return image_ai.generate({"title": "Linsensuppe"}), seen
 
     def test_automatic1111(self):

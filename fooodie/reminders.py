@@ -15,6 +15,7 @@ import settings
 import plan
 import db as db
 import bought
+import ha
 import ingredients
 import prep
 from i18n import _
@@ -116,7 +117,7 @@ def missing_shopping(today, open_entries):
     pantry = {r["name"]: r["staple"] for r in db.rows("SELECT name, staple FROM pantry")}
     open_names = {}
     for e in open_entries:
-        for t in ingredients.split(e):
+        for t in ingredients.split(e) if not ha.too_long(e) else ():       # (too long to be read: nobody's product)
             open_names[t["name"]] = e
     check = to_to_check_days(today)
     homes = shopping.home_dates()

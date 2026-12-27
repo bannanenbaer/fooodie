@@ -204,14 +204,14 @@ class Images(unittest.TestCase):
         for kind, body in (("a1111", {"images": [b64]}), ("fooocus", [{"base64": b64}]), ("openai", {"data": [{"b64_json": b64}]})):
             with self.subTest(kind):
                 with mock.patch.dict(os.environ, {"IMAGE_SERVER": "http://sd.example:7860/", "IMAGE_SERVER_KIND": kind}), \
-                        mock.patch("urllib.request.urlopen", return_value=Answer(body)):
+                        mock.patch("urllib.request.OpenerDirector.open", return_value=Answer(body)):
                     self.assertEqual(image_ai._own_server("x"), b"img")
         with mock.patch.dict(os.environ, {"IMAGE_SERVER": "http://sd.example"}):
-            with mock.patch("urllib.request.urlopen", return_value=Answer({"images": []})):
+            with mock.patch("urllib.request.OpenerDirector.open", return_value=Answer({"images": []})):
                 self.assertRaises(image_ai.Error, image_ai._own_server, "x")
-            with mock.patch("urllib.request.urlopen", side_effect=http_error(500)):
+            with mock.patch("urllib.request.OpenerDirector.open", side_effect=http_error(500)):
                 self.assertRaises(image_ai.Error, image_ai._own_server, "x")
-            with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")):
+            with mock.patch("urllib.request.OpenerDirector.open", side_effect=urllib.error.URLError("refused")):
                 self.assertRaises(image_ai.Error, image_ai._own_server, "x")
 
     def test_generate_order_and_limits(self):
@@ -276,9 +276,9 @@ class Settings(unittest.TestCase):
         with mock.patch.dict(os.environ, {"OLLAMA_URL": ""}), mock.patch.object(settings, "value", return_value=""):
             self.assertEqual(settings._ollama_models(), [])
         with mock.patch.dict(os.environ, {"OLLAMA_URL": "http://ollama.example/"}):
-            with mock.patch("urllib.request.urlopen", return_value=Answer({"models": [{"name": "gemma3"}]})):
+            with mock.patch("urllib.request.OpenerDirector.open", return_value=Answer({"models": [{"name": "gemma3"}]})):
                 self.assertEqual(settings._ollama_models(), [["gemma3", "gemma3"]])
-            with mock.patch("urllib.request.urlopen", side_effect=OSError()):
+            with mock.patch("urllib.request.OpenerDirector.open", side_effect=OSError()):
                 self.assertEqual(settings._ollama_models(), [])
 
     def test_entity_fields_with_friendly_names(self):

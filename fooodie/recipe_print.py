@@ -31,6 +31,8 @@ MAX_PAGES = 30                      # drawn pages at most – a real sheet has a
 # bytes of the drawn pages of one sheet (Pillow keeps an RGB pixel in 4 bytes): 11 A4 pages in colour at 300 dpi (35 MB
 # each), 30 at 150 dpi, never fewer than 4 (600 dpi: 0.56 GB). api._RENDER draws two sheets at once: 0.8 GB, at 600 dpi 1.1 GB
 PAGE_MEMORY = 400_000_000
+NEED_TEXT = 4000                    # characters of the ingredients above one step, and NEEDS_TEXT above all steps together: a
+NEEDS_TEXT = 300_000                # long step has many parts, each named them all again – 3 MB made 1.4 GB (scan 2026-12-24 F5)
 LIST_TEXT = 300                     # characters of one shopping-list entry or note that are drawn, wrapped to the column (F38)
 
 
@@ -91,7 +93,25 @@ def scale(line, f):
     return fresh + line[m.end():]
 
 
-_MARKED_PARTS = ("ingredients", "steps", "info")
+def _needed(mapping, scaled, marks):
+    """The ingredients each step needs, as text lines; what is too much for a sheet ends with “…” (the full list stands
+    beside the steps). marks: the allergy mark of each ingredient, or "" – “…” has it for one that is left out."""
+    needs: list[list[str]] = []
+    left = NEEDS_TEXT
+    for m in mapping:
+        lines: list[str] = []
+        room = min(NEED_TEXT, left)
+        named = [i for i in m if i < len(scaled) and scaled[i]]
+        for k, i in enumerate(named):
+            text = str(scaled[i]) + marks[i]
+            if len(text) > room:
+                lines.append("…" + next((marks[j] for j in named[k:] if marks[j]), ""))
+                break
+            lines.append(text)
+            room -= len(text)
+            left -= len(text)
+        needs.append(lines)
+    return needs
 
 
 def _allergy_mark(marked: dict[str, Any], part: str, i: int) -> str:
@@ -110,8 +130,9 @@ def _allergy_notes(marks: dict[str, Any]) -> list[tuple[str, bool]]:
         notes.append((unchecked, True))
     today = datetime.date.today().strftime("%d.%m.%Y")
     # each one key of the language files, so in one piece
+    named = any(marks.get(part) for part in ingredients.MARKED_PARTS)
     explained = ("⚠ allergy: someone in the family must not eat this. As of %s – allergies can change, "
-                 "always check the ingredients yourself.") if any(marks.get(part) for part in _MARKED_PARTS) else \
+                 "always check the ingredients yourself.") if named else \
         "Allergies as of %s – they can change, always check the ingredients yourself."
     return [*notes, (_(explained) % today, False)]
 
@@ -139,15 +160,14 @@ def sheet(r, servings=None, image=None, step_images=None):
     # a step with a picture stays a step (also a “Tipp:” one) – by the stored flags, as card and voice, even if reading
     # the picture failed now; pictures handed over directly count too
     keep = db.step_keep(r) | {i for i, v in enumerate(step_images or []) if v}
-    view = ingredients.view_steps([str(x) for x in r.get("steps") or []], keep)
-    texts = [t for t, _o in view]
-    origin = [o for _t, o in view]
-    mapped = ingredients.mapped_view([str(x) for x in r.get("steps") or []], keep)
+    stored = [str(x) for x in r.get("steps") or []]
+    view = ingredients.view_fields(stored, keep)
+    texts, origin = view["view_steps"], view["view_origin"]
+    mapped = ingredients.mapped_view(stored, keep)
     mapping = ingredients.step_mapping(r.get("ingredients") or [], mapped, r.get("title") or "") if texts else []
     marks = r.get("allergy") or {"unknown": True}
-    marked = {part: marks.get(part) or [] for part in _MARKED_PARTS}
-    needs = [[str(scaled[i]) + _allergy_mark(marked, "ingredients", i)
-              for i in m if i < len(scaled) and scaled[i]] for m in mapping]
+    marked = {part: marks.get(part) or [] for part in ingredients.MARKED_PARTS}
+    needs = _needed(mapping, scaled, [_allergy_mark(marked, "ingredients", i) for i in range(len(scaled))])
     pictures = step_images or []
     step_pics = [pictures[o] if o < len(pictures) and (k + 1 == len(origin) or origin[k + 1] != o) else None
                  for k, o in enumerate(origin)]
@@ -157,8 +177,7 @@ def sheet(r, servings=None, image=None, step_images=None):
     return {"title": str(r.get("title") or ""), "meta": " · ".join(meta), "servings": n, "ingredients": items,
             # the printed footer is escaped text, never a link, so it shows the source as typed (a web address or plain words)
             "steps": texts, "step_needs": needs, "source": str(r.get("source_text") or r.get("source") or ""), "image": image, "step_images": step_pics,
-            "info": ingredients.view_info([str(x) for x in r.get("steps") or []], keep),
-            "tips": ingredients.view_tips([str(x) for x in r.get("steps") or []], keep),
+            "info": view["view_info"], "tips": view["view_tips"],
             "marked": marked, "allergy_notes": _allergy_notes(marks)}
 
 
@@ -190,11 +209,11 @@ def html(s, language="de"):
                     for i, (kind, t) in enumerate(s["ingredients"]))
     n = len(s["steps"])
 
-    def step(i: int, t: str, b: bytes | None, need: list[str], tips: list[str]) -> str:
+    def step(i: int, text: str, image: bytes | None, need: list[str], tips: list[str]) -> str:
         above = '<div class="need">%s</div>' % _with_sign(_("For this: ") + " · ".join(need)) if need else ""
-        below = '<img class="step" src="data:image/jpeg;base64,%s">' % base64.b64encode(b).decode() if b else ""
+        below = '<img class="step" src="data:image/jpeg;base64,%s">' % base64.b64encode(image).decode() if image else ""
         hints = "".join('<div class="need">%s</div>' % _esc(_("Tip: ") + x) for x in tips)     # the tip under its step
-        return '<li>%s<span class="txt">%s%s</span>%s%s</li>' % (above, _esc(t), mark("steps", i), hints, below)
+        return '<li>%s<span class="txt">%s%s</span>%s%s</li>' % (above, _esc(text), mark("steps", i), hints, below)
     parts = zip(s["steps"], s.get("step_images") or [None] * n, s.get("step_needs") or [[]] * n,
                 s.get("tips") or [[]] * n, strict=False)
     steps = "".join(step(i, *part) for i, part in enumerate(parts))
@@ -465,6 +484,7 @@ def _write(draw: Any, x: float, y: float, text: str, font: Any, color: str | Non
             for start, end in ((0.25, 0.48), (0.55, 0.6)):          # the stroke and the dot of the “!”
                 draw.line((middle, top + font.size * start, middle, top + font.size * end), fill=color, width=stroke)
             x += wide
+        part = part.replace("\u00a0", " ")            # not in every font either; the line is already wrapped
         draw.text((x, y), part, font=font, fill=color)
         x += font.getlength(part)
 

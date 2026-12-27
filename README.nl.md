@@ -191,6 +191,13 @@ rest_command:
 
 De sleutel hoort alleen in de header `X-Api-Key` – nooit in het adres (`?key=…`) of in `data`.
 
+> **Wie zo'n sleutel kan gebruiken:** elke gebruiker van Home Assistant kan een `rest_command` met elk pad en alle gegevens
+> aanroepen, ook wie in Fooodie alleen mag kijken of er niet in staat. Een sleutel daarin geeft iedereen de rechten ervan. Zet
+> dus nooit een sleutel **„Volledig”** in een `rest_command`. Met **„Alleen boodschappen”** kunnen ze de lijst vullen en
+> barcodes scannen; wil je minder toestaan, schrijf dan het adres voluit (`…/api/shopping/fill`) in plaats van `{{ path }}`.
+> Een sleutel **„Alleen lezen”** in `fooodie_get` toont hun het plan, de recepten en de voorraad van het gezin, ook als
+> „Alleen de vermelde personen” aan staat: laat hem weg als je die instelling gebruikt.
+
 ### Apparaatsleutels (afgeschaft)
 Tot 0.9.2.8 bevestigden dashboardkaarten hun apparaat en kregen ze een apparaatsleutel („Apparaat: iPad (App)” onder ⚙
 Instellingen → API-sleutels). Sinds 0.9.2.10 praten de kaarten via Ingress met Fooodie, als de aangemelde Home

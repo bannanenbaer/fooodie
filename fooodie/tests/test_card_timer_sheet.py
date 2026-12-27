@@ -15,7 +15,7 @@ class El {
     this.tagName = tag; this.className = cls || ""; this.textContent = text == null ? "" : String(text);
     this.children = []; this.parent = null; this.dataset = {}; this.attrs = {}; this.on = {}; this.hidden = false; this.inert = false; this.value = "";
   }
-  get classList() { const c = this.className.split(" "); return { contains: (x) => c.includes(x), add() {},
+  get classList() { const c = this.className.split(" "); return { contains: (x) => c.includes(x), add() {}, remove() {},
     toggle: (x, on) => { this.className = [...c.filter((y) => y !== x), ...(on ? [x] : [])].join(" "); } }; }
   get lastChild() { return this.children[this.children.length - 1]; }
   get isConnected() { let e = this; while (e.parent) e = e.parent; return e === root.top; }
