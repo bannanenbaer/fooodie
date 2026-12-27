@@ -3242,15 +3242,20 @@ class AppleFooodieCard extends HTMLElement {
     this._recipeChanged(r.id, now);
   }
   // read it now, and again if a recipe or the language was changed here meanwhile: the answer may be the old one,
-  // without what was added and the allergy warning at it. Refused for good: the one read before is not kept
+  // without what was added and the allergy warning at it. Refused for good: the one read before is not kept.
+  // Overtaken by the answer to a later question: that one counts
   async _recipeReadLatest(id) {
+    const answered = this._rcacheRead = this._rcacheRead || {};
     for (;;) {
-      const kept = this._rcache, r = await this._api(`recipe/${id}`).catch((e) => {
+      const no = this._recipeReads = (this._recipeReads || 0) + 1, kept = this._rcache;
+      const r = await this._api(`recipe/${id}`).catch((e) => {
         if (fooodieSaidNo(e)) this._recipeChanged(id);
         throw e;
       });
       if (!r || !r.id) throw new Error(T("Home Assistant not reachable"));    // a sign-in page or a proxy answered, no recipe
       if (kept !== this._rcache) continue;
+      if (answered[id] > no) return kept[id];
+      answered[id] = no;
       this._rcache[id] = r;
       (this._rcacheAt = this._rcacheAt || {})[id] = Date.now();
       return r;
@@ -5565,9 +5570,10 @@ class AppleFooodieCard extends HTMLElement {
       await look(was);
     };
     // refused, as someone else changed the picture meanwhile: show theirs, else every further try would fail as well
+    // (not over one that was set here since)
     const look = async (was) => {
       const now = await this._api(`recipe/${r.id}`).catch(() => null);
-      if (now && (now.image || 0) !== was) changed(now.image || 0);
+      if (now && (r.image || 0) === was && (now.image || 0) !== was) changed(now.image || 0);
     };
     const send = (data) => change("image", data, T("Picture saved"), T("Loading picture …"));
     choice.addEventListener("change", async () => {

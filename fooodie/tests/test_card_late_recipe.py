@@ -4,6 +4,7 @@
 
 """A recipe is changed while the card still waits for an older answer about it: the change stays, and so does the
 warning at what was added."""
+import json
 import unittest
 
 from tests.test_card_cook_reconnect import PAGE
@@ -290,6 +291,32 @@ class LateAnswer(unittest.TestCase):
                   waiting.pop()[1](said()); await second; await go(); waiting.pop()[1](said());
                   console.log(JSON.stringify([await first, 7 in c._rcache]));""" % later)
                 self.assertEqual(got, ["gone", False])
+
+    def test_the_answer_to_the_later_question_counts(self):
+        """The recipe was changed on another device between the two: both views get it as it is now."""
+        for first in (0, 1):
+            with self.subTest(answered_first=first):
+                got = run(SLOW + """const c = card({ _rcache: {}, _api: answer });
+                  const views = [c._recipeFresh(7)]; stored = newer; views.push(c._recipeFresh(7));
+                  const [early] = waiting.splice(%d, 1); early[0](); await views[%d]; await go();
+                  const got = (await Promise.all(views)).map((r) => r.ingredients.length);
+                  console.log(JSON.stringify([...got, c._rcache[7].ingredients.length, asked]));""" % (first, first))
+                self.assertEqual(got, [2 if first else 1, 2, 2, 2])
+
+    def test_a_picture_set_here_is_not_replaced_by_an_older_answer(self):
+        """The first change is refused, as somebody else was faster; the question for theirs is answered late."""
+        for own, shown in ((True, 6), (False, 5)):
+            with self.subTest(own=own):
+                got = run(PAGE + SLOW + """let sent = 0; stored = { ...stored, image: 5 }; El.prototype.prepend = () => {};
+                  const c = make("picture", { _run: (f) => f(), _load: () => {},
+                    _api: (path) => path === "recipe/7" ? answer(path)
+                      : Promise.resolve(sent++ ? { image: 6 } : null) });
+                  const r = { ...stored, image: 3 }, all = c._imageField(r, () => {}).all();
+                  const set = async () => { all.find((x) => x.type === "url").value = "https://example.org/a.jpg";
+                    all.find((x) => x.textContent === "Accept").act(); await settle(); };
+                  await set(); if (%s) await set(); await go(); await settle();
+                  console.log(JSON.stringify([r.image, asked])); process.exit(0);""" % json.dumps(own))
+                self.assertEqual(got, [shown, 1])
 
     def test_a_recipe_deleted_elsewhere_can_be_cooked_but_is_not_kept(self):
         got = run(PAGE + SLOW + """const c = make("cook", { _rcache: { 7: stored }, _api: answer, _vl: [],
