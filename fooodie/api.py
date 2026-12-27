@@ -1627,7 +1627,10 @@ def _import_job(jid, j):
     else:
         r = recipe_import.import_recipe(j["url"])
     _state[jid] = (95, _('Saving …'))
-    target = preliminary()
+    step_images = r.get("step_images")
+    if step_images is not None:          # made small before the lock: nobody else waits for it when saving
+        step_images = recipe_import.step_images_small(step_images)
+    target = preliminary()               # (after that: accepted by hand meanwhile, an entry is no longer replaced)
     # pasted text, a photo or a PDF: its address (if any) is what the text or the bookmarklet says, not a page Fooodie
     # loaded itself – the AI never asks about it together with other recipes (F20)
     data = dict(r, status="ok" if j["auto"] else "preview", origin="pasted" if t else "import")
@@ -1648,9 +1651,6 @@ def _import_job(jid, j):
                          for z in steps[:ingredients.STEPS_MAX]]
         if shortened or db.too_long(data["ingredients"], data["steps"]):          # (other words can make a line longer)
             data["not_read"] = [*(data.get("not_read") or []), "length"]
-    step_images = r.get("step_images")
-    if step_images is not None:          # made small before the lock: nobody else waits for it when saving
-        step_images = recipe_import.step_images_small(step_images)
     with recipe_import.PICTURES:         # “has a picture” and its files as one: merged in between, it would be lost
         old = db.recipe(target["id"]) if target else None        # (deleted or merged meanwhile: a new recipe)
         if old:         # taking over from Mealie: replace the preliminary entry with the fresh data

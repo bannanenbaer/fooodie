@@ -107,6 +107,24 @@ class LongRecipe(unittest.TestCase):
                 api.step_images_once()
         self.assertEqual(free, [True, True])
 
+    def test_accepted_while_the_step_pictures_are_made_small(self):
+        """… an entry from Mealie is no longer replaced: what was typed in would be lost."""
+        url = "https://a.example/pan"
+        rid = db.save_recipe({"title": "Pan", "ingredients": ["1 egg", "peanuts by hand"], "steps": ["Stir."],
+                              "source": url, "mealie_slug": "pan", "status": "import_error"})
+        recipe = {"title": "Pan", "ingredients": ["1 egg"], "steps": ["Stir."], "source": url, "image": None,
+                  "step_images": [b"x"]}
+
+        def small(images):
+            db.run("UPDATE recipes SET status='ok' WHERE id=?", rid)
+            return [None] * len(images)
+        job = db.run("INSERT INTO imports (url, auto, who, status, ts) VALUES (?, 1, 'Alex', 'open', 0)", url)
+        with mock.patch.object(recipe_import, "import_recipe", return_value=recipe), \
+                mock.patch.object(recipe_import, "step_images_small", side_effect=small), \
+                mock.patch.object(api.classify, "trigger"), mock.patch.object(api.filters, "trigger"):
+            api._import_job(job, db.one("SELECT * FROM imports WHERE id=?", job))
+        self.assertEqual(db.recipe(rid)["ingredients"], ["1 egg", "peanuts by hand"])
+
     def test_slow_step_pictures_leave_time_for_the_main_picture(self):
         clock = [1000.0]
 
