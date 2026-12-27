@@ -902,17 +902,18 @@ AI_READS = 9000                   # characters of a recipe text that the AI gets
 
 
 def _for_ai(text):
-    i = recipe_text.start(text)
-    return text[i - 1500:] if i > 1500 else text
+    """As much of the text as the AI gets: all of it, or what lies around the start of the recipe."""
+    first = min(recipe_text.start(text) - 1500, len(text) - AI_READS)
+    return text[max(0, first):][:AI_READS]
 
 
 def _ai_cut():
-    return _('The AI only read the beginning of the long text – part of the recipe may be missing.')
+    return _('The AI only read a part of the long text – part of the recipe may be missing.')
 
 
 def off_text_with_ai(text, title=None, steps_there=False):
     """steps_there: the page gave the steps already, only the ingredients are missing."""
-    t = _for_ai(text)[:AI_READS]
+    t = _for_ai(text)
     with _ai_day():
         report(55, _('AI is reading the recipe …'))
         res, source = ai.question_json(AI_PROMPT + t, check=lambda a: _usable(a, t, steps_there), change=_next_ai)
@@ -1423,7 +1424,7 @@ def page_load(url, steps=None, still=False, only_page=False):
         raise Locked(a["locked"])
     if "ok" not in a:
         fs[0].join(10)                        # all it said on stderr belongs into the log
-        if error_text and not a.get("error"):
+        if error_text:
             print("Import browser:\n" + "\n".join(error_text), flush=True)
         raise RuntimeError(a.get("error") or _("The import browser crashed."))
     r = a["ok"]
@@ -1643,6 +1644,11 @@ def _charset(name):
     return c if c in _CHARSETS or c.startswith(("iso8859-", "cp", "mac-", "iso2022_", "koi8-")) else "utf-8"
 
 
+def not_loaded():
+    return RuntimeError(
+        _('The page could not be loaded (no answer, or the connection broke off) – please try again later.'))
+
+
 def page_load_plain(url, steps=None, still=False, only_page=False):
     """Integration (no import browser): fetch the page as the server delivers it – through the network guard – and read
     the recipe data (schema.org JSON-LD), og:image and the text. Pages that only build their recipe with JavaScript
@@ -1663,6 +1669,13 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
             raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, '
                            'copy and paste it under “Paste text”.')) from None
         raise RuntimeError(_('Page not found (HTTP %d) – check the link.') % e.code) from None
+    except net.Internal as e:                       # (a page that goes on to one)
+        raise RuntimeError(_('Addresses in the local network are not imported.')) from e
+    except net.TooLarge as e:
+        raise RuntimeError(_('The page is too large to be read – please copy the text of the recipe and paste it.')) from e
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        print("Import %s: %s" % (url, e or type(e).__name__), flush=True)
+        raise not_loaded() from e
     m = re.search(r"charset=([\w-]+)", field_type or "")
     page = raw.decode(_charset(m.group(1) if m else ""), "replace")
     t = tag_blocks(page, "title", 1)
@@ -1785,7 +1798,7 @@ def _off_source(r, text, title, own=False):
     try:
         k = off_text_with_ai(text, (r or {}).get("title") or title, bool((r or {}).get("steps")))
         hint = _('Ingredients/steps read from the text by the AI (%s) – please check briefly.') % k["ai"]
-        if own and len(_for_ai(text)) > AI_READS:
+        if own and len(text) > AI_READS:
             hint = _ai_cut() + " " + hint
     except RuntimeError as e:
         k = _read_plain(text, own)      # no AI could: the text itself, if it is laid out clearly
@@ -1998,7 +2011,7 @@ def _off_files(paths, url, away):
                 try:
                     texts.append(read.ocr_image(p))
                     empty = empty or len(texts[-1].strip()) < PHOTO_TEXT_MIN
-                except (ValueError, OSError) as e:
+                except (ValueError, OSError, read.ToolFailed) as e:
                     if getattr(e, "errno", None) is not None:       # the system's own error (storage full), not the picture's
                         raise
                     raise _unreadable() from e
@@ -2013,10 +2026,13 @@ def _off_files(paths, url, away):
         hint = _('Read by text recognition – please check briefly.')
         if _ai_cut() in said:
             hint = _ai_cut() + " " + hint
-        hint = " ".join([*missing, *unread, hint])
+        hint = " ".join([*missing, *(unread if photo or not missing else []), hint])      # (pages of the PDF: said once)
     except AiEnough:
         raise
     except RuntimeError as e:
+        if not images and missing and len(text) < AI_TEXT_MIN:
+            raise RuntimeError(
+                _('The pages of this PDF are pictures that cannot be read here – please send them as photos.')) from e
         if not images:
             raise RuntimeError(_('No recipe found in the PDF: %s') % e) from e
         left_out: list[str] = []

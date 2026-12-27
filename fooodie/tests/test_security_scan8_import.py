@@ -373,7 +373,8 @@ class PdfText(Folder):
         for name, printed, listed, whole in (
                 ("picture", "%s\f \f", table, False), ("blank", "%s\f\f", "page num type\n----\n", True),
                 ("a page number beside it", "%s\fSeite 2\f", table, False),
-                ("picture elsewhere", "%s\f \f" + "x" * 20 + "\f", table.replace("2 0", "3 0"), True), ("text only", "%s\f", table, True),
+                ("picture elsewhere", "%s\f \f" + "x" * 120 + "\f", table.replace("2 0", "3 0"), True),
+                ("text only", "%s\f", table, True),
                 ("cannot be listed", "%s\f \f", RuntimeError("no list"), False)):
             answers = [(printed % ("Zutaten " * 30)).encode(), listed if isinstance(listed, Exception) else listed.encode()]
             with self.subTest(name), mock.patch.object(read, "ocr_available", return_value=True), \
@@ -433,7 +434,8 @@ class PdfText(Folder):
 
     def test_may_a_page_show_a_picture(self):
         def page(content):
-            return types.SimpleNamespace(get_contents=lambda: content and types.SimpleNamespace(get_data=lambda: content))
+            return types.SimpleNamespace(images={"/Logo": 1}, get_contents=lambda: content and types.SimpleNamespace(
+                get_data=lambda: content))
         for content, shown in ((None, False), (b"BT (Do it) Tj ET", True), (b"q /Logo Do Q", True), (b"BI /W 1 ID x EI", True),
                                (b"BT (Dose) Tj ET", False)):                     # (in doubt yes)
             self.assertIs(read._has_picture(page(content)), shown, content)
@@ -811,8 +813,8 @@ class Pasted(unittest.TestCase):
             self.assertNotIn(part, recipe_import.off_files([pdf])["hint"])
             self.assertIn(part, recipe_import.off_files([pdf, photo])["hint"])                   # the photo was read by nobody
             text.return_value = ("wort " * 3000, [])
-            self.assertIn("beginning of the long text", recipe_import.off_files([pdf])["hint"])
-            self.assertIn("beginning of the long text", recipe_import.off_pasted("wort " * 3000)["hint"])
+            self.assertIn("a part of the long text", recipe_import.off_files([pdf])["hint"])
+            self.assertIn("a part of the long text", recipe_import.off_pasted("wort " * 3000)["hint"])
             self.assertNotIn(part, recipe_import._off_source(None, "wort " * 3000, None)[1])     # a page: its comments
             self.assertNotIn(part, recipe_import.off_files([photo] * 4)["hint"])
             self.assertIn(part, recipe_import.off_files([photo] * 5)["hint"])                    # four pictures go to the model
@@ -833,7 +835,7 @@ class Pasted(unittest.TestCase):
                 mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")) as asked, \
                 mock.patch.object(read, "pdf_image", return_value=None), mock.patch.object(read, "ocr_available", return_value=True), \
                 mock.patch.object(read, "ocr_image") as ocr, mock.patch.object(read, "_run") as run:
-            self.assertIn("beginning of the long text", recipe_import.off_pasted(clear)["hint"])
+            self.assertIn("a part of the long text", recipe_import.off_pasted(clear)["hint"])
             self.assertIn("without AI", recipe_import.off_pasted(clear[:5000])["hint"])
             for n, left_out in ((6, False), (7, True)):
                 run.return_value = ("Zutaten Linsen Zwiebel Eier Salz\f" * n).encode()

@@ -225,7 +225,7 @@ const FOOODIE_DE = {
 "Plan by {0} is waiting for approval – in favour: {1} ({2}/{3})": "Plan von {0} wartet auf Freigabe – dafür: {1} ({2}/{3})",
 "Plan is up for approval": "Plan steht zur Freigabe",
 "Planning on the TV – tap days and recipes, the TV shows along.": "Planung läuft am Fernseher – tippe Tage und Rezepte an, der Fernseher zeigt mit.",
-"Preparing …": "Bereite vor …",
+"Preparing …": "Bereite vor …", "At most 8 photos/PDFs at once.": "Höchstens 8 Fotos/PDFs auf einmal.",
 "Printing failed: ": "Drucken ging nicht: ",
 "Printing …": "Wird gedruckt …",
 "Product": "Produkt",
@@ -5127,8 +5127,11 @@ class AppleFooodieCard extends HTMLElement {
     if (this._c.direct) {
       const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*,application/pdf"; choice.multiple = true; choice.hidden = true;
       choice.addEventListener("change", async () => {
+        if (choice.files.length > 8) {
+          files = []; dinfo.textContent = ""; this._message(T("At most 8 photos/PDFs at once."), true); return;
+        }
         dinfo.textContent = T("Preparing …"); reading = true;
-        try { files = await Promise.all([...choice.files].slice(0, 8).map((d) => this._fileRead(d))); }
+        try { files = await Promise.all([...choice.files].map((d) => this._fileRead(d))); }
         catch (e) { files = []; this._message(T("Could not read the file: ") + e.message, true); }
         reading = false;
         dinfo.textContent = files.length ? T`${files.length} ${files.length === 1 ? T("file") : T("files")} selected – tap “Import”` : "";

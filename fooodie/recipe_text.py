@@ -45,9 +45,15 @@ _LISTED = re.compile(r"^[ \t]*(?:ca\.?[ \t]*)?(?:\d|[½¼¾⅓⅔⅛])[\d½¼¾�
 _WITH_UNIT = re.compile(r"\d[ \t]?(?:" + _UNITS + r")(?!\w)", re.I)
 _SERVINGS = re.compile(r"(\d{1,2})(?:[ \t]*[-–][ \t]*\d{1,2})?[ \t]*(?:portion|person|serving|people|ración|racion|porcion|porzion|portie)|"
                        r"\bserves[ \t]+(\d{1,2})", re.I)
+_ONLY_SERVINGS = re.compile(r"^\W*(?:(?:für|for|pour|para|per|voor|ergibt|serves|makes)\s+)?"
+                            r"\d{1,2}(?:\s*[-–]\s*\d{1,2})?"
+                            r"(?:\s*(?:portion|person|serving|people|ración|racion|porcion|porzion|portie)\w{0,3})?"
+                            r"\W*$", re.I)
+_TITLE = re.compile(r"^(?:rezept|recipe|titel|title)\s*:\s*", re.I)
 _DISH_DE = re.compile(r"\b[Ff]ür (ein|eine|einen|die|das|den)[ \t]+((?:[a-zäöüß-]{2,20}[ \t]+){0,4})([A-ZÄÖÜ][\wäöüß-]{2,40})")
 _DISH_EN = re.compile(r"\brecipe for (?:an?[ \t]+|the[ \t]+)?([A-Za-z][\w' -]{2,50}?)(?=[,.:(]|[ \t]+(?:that|which|with)\b|$)")
 _NO_DISH = re.compile(r"^(?:Portion|Person|Tag|Woche|Familie|Topf|Pfanne|Abend|Rezept)", re.I)
+ABOVE_MAX = 10                   # lines above the ingredients: more is the menu of a copied page, kept behind the steps
 PARTS_MAX = 40                   # ingredients in one line; more is no list (each part is looked up)
 TEXT_MAX = 60000                 # characters looked at (a recipe has a few thousand)
 TEXT_LIMIT = 200_000             # characters of a text taken in at all: a whole page with its comments, copied, fits
@@ -285,7 +291,7 @@ def title_of(before):
     lines = [_bare(z) for z in before if z.strip()]
     short = []
     for z in lines[:30]:
-        t = re.sub(r"^(?:rezept|recipe|titel|title)\s*:\s*", "", z, flags=re.I)
+        t = _TITLE.sub("", z)
         if 3 <= len(t) <= 80 and len(t.split()) <= 10 and not re.search(r"[.!?:,]$|https?://", t) and not _SERVINGS.search(t):
             if t != z:
                 return t
@@ -358,15 +364,16 @@ _PARTS = re.compile(r".{1,%d}(?=\s|$)|.{1,%d}" % (ingredients.STEP_MAX, ingredie
 
 
 def _draft(text):
-    r = read(text)
-    if r:
-        return r
     s = _sections(text)
     if s:
         before, head, listed, rest = s
+        title = title_of(before)
+        # what stands above the ingredients (“contains peanuts”) goes in front of the steps
+        above = [z for z in map(_bare, before)
+                 if z.strip() and _TITLE.sub("", z) != title and not _ONLY_SERVINGS.match(z)]
         steps = [_NUMBERED.sub("", _bare(z)) for z in rest if z.strip()]
-        return {"title": title_of(before), "ingredients": [_bare(z) for z in listed if z.strip()], "steps": steps,
-                "servings": servings_in([head, *before])}
+        return {"title": title, "ingredients": _ingredients(listed) or [_bare(z) for z in listed if z.strip()],
+                "steps": above + steps if len(above) <= ABOVE_MAX else steps + above, "servings": servings_in([head, *before])}
     lines = [_bare(z) for z in without_refs(text).replace("\r", "").split("\n") if z.strip()]
     return {"title": "", "ingredients": [], "steps": lines, "servings": None}
 

@@ -575,6 +575,8 @@ def import_trigger(url, who, auto=False, text=None, files=None):
         most = recipe_text.DATA_LIMIT if recipe_text.is_data(text) else recipe_text.TEXT_LIMIT
         if len(text) > most:
             raise plan.Error(str(read.too_much_text(most)))
+        if files:                            # one of them would be left out without a word
+            raise plan.Error(_('Please give either a text or photos/PDFs, not both at once.'))
     paths = files_save(files)
     try:
         if paths:
