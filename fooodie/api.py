@@ -1076,6 +1076,27 @@ def _stored_source(rid):
     return row["source"] if row else None
 
 
+def _recipe_to_save(rid: int, d: dict[str, Any]) -> dict[str, Any]:
+    """Inside the transaction that saves d: the recipe as it is stored now. ingredients_seen: the list the person began
+    with – if another one is stored by now, theirs does not replace it unseen (the same one, sent twice, may)."""
+    now = db.recipe(rid)
+    if not now:                             # deleted or discarded meanwhile (another tap or device)
+        raise plan.Error(_('Recipe does not exist.'))
+    seen = d.get("ingredients_seen")
+    if "ingredients" in d and seen is not None \
+            and now["ingredients"] not in (seen, db.ingredients_saved(d["ingredients"])):
+        raise plan.Error(_("The ingredients were changed in the meantime – your entries are not saved yet."))
+    return now
+
+
+def _comparison_check(rid: int, d: dict[str, Any], before: list[str]) -> None:
+    """After saving, in the same transaction: ingredients that replaced a list nobody has seen (an older card does not
+    say which one it began with) or was not wanted (compared: false) were not compared with the original."""
+    unseen = "ingredients" in d and (d.get("ingredients_seen") is None or d.get("compared") is False)
+    if unseen and db.recipe(rid)["ingredients"] != before:
+        db.run("UPDATE recipes SET compared_by=NULL, compared_at=NULL WHERE id=?", rid)
+
+
 def recipe_new(d):
     """Recipe written by hand (family recipe, from memory …) – accepted right away."""
     title = str(d.get("title") or "").strip()
@@ -2125,18 +2146,15 @@ def route(c, method, p, q, d, own=None):
             raise plan.Error(_('Only via POST.'))
         plan.check_who(who)
         if act == "accept":
-            for k in ("title", "ingredients", "steps", "servings"):
-                if k in d:
-                    r[k] = d[k]
-            r["status"] = "ok"
-            r["hint"] = None
-            r.pop("image", None)               # not saved back: a picture may have been set since it was read
-            r["source"] = _stored_source(rid)        # accept does not change the source – keep it exactly (not lost)
-            db.save_recipe(r, rid)
-            fresh = db.recipe(rid)
-            if not fresh:                       # discarded meanwhile (another tap or device): nothing to accept any more
-                raise plan.Error(_('Recipe does not exist.'))
-            return recipe_short(fresh)
+            with db.transaction():             # read and saved as one: nothing saved elsewhere meanwhile is lost
+                r = _recipe_to_save(rid, d)
+                before = r["ingredients"]
+                r.update({k: d[k] for k in ("title", "ingredients", "steps", "servings") if k in d})
+                r.update(status="ok", hint=None, source=_stored_source(rid))      # the source stays exactly as it is
+                r.pop("image", None)           # nor is the picture saved back
+                db.save_recipe(r, rid)
+                _comparison_check(rid, d, before)
+                return recipe_short(db.recipe(rid))
         if act in ("discard", "delete"):
             with recipe_import.PICTURES:      # recipe and files as one: not while it is merged or gets a picture (Copilot)
                 if act == "discard":
@@ -2199,11 +2217,13 @@ def route(c, method, p, q, d, own=None):
                 # as one: an undo in between would take the headings just written away; not saved, whatever it was: the
                 # pictures as before, too
                 with recipe_import.stored_with(files, here) if files else contextlib.nullcontext(), db.transaction():
-                    stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
+                    replaced = _recipe_to_save(rid, d)["ingredients"]
+                    stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid)
                     for k in ("ingredients", "steps"):
                         if k not in d:       # not edited: as stored, not as shown (without its brand names)
-                            r[k] = json.loads(stored.get(k) or "[]")
+                            r[k] = json.loads(stored[k] or "[]")
                     db.save_recipe(r, rid)
+                    _comparison_check(rid, d, replaced)
                     if versions != images:
                         db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(versions), rid)
                     if "ingredients" in d:   # written by hand: headings are never fetched for it (again)
