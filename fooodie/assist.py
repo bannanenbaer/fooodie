@@ -378,11 +378,9 @@ def cook(device, dish, day, code, person=None, only_own=False):
     return " ".join(sentence for sentence in said if sentence)
 
 
-def step(device, how, person=None, only_own=False):
-    """only_own: a speaker who may only view drives nothing another person started – not their page, not their
-    voice session on the same speaker (F33)."""
-    with _lock:
-        now = time.time()
+def _session_now(device: str, person: str | None, only_own: bool, now: float) -> tuple[Any, Any, Any, Any]:
+    """-> (session of this speaker, of the page, the one that counts, its recipe as shown). Called with _lock held."""
+    while True:
         voice = _cook.get(device)
         if voice and now - voice["ts"] > COOK_APPLIES:
             _cook.pop(device, None)
@@ -395,12 +393,23 @@ def step(device, how, person=None, only_own=False):
             ui = active[0] if len(active) == 1 else None
         if ui and now - ui["ts"] > COOK_APPLIES:
             ui = None
-        k = ui if ui and (not voice or ui["recipe_id"] == voice["recipe_id"]) else voice or ui
-        if not k:
+        session = ui if ui and (not voice or ui["recipe_id"] == voice["recipe_id"]) else voice or ui
+        if not session:
             raise Error(_("Nothing is being cooked right now. Say for example: let's cook lasagne."))
-        r = _as_shown(db.recipe(k["recipe_id"]))
-        if not r:                                  # deleted meanwhile
-            raise Error(_("Nothing is being cooked right now. Say for example: let's cook lasagne."))
+        recipe = _as_shown(db.recipe(session["recipe_id"]))
+        if recipe:
+            return voice, ui, session, recipe
+        # deleted meanwhile: nobody cooks it any more, but perhaps another dish on the screen
+        for key in [key for key, value in _cook.items() if value["recipe_id"] == session["recipe_id"]]:
+            _cook.pop(key)
+
+
+def step(device, how, person=None, only_own=False):
+    """only_own: a speaker who may only view drives nothing another person started – not their page, not their
+    voice session on the same speaker (F33)."""
+    with _lock:
+        now = time.time()
+        voice, ui, k, r = _session_now(device, person, only_own, now)
         n = len(r.get("steps") or [])
         read_out = None                            # the step to be read out
         if how == "end":

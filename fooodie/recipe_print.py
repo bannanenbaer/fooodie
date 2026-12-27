@@ -462,6 +462,7 @@ def _write(draw: Any, x: float, y: float, text: str, font: Any, color: str | Non
             for start, end in ((0.25, 0.48), (0.55, 0.6)):          # the stroke and the dot of the “!”
                 draw.line((middle, top + font.size * start, middle, top + font.size * end), fill=color, width=stroke)
             x += wide
+        part = part.replace("\u00a0", " ")            # not in every font either; the line is already wrapped
         draw.text((x, y), part, font=font, fill=color)
         x += font.getlength(part)
 

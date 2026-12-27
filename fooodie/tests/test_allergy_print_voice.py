@@ -65,7 +65,10 @@ class Printed(Base):
 
     def test_the_date_is_always_there(self):
         """Also without any allergy: one entered later is not on the paper. But then nothing sounds like a warning."""
-        recipe_id, today = self.recipe(), datetime.date.today().strftime("%d.%m.%Y")
+        recipe_id, today = self.recipe(), "04.03.2027"
+        clock = mock.patch.object(recipe_print, "datetime", wraps=datetime)
+        clock.start().date.today.return_value = datetime.date(2027, 3, 4)
+        self.addCleanup(clock.stop)
         [(note, warns)] = self.sheet(recipe_id)["allergy_notes"]
         self.assertTrue(note.startswith("Allergies as of %s – " % today))
         self.assertFalse(warns)
@@ -116,6 +119,14 @@ class Printed(Base):
         left, top, right, foot = page.point(lambda value: 255 - value).getbbox()
         self.assertLessEqual(right, font.getlength("⚠") + 1)                              # as wide as it was measured
         self.assertGreater(min(right - left, foot - top), 8)
+        with mock.patch.object(ImageDraw.ImageDraw, "text") as text:                      # and the word stands behind it
+            recipe_print._write(ImageDraw.Draw(page), 0, 0, "a⚠\u00a0b", font, "#000000")
+        (first, _a), (second, word) = (call.args for call in text.call_args_list)
+        self.assertEqual((first[0], word), (0, " b"))
+        self.assertAlmostEqual(second[0], font.getlength("a") + font.getlength("⚠"), 3)
+
+    def test_what_stands_behind_a_sign_is_escaped(self):
+        self.assertIn("&lt;b&gt;&amp;", recipe_print._with_sign("⚠<b>&"))
 
 
 class Spoken(Base):
@@ -158,6 +169,16 @@ class Spoken(Base):
             self.assertIn(" " + FITS_NOT + " Step 1", self.ask("cook", dish="Quibble pan"))
         db.run("DELETE FROM recipes WHERE id=?", recipe_id)                 # deleted while cooking
         self.assertIn("Nothing is being cooked right now", self.ask("next"))
+
+    def test_the_dish_of_the_speaker_is_deleted(self):
+        """Another one is open on the screen: the voice goes on with that one, and warns."""
+        self.allergies("parmesan")
+        gone = self.recipe(["1 carrot"], ["Stir.", "Bake."])
+        self.ask("cook", dish="Quibble pan")
+        page = {"recipe_id": self.recipe(), "step": 0, "action": "open"}
+        assist.ui_cooking("Quibbelbert", page)
+        db.run("DELETE FROM recipes WHERE id=?", gone)
+        self.assertTrue(self.ask("next").startswith("Attention, allergy: 50 grams parmesan" + MORE + " Step 2 of 4"))
 
     def test_a_heading_is_named_and_nothing_is_said_without_an_allergy(self):
         self.recipe(["## Kiwi sauce", "1 apple"], ["Stir."])
@@ -208,6 +229,16 @@ class Spoken(Base):
         with mock.patch.object(preferences, "_snapshot", side_effect=OSError("no key")):         # fails only later on
             self.assertEqual(self.ask("next"), UNCHECKED + " Step 2 of 4: Add the parmesan.")
             self.assertTrue(self.ask("next").startswith("Step 3 of 4"))
+        self.assertTrue(self.ask("next").startswith("Step 4 of 4"))        # the dish was named at the start
+
+    def test_not_fully_checked_is_not_said_at_every_step_of_the_page(self):
+        self.allergies("parmesan")
+        page = {"recipe_id": self.recipe(), "step": 0}
+        assist.ui_cooking("Quibbelbert", {**page, "action": "open"})
+        with mock.patch.object(preferences, "_snapshot", side_effect=OSError("no key")):
+            self.assertTrue(self.ask("retry").startswith(UNCHECKED))
+            assist.ui_cooking("Quibbelbert", {**page, "action": "step"})
+            self.assertTrue(self.ask("retry").startswith("Step 1 of 4"))
 
     def test_what_could_not_be_checked_as_cooking_started_is_said_later(self):
         self.allergies("parmesan")
