@@ -5384,7 +5384,16 @@ class AppleFooodieCard extends HTMLElement {
     }
     fill(r.id ? this._factor(r) : 1);
     const notices = this._el("div", "notices"), method = this._recipeMethod(r);
-    const warn = () => notices.replaceChildren(...this._allergyNotice(r), ...this._comparedWithOriginal(r, newDraw));
+    const warn = () => {
+      const at = this.shadowRoot.activeElement, inside = at && notices.contains(at);
+      const lines = [...this._allergyNotice(r), ...this._comparedWithOriginal(r, warn, newDraw)];
+      notices.replaceChildren(...lines);
+      if (!inside) return;                                  // drawn anew: the keyboard goes on at the same place
+      const same = [...notices.querySelectorAll("button")].find((b) => b.textContent === at.textContent);
+      const next = same || lines.at(-1) || notices;
+      if (!same) next.tabIndex = -1;
+      next.focus({ preventScroll: true });
+    };
     warn();
     target.append(zkopf, notices, ul, note, this._el("h4", null, T("Method")), ...method.nodes);
     // an allergy entered while the recipe is open: only the marks are drawn again, an open tip stays open
@@ -5402,8 +5411,9 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   // below the notices of a recipe: what an import could not read, and the button that says the ingredients are complete
-  // all the same (two taps, it takes a warning away) – or who has said so. Editing does not take the warning away
-  _comparedWithOriginal(r, done) {
+  // all the same (two taps, it takes a warning away) – or who has said so. Editing does not take the warning away.
+  // confirmed(): only the notices, a note being typed stays; changed(n): the recipe reads otherwise by now
+  _comparedWithOriginal(r, confirmed, changed) {
     const parts = (r.allergy || {}).read_partly || [], by = r.compared;
     if (!parts.length) {
       const day = by && new Date(by.ts * 1000).toLocaleDateString(fooodieLocale());
@@ -5424,11 +5434,16 @@ class AppleFooodieCard extends HTMLElement {
       }
       clearTimeout(sure); sure = null; button.textContent = label;
       const now = await this._run(() => this._api(`recipe/${r.id}/compared`, { ingredients: r.ingredients }), false);
-      if (now) { this._recipeStored(now); done(now); return; }
-      const late = await this._recipeFresh(r.id).catch(() => null);        // refused: the list was changed elsewhere
-      if (late && !this._sameText(late, r)) done(late);
+      if (now) this._recipeStored(now);
+      const late = now || await this._recipeFresh(r.id).catch(() => null);        // refused: changed elsewhere
+      if (now && this._sameText(now, r)) {
+        Object.assign(r, { allergy: now.allergy, compared: now.compared });
+        confirmed();
+      } else if (late && !this._sameText(late, r) && button.isConnected && !button.disabled) changed(late);
     }, "button");
-    return [...box, button];
+    const row = this._el("div", "row confirm");
+    row.append(button);
+    return [...box, row];
   }
 
   // the steps of a recipe view and the trivia below them; mark(): their marks, again when they have changed
@@ -8421,6 +8436,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .course-hits .mini { width:44px; height:44px; flex:none; }
 .classification select.input { width:auto; padding:4px 8px; }
 .warning { font-size:12.5px; color:#FF9F0A; margin-top:2px; }
+.notices .confirm { margin: 6px 0 10px; } .notices .confirm .button { white-space: normal; }
 li.allergy, .step-allergy { color:#FF6961; font-weight:600; } li.dislike { color: var(--ef-muted); }
 li .brand { font-size:12px; font-weight:500; }
 .cook .brand, .cook > .warning, .tvtext .brand { font-size:inherit; }     /* read from a distance: as large as the text */

@@ -2038,7 +2038,10 @@ def route(c, method, p, q, d, own=None):
         if act == "compared":                 # compared with the original: the ingredients are complete
             if not db.compared_now(rid, who, d.get("ingredients")):        # only the list this person has seen
                 raise plan.Error(_("The recipe was changed in the meantime – please compare it again."))
-            return _recipe_shown(db.recipe(rid), safe)
+            fresh = db.recipe(rid)
+            if not fresh:                       # deleted in this moment
+                raise plan.Error(_('Recipe does not exist.'))
+            return _recipe_shown(fresh, safe)
         if act == "headings_undo":            # the ingredients as they were before the headings were fetched
             if not db.headings_undo(rid):
                 raise plan.Error(_('The ingredients were changed since – nothing to undo.'))

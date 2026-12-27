@@ -376,7 +376,7 @@ def compared(rid: int) -> dict[str, Any] | None:
 
 
 def compared_now(rid: int, who: str, seen: Any) -> bool:
-    """A person says that the ingredients they saw are complete; the first to say so stays. -> False: not those stored."""
+    """A person says that the ingredients they saw are complete; the first one stays. -> False: others are stored."""
     with transaction():
         r = recipe(rid)
         if not r or r["ingredients"] != seen:

@@ -97,8 +97,17 @@ class Kept(Case):
                                   (few, step, False)):
             rid = self.imported([], ingredients=lines, steps=steps)
             self.assertEqual(db.recipe(rid)["read_partly"], ["length"] * cut)
+        brand = ["1 tbsp Backin, " + "2 eggs, " * 34 + "1 tsp salt", "2 cups flour"]       # “baking powder” is longer
+        self.assertLessEqual(len(brand[0]), 300)
+        self.assertEqual(db.recipe(self.imported([], ingredients=brand))["read_partly"], ["length"])
         rid = self.imported(["text"], ingredients=[sauce])
         self.assertEqual(db.recipe(rid)["read_partly"], ["text", "length"])
+
+    def test_deleted_right_after(self):
+        rid = self.imported(["text"])
+        gone = mock.Mock(side_effect=lambda r, *_x: db.run("DELETE FROM recipes WHERE id=?", r) is not None)
+        with mock.patch.object(db, "compared_now", gone):
+            self.assertRaisesRegex(plan.Error, "does not exist", self.post, rid, "compared")
 
     def test_saved_but_the_view_fails(self):
         rid = self.imported(["text"])
@@ -281,12 +290,14 @@ class Card(unittest.TestCase):
         got = run(VIEWS + """const asked = [], kept = [], drawn = [], got = {};
           let answer = null, late = null, clock = 0; Date.now = () => clock;
           const c = make("confirm", { _api: async (...x) => { asked.push(x); return answer; },
-            _recipeFresh: async () => late, _recipeStored: (x) => kept.push(x.id), _imageBox: () => el("span"), _imageField: () => el("span"),
+            _recipeFresh: async () => late, _recipeStored: (x) => kept.push(x.id),
+            _imageBox: () => el("span"), _imageField: () => el("span"),
             _rating: () => null, _classification: () => el("span") });
           Object.defineProperty(c, "_may", { value: true, writable: true });
           const texts = (x) => x.map((n) => n.textContent);
           const r = { ...recipe7({ read_partly: ["text", "pages", "later"] }), comments: [] };
           const box = el("div"); top.append(box); c._recipeView(box, r, (n) => drawn.push(n.id));
+          const note = box.children.at(-1);
           const ours = box.all().filter((x) => /^Compared|^The AI/.test(x.textContent) && !x.children.length);
           got.first = texts(ours);
           const button = ours[1], tap2 = async (ms) => { clock += ms; await button.act(); await settle(); };
@@ -294,11 +305,21 @@ class Card(unittest.TestCase):
           await tap2(100); got.doubled = [button.textContent, asked.length];
           await tap2(1000); got.failed = [button.textContent, asked.length, kept.length, drawn.length];
           late = { ...r, id: 8, ingredients: ["Wasser"] };
+          button.disabled = true;                                    // “Accept” is on its way
+          await tap2(1000); await tap2(1000); got.accepting = drawn.length;
+          button.disabled = false;
           await tap2(1000); await tap2(1000); got.changed = [asked.length, kept.length, [...drawn]];
+          top.children.length = 0; Object.defineProperty(button, "isConnected", { value: false, configurable: true });
+          await tap2(1000); await tap2(1000); got.editing = drawn.length;            // the editor is open by now
+          delete button.isConnected; top.append(box);
           answer = { ...r, id: 9, allergy: {}, compared: { who: "Alex", ts: 1000 } };
-          await tap2(1000); await tap2(1000);
-          const by = texts(c._comparedWithOriginal(answer, () => {})).map((x) => x.split(" on ")[0]);
-          got.done = [asked[2], kept, drawn, by];
+          answer.steps = ["Anders"];                                 // confirmed, but its steps were changed elsewhere
+          await tap2(1000); await tap2(1000); got.steps = [drawn.at(-1), !!(r.allergy || {}).read_partly];
+          answer.steps = r.steps; button.focus();
+          await tap2(1000); await tap2(1000); got.focus = c.shadowRoot.activeElement.textContent.split(" on ")[0];
+          const by = box.all().filter((x) => /^Compared/.test(x.textContent) && !x.children.length);
+          got.done = [asked.at(-1), kept, drawn, texts(by).map((x) => x.split(" on ")[0]),
+            box.children.at(-1) === note];
           c._may = false;
           got.looks = texts(c._comparedWithOriginal({ id: 7, allergy: { read_partly: ["pictures"] } }, () => {}));
           got.never = c._comparedWithOriginal({ id: 7 }, () => {}).length;
@@ -309,9 +330,10 @@ class Card(unittest.TestCase):
         self.assertEqual(got, {
             "first": ["The AI only read a part of the long text. Not all pages of the PDF could be read.", label],
             "sure": [sure, 0], "doubled": [sure, 0], "failed": [label, 1, 0, 0],
-            "changed": [2, 0, [8]],                                        # refused: the list as it is now is drawn
-            "done": [["recipe/7/compared", {"ingredients": lines}], [9], [8, 9],
-                     ["Compared with the original by Alex"]],
+            "accepting": 0, "editing": 1, "steps": [9, True], "focus": "Compared with the original by Alex",
+            "changed": [3, 0, [8]],                                        # refused: the list as it is now is drawn
+            "done": [["recipe/7/compared", {"ingredients": lines}], [9, 9], [8, 9],
+                     ["Compared with the original by Alex"], True],
             "looks": ["Not all pictures could be read."], "never": 0})
 
 
