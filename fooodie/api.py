@@ -938,12 +938,15 @@ def _sheet_picture(raw):
 def _sheet_pictures(paths):
     """The pictures of a print sheet (None: no picture). Files on the share may be anything: one too large in bytes or
     pixels is made smaller or left out, and past SHEET_PICTURES the sheet goes on without the rest (F53)."""
-    left, res = SHEET_PICTURES, []
+    left, res, dropped = SHEET_PICTURES, [], 0
     for path in paths:
+        dropped += bool(path and left <= 0)
         raw = _picture(path) if path and left > 0 else None
         raw = _sheet_picture(raw) if raw else None
         left -= len(raw or b"")
         res.append(raw)
+    if dropped:
+        print("print sheet: the pictures are too large together, the last %d are left out" % dropped, flush=True)
     return res
 
 
