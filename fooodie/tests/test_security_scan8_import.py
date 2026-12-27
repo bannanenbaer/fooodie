@@ -10,6 +10,7 @@ import http.client
 import io
 import json
 import os
+import pathlib
 import runpy
 import shutil
 import socket
@@ -360,6 +361,77 @@ class PdfText(Folder):
         with mock.patch.object(read, "ocr_available", return_value=False), mock.patch.dict(sys.modules, {"pypdf": reader}), \
                 mock.patch.object(read, "_page_text", return_value="Zutaten " * 10_000):
             self.assertRaisesRegex(RuntimeError, "200000", read.pdf_text, "x.pdf")
+
+    def test_a_page_that_is_only_a_picture_among_pages_with_text(self):
+        """Its words were not read: said, but not for a blank page."""
+        table = "page num type\n----\n   2 0 image 400 300\n"
+        for name, printed, listed, whole in (
+                ("picture", "%s\f \f", table, False), ("blank", "%s\f\f", "page num type\n----\n", True),
+                ("picture elsewhere", "%s\fx\f \f", table, True), ("text only", "%s\f", table, True),
+                ("cannot be listed", "%s\f \f", RuntimeError("no list"), False)):
+            answers = [(printed % ("Zutaten " * 30)).encode(), listed if isinstance(listed, Exception) else listed.encode()]
+            with self.subTest(name), mock.patch.object(read, "ocr_available", return_value=True), \
+                    mock.patch.object(read, "_run", side_effect=answers):
+                self.assertIs(read.pdf_text("x.pdf")[0].whole, whole)
+
+    def test_a_scanned_page_without_a_word(self):
+        def run(command):
+            for n in (1, 2) if command[0] == "pdftoppm" else ():
+                pathlib.Path("%s-%d.png" % (command[-1], n)).touch()
+            return b""
+        for second, whole in (("Kochen", True), (" ", False)):
+            with mock.patch.object(read, "ocr_available", return_value=True), mock.patch.object(read, "_run", side_effect=run), \
+                    mock.patch.object(read, "ocr_image", side_effect=["Zutaten", second]):
+                text, pages = read.pdf_text("x.pdf")
+            shutil.rmtree(os.path.dirname(pages[0]))
+            self.assertIs(text.whole, whole)
+
+    def pure(self, *pages):
+        """Read without poppler. pages: (text, pictures) -> (whole, how many page pictures)"""
+        made = [PdfPage(pictures, []) for _text, pictures in pages]
+        reader = types.SimpleNamespace(PdfReader=lambda _path: types.SimpleNamespace(pages=made))
+        with mock.patch.object(read, "ocr_available", return_value=False), mock.patch.dict(sys.modules, {"pypdf": reader}), \
+                mock.patch.object(read, "_page_text", side_effect=[text for text, _pictures in pages]), \
+                mock.patch.object(tempfile, "tempdir", self.tmp):
+            text, images = read.pdf_text("x.pdf")
+        return text.whole, len(images)
+
+    def test_pages_not_read_in_home_assistant(self):
+        good, text = {"/A": Stream((400, 300), picture())}, "Zutaten " * 30
+        bad = {"/A": Stream((400, 300), b"II*\0" + b"x" * 100)}
+        for name, pages, expected in (
+                ("scan", [("", good), ("", {"/A": Stream((400, 300), picture())})], (True, 2)),
+                ("a refused picture", [("", good), ("", bad)], (False, 1)),
+                ("the same picture again", [("", good), ("", good)], (True, 1)),
+                ("a blank page", [("", good), ("", {})], (True, 1)),
+                ("a few words nobody gets", [("", good), ("Mit Nuss", {})], (False, 1)),
+                ("a picture among text", [(text, {}), ("", good)], (False, 0)),
+                ("a photo beside the text", [(text, good), ("", {})], (True, 0))):
+            with self.subTest(name):
+                self.assertEqual(self.pure(*pages), expected)
+
+    def test_may_a_page_show_a_picture(self):
+        class Broken(dict):
+            def get_contents(self):
+                raise ValueError("broken")
+        self.assertFalse(read._has_picture({}))
+        self.assertTrue(read._has_picture({"/Resources": None}))
+        with mock.patch("runtime.traceback.print_exc"):
+            self.assertTrue(read._has_picture(Broken()))
+
+    def test_the_text_of_a_pdf_that_the_image_model_does_not_get(self):
+        """A short PDF and a photo: only the photo goes to the image model, which is said."""
+        photo = os.path.join(self.tmp, "photo.jpg")
+        pathlib.Path(photo).write_bytes(picture())
+        said = {}
+        for name, answer in (("text", (read.PdfText("100 g Nüsse"), [])), ("scan", (read.PdfText(""), [photo]))):
+            with mock.patch.object(read, "is_pdf", side_effect=lambda p: p == "x.pdf"), \
+                    mock.patch.object(read, "pdf_text", return_value=answer), mock.patch.object(read, "pdf_image", return_value=None), \
+                    mock.patch.object(read, "ocr_available", return_value=False), \
+                    mock.patch.object(recipe_import, "_off_source", side_effect=RuntimeError("too short")), \
+                    mock.patch.object(recipe_import, "off_images_with_ai", return_value=({"ingredients": []}, "AI")):
+                said[name] = "PDF" in recipe_import._off_files(["x.pdf", photo], None, [])["hint"]
+        self.assertEqual(said, {"text": True, "scan": False})
 
     def test_the_daily_limit_of_the_ai_is_no_error_in_the_log(self):
         db.reconnect(":memory:")
