@@ -836,41 +836,48 @@ def hits(recipe, entries=None):
     return res
 
 
+_ENTRIES = "SELECT id, who, kind, value FROM preferences ORDER BY id"
+
+
+def _state_of(rows: list[Any]) -> str:
+    return hashlib.sha256(repr([(row["id"], row["kind"], row["value"]) for row in rows]).encode()).hexdigest()[:16]
+
+
 def state() -> str:
     """Changes with every entry added or removed, and says nothing else about them: whoever keeps a recipe with its
     marks (the card) sees by it that they are old. "" if the store cannot be read."""
     try:
         _tables()
-        rows = db.rows("SELECT id, kind, value FROM preferences ORDER BY id")
+        return _state_of(db.rows(_ENTRIES))
     except sqlite3.Error:
         return ""
-    return hashlib.sha256(repr([(row["id"], row["kind"], row["value"]) for row in rows]).encode()).hexdigest()[:16]
 
 
-def _allergies() -> tuple[list[Any], bool]:
-    """-> (what somebody in the family must not eat, all of it readable?). Unlike planning_entries the readable ones
-    count even when others cannot be read: a mark more helps, and the view says that something is missing."""
+def _allergies() -> tuple[list[Any], bool, str]:
+    """-> (what somebody in the family must not eat, all of it readable?, the state() of just these entries). Unlike
+    planning_entries the readable ones count even when others cannot be read: a mark more helps, and the view says that
+    something is missing."""
     try:
         _tables()
-        # IS NOT: a row whose kind is missing (damaged) counts as an allergy, as in plan.allergy_entries
-        rows = "FROM preferences WHERE kind IS NOT 'dislike'"
-        if not db.one("SELECT 1 " + rows + " LIMIT 1"):
-            return [], True
-        cipher, found = _snapshot("SELECT who, kind, value " + rows)
+        cipher, found = None, db.rows(_ENTRIES)
+        if any(row["kind"] != "dislike" for row in found):       # without an allergy no key is needed
+            cipher, found = _snapshot(_ENTRIES)
     except (ImportError, OSError, ValueError, sqlite3.Error):
-        return [], False
+        return [], False, state()
     entries: list[Any] = []
     whole = True
     for row in found:
+        if row["kind"] == "dislike":           # one whose kind is missing (damaged) counts, as in plan.allergy_entries
+            continue
         try:
             entries += _matchers(_decrypt(cipher, row["who"], row["kind"], row["value"]))
         except ValueError:
             whole = False
-    return entries, whole
+    return entries, whole, _state_of(found)
 
 
 _MARKED_PARTS = ("ingredients", "steps", "info")
-# (state, recipe) -> places: a long recipe takes seconds, and is opened again and again
+# (state, language, recipe) -> places: a long recipe takes seconds, and is opened again and again
 _marks_found = kept.Kept(400_000)
 
 
@@ -879,8 +886,7 @@ def marks(recipe: dict[str, Any]) -> dict[str, Any]:
     every device: only the places, never who or what. -> {ingredients, steps, info: the lines, shown steps and lines
     below them; more: it does not suit everyone, but no place can be named; unknown: not everything could be checked –
     to be said, not to look as if all were well; checked: there are allergies at all; state}"""
-    now = state()
-    entries, whole = _allergies()
+    entries, whole, now = _allergies()
     steps = [str(step) for step in recipe["steps"]]
     unread = bool(entries) and sum(map(len, steps)) > CHECK_MAX
     shown_fields = ("ingredients", "steps", "view_steps", "view_origin", "view_tips", "view_info")
@@ -888,10 +894,10 @@ def marks(recipe: dict[str, Any]) -> dict[str, Any]:
 
     def look() -> dict[str, Any]:
         return _places(recipe, steps, entries, unread)
-    # kept only if every entry could be read – what was found without some is not the answer once others are there –
-    # and none was entered or removed meanwhile: these may be the entries of the next state
-    key = (now, hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest())
-    places = _marks_found.get(key, _held, look) if now and whole and now == state() else look()
+    # kept only if every entry could be read: what was found without some is not the answer once others are there
+    # the language of the device: some words for an ingredient are only known in one
+    key = (now, ingredients.list_language(), hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest())
+    places = _marks_found.get(key, _held, look) if whole else look()
     return {**places, "unknown": unread or not whole, "checked": bool(entries) or not whole, "state": now}
 
 
