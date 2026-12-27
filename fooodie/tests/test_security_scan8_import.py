@@ -285,6 +285,13 @@ class PdfPictures(Folder):
         self.assertEqual(len(opened), 3)
         self.assertEqual(read.PDF_PIXELS, 6 * read.PDF_PIXEL)            # a full-page scan on every page still fits
 
+    def test_a_picture_on_every_page_counts_once(self):
+        shared, scan = Stream((400, 300), picture()), picture((800, 600))
+        pages = [{"/Scan%d" % i: Stream((800, 600), scan), "/Logo": shared} for i in range(5)]
+        with mock.patch.object(read, "PDF_PIXELS", 5 * 800 * 600 + 400 * 300):
+            found, opened = self.read(*pages, {"/Logo": shared})         # on the last page it is the largest
+        self.assertEqual((len(found), opened.count("/Logo")), (6, 2))
+
     def test_what_is_not_taken_is_not_kept_either(self):
         """pypdf holds what the check unpacked as long as the PDF is open: refused, past the budget or broken – all of it is let go."""
         tiff, late = Stream((400, 300), b"II*\0" + b"x" * 100), Stream((400, 300), picture())

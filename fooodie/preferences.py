@@ -800,7 +800,7 @@ def hits(recipe, entries=None):
     An allergy looks at the steps, too: “50 g Erdnüsse zerstoßen” may be written only there. Steps longer than CHECK_MAX are
     not read (F18): then the dish suits nobody with an allergy – never “nothing found”."""
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
-    lines = recipe.get("ingredients") or []
+    lines = list(map(str, recipe.get("ingredients") or []))
     steps = [str(s) for s in recipe.get("steps") or []]
     unread = sum(map(len, steps)) > CHECK_MAX
     entries = entries if entries is not None else planning_entries()
@@ -810,9 +810,13 @@ def hits(recipe, entries=None):
     hung_lines = [z for z in map(_hung, map(str, lines)) if z] if own else []
     hung_steps = [z for z in map(_hung, steps) if z] if own and not unread else []
 
+    # a heading names what is made, like a step (“Für den Kuchen”); with nothing below it, it counts as an ingredient
+    parts = ingredients.named_parts(lines)
+    made = [z for z, part in zip(lines, parts, strict=True) if part]
+    eaten = [z for z, part in zip(lines, parts, strict=True) if not part]
+
     def found(kind, m, group):
-        # (a heading names what is made, like a step: “Für den Kuchen”)
-        if any(m.in_step(z) if ingredients.is_heading(z) else m.hits(z) for z in lines) if group else any(m in t for t in texts):
+        if any(map(m.in_step, made)) or any(map(m.hits, eaten)) if group else any(m in t for t in texts):
             return True
         if not group and any(_in_hung(m, z) for z in hung_lines):
             return True
@@ -905,11 +909,10 @@ def _held(places: dict[str, Any]) -> int:
     return 10 * sum(len(places[part]) for part in ingredients.MARKED_PARTS)
 
 
-def _line_names(line: str, entries: list[Any]) -> bool:
-    """An ingredient line or heading names one of the entries."""
+def _line_names(line: str, part: bool, entries: list[Any]) -> bool:
+    """An ingredient line or heading names one of the entries. part: a heading with ingredients below it."""
     texts, hung = _recipe_texts({"ingredients": [line]}), _hung(line)
-    heading = ingredients.is_heading(line)
-    return any((entry.in_step(line) if heading else entry.hits(line)) if isinstance(entry, allergens.Group)
+    return any((entry.in_step(line) if part else entry.hits(line)) if isinstance(entry, allergens.Group)
                else any(entry in text for text in texts) or _in_hung(entry, hung) for entry in entries)
 
 
@@ -934,7 +937,9 @@ def _places(recipe: dict[str, Any], steps: list[str], entries: list[Any], unread
     """The places for marks(): entries are what somebody must not eat, unread: the steps are too long to be looked at."""
     places: dict[str, Any] = {part: [] for part in ingredients.MARKED_PARTS}
     if entries:
-        places["ingredients"] = [i for i, line in enumerate(recipe["ingredients"]) if _line_names(str(line), entries)]
+        lines = list(map(str, recipe["ingredients"]))
+        parts = ingredients.named_parts(lines)
+        places["ingredients"] = [i for i, line in enumerate(lines) if _line_names(line, parts[i], entries)]
     if entries and not unread:
         origin = recipe["view_origin"]
         places["info"] = [i for i, line in enumerate(recipe["view_info"]) if _step_names(line, entries)]
