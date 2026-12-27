@@ -250,6 +250,11 @@ class PdfPage(dict):
                 return types.SimpleNamespace(data=page["/Resources"]["/XObject"][name].raw)
         self.images = Images()
 
+    def get_contents(self):
+        """Draws every picture it has."""
+        drawn = b" ".join(b"q %s Do Q" % name.encode() for name in self["/Resources"]["/XObject"])
+        return types.SimpleNamespace(get_data=lambda: drawn)
+
 
 class PdfPictures(Folder):
     """F14, F21, F77"""
@@ -367,7 +372,8 @@ class PdfText(Folder):
         table = "page num type\n----\n   2 0 image 400 300\n"
         for name, printed, listed, whole in (
                 ("picture", "%s\f \f", table, False), ("blank", "%s\f\f", "page num type\n----\n", True),
-                ("picture elsewhere", "%s\fx\f \f", table, True), ("text only", "%s\f", table, True),
+                ("a page number beside it", "%s\fSeite 2\f", table, False),
+                ("picture elsewhere", "%s\f \f" + "x" * 20 + "\f", table.replace("2 0", "3 0"), True), ("text only", "%s\f", table, True),
                 ("cannot be listed", "%s\f \f", RuntimeError("no list"), False)):
             answers = [(printed % ("Zutaten " * 30)).encode(), listed if isinstance(listed, Exception) else listed.encode()]
             with self.subTest(name), mock.patch.object(read, "ocr_available", return_value=True), \
@@ -375,11 +381,19 @@ class PdfText(Folder):
                 self.assertIs(read.pdf_text("x.pdf")[0].whole, whole)
 
     def test_a_scanned_page_without_a_word(self):
+        """Said, but not for the empty back of a sheet."""
+        sheet = Image.new("L", (1700, 2400), 250)
+        sheet.paste(60, (0, 0, 40, 2400))                          # the shadow at its edge
+        words = sheet.copy()
+        for i in range(6):
+            words.paste(40, (600 + 60 * i, 1000, 610 + 60 * i, 1040))
+        drawn = [sheet]
+
         def run(command):
             for n in (1, 2) if command[0] == "pdftoppm" else ():
-                pathlib.Path("%s-%d.png" % (command[-1], n)).touch()
+                drawn[0].save("%s-%d.png" % (command[-1], n))
             return b""
-        for second, whole in (("Kochen", True), (" ", False)):
+        for second, drawn[0], whole in (("Kochen", words, True), (" ", words, False), (" ", sheet, True)):
             with mock.patch.object(read, "ocr_available", return_value=True), mock.patch.object(read, "_run", side_effect=run), \
                     mock.patch.object(read, "ocr_image", side_effect=["Zutaten", second]):
                 text, pages = read.pdf_text("x.pdf")
@@ -398,7 +412,7 @@ class PdfText(Folder):
 
     def test_pages_not_read_in_home_assistant(self):
         good, text = {"/A": Stream((400, 300), picture())}, "Zutaten " * 30
-        bad = {"/A": Stream((400, 300), b"II*\0" + b"x" * 100)}
+        bad, scan = {"/A": Stream((400, 300), b"II*\0" + b"x" * 100)}, {"/A": Stream((800, 600), picture((800, 600)))}
         for name, pages, expected in (
                 ("scan", [("", good), ("", {"/A": Stream((400, 300), picture())})], (True, 2)),
                 ("a refused picture", [("", good), ("", bad)], (False, 1)),
@@ -406,18 +420,39 @@ class PdfText(Folder):
                 ("a blank page", [("", good), ("", {})], (True, 1)),
                 ("a few words nobody gets", [("", good), ("Mit Nuss", {})], (False, 1)),
                 ("a picture among text", [(text, {}), ("", good)], (False, 0)),
+                ("a picture with a page number", [(text, {}), ("Seite 2", good)], (False, 0)),
+                ("words beside the picture", [("50 g Nüsse", good)], (False, 1)),
+                ("a refused scan and a logo", [("", {**good, "/B": Stream((9000, 9000))})], (False, 1)),
+                ("a scan and a logo", [("", {**scan, "/L": Stream((400, 300), picture())})], (True, 1)),
+                ("a scan in two halves", [("", {**scan, "/B": Stream((800, 590), picture((800, 590)))})], (False, 1)),
+                ("a picture that does not say its size", [("", {**good, "/B": {}})], (False, 1)),
+                ("more pictures than are looked at", [("", {"/%d" % i: good["/A"] for i in range(21)})], (False, 1)),
                 ("a photo beside the text", [(text, good), ("", {})], (True, 0))):
             with self.subTest(name):
                 self.assertEqual(self.pure(*pages), expected)
 
     def test_may_a_page_show_a_picture(self):
-        class Broken(dict):
-            def get_contents(self):
-                raise ValueError("broken")
-        self.assertFalse(read._has_picture({}))
-        self.assertTrue(read._has_picture({"/Resources": None}))
-        with mock.patch("runtime.traceback.print_exc"):
-            self.assertTrue(read._has_picture(Broken()))
+        def page(content):
+            return types.SimpleNamespace(get_contents=lambda: content and types.SimpleNamespace(get_data=lambda: content))
+        for content, shown in ((None, False), (b"BT (Do it) Tj ET", True), (b"q /Logo Do Q", True), (b"BI /W 1 ID x EI", True),
+                               (b"BT (Dose) Tj ET", False)):                     # (in doubt yes)
+            self.assertIs(read._has_picture(page(content)), shown, content)
+        broken = types.SimpleNamespace(get_contents=mock.Mock(side_effect=RecursionError))
+        with mock.patch("runtime.traceback.print_exc"), mock.patch.object(read, "_xobject", side_effect=RecursionError):
+            self.assertTrue(read._has_picture(broken))
+            self.assertFalse(read._wholly_given(broken, ["/A"], "/A"))
+
+    def test_a_scanned_pdf_beside_one_with_text(self):
+        """In Home Assistant nobody reads the scan when the text is enough: said."""
+        scan, hints = os.path.join(self.tmp, "p.png"), []
+        pathlib.Path(scan).write_bytes(picture(kind="PNG"))
+        for ocr in (False, True):
+            with mock.patch.object(read, "is_pdf", return_value=True), mock.patch.object(read, "pdf_image", return_value=None), \
+                    mock.patch.object(read, "pdf_text", side_effect=[(read.PdfText("Dal"), []), (read.PdfText(""), [scan])]), \
+                    mock.patch.object(read, "ocr_available", return_value=ocr), \
+                    mock.patch.object(recipe_import, "_off_source", return_value=({"ingredients": []}, "")):
+                hints.append("Teil des Rezepts" in recipe_import._off_files(["a.pdf", "b.pdf"], None, [])["hint"])
+        self.assertEqual(hints, [True, False])
 
     def test_the_text_of_a_pdf_that_the_image_model_does_not_get(self):
         """A short PDF and a photo: only the photo goes to the image model, which is said."""
