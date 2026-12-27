@@ -87,8 +87,24 @@ class Draft(unittest.TestCase):
 
     def test_only_a_line_of_servings_is_none_of_the_steps(self):
         for line, steps in (("4 Portionen", ["Kochen."]), ("Serves 4", ["Kochen."]), ("für 2-3 Personen:", ["Kochen."]),
-                            ("4 Portionen mit Nuss", ["4 Portionen mit Nuss", "Kochen."])):
+                            ("4 Portionen mit Nuss", ["4 Portionen mit Nuss", "Kochen."]),
+                            ("Für 4", ["Dal", "Für 4", "Kochen."]), ("20", ["20", "Kochen."]),
+                            ("4 Portionen\n6 Portionen", ["6 Portionen", "Kochen."])):
             self.assertEqual(recipe_text.draft("Dal\n%s\nZutaten\n%s" % (line, HALF))["steps"], steps)
+
+
+    def test_a_line_with_a_colon_is_not_lost(self):
+        text = ("Kuchen\nZutaten\n- 200 g Mehl\n- 2 Eier\n- 100 g Zucker\n%s\n"
+                "Zubereitung\n1. Alles verrühren.\n2. Backen.")
+        for line in ("- Erdnüsse:", "- Knusperzeug:", "- Belag:\n- Erdnüsse:", "- Für die Soße:"):
+            self.assertIsNone(recipe_text.read(text % line))                   # what is it? the AI reads it
+            listed = recipe_text.draft(text % line)["ingredients"]
+            self.assertEqual(listed[3:], line.replace("- ", "").split("\n"))
+
+    def test_servings_in_the_heading_of_the_list(self):
+        for head, servings in (("Zutaten für 4:", 4), ("Zutaten (für 6-8)", 6), ("Ingredients for 4", 4),
+                               ("Zutaten für 2 Personen", 2), ("Zutaten", None)):
+            self.assertEqual(recipe_text.draft("Dal\n%s\n%s" % (head, HALF))["servings"], servings)
 
 
 class Folder(unittest.TestCase):
@@ -309,13 +325,29 @@ c._el = function (...a) {
   return e;
 };
 await c._f_import();
+heard.input.value = "photo.jpg"; heard.input.click = () => said.push(heard.input.value);
+await window_.all().find((x) => /Photo/.test(x.textContent) && x.act && !x.children.length).act();
+const again = said.pop();
 heard.input.files = [1, 2, 3, 4, 5, 6, 7, 8]; await heard.change();
 heard.input.files = [1, 2, 3, 4, 5, 6, 7, 8, 9]; await heard.change();
 const none = read.length;
 heard.input.files = [1, 2]; await heard.change();
-console.log(JSON.stringify([said, none, read.length]));
+// a slow choice that ends after a later one, read or refused, does not come back
+const info = () => window_.all().map((x) => x.textContent)
+  .filter((t) => /^Preparing|selected – tap/.test(t) && t.length < 60);
+const slow = async (files, end) => {
+  let go_on; const before = c._fileRead;
+  const waits = new Promise((ok, no) => { go_on = () => (end ? no(new Error(end)) : ok(1)); });
+  c._fileRead = () => waits; heard.input.files = [1, 2, 3]; const first = heard.change(); c._fileRead = before;
+  const during = info(); heard.input.files = files; await heard.change();
+  go_on(); await first; return [during, info()];
+};
+const late = [await slow([1]), await slow([1], "broken"), await slow([1, 2, 3, 4, 5, 6, 7, 8, 9])];
+console.log(JSON.stringify([said, none, read.length, late, again]));
 """)
-        self.assertEqual(r, [["At most 8 photos/PDFs at once."], 8, 10])
+        waits, one = ["Preparing …"], ["1 file selected – tap “Import”"]
+        self.assertEqual(r, [["At most 8 photos/PDFs at once."] * 2, 8, 12,
+                             [[waits, one], [waits, one], [waits, []]], ""])
 
 
 if __name__ == "__main__":

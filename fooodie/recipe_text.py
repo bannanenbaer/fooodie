@@ -177,7 +177,11 @@ def _ingredients(lines):
         if len(got) == 1 and (g := _group(got[0])) and len(_parts(g[1]) or ["", ""]) > 1:       # a group – of what?
             return None
         out += got
-    return ingredients.groups_normal(out)
+    items = ingredients.groups_normal(out)
+    # a heading with nothing below it: a part, or an ingredient (“Erdnüsse:”)?
+    empty = any(ingredients.is_heading(z) and not part
+                for z, part in zip(items, ingredients.named_parts(items), strict=True))
+    return None if empty or len(items) < len(out) else items
 
 
 # every way to write an amount: “1 1/2”, “2x50”, “2 – 3”, “1½”, “30 bis 40” – read as one number before the patterns below look
@@ -313,6 +317,12 @@ def servings_in(lines):
     return int(m.group(1) or m.group(2)) if m else None
 
 
+def _servings(head, before):
+    """How many it is for, as the lines before the ingredients or their heading (“Zutaten für 4:”) say it."""
+    m = re.search(r"\b(?:für|for|pour|para|per|voor)[ \t]+(\d{1,2})(?:[ \t]*[-–][ \t]*\d{1,2})?\W*$", head, re.I)
+    return servings_in([head, *before]) or (int(m.group(1)) if m else None)
+
+
 def read(text):
     """A text with an ingredient list and a preparation under headings of their own -> {"title", "ingredients", "steps",
     "servings"}; None if anything is unclear (then an AI reads it). The title may be empty."""
@@ -332,7 +342,7 @@ def read(text):
         return None
     if _unlisted(steps, real):
         return None
-    return {"title": title_of(before), "ingredients": items, "steps": steps, "servings": servings_in([head, *before])}
+    return {"title": title_of(before), "ingredients": items, "steps": steps, "servings": _servings(head, before)}
 
 
 def is_data(text):
@@ -367,13 +377,14 @@ def _draft(text):
     s = _sections(text)
     if s:
         before, head, listed, rest = s
-        title = title_of(before)
+        title, servings = title_of(before), _servings(head, before)
         # what stands above the ingredients (“contains peanuts”) goes in front of the steps
         above = [z for z in map(_bare, before)
-                 if z.strip() and _TITLE.sub("", z) != title and not _ONLY_SERVINGS.match(z)]
+                 if z.strip() and _TITLE.sub("", z) != title
+                 and not (servings and _ONLY_SERVINGS.match(z) and servings_in([z]) == servings)]      # not “Für 4”
         steps = [_NUMBERED.sub("", _bare(z)) for z in rest if z.strip()]
         return {"title": title, "ingredients": _ingredients(listed) or [_bare(z) for z in listed if z.strip()],
-                "steps": above + steps if len(above) <= ABOVE_MAX else steps + above, "servings": servings_in([head, *before])}
+                "steps": above + steps if len(above) <= ABOVE_MAX else steps + above, "servings": servings}
     lines = [_bare(z) for z in without_refs(text).replace("\r", "").split("\n") if z.strip()]
     return {"title": "", "ingredients": [], "steps": lines, "servings": None}
 

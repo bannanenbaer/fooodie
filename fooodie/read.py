@@ -612,7 +612,8 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
     res: list[str] = []
     best, area = None, 0
     left = PDF_PIXELS
-    # id of a picture -> the picture (kept, so that its id stays its own), its file and pixels (None, 0: not usable)
+    # id of a picture -> the picture (kept, so that its id stays its own), its file (None: not needed so far) and its
+    # pixels (0: not usable)
     seen: dict[int, tuple[typing.Any, str | None, int]] = {}
     reader = PdfReader(path) if isinstance(path, (str, os.PathLike)) else path
     for n, page in enumerate(reader.pages[:MAX_PAGES]):
@@ -640,10 +641,12 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                     continue                     # not stated what it is: never decoded
                 # the same picture again (a background on every page, one picture under many names): decoded once
                 _x, target, pixels = seen.get(id(x), (None, None, None)) if x is not None else (None, None, None)
-                if pixels is None:
+                largest = area if best_only else page_area
+                # not seen before, or counted already and only now the largest: opened once more for its file
+                if pixels is None or (target is None and pixels > largest):
                     seen[id(x)] = (x, None, 0)
                     try:                         # (what the check unpacks is let go, too, when the picture is not taken)
-                        cost = _pdf_picture_cost(x) if x is not None else 0
+                        cost = _pdf_picture_cost(x) if x is not None and pixels is None else 0
                         if cost is None or cost > left:
                             continue
                         left -= cost
@@ -652,8 +655,8 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                             if w * h > PDF_PIXEL or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
                                 continue
                             pixels = w * h
-                            if pixels <= (area if best_only else page_area):
-                                del seen[id(x)]      # not needed here, perhaps the largest of a later page
+                            if pixels <= largest:
+                                seen[id(x)] = (x, None, pixels)      # perhaps the largest of a later page
                                 continue
                             target = os.path.join(folder, "p%02d_%02d.png" % (n, i))
                             in_.draft("RGB", draft_size(in_, 4000))
@@ -663,9 +666,9 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                     finally:
                         _forget_unpacked(x)
                     seen[id(x)] = (x, target, pixels)
-                if pixels > page_area:
+                if target and pixels > page_area:
                     page_best, page_area, taken = target, pixels, k
-                if pixels > area:
+                if target and pixels > area:
                     best, area = target, pixels
         if page_best and given is not None and len(every) == len(names) and _wholly_given(page, names, taken):
             given.add(n)

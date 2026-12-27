@@ -5121,22 +5121,25 @@ class AppleFooodieCard extends HTMLElement {
     const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
     // photos (cookbook) and PDFs – uploading only in the sidebar (via the dashboard the files would be too large)
-    let files = [], reading = false, previewedFrom = "";
+    let files = [], reading = false, choices = 0, previewedFrom = "";
     const fz = this._el("div", "row");
     const dinfo = this._el("span", "small");
     if (this._c.direct) {
       const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*,application/pdf"; choice.multiple = true; choice.hidden = true;
       choice.addEventListener("change", async () => {
-        if (choice.files.length > 8) {
-          files = []; dinfo.textContent = ""; this._message(T("At most 8 photos/PDFs at once."), true); return;
-        }
-        dinfo.textContent = T("Preparing …"); reading = true;
-        try { files = await Promise.all([...choice.files].map((d) => this._fileRead(d))); }
-        catch (e) { files = []; this._message(T("Could not read the file: ") + e.message, true); }
-        reading = false;
+        const mine = ++choices;                     // files chosen before may still be read: the last choice counts
+        files = []; reading = choice.files.length <= 8; dinfo.textContent = reading ? T("Preparing …") : "";
+        if (!reading) { this._message(T("At most 8 photos/PDFs at once."), true); return; }
+        let read = [], error = null;
+        try { read = await Promise.all([...choice.files].map((d) => this._fileRead(d))); } catch (e) { error = e; }
+        if (mine !== choices) return;
+        if (error) this._message(T("Could not read the file: ") + error.message, true);
+        files = read; reading = false;
         dinfo.textContent = files.length ? T`${files.length} ${files.length === 1 ? T("file") : T("files")} selected – tap “Import”` : "";
       });
-      fz.append(choice, this._button(T("📷 Photo / PDF"), () => choice.click()), dinfo);
+      // emptied first, or the browser would not report the same photo chosen again
+      const choose = () => { choice.value = ""; choice.click(); };
+      fz.append(choice, this._button(T("📷 Photo / PDF"), choose), dinfo);
     } else {
       fz.append(this._button(T("📷 Photo / PDF – in the sidebar"), () => { this._to(); this._sidebar(); }));
     }
