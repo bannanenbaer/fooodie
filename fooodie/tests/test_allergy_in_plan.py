@@ -121,6 +121,18 @@ class Heading(unittest.TestCase):
             places = preferences._places(shown, [], [entries[0][2]], False)
             self.assertEqual(places["ingredients"], [lines.index("## Schnitzel")])
 
+    def test_what_is_made_is_no_ingredient_with_another_heading_below_it(self):
+        entries = [("Anna", "allergy", allergens.GROUPS["eggs"])]
+        for lines, who in ((["## Für den Kuchen", "## Trockene Zutaten", "200 g Reismehl"], set()),
+                           (["200 g Reismehl", "## Für den Kuchen", "## Trockene Zutaten"], {"Anna"}),
+                           (["## Für den Kuchen mit Eiern", "## Trockene Zutaten", "200 g Reismehl"], {"Anna"}),
+                           (["## Kuchen", "## Trockene Zutaten", "200 g Reismehl"], {"Anna"}),
+                           (["## Kuchen", " ", "## Trockene Zutaten", "200 g Reismehl"], {"Anna"}),
+                           (["## For serving cake", "## Trockene Zutaten", "200 g Reismehl"], {"Anna"}),
+                           (["## Para servir: tarta", "## Trockene Zutaten", "200 g Reismehl"], {"Anna"}),
+                           (["## For the cake", "", "## Trockene Zutaten", "200 g Reismehl"], set())):
+            self.assertEqual(preferences.hits({"ingredients": lines}, entries)["allergy"], who, lines)
+
 
 # (allergen, a step?, text, warned about)
 CUT = (("celery", True, "Add enough vegetable stock up to 2 cm above the rice.", True), ("celery", True, "Top the beef stock up with water.", True),

@@ -398,16 +398,26 @@ def is_heading(line):
     return str(line or "").lstrip().startswith(ABOUT.strip())
 
 
+_ARTICLE = r"(?:(?:den|die|das|the|la|le|les|el|los|las|il|lo|gli|het|de) |l['’])"
+_FOR = re.compile(r"[#\s]*(?:für|for|pour|para|per|voor) %s\w+\s*" % _ARTICLE, re.I)
+
+
 def named_parts(lines):
-    """For each line: is it a heading with ingredients below it? It says what is made of them (“## Kuchen”). One with
-    nothing below it may be an ingredient itself."""
-    return [is_heading(z) and bool(below) and not is_heading(below)
-            for z, below in zip(lines, [*lines[1:], ""], strict=True)] if lines else []
+    """For each line: is it a heading that says what is made of the ingredients below it (“## Kuchen”)? One with nothing
+    below it may be an ingredient itself. “Für den Kuchen” is none, also with another heading in between – but only
+    just that: “For serving burgers” may be one."""
+    parts, direct, any_below = [], False, False
+    for z in reversed(lines):
+        heading = is_heading(z)
+        parts.append(heading and (direct or any_below and bool(_FOR.fullmatch(z))))
+        if z.strip():
+            direct = not heading
+            any_below = any_below or direct
+    return parts[::-1]
 
 
 _PART = re.compile(r"(?:zutaten|ingr[eé]d\w*)(?: (?:für|for|pour|para|per|voor) .*)?|"
-                   r"(?:für|zum|zur|for|pour|para|per|voor) "
-                   r"(?:(?:den|die|das|the|la|le|les|el|los|las|il|lo|gli|het|de) |l['’])?\w+", re.I)
+                   r"(?:für|zum|zur|for|pour|para|per|voor) %s?\w+" % _ARTICLE, re.I)
 
 
 def _nothing_said(heading):
