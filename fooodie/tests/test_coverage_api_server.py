@@ -151,24 +151,25 @@ class ShoppingAndScanner(Base):
         self.assertEqual(len(res["message"].split(" · ")), 2)       # “1× taken out of the pantry”
 
     def test_barcode_name_without_ha(self):
-        with mock.patch("scanner.set_name", return_value={"old": "4000000000001", "new": "Milch"}), \
+        with mock.patch("scanner.set_name", return_value="Milch"), \
                 mock.patch("scanner.unknown", return_value=[]), mock.patch.object(api, "open_shopping_list") as osl:
             self.assertEqual(api.barcode_name("4000000000001", "Milch"), {"ok": True, "text": "Milch", "unknown": []})
         osl.assert_not_called()
 
     def test_barcode_name_renames_on_the_own_list(self):
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": ha.EINKAUFSLISTE}), mock.patch("ha.available", return_value=True), \
-                mock.patch("scanner.set_name", return_value={"old": "4000000000001", "new": "Milch"}), \
+                mock.patch("scanner.set_name", return_value="Milch"), \
                 mock.patch("scanner.unknown", return_value=[]), \
-                mock.patch.object(api, "open_shopping_list", return_value=["4000000000001", "Brot"]), \
+                mock.patch.object(api, "open_shopping_list",
+                                  return_value=["Unknown item (EAN 4000000000001)", "Brot"]), \
                 mock.patch("ha.shopping_rename") as rename, mock.patch("ha.shopping_list_new") as new:
             api.barcode_name("4000000000001", "Milch")
-        rename.assert_called_once_with(ha.EINKAUFSLISTE, "4000000000001", "Milch", False)
+        rename.assert_called_once_with(ha.EINKAUFSLISTE, "Unknown item (EAN 4000000000001)", "Milch", False)
         new.assert_not_called()
 
     def test_barcode_name_not_on_the_list(self):
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.available", return_value=True), \
-                mock.patch("scanner.set_name", return_value={"old": "4000000000001", "new": "Milch"}), \
+                mock.patch("scanner.set_name", return_value="Milch"), \
                 mock.patch("scanner.unknown", return_value=[]), mock.patch.object(api, "open_shopping_list", return_value=["Brot"]), \
                 mock.patch("ha.shopping_rename") as rename, mock.patch("ha.shopping_list_new") as new:
             self.assertEqual(api.barcode_name("4000000000001", "Milch")["text"], "Milch")

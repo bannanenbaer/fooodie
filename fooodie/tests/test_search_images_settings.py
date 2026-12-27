@@ -172,7 +172,7 @@ class Images(unittest.TestCase):
             self.assertRaises(image_ai.Error, image_ai._about_ha, "x")
         with mock.patch("ha.available", return_value=True), mock.patch("ha.token", return_value="t"), \
                 mock.patch("ha.call", side_effect=[states, {"service_response": {"url": "/api/image_proxy/x"}}]), \
-                mock.patch("urllib.request.urlopen", return_value=Answer(b"jpg")) as u:
+                mock.patch.object(image_ai.net, "service", return_value=b"jpg") as u:
             self.assertEqual(image_ai._about_ha("x"), b"jpg")
         self.assertTrue(u.call_args[0][0].full_url.endswith("/api/image_proxy/x"))
         with mock.patch.dict(os.environ, {"AI_IMAGE_ENTITY": "ai_task.g"}), mock.patch("ha.available", return_value=True):

@@ -241,11 +241,16 @@ def _ingredient_speak(z):
 def ingredients(dish, day, code):
     r = _recipe_off(dish, day, code)
     z = [x for x in (_ingredient_speak(z) for z in r.get("ingredients") or []) if x]
+    partly = " " + _partly_read() if r.get("read_partly") else ""
     if not z:
-        return _("No ingredients are saved for %s.") % _speakable(r["title"])
+        return _("No ingredients are saved for %s.") % _speakable(r["title"]) + partly
     if r.get("servings"):
-        return _("For %s (%s servings) you need: %s.") % (_speakable(r["title"]), r["servings"], _enumerate(z))
-    return _("For %s you need: %s.") % (_speakable(r["title"]), _enumerate(z))
+        return _("For %s (%s servings) you need: %s.") % (_speakable(r["title"]), r["servings"], _enumerate(z)) + partly
+    return _("For %s you need: %s.") % (_speakable(r["title"]), _enumerate(z)) + partly
+
+
+def _partly_read() -> str:
+    return _("⚠ The ingredients were not read completely – please compare them with the original.").lstrip("⚠ ")
 
 
 def _as_shown(r):
@@ -301,6 +306,8 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
     before = words(marked, steps, _("Attention, this dish is not suitable for everyone because of an allergy."))
     if marks.get("more"):
         before = [_("Attention, this dish is not suitable for everyone because of an allergy.")]
+    if marks.get("read_partly"):
+        before.append(_partly_read())
     unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.").lstrip("⚠ ")
     if marks.get("unknown"):
         before.append(unchecked)
@@ -354,8 +361,10 @@ def heard(who: str, since: str | None) -> dict[str, Any]:
         after = page["paged"]
     elif after > last:                     # a number of before a restart, with a clock that was ahead
         after = 0
-    events = [data for number, data in said
-              if number > after and (number > page["paged"] or data["recipe_id"] != page["recipe_id"])]
+    # started again since: the end before it closes no page that asks only now
+    started = {data["recipe_id"]: number for number, data in said if data["action"] == "start"}
+    events = [data for number, data in said if number > after and number >= started.get(data["recipe_id"], 0)
+              and (number > page["paged"] or data["recipe_id"] != page["recipe_id"])]
     return {"last": last, "events": events}
 
 
@@ -434,7 +443,8 @@ def cook(device, dish, day, code, person=None):
         for k in sorted(own, key=lambda k: _cook[k]["ts"])[:-(OWN_SESSIONS - 1)]:
             _cook.pop(k)
         session = _cook[key] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
-        for page in _pages(r["id"], person, now):      # open already: starts anew, too, or “next” would go on where it was
+        # open already: starts anew, too, or “next” would go on where it was
+        for page in _pages(r["id"], person, now):
             page.update(step=0, ts=now)
         _keep_said("start", r["id"], 0, person)
     _cooking_event("start", r["id"], 0, person)
@@ -486,7 +496,8 @@ def step(device, how, person=None, only_own=False):
             event = ("end", r["id"], n, who)
             answer = _("Enjoy your meal!")
         else:
-            new = k["step"] + {"next": 1, "back": -1}.get(how, 0)
+            now_at = min(k["step"], max(n - 1, 0))     # the recipe may have become shorter meanwhile
+            new = now_at + {"next": 1, "back": -1}.get(how, 0)
             if new >= n:
                 close()
                 event = ("step", r["id"], n, who)
@@ -812,8 +823,15 @@ def _rest_command_there():
     return False
 
 
+def _lacks(code):
+    """No sentences yet, or a command stored by an older version of which none passes the check any more?"""
+    stored, usable = sentences(code), triggers([code])
+    return not stored or any(commands and a not in usable for a, commands in stored.items())
+
+
 def setup(on=True, ai=True):
-    """Create/update the automation in HA (on) or remove it. AI languages without sentences are caught up in the background."""
+    """Create/update the automation in HA (on) or remove it. AI languages that lack sentences are caught up in the
+    background."""
     import ha
     if not ha.available():
         raise Error(_("Only possible in the Home Assistant app."))
@@ -839,7 +857,7 @@ def setup(on=True, ai=True):
         there = _rest_command_there()
     _state.update(languages=codes, message=_("Voice assistant ready in: %s.") % ", ".join(c.upper() for c in codes) +
                   ("" if there is not False else " " + _("Missing in Home Assistant: rest_command.fooodie_post (see the README).")))
-    missing = [c for c in languages() if not sentences(c)]
+    missing = [c for c in languages() if _lacks(c)]
     if ai and missing and not _state["running"]:
         def go():
             _state["running"] = True

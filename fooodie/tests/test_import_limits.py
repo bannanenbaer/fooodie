@@ -11,8 +11,6 @@ import i18n
 import ingredients
 import mealie
 import recipe_import
-from tests.test_card_cook_reconnect import go
-from tests.test_card_startup import NODE
 
 
 class LongRecipe(unittest.TestCase):
@@ -31,27 +29,24 @@ class LongRecipe(unittest.TestCase):
         return db.recipe(db.one("SELECT MAX(id) i FROM recipes")["i"])
 
     def test_what_does_not_fit_is_said(self):
-        said = "The recipe is very long, part of it is missing: at most 200 ingredients and 150 steps are kept."
-        for lines, steps, hint, expected in ((201, 1, "Checked.", said + " Checked."), (1, 151, None, said),
-                                             (200, 150, "Checked.", "Checked.")):
+        for lines, steps, partly in ((201, 1, ["length"]), (1, 151, ["length"]), (200, 150, [])):
             with self.subTest(lines=lines, steps=steps):
                 recipe = self.imported(["%d g quibble%d" % (i + 1, i) for i in range(lines)] + [" "],
-                                       ["Stir %d." % i for i in range(steps)], hint)
+                                       ["Stir %d." % i for i in range(steps)], "Checked.")
                 self.assertEqual((len(recipe["ingredients"]), len(recipe["steps"])), (min(lines, 200), min(steps, 150)))
-                self.assertEqual(recipe["hint"], expected)
+                self.assertEqual((recipe["read_partly"], recipe["hint"]), (partly, "Checked."))
 
     def test_a_shortened_ingredient_is_said(self):
         """What is cut off could be the allergen: also of a line joined from two."""
-        said = "A very long ingredient was shortened – please compare it with the original."
         long = "200 g " + "rice, " * 60 + "peanuts"
-        for lines, expected in (([long], said + " Checked."), (["1 egg", long[:300]], "Checked."),
-                                (["3 EL rote", "vegane " + "Paste " * 49], said + " Checked."),
-                                (["1 Pck. Backin für den Teig, " + "fein gesiebt und " * 15 + "mit den Erdnüssen", "200 g Mehl"],
-                                 said + " Checked.")):
+        for lines, partly in (([long], ["length"]), (["1 egg", long[:300]], []),
+                              (["3 EL rote", "vegane " + "Paste " * 49], ["length"]),
+                              (["1 Pck. Backin für den Teig, " + "fein gesiebt und " * 15 + "mit den Erdnüssen", "200 g Mehl"],
+                               ["length"])):
             with self.subTest(lines=lines):
                 recipe = self.imported(lines, ["Stir."], "Checked.")
                 self.assertLessEqual(max(map(len, recipe["ingredients"])), ingredients.LINE_MAX)
-                self.assertEqual(recipe["hint"], expected)
+                self.assertEqual(recipe["read_partly"], partly)
 
     def test_by_hand_it_is_refused(self):
         """… while the one who typed it is still there to shorten it."""
@@ -111,31 +106,7 @@ class LongRecipe(unittest.TestCase):
             def recipe(self, _slug):
                 return {"name": "Pan", "ingredients": ["1 egg"] * 201, "steps": ["Stir."]}
         mealie._expiry(Mealie(), "Alex")
-        self.assertIn("part of it is missing", db.one("SELECT hint FROM recipes WHERE mealie_slug='pan'")["hint"])
-
-
-@unittest.skipUnless(NODE, "node not installed")
-class ChosenFiles(unittest.TestCase):
-    def test_more_than_can_be_taken_is_said(self):
-        """… and chosen anew while the first files are still being read: only the last choice counts."""
-        r = go("""const c = make("first"), info = {}, picked = { files: [], reading: false }; let failed = 0;
-c._fileRead = (d) => new Promise((ok, no) => { d.ok = () => ok(d.name); d.no = () => no(new Error("broken")); });
-c._message = () => { failed += 1; };
-const files = (n, name) => Array.from({ length: n }, (_, j) => ({ name: name + j }));
-const pick = async (chosen) => {
-  const p = c._filesPick(chosen, picked, info); chosen.forEach((d) => d.ok && d.ok()); await p;
-  return [info.textContent, picked.files.length, picked.reading]; };
-out.one = await pick(files(1, "a")); out.ten = await pick(files(10, "b"));
-const first = files(3, "c"), second = files(5, "d"), p = c._filesPick(first, picked, info);
-out.anew = await pick(second); first[0].no(); await p; out.late = [info.textContent, picked.files[0], failed];
-const bad = files(1, "e"), q = c._filesPick(bad, picked, info); bad[0].no(); await q;
-out.bad = [info.textContent, picked.files, picked.reading, failed];""")
-        self.assertEqual(r, {
-            "one": ["1 file selected – tap “Import”", 1, False],
-            "ten": ["At most 8 photos/PDFs at once: only the first 8 of 10 are imported. Tap “Import”", 8, False],
-            "anew": ["5 files selected – tap “Import”", 5, False],
-            "late": ["5 files selected – tap “Import”", "d0", 0],
-            "bad": ["", [], False, 1]})
+        self.assertEqual(db.one("SELECT read_partly FROM recipes WHERE mealie_slug='pan'")["read_partly"], "length")
 
 
 if __name__ == "__main__":

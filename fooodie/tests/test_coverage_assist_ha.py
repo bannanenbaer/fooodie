@@ -199,6 +199,12 @@ class Steps(AssistBase):
         self.assertIn("Step 2 of 2", self.said("next", "", ("person", "Alex")))
         self.assertIn("Step 1 of 2", self.said("retry", "", ("person", "Sam")))
 
+    def test_a_recipe_made_shorter_meanwhile_goes_on_at_its_end(self):
+        for how, said in (("retry", "Step 2 of 2"), ("back", "Step 1 of 2"), ("next", "That was the last step")):
+            A._cook.clear()
+            A._cook["dev1", None] = self.voice(step=5)
+            self.assertIn(said, A.step("dev1", how), how)
+
     def test_end_closes_every_speaker_of_the_recipe(self):
         A._cook["dev1", None] = self.voice()
         A._cook["dev2", None] = self.voice()

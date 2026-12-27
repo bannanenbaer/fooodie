@@ -4,6 +4,7 @@
 
 """A recipe is changed while the card still waits for an older answer about it: the change stays, and so does the
 warning at what was added."""
+import json
 import unittest
 
 from tests.test_card_cook_reconnect import PAGE
@@ -78,7 +79,8 @@ class LateAnswer(unittest.TestCase):
 
     def test_cooking_starts_out_of_reach_from_a_newer_view(self):
         """The view that starts it has the recipe newer than what is kept here: cooked as the view had it."""
-        got = run(PAGE + SLOW + """const c = make("cook", { _rcache: { 7: stored }, _api: answer, _vl: [], _load: () => {} });
+        got = run(PAGE + SLOW + """const c = make("cook", { _rcache: { 7: stored }, _api: answer, _vl: [],
+            _load: () => {} });
           const begun = c._cooking_mode(newer, "2026-12-26", null);
           for (const [, no] of waiting.splice(0)) no(new Error("no network"));
           await begun; await tap(c, "All ingredients");
@@ -226,20 +228,34 @@ class LateAnswer(unittest.TestCase):
           };
           for (const name of Object.keys(controls)) {
             asked = 0; waiting = [];
-            const before = { ...stored, image: 3, comments: ["old"] };
+            const before = { ...stored, image: 3, comments: [...noted.comments, { id: 6, who: "Ben", ts: 2 }] };
             const c = make(name, { _rcache: { 7: before }, _iso: () => "2026-12-26",
               _run: (f) => f(), _notes: Card.prototype._notes,
               _filterLoad: async () => [{ id: 1, name: "Vegan", ai: true }],
-              _api: (path) => path === "recipe/7" ? answer(path) : Promise.resolve({ id: 7, image: 0, tags: {} }) });
+              _api: (path) => path === "recipe/7" ? answer(path)
+                : Promise.resolve({ id: path.endsWith("/comment") ? 9 : 7, image: 0, tags: {} }) });
             anna(c);
             const read = c._recipeFresh(7), box = controls[name](c); await settle();
             await press[name]([box, ...box.all()]); await settle();
             const kept = c._rcache[7] || {}; await go(); await go(); await read;
-            res[name] = [asked, kept.image, kept.comments && kept.comments.length]; }
+            res[name] = [asked, kept.image, kept.comments && kept.comments.map((x) => x.id)]; }
           console.log(JSON.stringify(res)); process.exit(0);""")
         gone = [2, None, None]
-        self.assertEqual(got, {"rating": gone, "classification": gone, "filter": gone, "picture": [2, 0, 1],
-                               "note added": [2, 3, 1], "note removed": [2, 3, 0]})
+        self.assertEqual(got, {"rating": gone, "classification": gone, "filter": gone,
+                               "picture": [2, 0, [5, 6]], "note added": [2, 3, [5, 6, 9]], "note removed": [2, 3, [6]]})
+
+    def test_a_note_that_was_read_already_is_not_kept_twice(self):
+        """Another view reads the recipe between the saving of the note and the answer to it."""
+        got = run(PAGE + SLOW + """const res = [], ids = (r) => r.comments.map((x) => x.id);
+          for (const same of [false, true]) {
+            const c = make("note", { _run: (f) => f(), _notes: Card.prototype._notes, _api: answer }); anna(c);
+            const view = { ...stored, comments: [{ id: 4 }] }, field = el("textarea");
+            c._rcache = { 7: view }; field.value = "Scharf";
+            const save = c._notes(view, null, () => {}, field).all().find((x) => x.textContent === "Save note").act();
+            if (!same) c._rcache[7] = { ...stored, comments: [{ id: 5 }, { id: 7, text: "Scharf" }] };
+            await go(); await save; res.push([ids(view), ids(c._rcache[7])]); }
+          console.log(JSON.stringify(res)); process.exit(0);""")
+        self.assertEqual(got, [[[4, 7], [5, 7]], [[4, 7], [4, 7]]])
 
     def test_a_recipe_removed_here_is_not_kept(self):
         """Deleted, discarded as a preview, or merged with another one."""
@@ -266,12 +282,142 @@ class LateAnswer(unittest.TestCase):
 
     def test_a_recipe_that_is_gone_does_not_come_back(self):
         """Two reads are on their way, the later one says that it was deleted: the other one asks again."""
-        got = run(SLOW + """const c = card({ _rcache: {}, _api: answer });
-          const said = () => Object.assign(new Error("gone"), { status: 404, own: true });
-          const first = c._recipeFresh(7).catch(() => "gone"), second = c._recipeFresh(7).catch(() => "gone");
-          waiting.pop()[1](said()); await second; await go(); waiting.pop()[1](said());
-          console.log(JSON.stringify([await first, 7 in c._rcache]));""")
-        self.assertEqual(got, ["gone", False])
+        for later in ("_recipeFresh", "_recipeForView"):
+            with self.subTest(later):
+                got = run(SLOW + """const c = card({ _rcache: {}, _api: answer, _swipeLater() {},
+                    shadowRoot: { querySelector: () => ({}) } });
+                  const said = () => Object.assign(new Error("gone"), { status: 404, own: true });
+                  const first = c._recipeForView(7).catch(() => "gone"), second = c.%s(7).catch(() => "gone");
+                  waiting.pop()[1](said()); await second; await go(); waiting.pop()[1](said());
+                  console.log(JSON.stringify([await first, 7 in c._rcache]));""" % later)
+                self.assertEqual(got, ["gone", False])
+
+    def test_the_answer_to_the_later_question_counts(self):
+        """The recipe was changed on another device between the two: both views get it as it is now."""
+        for first in (0, 1):
+            with self.subTest(answered_first=first):
+                got = run(SLOW + """const c = card({ _rcache: {}, _api: answer });
+                  const views = [c._recipeFresh(7)]; stored = newer; views.push(c._recipeFresh(7));
+                  const [early] = waiting.splice(%d, 1); early[0](); await views[%d]; await go();
+                  const got = (await Promise.all(views)).map((r) => r.ingredients.length);
+                  console.log(JSON.stringify([...got, c._rcache[7].ingredients.length, asked]));""" % (first, first))
+                self.assertEqual(got, [2 if first else 1, 2, 2, 2])
+
+    def test_a_refusal_that_was_overtaken_does_not_count(self):
+        """An old question is refused after the recipe was read, or saved here: what is kept stays, the view gets it."""
+        for name, meanwhile in {"read": "const later = c._recipeFresh(7); waiting.pop()[0](); await later;",
+                                "saved": "c._recipeStored(newer);"}.items():
+            with self.subTest(name):
+                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _swipeLater() {},
+                    shadowRoot: { querySelector: () => ({}) } });
+                  const view = c._recipeForView(7);
+                  stored = newer; const [old] = waiting.splice(0); %s
+                  old[1](Object.assign(new Error("gone"), { status: 404, own: true })); await go(); await go();
+                  const r = await view.catch(() => null);
+                  console.log(JSON.stringify([r && r.ingredients.length, 7 in c._rcache, asked]));""" % meanwhile)
+                self.assertEqual(got, [2, True, 2])
+
+    def test_an_overtaken_answer_after_a_change_asks_again(self):
+        """The later question was answered, but its recipe was dropped here, or is in the language of before."""
+        for name, change in {"dropped": "c._recipeChanged(7);", "another language": "c._rcache = {};"}.items():
+            with self.subTest(name):
+                got = run(SLOW + """const c = card({ _rcache: {}, _api: answer });
+                  const view = c._recipeFresh(7), [old] = waiting.splice(0), later = c._recipeFresh(7);
+                  await go(); await later; stored = newer; %s
+                  old[0](); await go(); await go(); const r = await view;
+                  console.log(JSON.stringify([r && r.ingredients.length, asked]));""" % change)
+                self.assertEqual(got, [2, 3])
+
+    def test_a_failure_after_a_change_that_was_read_since(self):
+        """Saved here, read again, and only then the question from before fails: the view gets what was read."""
+        for error in ('new Error("no network")', 'Object.assign(new Error("no session"), { status: 401 })'):
+            with self.subTest(error):
+                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _swipeLater() {},
+                    shadowRoot: { querySelector: () => ({}) } });
+                  const view = c._recipeForView(7), [old] = waiting.splice(0);
+                  stored = newer; c._recipeStored({ ...newer });
+                  const later = c._recipeFresh(7); await go(); await later;
+                  old[1](%s); const r = await view.catch(() => null);
+                  console.log(JSON.stringify([r && r.ingredients.length, r && !!r.allergy.unknown, asked]));""" % error)
+                self.assertEqual(got, [2, False, 2])
+
+    def test_asked_again_after_a_change(self):
+        """Another view asked after the change and has its answer. The new question brings none: this view gets that
+        one. It brings the recipe, changed on another device since: that is the latest."""
+        for name, end, expected in (("no network", 'again[1](new Error("no network"))', [2, False, 2, 3]),
+                                    ("no session", 'again[1](Object.assign(new Error("x"), { status: 401 }))',
+                                     [2, False, 2, 3]),
+                                    ("answered", "again[0]()", [3, False, 3, 3])):
+            with self.subTest(name):
+                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _swipeLater() {},
+                    shadowRoot: { querySelector: () => ({}) } });
+                  const view = c._recipeForView(7), [early] = waiting.splice(0);
+                  stored = newer; c._recipeStored({ ...newer });
+                  const later = c._recipeFresh(7), [other] = waiting.splice(0);
+                  stored = { ...newer, ingredients: [...newer.ingredients, "Salz"] };
+                  early[0](); await new Promise((ok) => setImmediate(ok)); const [again] = waiting.splice(0);
+                  other[0](); await later; %s; const r = await view.catch(() => null);
+                  console.log(JSON.stringify([r && r.ingredients.length, r && !!r.allergy.unknown,
+                    c._rcache[7].ingredients.length, asked]));""" % end)
+                self.assertEqual(got, expected)
+
+    def test_a_failure_that_was_overtaken_does_not_count(self):
+        """No answer, no session or no recipe to the older question: every view gets what the later one brought."""
+        got = run(PAGE + SLOW + """const res = {};
+          const fails = { network: (w) => w[1](new Error("no network")), "no recipe": (w) => w[2](),
+            session: (w) => w[1](Object.assign(new Error("no session"), { status: 401 })) };
+          const views = { fresh: (c) => c._recipeFresh(7), view: (c) => c._recipeForView(7),
+            cooking: async (c) => { const at = Date.now();
+              await c._cooking_mode(stored, "2026-12-26", null, { recipe: stored, began: at, at, step: 0, timers: [] });
+              await tap(c, "All ingredients");
+              const shown = c.tree.querySelector(".cook").all().map((x) => x.textContent);
+              return { ingredients: shown.filter((x) => /^(200 g|1 Kiwi)/.test(x)), allergy: {} }; } };
+          const old = stored;
+          for (const how of Object.keys(fails)) for (const view of Object.keys(views)) {
+            stored = old; waiting = [];
+            const c = make(view, { _vl: [], _load: () => {}, _api: (path) => {
+              const now = stored; return new Promise((ok, no) => waiting.push([() => ok(now), no, () => ok({})])); } });
+            const first = views[view](c); await settle(); stored = newer;
+            const [failing] = waiting.splice(0), later = c._recipeFresh(7); await go(); await later;
+            fails[how](failing); const r = await first.catch(() => null);
+            (res[how] = res[how] || []).push(r && [r.ingredients.length, !!r.allergy.unknown]);
+            if (c._cookCleanup) c._cookCleanup(); }
+          console.log(JSON.stringify(res)); process.exit(0);""")
+        self.assertEqual(got, dict.fromkeys(["network", "no recipe", "session"], [[2, False]] * 3))
+
+    def test_a_recipe_that_is_gone_is_forgotten_while_another_one_changes(self):
+        """The change of another recipe is no reason to ask again: the connection may be gone by then."""
+        got = run(SLOW + """const c = card({ _rcache: { 7: stored }, _load: () => {}, _api: answer });
+          const view = c._recipeFresh(7).catch(() => "gone"); c._recipeStored({ ...stored, id: 8 });
+          waiting.pop()[1](Object.assign(new Error("gone"), { status: 404, own: true }));
+          console.log(JSON.stringify([await view, Object.keys(c._rcache), asked]));""")
+        self.assertEqual(got, ["gone", ["8"], 1])
+
+    def test_a_picture_set_here_is_not_replaced_by_an_older_answer(self):
+        """The first change is refused, as somebody else was faster; the question for theirs is answered late."""
+        for own, shown in ((True, 6), (False, 5)):
+            with self.subTest(own=own):
+                got = run(PAGE + SLOW + """let sent = 0; stored = { ...stored, image: 5 };
+                  El.prototype.prepend = () => {};
+                  const c = make("picture", { _run: (f) => f(), _load: () => {},
+                    _api: (path) => path === "recipe/7" ? answer(path)
+                      : Promise.resolve(sent++ ? { image: 6 } : null) });
+                  const r = { ...stored, image: 3 }, all = c._imageField(r, () => {}).all();
+                  const set = async () => { all.find((x) => x.type === "url").value = "https://example.org/a.jpg";
+                    all.find((x) => x.textContent === "Accept").act(); await settle(); };
+                  await set(); if (%s) await set(); await go(); await settle();
+                  console.log(JSON.stringify([r.image, asked])); process.exit(0);""" % json.dumps(own))
+                self.assertEqual(got, [shown, 1])
+
+    def test_a_recipe_deleted_elsewhere_can_be_cooked_but_is_not_kept(self):
+        got = run(PAGE + SLOW + """const c = make("cook", { _rcache: { 7: stored }, _api: answer, _vl: [],
+            _load: () => {} });
+          const begun = c._cooking_mode(newer, "2026-12-26", null);
+          waiting.pop()[1](Object.assign(new Error("gone"), { status: 404, own: true }));
+          await begun; await tap(c, "All ingredients");
+          const shown = c.tree.querySelector(".cook").all().some((x) => x.textContent === "1 Kiwi");
+          console.log(JSON.stringify([shown, 7 in c._rcache])); c._cookCleanup(); process.exit(0);""")
+        self.assertEqual(got, [True, False])
 
 
 if __name__ == "__main__":

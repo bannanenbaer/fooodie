@@ -466,7 +466,8 @@ def edit(code, changes):
             elif _fits(en, new):
                 manual[en] = new
             else:
-                raise ValueError("Placeholders such as {0} or %s must stay in the text: " + en[:80])
+                raise ValueError("Placeholders such as {0} or %s must stay in the text, and nothing like a link, HTML or "
+                                 "another percent sign may be added: " + en[:80])
         _write(_path(code, ".hand"), manual)
         if not os.path.exists(_path(code)):
             _write(_path(code), {})

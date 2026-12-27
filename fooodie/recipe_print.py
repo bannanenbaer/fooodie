@@ -123,6 +123,8 @@ def _allergy_notes(marks: dict[str, Any]) -> list[tuple[str, bool]]:
     """The lines under the title about allergies, and whether they are warnings (bold). Always with the date: a sheet
     without a mark is not safe for ever."""
     notes = []
+    if marks.get("read_partly"):
+        notes.append((_("⚠ The ingredients were not read completely – please compare them with the original."), True))
     if marks.get("more"):
         notes.append((_("⚠ not suitable for everyone (allergy)"), True))
     if marks.get("unknown"):

@@ -10,6 +10,7 @@ Without these programs (Home Assistant integration) PDFs are read with pypdf (pu
 scans the embedded page images, which then go to the image model of the AI – photos go to the AI directly.
 """
 import base64
+import collections
 import contextlib
 import functools
 import glob
@@ -31,6 +32,17 @@ MAX_PAGES = 6
 
 class OutputTooLarge(RuntimeError):
     """A helper program printed more than _run takes."""
+
+
+class ToolFailed(RuntimeError):
+    """A helper program ended with an error of its own (for the log, not for the person)."""
+
+
+class TooSlow(subprocess.TimeoutExpired):
+    """A helper program was stopped at its time limit: says so without the command and its paths."""
+
+    def __str__(self):
+        return _('Reading took too long – please try a smaller file or fewer pages.')
 
 
 def _run(command, timeout=180, max_output=2 * 1024 * 1024):
@@ -72,10 +84,10 @@ def _run(command, timeout=180, max_output=2 * 1024 * 1024):
         if too_much:
             raise OutputTooLarge("%s: output too large" % command[0])
         if late:
-            raise subprocess.TimeoutExpired(command, timeout)
+            raise TooSlow(command, timeout)
         if code != 0:
             err.seek(0)
-            raise RuntimeError("%s: %s" % (command[0], err.read(300).decode(errors="replace")))
+            raise ToolFailed("%s: %s" % (command[0], err.read(300).decode(errors="replace")))
         return b"".join(parts)
 
 
@@ -222,21 +234,46 @@ class PdfText(str):
         return t
 
 
-PAGE_TEXT_MIN = 20                  # characters: a page with fewer has a heading or its number, not the words of a recipe
+PAGE_TEXT_MIN = 120                 # characters: a page with fewer has a heading, its number, the line of an app
+PICTURE_MIN = 100_000               # pixels: smaller pictures on a page with little text are logos, no page of a book
+
+
+def _little(text):
+    """Too little text for the page (or PDF) to be made of text; the blanks that keep columns apart do not count."""
+    return len(" ".join((text or "").split())) < PAGE_TEXT_MIN
+
+
+def _pypdf_errors():
+    """What pypdf raises for a PDF it cannot read; nothing if it is not there."""
+    try:
+        from pypdf.errors import PyPdfError
+    except ImportError:
+        return ()
+    return (PyPdfError,)
 
 
 def pdf_text(path):
     """-> (PdfText, page_images[]) – page images only for scanned PDFs (for the image model and the recipe picture)."""
-    if not ocr_available():
-        return _pdf_text_pure(path)
+    try:
+        return _pdf_text(path) if ocr_available() else _pdf_text_pure(path)
+    except (ToolFailed, *_pypdf_errors()) as e:
+        print("PDF: %s" % e, flush=True)
+        raise RuntimeError(_('This PDF cannot be read – it is damaged or protected with a password.')) from e
+
+
+def _pdf_text(path):
+    """With poppler; a scan is read by text recognition."""
     try:          # one page more than is read: is there one? pdftotext ends each page with a form feed
         printed = _run(["pdftotext", "-layout", "-l", str(MAX_PAGES + 1), path, "-"]).decode("utf-8", "replace").split("\f")
     except OutputTooLarge:
         raise too_much_text() from None
-    text, whole = "\f".join(printed[:MAX_PAGES]), len(printed) <= MAX_PAGES + 1
-    if len(text.strip()) >= 120:
-        bare = {n for n, page in enumerate(printed[:-1][:MAX_PAGES], 1) if len(page.strip()) < PAGE_TEXT_MIN}
-        return PdfText.of(_for_one_recipe(text), whole and not (bare and bare & _picture_pages(path, bare))), []
+    text, whole = "\n".join(printed[:MAX_PAGES]), len(printed) <= MAX_PAGES + 1
+    if not _little(text):
+        printed = printed[:-1][:MAX_PAGES]
+        short = {n for n, page in enumerate(printed, 1) if _little(page)}
+        scanned = short and short & _picture_pages(path, short)
+        if not scanned or len(short) < len(printed):          # (else a scan with a printed line on each page)
+            return PdfText.of(_for_one_recipe(text), whole and not scanned), []
     import shutil
     folder = tempfile.mkdtemp(prefix="pdf_")
     done = False
@@ -263,13 +300,17 @@ def _blank(path):
 
 
 def _picture_pages(path, default):
-    """The numbers of the pages with pictures (poppler); default if that cannot be found out."""
+    """The numbers of the pages whose pictures may hold words (poppler); default if that cannot be found out."""
     try:
         printed = _run(["pdfimages", "-list", "-l", str(MAX_PAGES), path], timeout=60)
     except (RuntimeError, OSError, subprocess.SubprocessError):
         return default
-    numbers = [line.split()[0] for line in printed.decode("utf-8", "replace").splitlines()[2:] if line.strip()]
-    return {int(number) for number in numbers if number.isdigit()}
+    pixels: collections.Counter[int] = collections.Counter()
+    for line in printed.decode("utf-8", "replace").splitlines()[2:]:
+        number, _no, kind, width, height = (line.split() + [""] * 5)[:5]
+        if number.isdigit() and kind != "smask":              # (the transparency of the picture before it)
+            pixels[int(number)] += int(width) * int(height) if width.isdigit() and height.isdigit() else PICTURE_MIN
+    return {number for number, size in pixels.items() if size >= PICTURE_MIN}
 
 
 def pdf_image(path):
@@ -414,23 +455,39 @@ def _pdf_text_pure(path):
     reader = PdfReader(path)
     pages = reader.pages
     texts = [_page_text(p) for p in pages[:MAX_PAGES]]
-    text, whole = "\n\n".join(t or "" for t in texts), len(pages) <= MAX_PAGES and None not in texts
-    if len(text.strip()) >= 120:
-        few = [p for p, t in zip(pages, texts, strict=False) if len((t or "").strip()) < PAGE_TEXT_MIN]
-        whole = whole and not any(_has_picture(p) for p in few)
-        return PdfText.of(_for_one_recipe(text), whole), []
+    text = _for_one_recipe("\n\n".join(t or "" for t in texts))           # refused before a folder is made
+    whole = len(pages) <= MAX_PAGES and None not in texts
+    if not _little(text):
+        short = [p for p, t in zip(pages, texts, strict=False) if t is not None and _little(t)]
+        scanned = any(_has_picture(p) for p in short)
+        if not scanned or len(short) < len(texts):            # (else a scan with a printed line on each page)
+            return PdfText.of(text, whole and not scanned), []
     folder = tempfile.mkdtemp(prefix="pdf_")
     images = None
     given: set[int] = set()
     try:
         found = _pdf_images_pure(reader, folder, Image, given=given)      # the same reader: the file is parsed once
         # nobody gets the few words beside the pictures; a page that gave no picture is no loss if it is blank
-        whole = whole and not any(t.strip() or n not in given and _has_picture(pages[n]) for n, t in enumerate(texts))
+        whole = whole and not any(found and _words(t) or n not in given and _has_picture(pages[n])
+                                  for n, t in enumerate(texts))
         images = found
     finally:
         if not images:                     # failed, or a scan without a picture: nobody else would delete it
             shutil.rmtree(folder, ignore_errors=True)
-    return PdfText.of("", whole), images
+    # enough text for a recipe with a photo on every page: it goes along, the text is tried first
+    return PdfText.of("" if images and _little(text) else text, whole), images
+
+
+# a page number, the line of a scanner app
+_PAGE_LINE = re.compile(r"\W*(?:(?:seite|page|p\.|s\.)?\W*\d{1,3}(?:\W*(?:von|of|/)\W*\d{1,3})?|"
+                        r"(?:scanned|gescannt|digitalisiert|escaneado|numérisé|scansionato|gescand) (?:with|by|mit|von|con|avec|met) "
+                        r"\w+(?: scan(?:ner)?)?)\W*", re.I)
+
+
+def _words(text):
+    """Does a page with little text say anything of the recipe?"""
+    lines = (" ".join(z.split()) for z in text.splitlines())
+    return any(z and not _PAGE_LINE.fullmatch(z) for z in lines)
 
 
 def _xobject(page, name):
@@ -452,11 +509,16 @@ def _xobject(page, name):
 
 
 def _has_picture(page):
-    """May this page show a picture? In doubt yes. No picture is decoded: the page's content is asked whether it draws one
-    (what it only has at hand, such as the logo of all pages, does not count)."""
+    """May this page show a picture that holds words (PICTURE_MIN)? In doubt yes. No picture is decoded: the page's
+    content is asked whether it draws one (one only at hand does not count), its pictures for the size they state."""
     with runtime.keep_going():                    # a broken page
         contents = page.get_contents()
-        return contents is not None and bool(_DRAWS.search(contents.get_data()))
+        if contents is None or not _DRAWS.search(contents.get_data()):
+            return False
+        if _inline_pictures(page, 0):
+            return True
+        sizes = [_stated_pixels(_xobject(page, name)) for name in page.images.keys()]
+        return None in sizes or sum(size or 0 for size in sizes) >= PICTURE_MIN
     return True
 
 
@@ -550,7 +612,8 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
     res: list[str] = []
     best, area = None, 0
     left = PDF_PIXELS
-    # id of a picture -> the picture (kept, so that its id stays its own), its file and pixels (None, 0: not usable)
+    # id of a picture -> the picture (kept, so that its id stays its own), its file (None: not needed so far) and its
+    # pixels (0: not usable)
     seen: dict[int, tuple[typing.Any, str | None, int]] = {}
     reader = PdfReader(path) if isinstance(path, (str, os.PathLike)) else path
     for n, page in enumerate(reader.pages[:MAX_PAGES]):
@@ -578,10 +641,12 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                     continue                     # not stated what it is: never decoded
                 # the same picture again (a background on every page, one picture under many names): decoded once
                 _x, target, pixels = seen.get(id(x), (None, None, None)) if x is not None else (None, None, None)
-                if pixels is None:
+                largest = area if best_only else page_area
+                # not seen before, or counted already and only now the largest: opened once more for its file
+                if pixels is None or (target is None and pixels > largest):
                     seen[id(x)] = (x, None, 0)
                     try:                         # (what the check unpacks is let go, too, when the picture is not taken)
-                        cost = _pdf_picture_cost(x) if x is not None else 0
+                        cost = _pdf_picture_cost(x) if x is not None and pixels is None else 0
                         if cost is None or cost > left:
                             continue
                         left -= cost
@@ -590,8 +655,8 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                             if w * h > PDF_PIXEL or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
                                 continue
                             pixels = w * h
-                            if pixels <= (area if best_only else page_area):
-                                del seen[id(x)]      # not needed here, perhaps the largest of a later page
+                            if pixels <= largest:
+                                seen[id(x)] = (x, None, pixels)      # perhaps the largest of a later page
                                 continue
                             target = os.path.join(folder, "p%02d_%02d.png" % (n, i))
                             in_.draft("RGB", draft_size(in_, 4000))
@@ -601,9 +666,9 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                     finally:
                         _forget_unpacked(x)
                     seen[id(x)] = (x, target, pixels)
-                if pixels > page_area:
+                if target and pixels > page_area:
                     page_best, page_area, taken = target, pixels, k
-                if pixels > area:
+                if target and pixels > area:
                     best, area = target, pixels
         if page_best and given is not None and len(every) == len(names) and _wholly_given(page, names, taken):
             given.add(n)
