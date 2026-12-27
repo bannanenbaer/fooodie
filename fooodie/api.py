@@ -1479,13 +1479,19 @@ def _import_job(jid, j):
     data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
     if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
         # only as many lines as a recipe keeps (db.save_recipe) go through the brand rules (scan 2026-12-19 F11)
-        data["ingredients"] = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()][:200]
+        lines = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()]
+        steps = [z for z in data.get("steps") or [] if z is not None and str(z).strip()]
+        longest = max((len(str(z).strip()) for z in data["ingredients"]), default=0)          # (cut in lines already)
+        shortened = db.too_long(lines, steps) or longest > ingredients.LINE_MAX
+        data["ingredients"] = lines[:db.INGREDIENTS_MAX]
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
         language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
         data["ingredients"] = [brands.plain(z, language) for z in data["ingredients"]]
         keep = brands.kept(data["ingredients"])
         data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
-                         for z in [z for z in data.get("steps") or [] if z is not None and str(z).strip()][:150]]
+                         for z in steps[:db.STEPS_MAX]]
+        if shortened or db.too_long(data["ingredients"], data["steps"]):          # (other words can make a line longer)
+            data["not_read"] = [*(data.get("not_read") or []), "length"]
     with recipe_import.PICTURES:         # “has a picture” and its files as one: merged in between, it would be lost
         old = db.recipe(target["id"]) if target else None        # (deleted or merged meanwhile: a new recipe)
         if old:         # taking over from Mealie: replace the preliminary entry with the fresh data
@@ -2030,11 +2036,9 @@ def route(c, method, p, q, d, own=None):
                 recipe_import.pictures_remove(rid)
             return {"ok": True}
         if act == "compared":                 # compared with the original: the ingredients are complete
-            db.compared_now(rid, who)
-            fresh = db.recipe(rid)
-            if not fresh:
-                raise plan.Error(_('Recipe does not exist.'))
-            return _recipe_shown(fresh, safe)
+            if not db.compared_now(rid, who, d.get("ingredients")):        # only the list this person has seen
+                raise plan.Error(_("The recipe was changed in the meantime – please compare it again."))
+            return _recipe_shown(db.recipe(rid), safe)
         if act == "headings_undo":            # the ingredients as they were before the headings were fetched
             if not db.headings_undo(rid):
                 raise plan.Error(_('The ingredients were changed since – nothing to undo.'))
@@ -2084,7 +2088,7 @@ def route(c, method, p, q, d, own=None):
                 return _recipe_shown(saved, safe)
             except sqlite3.Error:            # saved already: the plain recipe, not an error that invites a second save
                 # marked: without its notes and the rest of the view – the card must not keep it as the full recipe
-                return dict(saved, view_incomplete=True)
+                return dict(saved, view_incomplete=True, allergy={"unknown": True, "read_partly": saved["read_partly"]})
         if act == "image" and method == "POST":
             # set a picture afterwards: uploaded file (base64) or picture link. “image” becomes the version number,
             # so that browsers load the new picture instead of the old one from their cache.

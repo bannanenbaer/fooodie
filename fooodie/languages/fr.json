@@ -459,6 +459,8 @@
 "This is too much text for one recipe (more than %d characters) – please give only the recipe itself.": "C'est trop de texte pour une recette (plus de %d caractères) – merci de ne donner que la recette.",
 "This picture cannot be read (too large or in an unusual format) – please save it again as a normal JPEG and try once more.": "Cette image est illisible (trop grande ou dans un format inhabituel) – merci de l'enregistrer à nouveau en JPEG normal et de réessayer.",
 "⚠ The ingredients were not read completely – please compare them with the original.": "⚠ Les ingrédients n'ont pas été lus en entier – compare-les avec l'original.",
+"The recipe is longer than Fooodie can keep.": "La recette est plus longue que ce que Fooodie peut enregistrer.",
+"The recipe was changed in the meantime – please compare it again.": "La recette a été modifiée entre-temps – compare-la à nouveau.",
 "The AI only read a part of the long text.": "L'IA n'a lu qu'une partie du long texte.",
 "Not all pages of the PDF could be read.": "Toutes les pages du PDF n'ont pas pu être lues.",
 "Not all pictures could be read.": "Toutes les images n'ont pas pu être lues.",

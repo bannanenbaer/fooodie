@@ -811,13 +811,14 @@ class Pasted(unittest.TestCase):
                 mock.patch.object(read, "is_pdf", side_effect=lambda p: p == pdf), mock.patch.object(read, "pdf_text") as text:
             text.return_value = ("wort " * 100, [])
             self.assertEqual(recipe_import.off_files([pdf])["not_read"], [])
-            self.assertEqual(recipe_import.off_files([pdf, photo])["not_read"], ["pictures"])          # the photo was read by nobody
+            self.assertEqual(recipe_import.off_files([pdf, photo])["not_read"], ["pictures"])
             text.return_value = ("wort " * 3000, [])
             self.assertEqual(recipe_import.off_files([pdf])["not_read"], ["text"])
             self.assertEqual(recipe_import.off_pasted("wort " * 3000)["not_read"], ["text"])
-            self.assertEqual(recipe_import._off_source(None, "wort " * 3000, None)[0]["not_read"], [])     # a page: its comments
+            page = recipe_import._off_source(None, "wort " * 3000, None)[0]      # its comments make it long
+            self.assertEqual(page["not_read"], [])
             self.assertEqual(recipe_import.off_files([photo] * 4)["not_read"], [])
-            self.assertEqual(recipe_import.off_files([photo] * 5)["not_read"], ["pictures"])        # four pictures go to the model
+            self.assertEqual(recipe_import.off_files([photo] * 5)["not_read"], ["pictures"])   # four go to the model
             self.assertTrue(ocr.called)
 
     def test_the_hint_says_what_was_left_out(self):

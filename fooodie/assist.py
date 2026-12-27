@@ -240,7 +240,7 @@ def ingredients(dish, day, code):
     return _("For %s you need: %s.") % (_speakable(r["title"]), _enumerate(z)) + partly
 
 
-def _partly_read():
+def _partly_read() -> str:
     return _("⚠ The ingredients were not read completely – please compare them with the original.").lstrip("⚠ ")
 
 

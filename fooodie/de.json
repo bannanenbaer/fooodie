@@ -172,6 +172,7 @@
  "This is too much text for one recipe (more than %d characters) – please give only the recipe itself.": "Das ist zu viel Text für ein Rezept (mehr als %d Zeichen) – bitte nur das Rezept selbst angeben.",
  "This picture cannot be read (too large or in an unusual format) – please save it again as a normal JPEG and try once more.": "Dieses Bild lässt sich nicht lesen (zu groß oder ungewöhnliches Format) – bitte noch einmal als normales JPEG speichern und erneut versuchen.",
  "⚠ The ingredients were not read completely – please compare them with the original.": "⚠ Die Zutaten wurden nicht vollständig gelesen – bitte mit dem Original vergleichen.",
+ "The recipe was changed in the meantime – please compare it again.": "Das Rezept wurde inzwischen geändert – bitte noch einmal vergleichen.",
  "Reading took too long – please try a smaller file or fewer pages.": "Das Lesen hat zu lange gedauert – bitte eine kleinere Datei oder weniger Seiten nehmen.",
  "This PDF cannot be read – it is damaged or protected with a password.": "Dieses PDF lässt sich nicht lesen – es ist beschädigt oder mit einem Passwort geschützt.",
  "The page could not be loaded (no answer, or the connection broke off) – please try again later.": "Die Seite ließ sich nicht laden (keine Antwort oder Verbindung abgebrochen) – bitte später noch einmal versuchen.",

@@ -496,6 +496,7 @@ const FOOODIE_DE = {
 "The AI only read a part of the long text.": "Die KI hat nur einen Teil des langen Textes gelesen.",
 "Not all pages of the PDF could be read.": "Nicht alle Seiten des PDFs konnten gelesen werden.",
 "Not all pictures could be read.": "Nicht alle Bilder ließen sich lesen.",
+"The recipe is longer than Fooodie can keep.": "Das Rezept ist länger, als Fooodie speichern kann.",
 "Compared with the original, the ingredients are complete": "Mit dem Original verglichen, Zutaten sind vollständig",
 "Really complete? Tap again to confirm": "Wirklich vollständig? Zum Bestätigen noch einmal tippen",
 "Compared with the original by {0} on {1}": "Mit dem Original verglichen von {0} am {1}",
@@ -2738,7 +2739,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!g.activity) d.append(this._cookedButton(t));
       const render_view = (r) => {
         // no steps here. The day itself says that a dish does not suit everyone, but only if all allergies can be read
-        const notice = this._allergyNotice(r, !!(r.allergy || {}).unknown && this._allergyInSteps(r));
+        const notice = this._allergyNotice(r, !!(r.allergy || {}).unknown && this._allergyInSteps(r), g.read_partly);
         if (!r.ingredients.length) {
           const none = r.status === "note" ? T("Note – no recipe") : T("No ingredients stored.");
           ingr.replaceChildren(this._el("div", "none-yet", none), ...notice); return;
@@ -2775,14 +2776,17 @@ class AppleFooodieCard extends HTMLElement {
   // the warnings at the top of a day about its dish and its courses; short: only one sign, for a narrow column
   _dayWarning(t, g, short) {
     const dishes = [g, ...(t.courses || [])].filter(Boolean);
-    const warnings = this._dishWarnings({ fits_not: dishes.some((x) => x.fits_not), read_partly: dishes.some((x) => x.read_partly) });
+    const some = (what) => dishes.some((x) => x[what]);
+    const warnings = this._dishWarnings({ fits_not: some("fits_not"), read_partly: some("read_partly") });
     if (!short || !warnings.length) return warnings;
     const w = warnings[0], all = warnings.map((x) => x.textContent).join(" ");
     w.title = all; w.setAttribute("role", "img"); w.setAttribute("aria-label", all); w.textContent = "⚠";
     return [w];
   }
   // what the plan says about a dish: it is not for everyone, its ingredients may be incomplete
-  _dishWarnings(x) { return [...(x.fits_not ? [this._fitsNot()] : []), ...(x.read_partly ? [this._readPartly()] : [])]; }
+  _dishWarnings(x) {
+    return [...(x.fits_not ? [this._fitsNot()] : []), ...(x.read_partly ? [this._readPartly()] : [])];
+  }
   _readPartly() { return this._el("div", "warning", T(FOOODIE_READ_PARTLY)); }
   _fitsNot() { return this._el("div", "warning", T("⚠ not suitable for everyone (allergy)")); }
 
@@ -3221,11 +3225,11 @@ class AppleFooodieCard extends HTMLElement {
     return [places.steps, places.info].some((lines) => (lines || []).length > 0);
   }
   // what the marks cannot say: not (fully) checked, and found without a place this view shows (elsewhere)
-  _allergyNotice(r, elsewhere = false) {
+  _allergyNotice(r, elsewhere = false, partlySaid = false) {
     const allergy = r.allergy || { unknown: true }, notices = [];
     if (allergy.more || elsewhere) notices.push(this._fitsNot());
     if (allergy.unknown) notices.push(this._el("div", "warning", T(FOOODIE_ALLERGY_UNCHECKED)));
-    if ((allergy.read_partly || []).length) notices.push(this._readPartly());
+    if (!partlySaid && (allergy.read_partly || []).length) notices.push(this._readPartly());
     return notices;
   }
   // draw now, and again once my own list is there (the first time in this page): the family's marks do not wait for it
@@ -3234,12 +3238,13 @@ class AppleFooodieCard extends HTMLElement {
     draw();
     if (!known) this._myPreferences().then(draw);
   }
-  // a recipe read before – not one whose marks are older than the last change of an allergy. One not fully checked
+  // a recipe read before – not one whose marks are older than the last change of an allergy. One not fully checked or
+  // read (somebody may have compared it)
   // (or without marks, as saving returns it) is asked for again, but not at every redraw: once a minute
   _cached(id) {
     const r = this._rcache[id], a = r && (r.allergy || { unknown: true }), now = this._plan && this._plan.allergies;
     if (a && now && a.state !== now) return undefined;
-    return a && a.unknown && Date.now() - ((this._rcacheAt || {})[id] || 0) >= 60000 ? undefined : r;
+    return a && (a.unknown || a.read_partly) && Date.now() - ((this._rcacheAt || {})[id] || 0) >= 60000 ? undefined : r;
   }
   // a recipe changed here: kept as it is now, or (without r) read anew the next time. Counted, by which a read that is
   // still on its way sees that its answer is older than the change
@@ -5379,7 +5384,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     fill(r.id ? this._factor(r) : 1);
     const notices = this._el("div", "notices"), method = this._recipeMethod(r);
-    const warn = () => notices.replaceChildren(...this._allergyNotice(r), ...this._comparedWithOriginal(r, warn));
+    const warn = () => notices.replaceChildren(...this._allergyNotice(r), ...this._comparedWithOriginal(r, newDraw));
     warn();
     target.append(zkopf, notices, ul, note, this._el("h4", null, T("Method")), ...method.nodes);
     // an allergy entered while the recipe is open: only the marks are drawn again, an open tip stays open
@@ -5408,18 +5413,20 @@ class AppleFooodieCard extends HTMLElement {
     const box = [this._el("div", "small", reasons)];
     if (!r.id || !this._may) return box;
     const label = T("Compared with the original, the ingredients are complete");
-    let sure = null;
+    let sure = null, asked = 0;
     const button = this._button(label, async () => {
+      if (sure && Date.now() - asked < 600) return;             // a double tap is no answer to the question
       if (!sure) {
+        asked = Date.now();
         button.textContent = T("Really complete? Tap again to confirm");
         sure = setTimeout(() => { sure = null; button.textContent = label; }, 5000);
         return;
       }
       clearTimeout(sure); sure = null; button.textContent = label;
-      const now = await this._run(() => this._api(`recipe/${r.id}/compared`, {}), false);
-      if (!now) return;
-      Object.assign(r, { allergy: now.allergy, compared: now.compared });
-      this._recipeStored(now); done();
+      const now = await this._run(() => this._api(`recipe/${r.id}/compared`, { ingredients: r.ingredients }), false);
+      if (now) { this._recipeStored(now); done(now); return; }
+      const late = await this._recipeFresh(r.id).catch(() => null);        // refused: the list was changed elsewhere
+      if (late && !this._sameText(late, r)) done(late);
     }, "button");
     return [...box, button];
   }
@@ -6452,8 +6459,9 @@ AppleFooodieCard.prototype._f_preferences = async function () {
 const FOOODIE_ALLERGENS = ["nuts", "peanuts", "gluten", "milk", "eggs", "fish", "shellfish", "soy", "celery", "mustard", "sesame", "lupin", "sulphites"];
 // an import that read only a part of the recipe, as long as nobody has compared it with the original – and what it was
 const FOOODIE_READ_PARTLY = "⚠ The ingredients were not read completely – please compare them with the original.";
-const FOOODIE_NOT_READ = { text: "The AI only read a part of the long text.", pages: "Not all pages of the PDF could be read.",
-  pictures: "Not all pictures could be read." };
+const FOOODIE_NOT_READ = { text: "The AI only read a part of the long text.",
+  pages: "Not all pages of the PDF could be read.",
+  pictures: "Not all pictures could be read.", length: "The recipe is longer than Fooodie can keep." };
 const FOOODIE_ALLERGY_UNCHECKED = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.";
 // said where allergies are entered: what the others see of them
 const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.";
