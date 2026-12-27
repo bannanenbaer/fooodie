@@ -181,7 +181,7 @@ async def test_voice_answers_in_its_own_pool(hass: HomeAssistant, setup_fooodie:
 
 
 async def test_voice_limits_the_sentences_waiting(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
-    """A script saying one sentence after the other fills no endless queue and blocks nobody else."""
+    """A script saying one sentence after the other fills no endless queue."""
     fooodie = hass.data[DOMAIN]
     voice = fooodie.voice
     work: list[asyncio.Future] = []

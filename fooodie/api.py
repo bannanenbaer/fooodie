@@ -123,7 +123,7 @@ class Caller:
 
 
 def _placeholder(c, r):
-    """The placeholder recipe of an activity (leftovers, eating out) is changed by the admins, like these."""
+    """Only admins change the placeholder recipe of an activity (leftovers, eating out), as the activities themselves."""
     if r and r["status"] == "activity" and not may_configure(c):
         raise plan.Error(_("Only Home Assistant administrators may change Fooodie's settings."))
 

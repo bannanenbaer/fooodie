@@ -38,7 +38,8 @@ _speaker_pools: dict[str, ThreadPoolExecutor] = {}
 STARTING_AT_MOST = 10         # seconds a speaker may take to start the announcement
 SPEAKING_AT_MOST = 30          # seconds to wait for a speaker to finish before its volume is set back
 _WAIT = 0.5
-WAITING_AT_MOST = 5           # announcements one speaker has before it (spoken or waiting); a push or script: every timer's
+# announcements one speaker has before it (spoken or waiting); a phone or script has room for all timers
+WAITING_AT_MOST = 5
 _waiting: dict[str, int] = {}
 
 
