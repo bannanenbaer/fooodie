@@ -112,8 +112,8 @@ const api = (path, d) => {
   if (d) { sent.push(JSON.parse(JSON.stringify(d))); return refuse ? Promise.reject(refuse) : Promise.resolve({ ok: true }); }
   asked++; return new Promise((ok, no) => { answer = { ok, no }; });
 };
-const make = () => card({ _h: { user: { name: "Anna" } }, _api: api, _message: (t) => shown.push(t), _rememberApply() {}, isConnected: true,
-  _rcache: {} });
+const make = () => card({ _h: { user: { name: "Anna" } }, _api: api, _message: (t) => shown.push(t), _rememberApply() {},
+  isConnected: true, _rcache: {} });
 const settle = async () => { for (let i = 0; i < 9; i++) await null; };
 const one = { id: 1, servings: 4 }, two = { id: 2, servings: 4 };
 const a = make(), b = make();

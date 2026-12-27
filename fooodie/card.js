@@ -3565,7 +3565,8 @@ class AppleFooodieCard extends HTMLElement {
         field._saving = false;
         if (x && field.value.trim() === text) field.value = "";          // the field may be kept (typed)
         if (!x) return;
-        r.comments = [...(r.comments || []), { id: x.id, who: this._who, text, step: step ?? null, ts: Date.now() / 1000 }];
+        const note = { id: x.id, who: this._who, text, step: step ?? null, ts: Date.now() / 1000 };
+        r.comments = [...(r.comments || []), note];
         this._recipePartChanged(r, "comments"); this._message(T("Note saved")); afterSave();
       }, "button");
       w.append(field, save);

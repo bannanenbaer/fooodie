@@ -81,7 +81,7 @@ class LateAnswer(unittest.TestCase):
             with self.subTest(view):
                 got = run(PAGE + SLOW + """let shown; const c = make("view", { _api: answer, _focus() {}, _trap() {},
                     _window: () => el("div"), _recipeView: (box, r) => { shown = r.ingredients.length; } });
-                  const opened = c.%s.catch(() => {}); stored = newer; c._recipeStored(newer);
+                  const opened = c.%s; stored = newer; c._recipeStored(newer);
                   await go(); await go(); await opened;
                   console.log(JSON.stringify([shown, asked])); process.exit(0);""" % view)
                 self.assertEqual(got, [2, 2])
