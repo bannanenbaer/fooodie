@@ -40,7 +40,8 @@ _cook: dict[str | tuple[str, str | None], dict[str, Any]] = {}
 _lock = threading.Lock()
 # what was said about an open cooking page, for cards that ask (heard): Home Assistant lets only administrators follow
 # an app's own events. Numbered from the time of the start, so that the numbers go on after a restart.
-_said: collections.deque[tuple[int, str | None, dict[str, Any]]] = collections.deque(maxlen=50)
+# Each person has a list of their own (None: the household), so nobody pushes out what others have not heard yet.
+_said: dict[str | None, collections.deque[tuple[int, dict[str, Any]]]] = {}
 _said_from = int(time.time())
 _state = {"running": False, "message": "", "languages": []}
 
@@ -321,20 +322,27 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
 
 
 def _last_said() -> int:
-    return _said[-1][0] if _said else _said_from
+    return max((said[-1][0] for said in _said.values()), default=_said_from)
+
+
+def _event_data(action, recipe_id, step_index, who):
+    data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
+    return {**data, "who": who} if who else data
+
+
+def _keep_said(action, recipe_id, step_index, who=None):
+    """Keep it for the cards that ask (heard). Called with _lock held, together with the change of the sessions: a tap
+    on the page right after it is the later one."""
+    entry = _last_said() + 1, _event_data(action, recipe_id, step_index, who)
+    _said.setdefault(who or None, collections.deque(maxlen=50)).append(entry)
 
 
 def _cooking_event(action, recipe_id, step_index, who=None):
-    """Tell a visible cooking page: kept for the cards that ask, and as an event (best effort)."""
-    data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
-    if who:
-        data["who"] = who
-    with _lock:
-        _said.append((_last_said() + 1, who or None, data))
+    """Best-effort event for a visible cooking page."""
     with runtime.keep_going():            # visual sync must not break voice answers
         import ha
         if ha.available():
-            ha.fire_event("fooodie_cooking_step", data)
+            ha.fire_event("fooodie_cooking_step", _event_data(action, recipe_id, step_index, who))
 
 
 def heard(who: str, since: str | None) -> dict[str, Any]:
@@ -343,14 +351,14 @@ def heard(who: str, since: str | None) -> dict[str, Any]:
     hand is over (“paged” of ui_cooking)."""
     after = int(since) if since else None
     with _lock:
-        said = [entry for entry in _said if entry[1] in (None, who)]
+        said = sorted((entry for person in (None, who) for entry in _said.get(person, ())), key=lambda entry: entry[0])
         page = _cook.get(_ui_key(who)) or {"recipe_id": None, "paged": _last_said()}
     last = said[-1][0] if said else _said_from
     if after is None:
         after = page["paged"]
     elif after > last:                     # a number of before a restart, with a clock that was ahead
         after = 0
-    events = [data for number, _person, data in said
+    events = [data for number, data in said
               if number > after and (number > page["paged"] or data["recipe_id"] != page["recipe_id"])]
     return {"last": last, "events": events}
 
@@ -427,6 +435,7 @@ def cook(device, dish, day, code, person=None):
         page = _page_of(person, now)
         if page and page["recipe_id"] == r["id"]:      # open already: starts anew, too, or “next” would go on where it was
             page.update(step=0, ts=now)
+        _keep_said("start", r["id"], 0, person)
     _cooking_event("start", r["id"], 0, person)
     start = _("Let's cook %s. Say “next step”, “step back” or “repeat the step”.") % _speakable(r["title"])
     before, after = _allergy_words(r, 0, [session], person or (device,))
@@ -489,6 +498,7 @@ def step(device, how, person=None, only_own=False):
                 event = ("step", r["id"], k["step"], who)
                 answer = _step_sentence(r, k["step"])
                 read_out = k["step"]
+        _keep_said(*event)
     _cooking_event(*event)
     if read_out is not None:                   # outside the lock: the check of a long recipe takes its time
         before, after = _allergy_words(r, read_out, [k, voice or {}], person or (device,))
