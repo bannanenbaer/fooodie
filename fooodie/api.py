@@ -959,7 +959,8 @@ def _recipe_to_save(rid: int, d: dict[str, Any]) -> dict[str, Any]:
     if not now:                             # deleted or discarded meanwhile (another tap or device)
         raise plan.Error(_('Recipe does not exist.'))
     seen = d.get("ingredients_seen")
-    if "ingredients" in d and seen is not None and now["ingredients"] not in (seen, db.ingredients_saved(d["ingredients"])):
+    if "ingredients" in d and seen is not None \
+            and now["ingredients"] not in (seen, db.ingredients_saved(d["ingredients"])):
         raise plan.Error(_("The ingredients were changed in the meantime – your entries are not saved yet."))
     return now
 

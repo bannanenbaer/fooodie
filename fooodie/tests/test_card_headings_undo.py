@@ -17,6 +17,7 @@ NODES = r"""class N {
   remove() { const p = this.parentElement; if (p) p.children = p.children.filter((x) => x !== this); }
   addEventListener(_kind, f) { this.listener = f; }
   focus(how) { focused = [this.value, !!how && how.preventScroll]; card.shadowRoot.activeElement = this; }
+  scrollIntoView() { this.scrolled = true; }
   contains(x) { return this === x || this.all().includes(x); }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   querySelectorAll(tag) { return this.all().filter((c) => c.tag === tag); }
@@ -81,7 +82,8 @@ console.log(JSON.stringify(out));
                              "in title": [0, False, None, drawn, "New", ["my step"], None, False],
                              "in field": [0, False, ["b", True], drawn, "New", ["my step"], None, False],
                              "refused": [0, True, None, None, "New", ["my step"], None, True],      # not changed: not sent
-                             "translated": False, "cancel": [1, ["a", "b", "c"]], "again": [["## M", "a", "b", "## B", "c"], ["a", "b", "c"]]})
+                             "translated": False, "cancel": [1, ["a", "b", "c"]],
+                             "again": [["## M", "a", "b", "## B", "c"], ["a", "b", "c"]]})
 
 
 if __name__ == "__main__":

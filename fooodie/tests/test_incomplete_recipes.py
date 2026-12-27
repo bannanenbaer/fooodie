@@ -22,6 +22,7 @@ import server
 from tests.test_allergy_every_view import OURS, VIEWS
 from tests.test_card_headings_undo import NODES
 from tests.test_card_startup import NODE, run
+from tests.test_card_timer_sheet import DOM
 from tests.test_plan_more import A, Base, day_in
 from tests.test_recipe_ids import old_database
 
@@ -362,7 +363,8 @@ class Card(unittest.TestCase):
         """Refused: what was typed stays, the stored list is shown, and the person says which one counts."""
         got = run(NODES + r"""
           const OLD = ["1 Ei"], FULL = ["1 Ei", "50 g Erdnüsse"], out = {};
-          for (const mode of ["use", "keep", "cancel", "other reason", "out of reach", "saved after all", "empty", "translated"]) {
+          for (const mode of ["use", "keep", "cancel", "other reason", "out of reach", "saved after all", "empty",
+            "translated"]) {
             const target = new N("div"), sent = [], done = [];
             let translated = null;                                 // answers only after the choice
             card = Object.assign(Object.create(Card.prototype), {
@@ -378,7 +380,8 @@ class Card(unittest.TestCase):
               },
               _recipeFresh: async () => {
                 if (mode === "out of reach") throw new Error("away");
-                return { id: 1, ingredients: { "other reason": OLD, "saved after all": ["2 Eier"], empty: [] }[mode] || FULL };
+                const now = { "other reason": OLD, "saved after all": ["2 Eier"], empty: [] }[mode] || FULL;
+                return { id: 1, ingredients: now };
               } });
             const opened = { id: 1, title: "T", ingredients: OLD, steps: ["s"], headings_undo: true };
             card._recipeEditor(target, opened, (x) => done.push(x.ingredients || "saved"));
@@ -389,6 +392,7 @@ class Card(unittest.TestCase):
             await button("Save").click();
             const lines = target.querySelectorAll("li").map((x) => x.text);
             const typed = [fields()[0].value, !!at("2 Eier"), done.length];
+            const seen = !lines.length || card.shadowRoot.activeElement.scrolled === true;      // the choice, not Save
             const undo = !!button("↩ Ingredients as before");
             const choice = button({ use: "Use the stored ingredients", empty: "Use the stored ingredients",
               translated: "Use the stored ingredients", keep: "Keep my ingredients" }[mode]);
@@ -399,12 +403,13 @@ class Card(unittest.TestCase):
             await button(mode === "cancel" ? "Cancel" : "Save").click();
             const data = sent.map((x) => [x.title, x.ingredients, x.ingredients_seen, x.compared]);
             out[mode] = [lines, typed, left, done, data];
-            out.more = [...(out.more || []), [undo, empty]];
+            out.more = [...(out.more || []), [undo, empty, seen]];
           }
           console.log(JSON.stringify(out));""")
         old, full, typed = ["1 Ei"], ["1 Ei", "50 g Erdnüsse"], ["Neu", True, 0]
         first = ["Neu", ["2 Eier"], old, None]
-        self.assertEqual(got.pop("more"), [[False, 0]] * 3 + [[True, 0]] * 3 + [[False, 1], [False, 0]])
+        self.assertEqual(got.pop("more"), [[False, 0, True]] * 3 + [[True, 0, True]] * 3
+                         + [[False, 1, True], [False, 0, True]])
         again = [[], typed, 0, ["saved"], [first, first]]
         self.assertEqual(got, {
             "use": [full, typed, 0, ["saved"], [first, ["Neu", None, None, None]]],        # the stored list stays
@@ -413,6 +418,22 @@ class Card(unittest.TestCase):
             "other reason": again, "out of reach": again, "saved after all": again,
             "empty": [[], typed, 0, ["saved"], [first, ["Neu", None, None, None]]],
             "translated": [full, typed, 0, ["saved"], [first, ["T2", ["1 egg"], old, None]]]})       # refused once more
+
+    def test_tab_goes_on_from_a_text_that_got_the_focus(self):
+        """The choice in the editor: Tab leads to its buttons, not back to the top of the dialog."""
+        got = run(DOM + """El.prototype.getClientRects = () => [1];
+          const f = el("div"), title = el("h3"), box = el("div");
+          const away = el("button"), use = el("button"), save = el("button");
+          top.append(f); f.append(title, away, box, save); box.append(use);
+          timers()._dialogRole(f, title, () => {});
+          const from = (at, shift) => {
+            at.focus();
+            const tab = key("Tab", shift);
+            f.on.keydown({ ...tab.e, target: at });
+            return tab.prevented && [away, use, save].indexOf(root.activeElement);
+          };
+          console.log(JSON.stringify([box, f, away, save].map((x) => [from(x), from(x, true)])));""")
+        self.assertEqual(got, [[False, False], [0, 2], [False, 2], [0, False]])
 
     def test_confirmed_with_two_taps(self):
         got = run(VIEWS + """const asked = [], kept = [], drawn = [], got = {};

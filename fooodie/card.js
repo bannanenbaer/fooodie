@@ -4694,7 +4694,8 @@ class AppleFooodieCard extends HTMLElement {
       const all = [...f.querySelectorAll("button, input, select, textarea, summary, a[href], [tabindex]:not([tabindex='-1'])")]
         .filter((x) => !x.disabled && x.getClientRects().length);
       if (!all.length) { e.preventDefault(); return; }
-      const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1], known = all.includes(now);
+      const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1];
+      const known = now !== f && f.contains(now);    // also a text that got the focus: Tab goes on from there by itself
       if (e.shiftKey && (now === first || !known)) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && (now === last || !known)) { e.preventDefault(); first.focus(); }
     });
@@ -5613,7 +5614,11 @@ class AppleFooodieCard extends HTMLElement {
         if (!zliste.children.length) lineNew("");
         elsewhere.replaceChildren(); (mine ? save : zliste.querySelector("input")).focus();
       };
-      elsewhere.replaceChildren(this._ingredientsStored(now.ingredients, () => chosen(false), () => chosen(true)));
+      const box = this._ingredientsStored(now.ingredients, () => chosen(false), () => chosen(true));
+      box.tabIndex = -1;
+      elsewhere.replaceChildren(box);
+      box.focus({ preventScroll: true });        // read out, and on a phone not hidden below the button that was tapped
+      box.scrollIntoView({ block: "start" });
     };
     const zplus = this._button(T("＋ Ingredient"), () => lineNew("").focus(), "button small");
     zplus.type = "button";
