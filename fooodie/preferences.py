@@ -847,18 +847,25 @@ def _state_of(rows: list[Any]) -> str:
     return hashlib.sha256(repr([(row["id"], row["kind"], row["value"]) for row in rows]).encode()).hexdigest()[:16]
 
 
+def _with_partly(entries: str) -> str:
+    """The state of the entries, and of the recipes that were read only in part: which, and compared by now or not."""
+    rows = db.rows("SELECT id, read_partly, compared_at FROM recipes WHERE read_partly IS NOT NULL ORDER BY id")
+    return hashlib.sha256(repr([entries, rows]).encode()).hexdigest()[:16]
+
+
 def state() -> str:
-    """Changes with every entry added or removed, and says nothing else about them: whoever keeps a recipe with its
-    marks (the card) sees by it that they are old. "" if the store cannot be read."""
+    """Changes with every entry added or removed, and when a recipe was read in part or compared with its original. Says
+    nothing else about them: whoever keeps a recipe with its marks (the card) sees by it that they are old. "" if the
+    store cannot be read."""
     try:
         _tables()
-        return _state_of(db.rows(_ENTRIES))
+        return _with_partly(_state_of(db.rows(_ENTRIES)))
     except sqlite3.Error:
         return ""
 
 
 def _allergies() -> tuple[list[Any], bool, str]:
-    """-> (what somebody in the family must not eat, all of it readable?, the state() of just these entries). Unlike
+    """-> (what somebody in the family must not eat, all of it readable?, the state of just these entries). Unlike
     planning_entries the readable ones count even when others cannot be read: a mark more helps, and the view says that
     something is missing."""
     try:
@@ -867,7 +874,7 @@ def _allergies() -> tuple[list[Any], bool, str]:
         if any(row["kind"] != "dislike" for row in found):       # without an allergy no key is needed
             cipher, found = _snapshot(_ENTRIES)
     except (ImportError, OSError, ValueError, sqlite3.Error):
-        return [], False, state()
+        return [], False, ""
     entries: list[Any] = []
     whole = True
     for row in found:
@@ -890,6 +897,8 @@ def marks(recipe: dict[str, Any]) -> dict[str, Any]:
     below them; more: it does not suit everyone, but no place can be named; unknown: not everything could be checked –
     to be said, not to look as if all were well; checked: there are allergies at all; state}"""
     entries, whole, now = _allergies()
+    # before the places are looked for, which can take seconds: compared meanwhile, the card asks again
+    shown_state = _with_partly(now) if now else state()
     steps = [str(step) for step in recipe["steps"]]
     unread = bool(entries) and sum(map(len, steps)) > CHECK_MAX
     shown_fields = ("ingredients", "steps", "view_steps", "view_origin", "view_tips", "view_info")
@@ -901,7 +910,7 @@ def marks(recipe: dict[str, Any]) -> dict[str, Any]:
     # the language of the device: some words for an ingredient are only known in one
     key = (now, ingredients.list_language(), hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest())
     places = _marks_found.get(key, _held, look) if whole else look()
-    return {**places, "unknown": unread or not whole, "checked": bool(entries) or not whole, "state": now}
+    return {**places, "unknown": unread or not whole, "checked": bool(entries) or not whole, "state": shown_state}
 
 
 def _held(places: dict[str, Any]) -> int:

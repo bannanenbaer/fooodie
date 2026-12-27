@@ -498,6 +498,9 @@ const FOOODIE_DE = {
 "Not all pictures could be read.": "Nicht alle Bilder ließen sich lesen.",
 "The recipe is longer than Fooodie can keep.": "Das Rezept ist länger, als Fooodie speichern kann.",
 "Compared with the original, the ingredients are complete": "Mit dem Original verglichen, Zutaten sind vollständig",
+"This is how the ingredients are stored now. Your own ones are still in the fields above.": "So sind die Zutaten jetzt gespeichert. Deine eigenen stehen noch oben in den Feldern.",
+"Use the stored ingredients": "Gespeicherte Zutaten übernehmen",
+"Keep my ingredients": "Meine Zutaten behalten",
 "Really complete? Tap again to confirm": "Wirklich vollständig? Zum Bestätigen noch einmal tippen",
 "Compared with the original by {0} on {1}": "Mit dem Original verglichen von {0} am {1}",
 "✅ Approve for everyone": "✅ Für alle genehmigen",
@@ -3238,13 +3241,12 @@ class AppleFooodieCard extends HTMLElement {
     draw();
     if (!known) this._myPreferences().then(draw);
   }
-  // a recipe read before – not one whose marks are older than the last change of an allergy. One not fully checked or
-  // read (somebody may have compared it)
-  // (or without marks, as saving returns it) is asked for again, but not at every redraw: once a minute
+  // a recipe read before – not one whose marks are older than the last change of an allergy or comparison. One not
+  // fully checked (or without marks, as saving returns it) is asked for again, but not at every redraw: once a minute
   _cached(id) {
     const r = this._rcache[id], a = r && (r.allergy || { unknown: true }), now = this._plan && this._plan.allergies;
     if (a && now && a.state !== now) return undefined;
-    return a && (a.unknown || a.read_partly) && Date.now() - ((this._rcacheAt || {})[id] || 0) >= 60000 ? undefined : r;
+    return a && a.unknown && Date.now() - ((this._rcacheAt || {})[id] || 0) >= 60000 ? undefined : r;
   }
   // a recipe changed here: kept as it is now, or (without r) read anew the next time. Counted, by which a read that is
   // still on its way sees that its answer is older than the change
@@ -3315,6 +3317,7 @@ class AppleFooodieCard extends HTMLElement {
       const allergy = (old ? this._marksOld(fits ? late : r) : late).allergy;
       if (JSON.stringify(allergy) === JSON.stringify(shown)) return;
       r.allergy = shown = allergy;                   // in the recipe itself: a note being saved is written into it, too
+      if (!old) r.compared = late.compared;
       show();
     };
     const look = async () => {
@@ -5337,7 +5340,8 @@ class AppleFooodieCard extends HTMLElement {
     target.append(imageSpace);
     const buttons = this._el("div", "row");
     if ((r.steps || []).length && r.id && r.status !== "preview") buttons.append(this._button(T("👩‍🍳 Cooking mode – step by step"), () => this._cooking_mode(r), "button blue"));
-    if (r.id && this._may) buttons.append(this._button(T("✏️ Edit"), () => this._recipeEditor(target, r, newDraw), "button"));
+    const edit = this._button(T("✏️ Edit"), () => this._recipeEditor(target, r, newDraw), "button");
+    if (r.id && this._may) buttons.append(edit);
     if (r.id) buttons.append(this._button(T("🖨 Print"), () => this._print(r), "button"));
     if (r.id) buttons.append(this._button(T("📄 Save as PDF"), () => this._savePdf(r), "button"));
     if (r.id && this._admin && r.status !== "preview") {
@@ -5387,9 +5391,11 @@ class AppleFooodieCard extends HTMLElement {
     }
     fill(r.id ? this._factor(r) : 1);
     const notices = this._el("div", "notices"), method = this._recipeMethod(r);
+    // compared, but changed elsewhere: drawn anew – not in place of the editor, nor while “Accept” is on its way
+    const changed = (n) => { if (edit.isConnected && !edit.disabled) newDraw(n); };
     const warn = () => {
       const at = this.shadowRoot.activeElement, inside = at && notices.contains(at);
-      const lines = [...this._allergyNotice(r), ...this._comparedWithOriginal(r, warn, newDraw)];
+      const lines = [...this._allergyNotice(r), ...this._comparedWithOriginal(r, warn, changed)];
       notices.replaceChildren(...lines);
       if (!inside) return;                                  // drawn anew: the keyboard goes on at the same place
       const same = [...notices.querySelectorAll("button")].find((b) => b.textContent === at.textContent);
@@ -5436,13 +5442,18 @@ class AppleFooodieCard extends HTMLElement {
         return;
       }
       clearTimeout(sure); sure = null; button.textContent = label;
-      const now = await this._run(() => this._api(`recipe/${r.id}/compared`, { ingredients: r.ingredients }), false);
-      if (now) this._recipeStored(now);
-      const late = now || await this._recipeFresh(r.id).catch(() => null);        // refused: changed elsewhere
-      if (now && this._sameText(now, r)) {
+      const changes = () => (this._rcacheChanges || {})[r.id], before = changes(), kept = this._rcache[r.id];
+      let now = await this._run(() => this._api(`recipe/${r.id}/compared`, { ingredients: r.ingredients }), false);
+      // refused (changed elsewhere), the answer lost on its way, or saved here or read meanwhile: as it is stored now
+      const late = !now || changes() !== before || this._rcache[r.id] !== kept;
+      if (late) now = await this._recipeFresh(r.id).catch(() => null);
+      if (now && (now.compared || !late)) this._recipeStored(now);
+      if (!now) return;
+      if (!this._sameText(now, r)) changed(now);
+      else if (now.compared) {
         Object.assign(r, { allergy: now.allergy, compared: now.compared });
         confirmed();
-      } else if (late && !this._sameText(late, r) && button.isConnected && !button.disabled) changed(late);
+      }
     }, "button");
     const row = this._el("div", "row confirm");
     row.append(button);
@@ -5503,6 +5514,18 @@ class AppleFooodieCard extends HTMLElement {
     this._rz = null; this._dataState = null; this._ts = 0; this._load();
   }
 
+  // the ingredients were changed elsewhere while they were being edited: the stored ones, to choose from
+  _ingredientsStored(list, use, keep) {
+    const box = this._el("div", "hint"), lines = this._el("ul");
+    lines.append(...list.map((x) => this._el("li", null, x)));
+    const row = this._el("div", "row");
+    row.append(this._button(T("Use the stored ingredients"), use, "button blue"),
+      this._button(T("Keep my ingredients"), keep, "button"));
+    const text = T("This is how the ingredients are stored now. Your own ones are still in the fields above.");
+    box.append(this._el("p", null, text), lines, row);
+    return box;
+  }
+
   // correct a recipe: title, servings, time, source, ingredients (one per line), steps (one per line)
   _recipeEditor(target, r, done, sameTranslate) {
     const newCreate = !r.id;
@@ -5526,7 +5549,8 @@ class AppleFooodieCard extends HTMLElement {
           if (JSON.stringify(ingredientsRead()) === JSON.stringify(shown)) { zliste.replaceChildren(); for (const x of old.ingredients) lineNew(x); }
           else for (const [row, x] of rows) if (x.startsWith("##") && !old.ingredients.includes(x) && row.querySelector("input").value.trim() === x) row.remove();
           if (!zliste.children.length) lineNew("");
-          Object.assign(r, old); stored = old.ingredients; undo.remove(); this._recipeStored(r); this._message(T("Ingredients as before"));
+          Object.assign(r, old); stored = seen = old.ingredients;
+          undo.remove(); this._recipeStored(r); this._message(T("Ingredients as before"));
           // the button or the field is gone: the keyboard goes on at the ingredients; anywhere else it stays where it is
           if (gone && !zliste.contains(at)) ([...zliste.querySelectorAll("input")].find((i) => i.value === at.value) || zliste.querySelector("input")).focus({ preventScroll: true });
         })()), "button small"));
@@ -5573,6 +5597,24 @@ class AppleFooodieCard extends HTMLElement {
     const rows = [...zliste.children].map((row) => [row, row.querySelector("input").value.trim()]);     // as opened
     const shown = rows.map(([, x]) => x).filter(Boolean);
     let stored = shown;                          // the list as Fooodie has it now: after an undo the one that came back
+    let seen = r.ingredients, latest = r;        // the stored list this person knows; the recipe as last read
+    let own = false;                             // their list is to replace one that was changed elsewhere
+    const elsewhere = this._el("div");
+    const changedElsewhere = async (sent) => {
+      const now = await this._recipeFresh(r.id).catch(() => null);
+      if (!now) return;
+      latest = now;
+      const same = (list) => JSON.stringify(now.ingredients) === JSON.stringify(list);
+      if (same(seen) || same(sent)) return;                          // refused for another reason
+      undo.remove();
+      const chosen = (mine) => {
+        seen = stored = now.ingredients; own = mine;
+        if (!mine) { zliste.replaceChildren(); for (const x of now.ingredients) lineNew(x); }
+        if (!zliste.children.length) lineNew("");
+        elsewhere.replaceChildren(); (mine ? save : zliste.querySelector("input")).focus();
+      };
+      elsewhere.replaceChildren(this._ingredientsStored(now.ingredients, () => chosen(false), () => chosen(true)));
+    };
     const zplus = this._button(T("＋ Ingredient"), () => lineNew("").focus(), "button small");
     zplus.type = "button";
     target.append(zliste, zplus);
@@ -5583,7 +5625,7 @@ class AppleFooodieCard extends HTMLElement {
     if (newCreate) sch.placeholder = T("Peel and dice the potatoes.\nSauté the onion in oil …"); sch.rows = Math.min(16, Math.max(6, (r.steps || []).length * 2));
     target.append(sch);
     const z = this._el("div", "row bottom");
-    z.append(this._button(T("Save"), async () => {
+    const save = this._button(T("Save"), async () => {
       await undoing;
       undo.inert = true;                         // from here on the list is on its way: no undo in between
       const lines = (t) => t.value.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -5594,19 +5636,24 @@ class AppleFooodieCard extends HTMLElement {
       // only a list that was changed: subheadings may have been fetched since, and a list that is sent counts as written by hand
       const list = ingredientsRead();
       if (newCreate || JSON.stringify(list) !== JSON.stringify(stored)) data.ingredients = list;
+      if (data.ingredients && !newCreate) Object.assign(data, { ingredients_seen: seen }, own && { compared: false });
       const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data), false);
       undo.inert = false;
+      if (!fresh && data.ingredients_seen) await changedElsewhere(list);
       if (!fresh) return;
       this._recipeStored(fresh); this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
       done(fresh);
-    }, "button blue"), this._button(T("Cancel"), async () => { await undoing; done(r); }, "button"));
-    target.append(z);
+    }, "button blue");
+    z.append(save, this._button(T("Cancel"), async () => { await undoing; done(latest); }, "button"));
+    target.append(elsewhere, z);
     const translate = async () => {
+      const began = seen;
       trButton.disabled = true; trStatus.textContent = T("Translating … (takes about 10–60 seconds)");
       const x = await this._run(() => this._api(`recipe/${r.id}/translate`, { target: FOOODIE_LANGUAGE }), false);
       trButton.disabled = false; trStatus.textContent = "";
       if (!x) return;
       title.value = x.title; undo.remove();       // the list as it was is not in this language
+      seen = began;                              // translated from this list, also if another one was seen meanwhile
       zliste.replaceChildren(); for (const zz of x.ingredients) lineNew(zz); if (!zliste.children.length) lineNew("");
       sch.value = x.steps.join("\n");
       trStatus.textContent = T("Translated – please check, then save.");
