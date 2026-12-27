@@ -821,7 +821,7 @@ CLASSIFY_TEXT = 10_000   # characters of one of them (it names every meal it sta
 
 
 def _classify(d):
-    """What was chosen in the preview, as the request names it (None: no preview) – checked before the list is locked (F41)."""
+    """What was chosen in the preview, as the request names it (None: no preview); before the list is locked."""
     chosen = d.get("classify")
     if chosen is not None and not (isinstance(chosen, list) and len(chosen) <= CLASSIFY_MAX
                                    and all(isinstance(t, str) and len(t) <= CLASSIFY_TEXT for t in chosen)):
@@ -875,7 +875,7 @@ def _find_printers():
 
 
 _RENDER = runtime.Slots(2, 1)
-_LOOK_UPS = runtime.Slots(2, 1)         # products looked up at Open Food Facts for the pantry (F66)
+_LOOK_UPS = runtime.Slots(2, 1)         # products looked up at Open Food Facts for the pantry
 
 
 def _asking(c):
@@ -898,8 +898,8 @@ def _in_turn(slots, make, who, wait=0):
 
 
 def _rendered(make, who=None):
-    """A sheet as PDF or raster pages – at most two at a time (F36), one per person: whoever may only view cannot keep the
-    others from printing (F72)."""
+    """A sheet as PDF or raster pages – at most two at a time, one per person: whoever may only view cannot keep the
+    others from printing."""
     return _in_turn(_RENDER, make, who)
 
 
@@ -954,7 +954,7 @@ def _sheet_picture(raw):
 
 def _sheet_pictures(paths):
     """The pictures of a print sheet (None: no picture). Files on the share may be anything: one too large in bytes or
-    pixels is made smaller or left out, and past SHEET_PICTURES the sheet goes on without the rest (F53)."""
+    pixels is made smaller or left out, and past SHEET_PICTURES the sheet goes on without the rest."""
     left, res, dropped = SHEET_PICTURES, [], 0
     for path in paths:
         dropped += bool(path and left <= 0)
@@ -2424,7 +2424,7 @@ def route(c, method, p, q, d, own=None):
             return res
     if p == "/printer/find" and method == "POST":
         configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
-        if not _FIND_LOCK.acquire(blocking=False):         # one search at a time (F29)
+        if not _FIND_LOCK.acquire(blocking=False):         # one search at a time
             raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
         try:
             return {"printers": printer.find(ha.host_addresses())}

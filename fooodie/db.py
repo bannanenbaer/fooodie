@@ -140,7 +140,7 @@ def _upgrade(c):
     for s, kind in (("every", "REAL"), ("times", "INTEGER"), ("remind", "TEXT"), ("series", "INTEGER")):   # 0.9.3.3: own timers (repeat, push)
         if s not in columns:
             c.execute("ALTER TABLE timers ADD COLUMN %s %s" % (s, kind))
-    # sections remembered by an older version: asked again some day, counted from now (scan 2026-12-24 F67)
+    # sections remembered by an older version: asked again some day, counted from now
     c.execute("INSERT OR IGNORE INTO section_asked SELECT name, ? FROM section_memory", (time.time(),))
     columns = {r[1] for r in c.execute("PRAGMA table_info(imports)")}
     if "text" not in columns:
