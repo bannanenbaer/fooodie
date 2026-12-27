@@ -2005,9 +2005,9 @@ def _off_files(paths, url, away):
             images.append(p)
             photo = photo or p
     text = "\n\n".join(texts)
-    # a photo with hardly a word on it, or one nobody read (integration): the text is that of the others
+    # a photo with hardly a word on it, or pictures nobody read (integration): the text is that of the others
     unread = [_('Not all pictures could be read – part of the recipe may be missing.')] \
-        if photo and (not read.ocr_available() or empty) else []
+        if empty or images and not read.ocr_available() else []
     try:
         r, said = _off_source(None, text, None, own=True)
         hint = _('Read by text recognition – please check briefly.')

@@ -93,7 +93,7 @@ def scale(line, f):
     return fresh + line[m.end():]
 
 
-def _needed(mapping, scaled, marks):
+def _needed(mapping: list[list[int]], scaled: list[Any], marks: list[str]) -> list[list[str]]:
     """The ingredients each step needs, as text lines; what is too much for a sheet ends with “…” (the full list stands
     beside the steps). marks: the allergy mark of each ingredient, or "" – “…” has it for one that is left out."""
     needs: list[list[str]] = []
