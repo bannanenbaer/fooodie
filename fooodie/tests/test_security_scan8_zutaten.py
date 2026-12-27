@@ -172,15 +172,22 @@ class Check(unittest.TestCase):
     ENTRIES = [("A", "allergy", GROUPS["nuts"]), *own("Kiwis"), ("B", "dislike", GROUPS["nuts"])]
 
     def test_long_words_and_many_parts(self):
-        # the length squared per word, a string per semicolon, everything again for every entry
+        # the length squared per word, a string per semicolon, everything again for every entry; nothing known from before
+        for module, memory in ((allergens, "_kept"), (preferences, "_own_food"), (preferences, "_hung_words"),
+                               (preferences, "_groups_found")):
+            empty = mock.patch.object(module, memory, kept.Kept(4_000_000))
+            empty.start()
+            self.addCleanup(empty.stop)
         entries = [("A", "allergy", g) for g in GROUPS.values()]
         entries += [e for i in range(100) for e in own("zqword%c%c" % (97 + i // 26, 97 + i % 26))]
         self.assertLess(seconds(lambda: allergens._food(" " + "schwenk" * 2856 + "1 ")), 0.1)
         recipe = {"ingredients": ["1 g Salz"], "steps": ["%d" % i + ";" * 19000 for i in range(10)]}
         with mock.patch.object(allergens, "_food", wraps=allergens._food) as read:
             self.assertLess(seconds(lambda: self.assertFalse(preferences.hits(recipe, entries)["allergy"])), 2.5)
-        self.assertEqual(read.call_count, 2 * len(recipe["steps"]))    # for the groups and for own words, never per entry
-        with mock.patch.object(allergens, "_food", side_effect=AssertionError("read again")):       # the next day of the plan
+        # once for the groups and once for own words, never per entry
+        self.assertEqual(read.call_count, 2 * len(recipe["steps"]))
+        # the next day of the plan
+        with mock.patch.object(allergens, "_food", side_effect=AssertionError("read again")):
             self.assertFalse(preferences.hits(recipe, entries)["allergy"])
 
     def test_too_long_to_check_is_never_harmless(self):
