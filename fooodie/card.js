@@ -3243,11 +3243,12 @@ class AppleFooodieCard extends HTMLElement {
     this._recipeChanged(r.id, now);
   }
   // read it now, and again if it or the language was changed here meanwhile: the answer may be the old one, without
-  // what was added and the allergy warning at it. Overtaken by the answer to a later question: that one counts, also
-  // if this one failed. Refused for good is an answer, too: then the one read before is not kept
+  // what was added and the allergy warning at it. Overtaken by the answer to a later question: that one counts as long
+  // as it is what is kept, also if this one failed. Refused for good is an answer, too: then nothing is kept
   async _recipeReadLatest(id) {
     const answered = this._rcacheRead = this._rcacheRead || {};
     const changes = this._rcacheChanges = this._rcacheChanges || {};
+    const first = (this._recipeReads || 0) + 1;    // no answer in the end: what came since the first question is newer
     for (;;) {
       const no = this._recipeReads = (this._recipeReads || 0) + 1, kept = this._rcache, before = changes[id];
       let r, error = null;
@@ -3256,11 +3257,12 @@ class AppleFooodieCard extends HTMLElement {
       // a sign-in page or a proxy answered, no recipe
       if (!error && (!r || !r.id)) error = new Error(T("Home Assistant not reachable"));
       const same = kept === this._rcache && before === changes[id], refused = error && fooodieSaidNo(error);
-      if (same && answered[id] > no) return kept[id];
+      const later = answered[id];
+      if (later && later.no > (error && !refused ? first : no) && later.r === this._rcache[id]) return later.r;
       if (error && !refused) throw error;
       if (!same) continue;
       if (refused) { this._recipeChanged(id); throw error; }
-      answered[id] = no;
+      answered[id] = { no, r };
       kept[id] = r;
       (this._rcacheAt = this._rcacheAt || {})[id] = Date.now();
       return r;

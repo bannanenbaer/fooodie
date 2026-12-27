@@ -328,6 +328,39 @@ class LateAnswer(unittest.TestCase):
                   console.log(JSON.stringify([r && r.ingredients.length, asked]));""" % change)
                 self.assertEqual(got, [2, 3])
 
+    def test_a_failure_after_a_change_that_was_read_since(self):
+        """Saved here, read again, and only then the question from before fails: the view gets what was read."""
+        for error in ('new Error("no network")', 'Object.assign(new Error("no session"), { status: 401 })'):
+            with self.subTest(error):
+                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _swipeLater() {},
+                    shadowRoot: { querySelector: () => ({}) } });
+                  const view = c._recipeForView(7), [old] = waiting.splice(0);
+                  stored = newer; c._recipeStored({ ...newer });
+                  const later = c._recipeFresh(7); await go(); await later;
+                  old[1](%s); const r = await view.catch(() => null);
+                  console.log(JSON.stringify([r && r.ingredients.length, r && !!r.allergy.unknown, asked]));""" % error)
+                self.assertEqual(got, [2, False, 2])
+
+    def test_asked_again_after_a_change(self):
+        """Another view asked after the change and has its answer. The new question brings none: this view gets that
+        one. It brings the recipe, changed on another device since: that is the latest."""
+        for name, end, expected in (("no network", 'again[1](new Error("no network"))', [2, False, 2, 3]),
+                                    ("no session", 'again[1](Object.assign(new Error("x"), { status: 401 }))',
+                                     [2, False, 2, 3]),
+                                    ("answered", "again[0]()", [3, False, 3, 3])):
+            with self.subTest(name):
+                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _swipeLater() {},
+                    shadowRoot: { querySelector: () => ({}) } });
+                  const view = c._recipeForView(7), [early] = waiting.splice(0);
+                  stored = newer; c._recipeStored({ ...newer });
+                  const later = c._recipeFresh(7), [other] = waiting.splice(0);
+                  stored = { ...newer, ingredients: [...newer.ingredients, "Salz"] };
+                  early[0](); await new Promise((ok) => setImmediate(ok)); const [again] = waiting.splice(0);
+                  other[0](); await later; %s; const r = await view.catch(() => null);
+                  console.log(JSON.stringify([r && r.ingredients.length, r && !!r.allergy.unknown,
+                    c._rcache[7].ingredients.length, asked]));""" % end)
+                self.assertEqual(got, expected)
+
     def test_a_failure_that_was_overtaken_does_not_count(self):
         """No answer, no session or no recipe to the older question: every view gets what the later one brought."""
         got = run(PAGE + SLOW + """const res = {};
