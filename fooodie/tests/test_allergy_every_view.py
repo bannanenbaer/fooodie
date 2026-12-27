@@ -325,6 +325,49 @@ class EveryView(unittest.TestCase):
           seen.push(both());""")
         self.assertEqual(r, [self.MARKED])
 
+    # the day view and the TV, drawn with the plan as _render does
+    DRAWN = """const stub = () => el("span"), day = el("div"), tv = el("div"); top.append(day); top.append(tv);
+          const days = [{ date: "2026-12-26", status: "listed", winner: 1, courses: [], missing: [], suggestions: [
+            { id: 1, recipe_id: 7, title: "Dal", votes: [], for_it: [], must: [], against: [] }] }];
+          Object.assign(c, { _plan: { ...c._plan, days }, _round: { recipe_id: 7 }, _imageBox: stub, _avatars: stub,
+            _details: stub, _cookedButton: stub, _dayName: () => ["", ""], _statusChip: () => null,
+            _statusText: () => "" });
+          const draw = () => { day.append(c._detailColumn(days[0])); c._tvView(tv); return settle(); };
+          """
+
+    def test_the_day_and_the_tv_ask_again_after_a_disturbance(self):
+        """Nothing else changes in the plan, so nothing is drawn anew: the marks come all the same."""
+        r = self.follow(self.DRAWN + """dialog.remove(); c._cookCleanup(); entered("new"); answer = null; await draw();
+          seen.push(said7(day), said7(tv)); asked.length = 0;
+          answer = recipe7(OURS); await load(); seen.push(said7(day), said7(tv), asked.length);
+          await load(); seen.push(asked.length);                             // all is well: nothing asked
+          entered("newer");                                                  // and the recipe was changed elsewhere
+          answer = { ...recipe7({ ...OURS, ingredients: [0], state: "newer" }), ingredients: ["1 Mango"] };
+          await load(); seen.push(said7(day), said7(tv));
+          day.replaceChildren(); tv.replaceChildren(); await load(); seen.push(c._marksOpen.size);""")
+        found, doubt = ["Nusssoße ⚠ allergy", "2 Kiwis ⚠ allergy"], [[], [NOT_CHECKED]]
+        self.assertEqual(r, [doubt, doubt, [[*found, "rest ⚠ allergy"], []], [found, [FITS_NOT]], 2, 2,
+                             [["1 Mango ⚠ allergy"], []], [["1 Mango ⚠ allergy"], [FITS_NOT]], 0])
+
+    def test_a_recipe_changed_elsewhere_while_it_is_cooked(self):
+        """The day behind cooking mode shows the new recipe; the text being cooked stays, so its marks are in doubt."""
+        r = self.follow(self.DRAWN + """await draw(); entered("new");
+          answer = { ...recipe7({ ...OURS, steps: [2] }), steps: ["Waschen.", ...old.steps] }; await load();
+          await tap(c, "Next"); seen.push(said7(cook), said7(day)[1]);""")
+        self.assertEqual(r, [[[], [NOT_CHECKED]], []])
+
+    def test_an_allergy_entered_and_taken_back_at_once(self):
+        """The answer to the entry comes when the plan is back at what the views show: it changes nothing."""
+        r = self.follow("""let late; entered("new"); answer = new Promise((ok) => { late = ok; }); await load();
+          entered("now"); await load(); late(recipe7(OURS)); await settle(); seen.push(both());""")
+        self.assertEqual(r, [[[[], []], [[], []]]])
+
+    def test_an_answer_of_another_state_than_the_plan(self):
+        """Another allergy was entered meanwhile: the marks of the answer, and the doubt, until the plan is loaded."""
+        r = self.follow("""entered("half"); answer = recipe7(OURS); await load(); seen.push(both());
+          entered("new"); await load(); seen.push(both());""")
+        self.assertEqual(r, [[[places, [NOT_CHECKED]] for places, _none in self.MARKED], self.MARKED])
+
     def test_the_first_answer_of_cooking_mode_comes_last(self):
         """Cooking goes on after a reload, Fooodie is slow: an allergy is entered before its first answer is there.
         The newer answer stays, also one that could not check everything."""

@@ -2294,7 +2294,9 @@ class AppleFooodieCard extends HTMLElement {
     if (a.recipe_id) {
       const ov = this._el("div", "tv-recipe");
       k.append(ov);
+      const id = Number(a.recipe_id);
       const reveal = (r) => {
+        if ((this._round || {}).recipe_id != id) return;       // the round went on to another recipe meanwhile
         ov.replaceChildren();
         ov.append(this._imageBox(r, "tv-image", true));
         const tx = this._el("div", "tvtext");
@@ -2310,12 +2312,7 @@ class AppleFooodieCard extends HTMLElement {
         }
         ov.append(tx);
       };
-      const id = Number(a.recipe_id);
-      if (this._cached(id)) reveal(this._cached(id));
-      else {
-        this._recipeFresh(id).then((recipe) => { if ((this._round || {}).recipe_id == id) reveal(recipe); })
-          .catch(() => ov.remove());
-      }
+      this._showFollowed(id, ov, reveal).catch(() => ov.remove());
     }
   }
 
@@ -2758,8 +2755,7 @@ class AppleFooodieCard extends HTMLElement {
         ingr.append(abbr);
       };
       if (g.activity) ingr.replaceChildren(this._el("div", "none-yet", T("No cooking on this day – nothing to buy.")));
-      else if (this._cached(g.recipe_id)) render_view(this._cached(g.recipe_id));
-      else this._recipeFresh(g.recipe_id).then(render_view).catch(() => {});
+      else this._showFollowed(g.recipe_id, ingr, render_view).catch(() => {});
     } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)), ...this._dayWarning(t, g));
     else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")), ...this._dayWarning(t, g));
     // nothing to vote on: no heading for it (the menu and the buttons follow)
@@ -3246,14 +3242,22 @@ class AppleFooodieCard extends HTMLElement {
     }
   }
   _marksOld(r) { return { ...r, allergy: { ...r.allergy, unknown: true } }; }
-  // a view that stays open (recipe dialog, cooking mode): after every load of the plan its marks are read again if they
-  // are older than it, or incomplete. open(): is it still there? show(): draws the marks of r; first: the answer the
-  // view did not wait for – its marks count only as long as nothing newer was asked
-  _followMarks(r, open, show, first) {
+  // a view that stays open (recipe dialog, cooking mode, day, TV): after every load of the plan its marks are read
+  // again if they are older than it, or incomplete. open(): is it still there? show(): draws the marks of r;
+  // first: the answer the view did not wait for – its marks count only as long as nothing newer was asked;
+  // renew: a recipe changed elsewhere is shown as it is now (nobody is cooking or writing in this view)
+  _followMarks(r, open, show, first, renew) {
     let shown = r.allergy, asked = 0;         // its own: another view may share the recipe and draw first
     const take = (late) => {
-      // the recipe itself was changed: the new places do not fit the text on the screen
-      const allergy = (late && this._sameText(late, r) ? late : this._marksOld(r)).allergy;
+      const now = this._plan && this._plan.allergies;
+      if (renew && late && !this._sameText(late, r)) {
+        Object.assign(r, late);
+        shown = null;
+      }
+      const fits = late && this._sameText(late, r);         // else its places do not fit the text on the screen
+      // another state than the plan's: older or newer, nobody knows – its marks, and that they may be old
+      const old = !fits || (now && (late.allergy || {}).state !== now);
+      const allergy = (old ? this._marksOld(fits ? late : r) : late).allergy;
       if (JSON.stringify(allergy) === JSON.stringify(shown)) return;
       r.allergy = shown = allergy;                   // in the recipe itself: a note being saved is written into it, too
       show();
@@ -3264,17 +3268,23 @@ class AppleFooodieCard extends HTMLElement {
         if (this.isConnected) this._marksOpen.delete(look);     // else the card is only out of the page for a moment
         return;
       }
-      if (!now || (shown && shown.state === now && !shown.unknown)) return;
-      const no = asked += 1, late = await this._recipeFresh(r.id).catch(() => null);
+      if (!now) return;
+      const no = asked += 1;                                // an answer still on its way was asked for another state
+      if (shown && shown.state === now && !shown.unknown) return;
+      const late = await this._recipeFresh(r.id).catch(() => null);
       if (open() && no === asked) take(late);             // else closed, or a newer question is on its way
     };
     (this._marksOpen = this._marksOpen || new Set()).add(look);
     if (first) first.then((late) => {
-      if (!open() || asked || late === r) return;           // r: it came in time and is what the view shows
-      const now = this._plan && this._plan.allergies;
-      // another state than the plan's: older or newer, nobody knows – its marks, and that they may be old
-      take(now && (late.allergy || {}).state !== now ? this._marksOld(late) : late);
+      if (open() && !asked && late !== r) take(late);       // r: it came in time and is what the view shows
     }).catch(() => {});
+  }
+  // the recipe of a view drawn with the plan (day, TV): shown at once if it was read before, else when it is there
+  async _showFollowed(id, box, show) {
+    // its own copy: cooking mode or a dialog may show the kept one, and the text there must not change
+    const r = { ...(this._cached(id) || await this._recipeFresh(id)) };
+    show(r);
+    this._followMarks(r, () => box.isConnected, () => show(r), null, true);
   }
   // do the places of the marks in one fit the other?
   _sameText(a, b) {
