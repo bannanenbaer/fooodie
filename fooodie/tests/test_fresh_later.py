@@ -487,10 +487,11 @@ class OneWriter(unittest.TestCase):
         self.assertFalse(self.api._RESORT_QUEUED.locked())
 
     def test_renaming_a_scanned_product(self):
-        with mock.patch.object(self.api.scanner, "set_name", return_value={"old": "Ding", "new": "Hafermilch"}), \
+        with mock.patch.object(self.api.scanner, "set_name", return_value="Hafermilch"), \
                 mock.patch.object(self.api.scanner, "unknown", return_value=[]), \
                 mock.patch.object(self.api, "_items", return_value="todo.list"), \
-                mock.patch.object(self.api, "open_shopping_list", return_value=["Ding"]):
+                mock.patch.object(self.api, "open_shopping_list",
+                                  return_value=["Unbekannter Artikel (EAN 4000000000000)"]):
             self.api.barcode_name("4000000000000", "Hafermilch")
             self.assertEqual(ha.shopping_list_new.call_count, 1)
             self.busy()

@@ -142,8 +142,9 @@ class NextAi(Ais):
 
     def test_a_long_page_starts_shortly_before_the_ingredients(self):
         with self.ask(GOOD):
-            recipe_import.off_text_with_ai("x" * 5000 + " Zutaten " + FLOWING)
-        self.assertLess(len(self.asked[0][1]), 4000)
+            recipe_import.off_text_with_ai("x" * 5000 + " Zutaten " + FLOWING + "y" * 9000)
+        self.assertEqual(self.asked[0][1].count("x" * 1499 + " Zutaten"), 1)
+        self.assertNotIn("x" * 1500, self.asked[0][1])
 
     def test_a_site_copy_with_amounts_on_their_own_lines(self):
         text = ("Zutaten\nfür 4 Portionen\n1\nZwiebel\n200 g\nMehl\n500 ml\nMilch\n2 EL\nÖl\nRezept speichern\nZur Einkaufsliste\nDrucken\n"

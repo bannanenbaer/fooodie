@@ -13,6 +13,20 @@ class Groups(unittest.TestCase):
                          ["## Für das Gulasch", "750 g Pilze", "## Rösti", "2 Eier"])
         self.assertEqual(z.groups_normal(["2 EL Öl", "Salz, Pfeffer"]), ["2 EL Öl", "Salz, Pfeffer"])
 
+    def test_a_heading_without_ingredients_is_dropped_only_if_it_names_a_part(self):
+        for lines, kept in ((["2 Eier", "Erdnüsse:"], ["2 Eier", "## Erdnüsse"]),
+                            (["2 Eier", "Kapern::", "Für die Soße:"], ["2 Eier", "## Kapern"]),
+                            (["2 Eier", "Zum Garnieren Kapern:"], ["2 Eier", "## Zum Garnieren Kapern"]),
+                            (["2 Eier", "Zutaten Kapern:"], ["2 Eier", "## Zutaten Kapern"]),
+                            (["2 Eier", "Zum Pide:"], ["2 Eier", "## Zum Pide"]),
+                            (["Soße:", "Zutaten:", "Soße:", "2 Eier"], ["## Soße", "2 Eier"]),
+                            (["2 Eier", "Für die Erdnusssoße:"], ["2 Eier", "## Für die Erdnusssoße"]),
+                            (["Pizza mit Tomaten:", "Boden:", "200 g Mehl"],
+                             ["## Pizza mit Tomaten", "## Boden", "200 g Mehl"]),
+                            (["Zutaten für vier:", "Für die Soße:", "Soße:", "## Soße", "1 Ei"], ["## Soße", "1 Ei"])):
+            self.assertEqual(z.groups_normal(lines), kept)
+            self.assertEqual(z.groups_normal(kept), kept)                      # saved once more
+
     def test_no_ingredient(self):
         self.assertEqual(z.split("## Für die Rösti"), [])
         self.assertEqual(z.step_mapping(["## Rösti", "2 Eier"], ["Die Eier verquirlen."]), [[1]])
