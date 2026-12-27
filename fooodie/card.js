@@ -3234,16 +3234,21 @@ class AppleFooodieCard extends HTMLElement {
     this._rcache = { ...this._rcache };
     if (r) this._rcache[id] = r; else delete this._rcache[id];
   }
-  // the same for one part (picture, notes) of a recipe r that is open: the rest stays as it was read
-  _recipePartChanged(r, part) {
-    const kept = this._rcache[r.id];
-    this._recipeChanged(r.id, kept && { ...kept, [part]: r[part] });
+  // the same for one part (picture, notes) of a recipe r that is open. change: recipe -> the part as it is now, asked
+  // for r and for the kept one each: either may have been read later than the other
+  _recipePartChanged(r, change) {
+    const kept = this._rcache[r.id], now = kept && { ...kept, ...change(kept) };
+    Object.assign(r, change(r));
+    this._recipeChanged(r.id, now);
   }
   // read it now, and again if a recipe or the language was changed here meanwhile: the answer may be the old one,
-  // without what was added and the allergy warning at it
+  // without what was added and the allergy warning at it. Refused for good: the one read before is not kept
   async _recipeReadLatest(id) {
     for (;;) {
-      const kept = this._rcache, r = await this._api(`recipe/${id}`);
+      const kept = this._rcache, r = await this._api(`recipe/${id}`).catch((e) => {
+        if (fooodieSaidNo(e)) this._recipeChanged(id);
+        throw e;
+      });
       if (!r || !r.id) throw new Error(T("Home Assistant not reachable"));    // a sign-in page or a proxy answered, no recipe
       if (kept !== this._rcache) continue;
       this._rcache[id] = r;
@@ -3256,7 +3261,6 @@ class AppleFooodieCard extends HTMLElement {
     try {
       return await this._recipeReadLatest(id);
     } catch (e) {
-      if (fooodieSaidNo(e)) this._recipeChanged(id);                     // gone: not back with the next lost connection
       const old = this._rcache[id], refused = [401, 403].includes(Number(e && e.status));
       if (!old || refused) throw e;
       return this._marksOld(old);
@@ -3540,6 +3544,7 @@ class AppleFooodieCard extends HTMLElement {
   _notes(r, step, afterSave, typed) {
     const w = this._el("div", "notes");
     const items = (r.comments || []).filter((k) => (step === undefined ? true : (k.step ?? null) === step));
+    const others = (recipe, id) => (recipe.comments || []).filter((k) => k.id !== id);
     for (const k of items) {
       const z = this._el("div", "note");
       const when = new Date(k.ts * 1000).toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short", year: "2-digit" });
@@ -3549,7 +3554,7 @@ class AppleFooodieCard extends HTMLElement {
         this._el("div", "note-text", k.text));
       if (this._may && (k.who === this._who || this._admin)) z.append(this._button(T("delete"), async () => {
         if (await this._run(() => this._api(`recipe/${r.id}/comment_away`, { id: k.id }), false)) {
-          r.comments = r.comments.filter((x) => x.id !== k.id); this._recipePartChanged(r, "comments"); afterSave();
+          this._recipePartChanged(r, (x) => ({ comments: others(x, k.id) })); afterSave();
         }
       }, "link"));
       w.append(z);
@@ -3567,8 +3572,8 @@ class AppleFooodieCard extends HTMLElement {
         if (x && field.value.trim() === text) field.value = "";          // the field may be kept (typed)
         if (!x) return;
         const note = { id: x.id, who: this._who, text, step: step ?? null, ts: Date.now() / 1000 };
-        r.comments = [...(r.comments || []), note];
-        this._recipePartChanged(r, "comments"); this._message(T("Note saved")); afterSave();
+        this._recipePartChanged(r, (x) => ({ comments: [...others(x, note.id), note] }));
+        this._message(T("Note saved")); afterSave();
       }, "button");
       w.append(field, save);
     }
@@ -5542,8 +5547,7 @@ class AppleFooodieCard extends HTMLElement {
     const idle = (from) => from && [null, document.body].includes(document.activeElement);
     const changed = (version, message, from = focused()) => {
       const place = from && w.parentNode;
-      r.image = version;
-      this._recipePartChanged(r, "image");
+      this._recipePartChanged(r, () => ({ image: version }));
       this._rz = null; this._ts = 0; this._dataState = null; this._load(); if (message) this._message(message);
       done();
       const next = place && place.querySelector(".image-field > button");        // drawn anew: keys go on at the same place
