@@ -102,6 +102,20 @@ class Cook(AssistBase):
                 self.assertIn("Step 2 of 2", A.step("dev", "next", person))
                 A._cook.clear()
 
+    def test_the_household_turns_every_page_of_the_recipe(self):
+        """As the cards do: an event without a name is for all that have the recipe open."""
+        for person in ("Alex", "Sam"):
+            A.ui_cooking(person, {"action": "open", "recipe_id": self.dal, "step": 1})
+        other = db.save_recipe({"title": "Curry", "ingredients": ["1 leek"], "steps": ["Cut.", "Cook."]})
+        A.ui_cooking("Kim", {"action": "open", "recipe_id": other, "step": 1})
+
+        def steps():
+            return [A._cook["ui:" + person]["step"] for person in ("Alex", "Sam", "Kim")]
+        A.cook("kitchen", "Lentil dal", "", "en")
+        self.assertEqual(steps(), [0, 0, 1])
+        A.step("kitchen", "next")
+        self.assertEqual(steps(), [1, 1, 1])
+
     def test_nobody_pushes_out_the_sessions_of_others(self):
         A.ui_cooking("Alex", {"action": "open", "recipe_id": self.dal, "step": 0})
         long_ago = time.time() - 99
