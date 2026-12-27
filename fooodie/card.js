@@ -352,7 +352,8 @@ const FOOODIE_DE = {
 "is running low": "ist knapp",
 "item at home": "Sache im Haus",
 "items at home": "Sachen im Haus",
-"javascript:(()=>{const f=o=>{if(!o||typeof o!=='object')return null;if(Array.isArray(o)){for(const x of o){const r=f(x);if(r)return r}return null}const t=o['@type'];if(t==='Recipe'||(Array.isArray(t)&&t.includes('Recipe')))return o;return f(o['@graph'])||f(o.mainEntity)};let r=null;for(const s of document.querySelectorAll('script[type=\"application/ld+json\"]')){try{r=f(JSON.parse(s.textContent));if(r)break}catch(e){}}const txt=r?JSON.stringify(Object.assign({},r,{url:location.href,image:(x=>typeof x==='string'?x:Array.isArray(x)?(typeof x[0]==='string'?x[0]:x[0]&&(x[0].url||x[0].contentUrl)):x&&(x.url||x.contentUrl))(r.image)||(document.querySelector('meta[property=\"og:image\"]')||{}).content})):location.href+'\\n\\n'+document.body.innerText.slice(0,20000);const ok=()=>alert(r?'Recipe copied ✓\\nIn Fooodie: ＋ Recipe → paste into “Paste recipe text” (Ctrl+V or long-press).':'No recipe data found – page text copied.\\nPaste it in Fooodie under “Paste recipe text”.');const alt=()=>{const a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()": "javascript:(()=>{const f=o=>{if(!o||typeof o!=='object')return null;if(Array.isArray(o)){for(const x of o){const r=f(x);if(r)return r}return null}const t=o['@type'];if(t==='Recipe'||(Array.isArray(t)&&t.includes('Recipe')))return o;return f(o['@graph'])||f(o.mainEntity)};let r=null;for(const s of document.querySelectorAll('script[type=\"application/ld+json\"]')){try{r=f(JSON.parse(s.textContent));if(r)break}catch(e){}}const txt=r?JSON.stringify(Object.assign({},r,{url:location.href,image:(x=>typeof x==='string'?x:Array.isArray(x)?(typeof x[0]==='string'?x[0]:x[0]&&(x[0].url||x[0].contentUrl)):x&&(x.url||x.contentUrl))(r.image)||(document.querySelector('meta[property=\"og:image\"]')||{}).content})):location.href+'\\n\\n'+document.body.innerText.slice(0,20000);const ok=()=>alert(r?'Rezept kopiert ✓\\nIn Fooodie: ＋ Rezept → im Feld „Rezepttext einfügen“ einfügen (Strg+V bzw. lange drücken).':'Keine Rezeptdaten gefunden – Seitentext kopiert.\\nIn Fooodie unter „Rezepttext einfügen“ einfügen.');const alt=()=>{const a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()",
+"Recipe copied ✓\nIn Fooodie: ＋ Recipe → paste into “Paste recipe text” (Ctrl+V or long-press).": "Rezept kopiert ✓\nIn Fooodie: ＋ Rezept → im Feld „Rezepttext einfügen“ einfügen (Strg+V bzw. lange drücken).",
+"No recipe data found – page text copied.\nPaste it in Fooodie under “Paste recipe text”.": "Keine Rezeptdaten gefunden – Seitentext kopiert.\nIn Fooodie unter „Rezepttext einfügen“ einfügen.",
 "never cooked": "noch nie gekocht",
 "never use": "nie benutzen",
 "new dish": "neues Gericht",
@@ -543,7 +544,7 @@ const FOOODIE_DE = {
 "🤖 Suggestion for {0}: {1}": "🤖 Vorschlag für {0}: {1}",
 "🥜 My allergies & preferences": "🥜 Meine Allergien & Vorlieben"
 };
-Object.assign(FOOODIE_DE, {"“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.": "„Nur Einkauf“ darf nur die Einkaufsliste füllen und Strichcodes scannen – der richtige für Automationen. Einen Schlüssel nie in eine Adresse oder in die Daten schreiben.", "full, as {0}": "voll, als {0}", "shopping only, as {0}": "nur Einkauf, als {0}", "device of {0}": "Gerät von {0}", "Shopping only": "Nur Einkauf"});
+Object.assign(FOOODIE_DE, {"Every user of Home Assistant can call a rest_command with any path and data, also people who may only view: a key in it gives all of them its rights. So never put a “full” key there; a “read only” key also shows the family data to people who are not listed in Fooodie.": "Jeder Benutzer von Home Assistant kann einen rest_command mit beliebigem Pfad und beliebigen Daten aufrufen, auch wer nur ansehen darf: Ein Schlüssel darin gibt allen seine Rechte. Deshalb dort nie einen Schlüssel „voll“ verwenden; ein Schlüssel „nur lesen“ zeigt die Familiendaten auch Leuten, die in Fooodie nicht eingetragen sind.", "“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.": "„Nur Einkauf“ darf nur die Einkaufsliste füllen und Strichcodes scannen – der richtige für Automationen. Einen Schlüssel nie in eine Adresse oder in die Daten schreiben.", "full, as {0}": "voll, als {0}", "shopping only, as {0}": "nur Einkauf, als {0}", "device of {0}": "Gerät von {0}", "Shopping only": "Nur Einkauf"});
 Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really clear {0}?": "Wirklich {0} leeren?", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
 Object.assign(FOOODIE_DE, {"🥗 Starter": "🥗 Vorspeise", "🍚 Side": "🍚 Beilage", "🍰 Dessert": "🍰 Nachtisch", "＋ Starter": "＋ Vorspeise", "＋ Side": "＋ Beilage", "＋ Dessert": "＋ Nachtisch", "Menu": "Menü", "Starter": "Vorspeise", "Side": "Beilage", "Dessert": "Nachtisch", "{0} for {1}": "{0} für {1}", "Search recipes or just type, e.g. rice": "Rezept suchen oder einfach eintragen, z. B. Reis", "✓ Add as text": "✓ Als Text eintragen", "today": "heute"});
 Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"});
@@ -655,7 +656,14 @@ function T(s, ...values) {
 }
 
 // translated when it is used, not when the script loads (the language is known only later – Gemini 4.3)
-const fooodieBookmark = () => T('javascript:(()=>{const f=o=>{if(!o||typeof o!==\'object\')return null;if(Array.isArray(o)){for(const x of o){const r=f(x);if(r)return r}return null}const t=o[\'@type\'];if(t===\'Recipe\'||(Array.isArray(t)&&t.includes(\'Recipe\')))return o;return f(o[\'@graph\'])||f(o.mainEntity)};let r=null;for(const s of document.querySelectorAll(\'script[type="application/ld+json"]\')){try{r=f(JSON.parse(s.textContent));if(r)break}catch(e){}}const txt=r?JSON.stringify(Object.assign({},r,{url:location.href,image:(x=>typeof x===\'string\'?x:Array.isArray(x)?(typeof x[0]===\'string\'?x[0]:x[0]&&(x[0].url||x[0].contentUrl)):x&&(x.url||x.contentUrl))(r.image)||(document.querySelector(\'meta[property="og:image"]\')||{}).content})):location.href+\'\\n\\n\'+document.body.innerText.slice(0,20000);const ok=()=>alert(r?\'Recipe copied \u2713\\nIn Fooodie: \uFF0B Recipe \u2192 paste into \u201CPaste recipe text\u201D (Ctrl+V or long-press).\':\'No recipe data found \u2013 page text copied.\\nPaste it in Fooodie under \u201CPaste recipe text\u201D.\');const alt=()=>{const a=document.createElement(\'textarea\');a.value=txt;document.body.appendChild(a);a.select();document.execCommand(\'copy\');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()');
+// The code itself is never translated (F31): only the two messages, as strings of their own. The browser decodes %xx in a
+// javascript: address before it runs it, so a percent sign in a message is written as %25.
+const fooodieBookmark = () => {
+  const say = (text) => JSON.stringify(text).replace(/%/g, "%25");
+  return 'javascript:(()=>{const f=o=>{if(!o||typeof o!==\'object\')return null;if(Array.isArray(o)){for(const x of o){const r=f(x);if(r)return r}return null}const t=o[\'@type\'];if(t===\'Recipe\'||(Array.isArray(t)&&t.includes(\'Recipe\')))return o;return f(o[\'@graph\'])||f(o.mainEntity)};let r=null;for(const s of document.querySelectorAll(\'script[type="application/ld+json"]\')){try{r=f(JSON.parse(s.textContent));if(r)break}catch(e){}}const txt=r?JSON.stringify(Object.assign({},r,{url:location.href,image:(x=>typeof x===\'string\'?x:Array.isArray(x)?(typeof x[0]===\'string\'?x[0]:x[0]&&(x[0].url||x[0].contentUrl)):x&&(x.url||x.contentUrl))(r.image)||(document.querySelector(\'meta[property="og:image"]\')||{}).content})):location.href+\'\\n\\n\'+document.body.innerText.slice(0,20000);const ok=()=>alert(r?' + say(T("Recipe copied ✓\nIn Fooodie: ＋ Recipe → paste into “Paste recipe text” (Ctrl+V or long-press)."))
+    + ':' + say(T("No recipe data found – page text copied.\nPaste it in Fooodie under “Paste recipe text”."))
+    + ');const alt=()=>{const a=document.createElement(\'textarea\');a.value=txt;document.body.appendChild(a);a.select();document.execCommand(\'copy\');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()';
+};
 // 2 s black, silent mini video (16×16) – keeps iPads/iPhones awake without wake lock
 const AWAKE_VIDEO = "data:video/mp4;base64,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MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS00IHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NjAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4yMACAAAAAD2WIggL5z///h6KAAKvPwAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0GaHAXznUABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBw==";
 
@@ -772,6 +780,25 @@ function fooodieStepMinutes(text) {
   return Number(m[1]) * (hours ? 60 : 1) + (plus ? Number(plus[1]) : 0);
 }
 
+// The login ended while the page is open (the session revoked on another device, the user removed): Home Assistant then
+// loads its login page, but empties localStorage only on “Log out” – the plans saved here for a fast start go with the
+// login (F85). 2 = ERR_INVALID_AUTH; every other error is a lost connection, for which the saved plan is there.
+const fooodieLogins = new WeakSet();
+function fooodieLoginWatch(connection) {
+  if (!connection || !connection.addEventListener || fooodieLogins.has(connection)) return;
+  fooodieLogins.add(connection);
+  const ended = (_connection, error) => {
+    if (error !== 2) return;
+    window.__fooodieLoginOver = true;            // nothing is saved again until the page is loaded anew (cooking mode goes on)
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith("fooodie_snapshot:")) localStorage.removeItem(k); }
+    } catch (e) { /* no storage */ }
+  };
+  connection.addEventListener("reconnect-error", ended);
+  // the connection belongs to the page around the frame of the sidebar entry: it must not keep a frame taken away
+  window.addEventListener("pagehide", (e) => { if (!e.persisted) { connection.removeEventListener("reconnect-error", ended); fooodieLogins.delete(connection); } });
+}
+
 class AppleFooodieCard extends HTMLElement {
   // the servings remembered for the person: ONE map for every card on the page (also before any was remembered) –
   // each card changing a map of its own would save over the others' (review on #210)
@@ -880,6 +907,7 @@ class AppleFooodieCard extends HTMLElement {
     if (!h) return;
     const first = !this._h; this._h = h;
     FOOODIE_LANGUAGE = fooodieLanguage(h);
+    fooodieLoginWatch(h.connection);
     if (this._c && this._c.size === "tv") {
       // the TV view follows the planning round (sensor.fooodie_round) – immediately, without asking
       const st = h.states && h.states["sensor.fooodie_round"];
@@ -1631,6 +1659,7 @@ class AppleFooodieCard extends HTMLElement {
         if (!k.startsWith(mine) || old) localStorage.removeItem(k);
       }
       if (state !== undefined) {
+        if (window.__fooodieLoginOver) return null;
         // a load that began before the one already saved (another card or tab finished later) keeps the newer plan
         let saved = null;
         try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { /* unreadable: replaced */ }
@@ -1711,6 +1740,7 @@ class AppleFooodieCard extends HTMLElement {
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
+      for (const look of this._marksOpen || []) look();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
       if (s && s.timers) this._timersWatch();     // kitchen timers running (also set on another device): show them here
       await this._trLoad();
@@ -1958,7 +1988,7 @@ class AppleFooodieCard extends HTMLElement {
         if (row.fooodieRated) row.fooodieRated(recipeId, { ...last, mine: { stars: mine, date } }, star);
       });
       this._rz = null; this._dataState = null;             // the average on the tile, too
-      if (this._rcache) delete this._rcache[recipeId];
+      this._recipeChanged(recipeId);
       this._ts = 0; this._load();
     };
     for (let n = 1; n <= 5; n++) {
@@ -2291,9 +2321,12 @@ class AppleFooodieCard extends HTMLElement {
     }
     k.append(rowEl);
     if (a.recipe_id) {
-      const ov = this._el("div", "tv-recipe");
+      const ov = this._el("div", "tv-recipe"); ov.hidden = true;       // until there is something to show
       k.append(ov);
+      const id = Number(a.recipe_id);
       const reveal = (r) => {
+        if ((this._round || {}).recipe_id != id) return;       // the round went on to another recipe meanwhile
+        ov.hidden = false;
         ov.replaceChildren();
         ov.append(this._imageBox(r, "tv-image", true));
         const tx = this._el("div", "tvtext");
@@ -2309,12 +2342,7 @@ class AppleFooodieCard extends HTMLElement {
         }
         ov.append(tx);
       };
-      const id = Number(a.recipe_id);
-      if (this._cached(id)) reveal(this._cached(id));
-      else {
-        this._recipeFresh(id).then((recipe) => { if ((this._round || {}).recipe_id == id) reveal(recipe); })
-          .catch(() => ov.remove());
-      }
+      this._showFollowed(id, ov, reveal);
     }
   }
 
@@ -2757,8 +2785,7 @@ class AppleFooodieCard extends HTMLElement {
         ingr.append(abbr);
       };
       if (g.activity) ingr.replaceChildren(this._el("div", "none-yet", T("No cooking on this day – nothing to buy.")));
-      else if (this._cached(g.recipe_id)) render_view(this._cached(g.recipe_id));
-      else this._recipeFresh(g.recipe_id).then(render_view).catch(() => {});
+      else this._showFollowed(g.recipe_id, ingr, render_view);
     } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)), ...this._dayWarning(t, g));
     else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")), ...this._dayWarning(t, g));
     // nothing to vote on: no heading for it (the menu and the buttons follow)
@@ -3223,28 +3250,124 @@ class AppleFooodieCard extends HTMLElement {
     if (!known) this._myPreferences().then(draw);
   }
   // a recipe read before – not one whose marks are older than the last change of an allergy. One not fully checked
-  // counts for a minute: it is to be asked for again, but not at every redraw
+  // (or without marks, as saving returns it) is asked for again, but not at every redraw: once a minute
   _cached(id) {
-    const r = this._rcache[id], a = r && r.allergy, now = this._plan && this._plan.allergies;
+    const r = this._rcache[id], a = r && (r.allergy || { unknown: true }), now = this._plan && this._plan.allergies;
     if (a && now && a.state !== now) return undefined;
     return a && a.unknown && Date.now() - ((this._rcacheAt || {})[id] || 0) >= 60000 ? undefined : r;
+  }
+  // a recipe changed here: kept as it is now, or (without r) read anew the next time. A new object, by which a read
+  // that is still on its way sees that its answer is older than the change
+  _recipeChanged(id, r) {
+    this._rcache = { ...this._rcache };
+    if (r) this._rcache[id] = r; else delete this._rcache[id];
+  }
+  // the same for one part (picture, notes) of a recipe r that is open: the rest stays as it was read
+  _recipePartChanged(r, part) {
+    const kept = this._rcache[r.id];
+    this._recipeChanged(r.id, kept && { ...kept, [part]: r[part] });
+  }
+  // read it now, and again if a recipe or the language was changed here meanwhile: the answer may be the old one,
+  // without what was added and the allergy warning at it
+  async _recipeReadLatest(id) {
+    for (;;) {
+      const kept = this._rcache, r = await this._api(`recipe/${id}`);
+      if (!r || !r.id) throw new Error(T("Home Assistant not reachable"));    // a sign-in page or a proxy answered, no recipe
+      if (kept !== this._rcache) continue;
+      this._rcache[id] = r;
+      (this._rcacheAt = this._rcacheAt || {})[id] = Date.now();
+      return r;
+    }
   }
   // read it now; Fooodie out of reach: the one read before, which then says that its marks may be old
   async _recipeFresh(id) {
     try {
-      const r = await this._api(`recipe/${id}`);
-      if (!r || !r.id) throw new Error(T("Home Assistant not reachable"));    // a sign-in page or a proxy answered, no recipe
-      this._rcache[id] = r;
-      (this._rcacheAt = this._rcacheAt || {})[id] = Date.now();
-      return r;
+      return await this._recipeReadLatest(id);
     } catch (e) {
-      if (fooodieSaidNo(e)) delete this._rcache[id];                      // gone: not back with the next lost connection
+      if (fooodieSaidNo(e)) this._recipeChanged(id);                     // gone: not back with the next lost connection
       const old = this._rcache[id], refused = [401, 403].includes(Number(e && e.status));
       if (!old || refused) throw e;
       return this._marksOld(old);
     }
   }
   _marksOld(r) { return { ...r, allergy: { ...r.allergy, unknown: true } }; }
+  // a view that stays open (recipe dialog, cooking mode, day, TV): after every load of the plan its marks are read
+  // again if they are older than it, or incomplete. open(): is it still there? show(): draws the marks of r;
+  // first: the answer the view did not wait for – its marks count only as long as nothing newer was asked;
+  // renew: a recipe changed elsewhere is shown as it is now (nobody is cooking or writing in this view)
+  _followMarks(r, open, show, first, renew) {
+    let shown = r.allergy, asked = 0;         // its own: another view may share the recipe and draw first
+    const take = (late) => {
+      const now = this._plan && this._plan.allergies;
+      if (renew && late && !this._sameText(late, r)) {
+        Object.assign(r, late);
+        shown = null;
+      }
+      const fits = late && this._sameText(late, r);         // else its places do not fit the text on the screen
+      // another state than the plan's: older or newer, nobody knows – its marks, and that they may be old
+      const old = !fits || (now && (late.allergy || {}).state !== now);
+      const allergy = (old ? this._marksOld(fits ? late : r) : late).allergy;
+      if (JSON.stringify(allergy) === JSON.stringify(shown)) return;
+      r.allergy = shown = allergy;                   // in the recipe itself: a note being saved is written into it, too
+      show();
+    };
+    const look = async () => {
+      const now = this._plan && this._plan.allergies;
+      if (!open()) {
+        if (this.isConnected) this._marksOpen.delete(look);     // else the card is only out of the page for a moment
+        return;
+      }
+      if (!now) return;
+      const no = asked += 1;                                // an answer still on its way was asked for another state
+      if (shown && shown.state === now && !shown.unknown) return;
+      const late = await this._recipeFresh(r.id).catch(() => null);
+      if (open() && no === asked) take(late);             // else closed, or a newer question is on its way
+    };
+    (this._marksOpen = this._marksOpen || new Set()).add(look);
+    if (first) first.then((late) => {
+      if (open() && !asked && late !== r) take(late);       // r: it came in time and is what the view shows
+      if (open()) this._marksCompare(shown);
+    }).catch(() => {});
+    else this._marksCompare(shown);
+  }
+  // an allergy was entered while the recipe was on its way: only a new plan says which of the two is older. Once for
+  // these two: a load that fails draws the day anew, which comes back here
+  _marksCompare(marks) {
+    const now = this._plan && this._plan.allergies, pair = `${marks && marks.state} ${now}`;
+    if (!now || !marks || marks.state === now || this._marksPair === pair) return;
+    this._marksPair = pair;
+    this._ts = 0;
+    this._load();
+  }
+  // the recipe of a view drawn with the plan (day, TV): shown at once if it was read before, else when it is there
+  async _showFollowed(id, box, show) {
+    let r;
+    try { r = this._cached(id) || await this._recipeFresh(id); }
+    catch (e) {                                           // and none kept: asked again after the next load of the plan
+      const retry = () => {
+        if (!box.isConnected && this.isConnected) this._marksOpen.delete(retry);
+        if (!box.isConnected) return;
+        this._marksOpen.delete(retry);
+        this._showFollowed(id, box, show);
+      };
+      (this._marksOpen = this._marksOpen || new Set()).add(retry);
+      return;
+    }
+    // its own copy: cooking mode or a dialog may show the kept one, and the text there must not change
+    r = { ...r };
+    show(r);
+    this._followMarks(r, () => box.isConnected, () => {
+      const at = this.shadowRoot.activeElement, inside = at && box.contains(at);
+      show(r);
+      const same = inside && [...box.querySelectorAll("button")].find((b) => b.textContent === at.textContent);
+      if (same) same.focus({ preventScroll: true });       // drawn anew: the keyboard goes on at the same place
+    }, null, true);
+  }
+  // do the places of the marks in one fit the other?
+  _sameText(a, b) {
+    const text = (r) => JSON.stringify([r.ingredients, r.steps, r.view_steps, r.view_info]);
+    return text(a) === text(b);
+  }
   // the sign stays with the word after it; the line may break before it, or a long word pushes the mark off the screen
   _allergyMark(mine) {
     return this._el("span", "brand", (mine ? T(" ⚠ your allergy") : T(" ⚠ allergy")).replace("⚠ ", "⚠\u00a0"));
@@ -3453,7 +3576,9 @@ class AppleFooodieCard extends HTMLElement {
       z.append(this._el("div", "meta", `💬 ${this._before(k.who || "?")} · ${when}` + (shownAt >= 0 ? T` · for step ${shownAt + 1}` : "")),
         this._el("div", "note-text", k.text));
       if (this._may && (k.who === this._who || this._admin)) z.append(this._button(T("delete"), async () => {
-        if (await this._run(() => this._api(`recipe/${r.id}/comment_away`, { id: k.id }), false)) { r.comments = r.comments.filter((x) => x.id !== k.id); afterSave(); }
+        if (await this._run(() => this._api(`recipe/${r.id}/comment_away`, { id: k.id }), false)) {
+          r.comments = r.comments.filter((x) => x.id !== k.id); this._recipePartChanged(r, "comments"); afterSave();
+        }
       }, "link"));
       w.append(z);
     }
@@ -3468,7 +3593,10 @@ class AppleFooodieCard extends HTMLElement {
         const x = await this._run(() => this._api(`recipe/${r.id}/comment`, { text, step: step ?? null }), false);
         field._saving = false;
         if (x && field.value.trim() === text) field.value = "";          // the field may be kept (typed)
-        if (x) { r.comments = [...(r.comments || []), { id: x.id, who: this._who, text, step: step ?? null, ts: Date.now() / 1000 }]; this._message(T("Note saved")); afterSave(); }
+        if (!x) return;
+        const note = { id: x.id, who: this._who, text, step: step ?? null, ts: Date.now() / 1000 };
+        r.comments = [...(r.comments || []), note];
+        this._recipePartChanged(r, "comments"); this._message(T("Note saved")); afterSave();
       }, "button");
       w.append(field, save);
     }
@@ -3649,9 +3777,10 @@ class AppleFooodieCard extends HTMLElement {
     const now = sent.ends = change(all);
     if (now !== all) {
       try {
+        if (window.__fooodieLoginOver) throw new Error("login over");
         if (now.length) localStorage.setItem(key, JSON.stringify({ at: Date.now(), all: now })); else localStorage.removeItem(key);
         sent.here = false;
-      } catch (e) { sent.here = true; }                              // full or none: what this page knows counts
+      } catch (e) { sent.here = true; }                              // full, none, or the login over: what this page knows counts
     }
     return now;
   }
@@ -3666,7 +3795,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     const now = JSON.stringify([state.step, state.all, state.timers, this._cookTouched]), last = this._cookKept;
     if (!left && last && last.now === now && Date.now() - last.at < 30e3) return;
-    if (fooodieRefusedAt(this._snapSource()) >= state.began) return;
+    if (window.__fooodieLoginOver || fooodieRefusedAt(this._snapSource()) >= state.began) return;
     this._cookKept = { now, at: Date.now() };
     try {
       localStorage.setItem(this._cookKey(), JSON.stringify({ ...state, at: Date.now(), left, touched: this._cookTouched,
@@ -3769,15 +3898,18 @@ class AppleFooodieCard extends HTMLElement {
     if (kept) page.card = this;                      // no other card of this page goes on with it as well
     const refused = (x) => [401, 403].includes(Number(x && x.status));       // (one deleted meanwhile can still be cooked)
     let over = false;
-    const fresh = this._api(`recipe/${r0.id}`);
+    const fresh = this._recipeReadLatest(r0.id);
     // whenever it comes, also when this card is long gone: what the browser kept of this source is not opened again
     fresh.catch((e) => { if (refused(e)) fooodieRefusedNow(source); });
     try {
       // going on: Fooodie may be out of reach still, then with the recipe as it was
       const x = await (kept ? Promise.race([fresh, new Promise((ok) => setTimeout(ok, 4000, null))]) : fresh);
-      if (x) { r = x; this._rcache[r.id] = r; }
+      if (x) r = x;
       else fresh.catch((e) => { if (refused(e) && run === this._cookRun) this._cookEnd(); });
-    } catch (x) { over = !!kept && refused(x); /* else take what is there */ }
+    } catch (x) {
+      over = !!kept && refused(x);
+      r = this._marksOld(this._rcache[r0.id] || r0);         // else take what is there, also what was saved meanwhile
+    }
     if (this._cookStarting === run) this._cookStarting = 0;
     this._cookLoaded();
     // access refused meanwhile, by whatever was asked (counted, too: the clock may have been set back)
@@ -4186,12 +4318,7 @@ class AppleFooodieCard extends HTMLElement {
       where.forEach((top, x) => { const part = top && k.querySelector(parts[x]); if (part) part.scrollTop = top; });
     };
     this._withMine(() => { if (sessionOpen) draw(); });
-    // the answer came after all: its marks, if it is still the recipe on the screen
-    const text = (recipe) => JSON.stringify([recipe.ingredients, recipe.steps, recipe.view_steps, recipe.view_info]);
-    fresh.then((late) => {
-      if (!sessionOpen || late === r || text(late) !== text(r)) return;
-      r = { ...r, allergy: late.allergy }; draw(); keep();
-    }).catch(() => {});
+    this._followMarks(r, () => sessionOpen, () => { draw(); keep(); }, fresh);
     told(true);
     keep();
     if (!this.isConnected) this._cookHold();           // taken out while the recipe loaded
@@ -5193,7 +5320,9 @@ class AppleFooodieCard extends HTMLElement {
           return;
         }
         clearTimeout(sharp); sharp = null;
-        if (await this._run(() => this._api(`recipe/${r.id}/delete`, {}))) { this._to(); this._message(T`“${r.title}” deleted`); }
+        if (await this._run(() => this._api(`recipe/${r.id}/delete`, {}))) {
+          this._recipeChanged(r.id); this._to(); this._message(T`“${r.title}” deleted`);
+        }
         else { away.textContent = T("🗑 Delete"); away.classList.remove("red"); }
       }, "button");
       buttons.append(away);
@@ -5227,23 +5356,12 @@ class AppleFooodieCard extends HTMLElement {
       zkopf.append(this._portionsChoice(r, fill));        // follows a change in the cooking mode or another card, too
     }
     fill(r.id ? this._factor(r) : 1);
-    target.append(zkopf, ...this._allergyNotice(r), ul, note);
-    target.append(this._el("h4", null, T("Method")));
-    const ol = this._el("ol");
-    const shown = this._recipeSteps(r);
-    shown.steps.forEach((s, i) => {
-      const li = this._el("li", null, s);
-      li.append(...this._stepTips(shown.tips[i]));
-      const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
-      this._stepMark(li, [s, ...(shown.tips[i] || [])], this._allergyAt(r, "steps", i));
-      const b = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
-      if (b) { b.classList.add("small"); li.append(b); }
-      ol.append(li);
-    });
-    target.append(ol);
-    (r.view_info || []).forEach((x, j) => {                  // trivia: no step to cook
-      const info = this._el("div", "small step-info", x);
-      this._stepMark(info, [x], this._allergyAt(r, "info", j)); target.append(info);
+    const notices = this._el("div", "notices"), method = this._recipeMethod(r);
+    notices.append(...this._allergyNotice(r));
+    target.append(zkopf, notices, ul, note, this._el("h4", null, T("Method")), ...method.nodes);
+    // an allergy entered while the recipe is open: only the marks are drawn again, an open tip stays open
+    if (r.id) this._followMarks(r, () => ul.isConnected, () => {
+      notices.replaceChildren(...this._allergyNotice(r)); fill(this._factor(r)); method.mark();
     });
     if (r.source_text || r.source) target.append(this._sourceShown(r.source, r.source_text));
     if (r.id && r.status !== "preview") {
@@ -5253,6 +5371,30 @@ class AppleFooodieCard extends HTMLElement {
       reveal();
       target.append(box);
     }
+  }
+
+  // the steps of a recipe view and the trivia below them; mark(): their marks, again when they have changed
+  _recipeMethod(r) {
+    const list = this._el("ol"), shown = this._recipeSteps(r), lines = [];
+    shown.steps.forEach((step, i) => {
+      const li = this._el("li", null, step);
+      li.append(...this._stepTips(shown.tips[i]));
+      const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
+      lines.push([li, [step, ...(shown.tips[i] || [])], "steps", i]);
+      const image = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
+      if (image) { image.classList.add("small"); li.append(image); }
+      list.append(li);
+    });
+    const trivia = (r.view_info || []).map((line, j) => {                  // no step to cook
+      const info = this._el("div", "small step-info", line);
+      lines.push([info, [line], "info", j]);
+      return info;
+    });
+    const mark = () => {
+      for (const [node, texts, kind, i] of lines) this._stepMark(node, texts, this._allergyAt(r, kind, i));
+    };
+    mark();
+    return { nodes: [list, ...trivia], mark };
   }
 
   // kind / effort / cost – the AI plan follows them (only main dishes, nothing elaborate/expensive on weekdays)
@@ -5271,7 +5413,7 @@ class AppleFooodieCard extends HTMLElement {
       s.value = r[k] || "";
       s.addEventListener("change", async () => {
         const x = await this._run(() => this._api("recipes/classification", { id: r.id, [k]: s.value }), false);
-        if (x) { Object.assign(r, x); this._rz = null; if (this._rcache) delete this._rcache[r.id]; }
+        if (x) { Object.assign(r, x); this._rz = null; this._recipeChanged(r.id); }
       });
       z.append(s);
     }
@@ -5281,7 +5423,7 @@ class AppleFooodieCard extends HTMLElement {
   // a recipe as it is stored now: first kept here, then everything on screen is drawn anew with it (also with the same plan)
   _recipeStored(r) {
     // a view without its notes (they could not be read just now): shown, but read again when opened next time
-    if (r.view_incomplete) delete this._rcache[r.id]; else this._rcache[r.id] = r;
+    this._recipeChanged(r.id, r.view_incomplete ? null : r);
     this._rz = null; this._dataState = null; this._ts = 0; this._load();
   }
 
@@ -5412,7 +5554,7 @@ class AppleFooodieCard extends HTMLElement {
     const changed = (version, message, from = focused()) => {
       const place = from && w.parentNode;
       r.image = version;
-      if (this._rcache[r.id]) this._rcache[r.id].image = version;
+      this._recipePartChanged(r, "image");
       this._rz = null; this._ts = 0; this._dataState = null; this._load(); if (message) this._message(message);
       done();
       const next = place && place.querySelector(".image-field > button");        // drawn anew: keys go on at the same place
@@ -5523,6 +5665,7 @@ class AppleFooodieCard extends HTMLElement {
         catch (e) { end = fooodieSaidNo(e) && e.status !== 403 ? "gone" : null; }
         if (!end) { free.forEach((b) => { b.disabled = false; }); return; }   // still a preview, or unknown: try again
       }
+      this._recipeChanged(r.id);
       this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // the recipe list is read again (with it, or without)
       if (act === "accept" && end === "ok") this._message(T("Recipe saved"));   // gone elsewhere: the error says so
       this._ts = 0; this._dataState = null; this._load();     // drawn again even if plan and counts look the same (recipes page)
@@ -5645,7 +5788,7 @@ class AppleFooodieCard extends HTMLElement {
   // look at a recipe briefly above the cards (the swipe dialog stays underneath)
   async _recipeShort(id) {
     const from = this.shadowRoot.activeElement;      // before loading: Tab pressed meanwhile does not change it
-    const r = await this._api(`recipe/${id}`);
+    const r = await this._recipeReadLatest(id);
     const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
     const name = this._el("b", null, r.title);
     const shut = () => { h.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
@@ -5716,13 +5859,12 @@ class AppleFooodieCard extends HTMLElement {
   }
   // named only in the method, not among the ingredients – the plan looks here, too
   _stepMark(node, texts, family) {
-    let mark = null;
     const draw = () => {
-      const mine = texts.some((x) => this._stepAllergy(x));
+      const mine = texts.some((x) => this._stepAllergy(x)), before = node.querySelector(".step-allergy");
+      if (before) before.remove();
       if (!mine && !family) return;
-      const now = this._allergyMark(mine);
-      if (mark) mark.textContent = now.textContent;
-      else { mark = now; mark.className += " step-allergy"; node.append(mark); }
+      const mark = this._allergyMark(mine); mark.className += " step-allergy";
+      node.append(mark, ...node.querySelectorAll(".s-image"));      // at the text, the picture stays below
     };
     if (family) draw();                    // the family's does not wait for my own list
     return this._myPreferences().then(draw);
@@ -5845,7 +5987,7 @@ class AppleFooodieCard extends HTMLElement {
   async _f_recipe({ id }) {
     // (editing redraws the view in the same dialog)
     this._focus({ recipe_id: id });
-    const r = await this._api(`recipe/${id}`);
+    const r = await this._recipeReadLatest(id);
     const f = this._window(r.title);
     this._recipeView(f, r);
   }
@@ -6416,7 +6558,9 @@ AppleFooodieCard.prototype._f_duplicates = async function () {
         z.append(this._imageBox(keep, "mini"), tx, this._button(T("Keep"), async () => {
           if (!confirm(T`Keep “${keep.title}” and merge “${away.title}” into it? Plan, notes and stars move along.`)) return;
           const r = await this._run(() => this._api("duplicates/together", { keep: keep.id, away: away.id }));
-          if (r) { this._rz = null; this._message(T("Merged")); render_view(r); }
+          if (!r) return;
+          for (const { id } of [keep, away]) this._recipeChanged(id);
+          this._rz = null; this._message(T("Merged")); render_view(r);
         }, "button small"));
         box.append(z);
       }
@@ -7618,7 +7762,9 @@ AppleFooodieCard.prototype._filterTags = function (r) {
       const fits = tags[k] === 1;
       const c = this._button((fits ? "✓ " : "") + f.name + (manual.has(k) ? " ✎" : ""), async () => {
         const x = await this._run(() => this._api("filter/mapping", { recipe_id: r.id, filter_id: f.id, fits: !fits }), false);
-        if (x) { r.filter_tags = x.tags; r.filter_manual = [...manual, k]; this._rz = null; if (this._rcache) delete this._rcache[r.id]; w.replaceWith(this._filterTags(r)); }
+        if (!x) return;
+        r.filter_tags = x.tags; r.filter_manual = [...manual, k];
+        this._rz = null; this._recipeChanged(r.id); w.replaceWith(this._filterTags(r));
       }, "chip filter-chip" + (fits ? " on" : ""));
       c.title = tags[k] === undefined ? T("AI hasn't assigned yet") : manual.has(k) ? T("set by hand") : T("assigned by the AI – tap to correct");
       w.append(c);
@@ -7633,6 +7779,7 @@ AppleFooodieCard.prototype._f_key = async function () {
   f.append(this._el("div", "small", T("For shortcuts, scripts or other programs. Send the key in the header: “X-Api-Key: …” ")
     + T("to http://<hostname>:8098/api/… from Home Assistant (e.g. a rest_command; the hostname, like a1b2c3d4-fooodie, is on the app's Info page). Other computers need the direct port switched on (see the documentation). “full” acts as the chosen person (plan, vote), “read only” may only query.")
     + " " + T("“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.")));
+  f.append(this._el("div", "small", "⚠️ " + T("Every user of Home Assistant can call a rest_command with any path and data, also people who may only view: a key in it gives all of them its rights. So never put a “full” key there; a “read only” key also shows the family data to people who are not listed in Fooodie.")));
   const items = this._el("div", "list"); f.append(items);
   const fresh = this._el("div", "key-new");
   f.append(this._el("h4", null, T("New key")), fresh);
@@ -8195,6 +8342,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .editor-help { margin:-2px 0 6px; opacity:.8; }
 .classification { gap:6px; flex-wrap:wrap; margin:6px 0; align-items:center; }
 .menu-row { font-size:12px; opacity:.75; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.notices { display:contents; }
 .menu { margin:10px 0 6px; } .menu h4 { margin:0 0 6px; }
 .menu .course { display:flex; align-items:center; gap:8px; padding:6px 10px; margin:4px 0; border-radius:12px; background:var(--ef-surface, rgba(127,127,127,.12)); }
 .menu .g-name { flex:1; text-align:left; background:none; border:0; color:inherit; font:inherit; padding:0; cursor:pointer; }
@@ -8533,10 +8681,10 @@ li .brand { font-size:12px; font-weight:500; }
 .f-content h4 { margin:8px 2px 0; font-size:17px; font-weight:800; letter-spacing:-.01em; }
 .i-head { align-items:center; justify-content:space-between; }
 .i-head h4 { margin:0; }
-.i-head + ul { list-style:none; padding:0; margin:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:6px 10px; line-height:1.35; }
-.i-head + ul li { padding:8px 12px; border-radius:12px; background-color: color-mix(in srgb, var(--ef-text) 6%, transparent); }
-.i-head + ul li.i-group { grid-column: 1 / -1; background:none; padding:8px 0 0; font-weight:700; }
-.i-head + ul li.allergy { background-color: rgba(255,69,58,.16); } .i-head + ul li.dislike { background-color: rgba(255,159,10,.14); }
+.i-head ~ ul { list-style:none; padding:0; margin:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:6px 10px; line-height:1.35; }
+.i-head ~ ul li { padding:8px 12px; border-radius:12px; background-color: color-mix(in srgb, var(--ef-text) 6%, transparent); }
+.i-head ~ ul li.i-group { grid-column: 1 / -1; background:none; padding:8px 0 0; font-weight:700; }
+.i-head ~ ul li.allergy { background-color: rgba(255,69,58,.16); } .i-head ~ ul li.dislike { background-color: rgba(255,159,10,.14); }
 .i-head ~ ol { list-style:none; padding:0; margin:0; counter-reset: schritt; display:flex; flex-direction:column; gap:10px; line-height:1.5; }
 .i-head ~ ol > li { counter-increment: schritt; position:relative; padding:12px 14px 12px 54px; border-radius:18px;
   background-color: var(--ef-glass); background-image: var(--ef-sheen); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss); }

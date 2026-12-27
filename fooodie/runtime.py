@@ -95,3 +95,28 @@ def keep_going(log=None):
             traceback.print_exc()
         else:
             log(traceback.format_exc())
+
+
+class Slots:
+    """At most `most` at the same time, and of them at most `each` for one person or address – one alone never holds them
+    all. Whoever comes beyond that is turned away, not queued. acquire(who) -> bool; release(who) with the same who.
+    who None: counted for everybody together only."""
+
+    def __init__(self, most, each):
+        self.most, self.each = most, each
+        self._held: dict[str | None, int] = {}
+        self._lock = threading.Lock()
+
+    def acquire(self, who=None):
+        with self._lock:
+            held = self._held.get(who, 0)
+            if sum(self._held.values()) >= self.most or (who is not None and held >= self.each):
+                return False
+            self._held[who] = held + 1
+            return True
+
+    def release(self, who=None):
+        with self._lock:
+            self._held[who] -= 1
+            if not self._held[who]:
+                del self._held[who]

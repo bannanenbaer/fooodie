@@ -205,7 +205,7 @@ class PypdfLimits(unittest.TestCase):
 
         def reader(path):
             seen.append("read")
-            return types.SimpleNamespace(pages=[types.SimpleNamespace(extract_text=lambda: "Zutaten " * 30)])
+            return types.SimpleNamespace(pages=[types.SimpleNamespace(extract_text=lambda **_kw: "Zutaten " * 30)])
         pypdf = types.ModuleType("pypdf")
         pypdf.PdfReader = reader
         pypdf.apply_configuration = Apply
@@ -225,12 +225,12 @@ class PypdfPages(unittest.TestCase):
         class LimitReachedError(Exception):
             pass
 
-        def heavy():
+        def heavy(**_kw):
             raise LimitReachedError("stream_parsing_work_maximum_count")
 
-        pages = [types.SimpleNamespace(extract_text=lambda: "Zutaten " * 30),
+        pages = [types.SimpleNamespace(extract_text=lambda **_kw: "Zutaten " * 30),
                  types.SimpleNamespace(extract_text=heavy),
-                 types.SimpleNamespace(extract_text=lambda: None)]
+                 types.SimpleNamespace(extract_text=lambda **_kw: None)]
         pypdf = types.ModuleType("pypdf")
         pypdf.__path__ = []                                                    # a package: pypdf.errors can be imported
         pypdf.PdfReader = lambda path: types.SimpleNamespace(pages=pages)
@@ -241,7 +241,7 @@ class PypdfPages(unittest.TestCase):
             text, images = read._pdf_text_pure("x.pdf")
         self.assertEqual((text.strip(), images), (("Zutaten " * 30).strip(), []))
         printed.assert_not_called()
-        other = types.SimpleNamespace(extract_text=lambda: (_ for _ in ()).throw(KeyError("broken")))
+        other = types.SimpleNamespace(extract_text=lambda **_kw: (_ for _ in ()).throw(KeyError("broken")))
         with mock.patch.dict(sys.modules, {"pypdf": pypdf, "pypdf.errors": errors}):
             self.assertRaises(KeyError, read._page_text, other)               # other errors: as before
 

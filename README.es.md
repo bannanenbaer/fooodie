@@ -189,6 +189,13 @@ rest_command:
 
 La clave va solo en la cabecera `X-Api-Key`, nunca en la dirección (`?key=…`) ni en `data`.
 
+> **Quién puede usar esa clave:** cualquier usuario de Home Assistant puede llamar a un `rest_command` con cualquier ruta y
+> datos, también quien en Fooodie solo puede ver o no figura en él. Una clave ahí da a todos sus permisos. Por eso, nunca
+> pongas una clave **«Completo»** en un `rest_command`. Con **«Solo compra»** pueden llenar la lista y escanear códigos; para
+> permitir menos, escribe la dirección completa (`…/api/shopping/fill`) en lugar de `{{ path }}`. Una clave **«Solo lectura»**
+> en `fooodie_get` les muestra el plan, las recetas y la despensa de la familia, aunque esté activado «Solo las personas
+> indicadas»: no la pongas si usas ese ajuste.
+
 ### Claves de dispositivo (retiradas)
 Hasta 0.9.2.8 las tarjetas del panel confirmaban su dispositivo y recibían una clave de dispositivo («Dispositivo: iPad
 (App)» en ⚙ Ajustes → Claves API). Desde 0.9.2.10 las tarjetas hablan con Fooodie a través de Ingress, como el usuario de

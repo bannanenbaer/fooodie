@@ -15,6 +15,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import net
+
 KINDS = {   # art: (name, needs url, needs key, default model, default url)
     "ollama": ("Ollama", True, False, "gemma3:4b", "http://ollama.local:11434"),
     "gemini": ("Google Gemini", False, True, "gemini-2.5-flash", ""),
@@ -104,8 +106,7 @@ def merge(new, old):
 def _post(url, data, header=None, timeout=180):
     req = urllib.request.Request(url, json.dumps(data).encode(), {"Content-Type": "application/json", **(header or {})})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode())
+        return json.loads(net.service(req, timeout).decode())
     except urllib.error.HTTPError as e:
         raise RuntimeError("HTTP %d %s" % (e.code, e.read().decode(errors="replace")[:200])) from e
 
@@ -176,7 +177,7 @@ def image(a, text):
 def models(url):
     """Models of an Ollama server (for the choice). Only the address an admin entered."""
     try:
-        with urllib.request.urlopen(url.rstrip("/") + "/api/tags", timeout=5) as r:
-            return [m["name"] for m in json.loads(r.read()).get("models") or []]
+        answer = net.service(urllib.request.Request(url.rstrip("/") + "/api/tags"), 5)
+        return [m["name"] for m in json.loads(answer).get("models") or []]
     except ERRORS:
         return []
