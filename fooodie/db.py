@@ -160,6 +160,11 @@ def _upgrade(c):
         c.execute("ALTER TABLE recipes ADD COLUMN picture_order TEXT")
     if "picture_removed" not in columns:                      # 0.9.3.4: taken away by hand – none is added by itself
         c.execute("ALTER TABLE recipes ADD COLUMN picture_removed INTEGER")
+    # read_partly: what an import could not read (PARTS_NOT_READ), None: nothing known. The ingredients count as
+    # incomplete until a person has compared them with the original
+    for s, kind in (("read_partly", "TEXT"), ("compared_by", "TEXT"), ("compared_at", "REAL")):
+        if s not in columns:
+            c.execute("ALTER TABLE recipes ADD COLUMN %s %s" % (s, kind))
     if c.execute("PRAGMA user_version").fetchone()[0] < 1:
         # pasted text and bookmarklet data saved before origin "pasted" existed: their address is what the page said, not
         # one Fooodie loaded – such a recipe never shares an AI request either (scan 2026-12-19 F23). Once only: an
@@ -358,12 +363,31 @@ def _without_brands(ingredients_, steps):
     return lines, [brands.plain(x, language, prose=True, keep=keep) if isinstance(x, str) else x for x in json.loads(steps or "[]")]
 
 
+# what an import could not read all of: a long text, the pages of a PDF, pictures (stored as these keys)
+PARTS_NOT_READ = ("text", "pages", "pictures")
+
+
+def compared(rid):
+    """Who compared a partly read recipe with its original, and when; None: nobody (or it was read completely)."""
+    r = one("SELECT compared_by who, compared_at ts FROM recipes WHERE id=? AND compared_at IS NOT NULL", rid)
+    return r and dict(r)
+
+
+def compared_now(rid, who):
+    """A person says that the ingredients are complete. The first to say so stays."""
+    run("UPDATE recipes SET compared_by=?, compared_at=? WHERE id=? AND read_partly IS NOT NULL AND compared_at IS NULL",
+        who, time.time(), rid)
+
+
 def recipe(rid, full=True):
     import ingredients            # brand names out (also recipes saved before 0.9.3.2)
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:
         for own in ("groups_tried", "picture_order", "picture_removed"):
             r.pop(own, None)
+        # what was not read, as long as nobody has compared it; who did is told by compared() only
+        _by, at, partly = r.pop("compared_by"), r.pop("compared_at"), r["read_partly"]
+        r["read_partly"] = partly.split(",") if partly and at is None else []
         r["source_text"] = source_stored(r["source"])                # the card shows this as text (a link only for http/https)
         r["source"] = source_web(r["source"])                        # every other client gets only a safe web value (old data too)
         r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))
@@ -438,6 +462,9 @@ def save_recipe(d, rid=None):
                   "origin": d.get("origin"), "hint": d.get("hint"), "mealie_slug": d.get("mealie_slug")}
     if "image" in d:
         fields["image"] = (d["image"] if isinstance(d["image"], int) and d["image"] > 1 else 1) if d["image"] else 0
+    if d.get("not_read"):              # an import, read in part (again): what was compared before does not count for it
+        fields.update(read_partly=",".join(k for k in PARTS_NOT_READ if k in d["not_read"]),
+                      compared_by=None, compared_at=None)
     if rid:
         run("UPDATE recipes SET " + ",".join(k + "=?" for k in fields) + " WHERE id=?", *fields.values(), rid)
         return rid

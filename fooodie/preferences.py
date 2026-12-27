@@ -923,9 +923,11 @@ def _step_names(step: str, entries: list[Any]) -> bool:
 def marks_or_unknown(recipe: dict[str, Any]) -> dict[str, Any]:
     """marks() for a recipe from the database, shown by the card, printed or read out: a check that fails is no reason
     to show nothing, and not to be passed over either."""
+    # an import that read only a part of it: the allergen may be in the rest, whoever is allergic to what
+    partly = {"read_partly": recipe["read_partly"]} if recipe.get("read_partly") else {}
     with runtime.keep_going():
-        return marks({**ingredients.view_fields(recipe["steps"], db.step_keep(recipe)), **recipe})
-    return {"unknown": True}
+        return {**marks({**ingredients.view_fields(recipe["steps"], db.step_keep(recipe)), **recipe}), **partly}
+    return {"unknown": True, **partly}
 
 
 def _places(recipe: dict[str, Any], steps: list[str], entries: list[Any], unread: bool) -> dict[str, Any]:

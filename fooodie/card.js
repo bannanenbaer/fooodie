@@ -492,6 +492,13 @@ const FOOODIE_DE = {
 "⏳ waiting …": "⏳ wartet …",
 "⚠ Allergies & intolerances": "⚠ Allergien & Unverträglichkeiten",
 "⚠ not suitable for everyone (allergy)": "⚠ passt nicht für alle (Allergie)",
+"⚠ The ingredients were not read completely – please compare them with the original.": "⚠ Die Zutaten wurden nicht vollständig gelesen – bitte mit dem Original vergleichen.",
+"The AI only read a part of the long text.": "Die KI hat nur einen Teil des langen Textes gelesen.",
+"Not all pages of the PDF could be read.": "Nicht alle Seiten des PDFs konnten gelesen werden.",
+"Not all pictures could be read.": "Nicht alle Bilder ließen sich lesen.",
+"Compared with the original, the ingredients are complete": "Mit dem Original verglichen, Zutaten sind vollständig",
+"Really complete? Tap again to confirm": "Wirklich vollständig? Zum Bestätigen noch einmal tippen",
+"Compared with the original by {0} on {1}": "Mit dem Original verglichen von {0} am {1}",
 "✅ Approve for everyone": "✅ Für alle genehmigen",
 "✍️ Without barcode": "✍️ Ohne Strichcode",
 "✍️ Write it yourself": "✍️ Selbst schreiben",
@@ -2765,13 +2772,18 @@ class AppleFooodieCard extends HTMLElement {
     return d;
   }
 
-  // the warning at the top of a day: its dish or one of its courses is not for everyone; short: only the sign, for a narrow column
+  // the warnings at the top of a day about its dish and its courses; short: only one sign, for a narrow column
   _dayWarning(t, g, short) {
-    if (!(g && g.fits_not) && !(t.courses || []).some((x) => x.fits_not)) return [];
-    const w = this._fitsNot();
-    if (short) { w.title = w.textContent; w.setAttribute("role", "img"); w.setAttribute("aria-label", w.textContent); w.textContent = "⚠"; }
+    const dishes = [g, ...(t.courses || [])].filter(Boolean);
+    const warnings = this._dishWarnings({ fits_not: dishes.some((x) => x.fits_not), read_partly: dishes.some((x) => x.read_partly) });
+    if (!short || !warnings.length) return warnings;
+    const w = warnings[0], all = warnings.map((x) => x.textContent).join(" ");
+    w.title = all; w.setAttribute("role", "img"); w.setAttribute("aria-label", all); w.textContent = "⚠";
     return [w];
   }
+  // what the plan says about a dish: it is not for everyone, its ingredients may be incomplete
+  _dishWarnings(x) { return [...(x.fits_not ? [this._fitsNot()] : []), ...(x.read_partly ? [this._readPartly()] : [])]; }
+  _readPartly() { return this._el("div", "warning", T(FOOODIE_READ_PARTLY)); }
   _fitsNot() { return this._el("div", "warning", T("⚠ not suitable for everyone (allergy)")); }
 
   _details(t, embedded) {
@@ -2784,7 +2796,7 @@ class AppleFooodieCard extends HTMLElement {
       tx.append(this._el("div", "v-name", v.title));
       const author = v.source === "ai" ? T("AI plan") : v.source === "mealie" ? T("from Mealie") : T`by ${this._before(v.author)}${v.source === "change" ? T(" (change)") : v.source === "plan" ? T(" (plan)") : ""}`;
       tx.append(this._el("div", "meta", [author, v.stars ? `★ ${String(v.stars).replace(".", ",")}` : "", v.note].filter(Boolean).join(" · ")));
-      if (v.fits_not) tx.append(this._fitsNot());
+      tx.append(...this._dishWarnings(v));
       header.append(tx);
       if (!v.activity) header.addEventListener("click", () => this._show("recipe", { id: v.recipe_id }));
       r.append(header);
@@ -2879,7 +2891,7 @@ class AppleFooodieCard extends HTMLElement {
       if (g.recipe_id) n.addEventListener("click", () => this._show("recipe", { id: g.recipe_id }));
       z.append(n);
       if (this._may) { const x = this._button("✕", () => this._run(() => this._api("course/away", { id: g.id }))); x.className = "g-away"; x.title = T("Remove"); z.append(x); }
-      if (g.fits_not) n.append(this._fitsNot());
+      n.append(...this._dishWarnings(g));
       m.append(z);
     }
     if (this._may) {
@@ -3213,6 +3225,7 @@ class AppleFooodieCard extends HTMLElement {
     const allergy = r.allergy || { unknown: true }, notices = [];
     if (allergy.more || elsewhere) notices.push(this._fitsNot());
     if (allergy.unknown) notices.push(this._el("div", "warning", T(FOOODIE_ALLERGY_UNCHECKED)));
+    if ((allergy.read_partly || []).length) notices.push(this._readPartly());
     return notices;
   }
   // draw now, and again once my own list is there (the first time in this page): the family's marks do not wait for it
@@ -5366,11 +5379,12 @@ class AppleFooodieCard extends HTMLElement {
     }
     fill(r.id ? this._factor(r) : 1);
     const notices = this._el("div", "notices"), method = this._recipeMethod(r);
-    notices.append(...this._allergyNotice(r));
+    const warn = () => notices.replaceChildren(...this._allergyNotice(r), ...this._comparedWithOriginal(r, warn));
+    warn();
     target.append(zkopf, notices, ul, note, this._el("h4", null, T("Method")), ...method.nodes);
     // an allergy entered while the recipe is open: only the marks are drawn again, an open tip stays open
     if (r.id) this._followMarks(r, () => ul.isConnected, () => {
-      notices.replaceChildren(...this._allergyNotice(r)); fill(this._factor(r)); method.mark();
+      warn(); fill(this._factor(r)); method.mark();
     });
     if (r.source_text || r.source) target.append(this._sourceShown(r.source, r.source_text));
     if (r.id && r.status !== "preview") {
@@ -5380,6 +5394,34 @@ class AppleFooodieCard extends HTMLElement {
       reveal();
       target.append(box);
     }
+  }
+
+  // below the notices of a recipe: what an import could not read, and the button that says the ingredients are complete
+  // all the same (two taps, it takes a warning away) – or who has said so. Editing does not take the warning away
+  _comparedWithOriginal(r, done) {
+    const parts = (r.allergy || {}).read_partly || [], by = r.compared;
+    if (!parts.length) {
+      const day = by && new Date(by.ts * 1000).toLocaleDateString(fooodieLocale());
+      return by ? [this._el("div", "small", T("Compared with the original by {0} on {1}", by.who, day))] : [];
+    }
+    const reasons = parts.filter((k) => FOOODIE_NOT_READ[k]).map((k) => T(FOOODIE_NOT_READ[k])).join(" ");
+    const box = [this._el("div", "small", reasons)];
+    if (!r.id || !this._may) return box;
+    const label = T("Compared with the original, the ingredients are complete");
+    let sure = null;
+    const button = this._button(label, async () => {
+      if (!sure) {
+        button.textContent = T("Really complete? Tap again to confirm");
+        sure = setTimeout(() => { sure = null; button.textContent = label; }, 5000);
+        return;
+      }
+      clearTimeout(sure); sure = null; button.textContent = label;
+      const now = await this._run(() => this._api(`recipe/${r.id}/compared`, {}), false);
+      if (!now) return;
+      Object.assign(r, { allergy: now.allergy, compared: now.compared });
+      this._recipeStored(now); done();
+    }, "button");
+    return [...box, button];
   }
 
   // the steps of a recipe view and the trivia below them; mark(): their marks, again when they have changed
@@ -6408,6 +6450,10 @@ AppleFooodieCard.prototype._f_preferences = async function () {
 
 // Welcome: allergies on the first ever start of a person (common ones as one-tap chips, anything else typed in)
 const FOOODIE_ALLERGENS = ["nuts", "peanuts", "gluten", "milk", "eggs", "fish", "shellfish", "soy", "celery", "mustard", "sesame", "lupin", "sulphites"];
+// an import that read only a part of the recipe, as long as nobody has compared it with the original – and what it was
+const FOOODIE_READ_PARTLY = "⚠ The ingredients were not read completely – please compare them with the original.";
+const FOOODIE_NOT_READ = { text: "The AI only read a part of the long text.", pages: "Not all pages of the PDF could be read.",
+  pictures: "Not all pictures could be read." };
 const FOOODIE_ALLERGY_UNCHECKED = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.";
 // said where allergies are entered: what the others see of them
 const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.";

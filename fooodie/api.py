@@ -1685,6 +1685,7 @@ def _recipe_shown(r, who):
     r["view_components"] = ingredients.step_components(r["ingredients"], [" ".join([t, *tp]) for t, tp in
                                                                            zip(r["view_steps"], r["view_tips"], strict=True)])
     r["allergy"] = preferences.marks_or_unknown(r)
+    r["compared"] = db.compared(r["id"]) if who else None           # a name: only for people Fooodie knows
     return r
 
 
@@ -2028,6 +2029,12 @@ def route(c, method, p, q, d, own=None):
                         db.run("DELETE FROM recipes WHERE id=?", rid)
                 recipe_import.pictures_remove(rid)
             return {"ok": True}
+        if act == "compared":                 # compared with the original: the ingredients are complete
+            db.compared_now(rid, who)
+            fresh = db.recipe(rid)
+            if not fresh:
+                raise plan.Error(_('Recipe does not exist.'))
+            return _recipe_shown(fresh, safe)
         if act == "headings_undo":            # the ingredients as they were before the headings were fetched
             if not db.headings_undo(rid):
                 raise plan.Error(_('The ingredients were changed since – nothing to undo.'))

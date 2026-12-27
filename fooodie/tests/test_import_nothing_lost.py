@@ -43,28 +43,26 @@ patch = mock.patch.object
 
 class LongText(unittest.TestCase):
     def ask(self, text):
-        """-> (what the AI got, the hint)"""
+        """-> (what the AI got, what was not read)"""
         with patch(recipe_import, "report"), patch(recipe_import, "_usable"), \
                 patch(recipe_import, "_", lambda t: t), \
                 patch(recipe_import.ai, "question_json", return_value=(ANSWER, "x")) as asked:
-            hint = recipe_import._off_source(None, text, None, own=True)[1]
-        return asked.call_args[0][0][len(recipe_import.AI_PROMPT):], hint
+            recipe = recipe_import._off_source(None, text, None, own=True)[0]
+        return asked.call_args[0][0][len(recipe_import.AI_PROMPT):], recipe["not_read"]
 
     def test_a_text_that_fits_is_given_whole(self):
         for intro in (1000, 3000, 6000):
             text = WARNING + " " + "wort " * (intro // 5) + "\nZutaten\n200 g Linsen\nZubereitung\nKochen."
-            got, hint = self.ask(text)
-            self.assertEqual(got, text)
-            self.assertNotIn("only read a part", hint)
+            self.assertEqual(self.ask(text), (text, []))
 
     def test_what_is_left_out_is_said_wherever_it_stood(self):
         most = recipe_import.AI_READS
         for before, after, first in ((3000, most, 1500), (most, 100, None), (0, 2 * most, 0)):
             text = "x" * before + "\nZutaten\n200 g Linsen\n" + "y" * after
-            got, hint = self.ask(text)
+            got, not_read = self.ask(text)
             self.assertEqual(len(got), most)                      # as much as it may read
             self.assertIn("Linsen", got)
-            self.assertIn("only read a part", hint)
+            self.assertEqual(not_read, ["text"])
             if first is not None:
                 self.assertEqual(got.index("Zutaten"), first or 1)
 
@@ -164,9 +162,8 @@ class ScannedPages(Folder):
                     patch(read, "pdf_image", return_value=None), patch(read, "ocr_available", return_value=False), \
                     patch(recipe_import, "_off_source", return_value=({"ingredients": []}, "")), \
                     patch(recipe_import, "_", lambda t: t):
-                hint = recipe_import._off_files(paths, None, [])["hint"]
-            said.append(("Not all pages" in hint, "Not all pictures" in hint))
-        self.assertEqual(said, [(True, False), (True, True)])
+                said.append(recipe_import._off_files(paths, None, [])["not_read"])
+        self.assertEqual(said, [["pages"], ["pages", "pictures"]])
 
     def test_scanned_pages_that_all_have_a_header(self):
         header = "Kochbuch der Familie, Kapitel Suppen, Seite 1"
