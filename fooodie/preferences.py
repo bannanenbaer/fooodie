@@ -887,9 +887,10 @@ def marks(recipe: dict[str, Any]) -> dict[str, Any]:
 
     def look() -> dict[str, Any]:
         return _places(recipe, steps, entries, unread)
-    # kept only if every entry could be read: what was found without some is not the answer once others are there
+    # kept only if every entry could be read – what was found without some is not the answer once others are there –
+    # and none was entered or removed meanwhile: these may be the entries of the next state
     key = (now, hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest())
-    places = _marks_found.get(key, _held, look) if now and whole else look()
+    places = _marks_found.get(key, _held, look) if now and whole and now == state() else look()
     return {**places, "unknown": unread or not whole, "checked": bool(entries) or not whole, "state": now}
 
 
