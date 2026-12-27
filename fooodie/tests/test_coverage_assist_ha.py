@@ -93,6 +93,15 @@ class Cook(AssistBase):
         self.assertEqual(len(A._cook), 50)
         self.assertEqual(A._cook["new", None]["step"], 0)
 
+    def test_started_anew_the_open_page_starts_anew(self):
+        """Else “next” would go on from the step the page was at."""
+        for person in ("Alex", None):
+            with self.subTest(person=person):
+                A.ui_cooking("Alex", {"action": "open", "recipe_id": self.dal, "step": 1})
+                A.cook("dev", "Lentil dal", "", "en", person)
+                self.assertIn("Step 2 of 2", A.step("dev", "next", person))
+                A._cook.clear()
+
     def test_nobody_pushes_out_the_sessions_of_others(self):
         A.ui_cooking("Alex", {"action": "open", "recipe_id": self.dal, "step": 0})
         long_ago = time.time() - 99
@@ -113,10 +122,11 @@ class Steps(AssistBase):
         self.assertNotIn(("dev", None), A._cook)
 
     def test_stale_page_of_the_person_is_ignored(self):
+        """… and stays past its hours: nobody else's voice can drive it."""
         A._cook["dev", None] = self.voice()
         A._cook["ui:Alex"] = dict(self.voice(step=1, ts=0), ui=True, who="Alex")
         self.assertIn("Step 2 of 2", A.step("dev", "next", "Alex"))
-        self.assertEqual(A._cook["dev", None]["step"], 1)
+        self.assertEqual((A._cook["dev", None]["step"], A._cook["ui:Alex"]["ts"]), (1, 0))
 
     def test_another_persons_session_is_left_alone(self):
         """Also for people who may plan, and whatever device is named."""

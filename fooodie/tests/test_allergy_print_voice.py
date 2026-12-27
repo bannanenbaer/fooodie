@@ -229,6 +229,27 @@ class Spoken(Base):
         self.assertTrue(self.ask("next", **phone).startswith("Attention, allergy: 50 grams parmesan" + MORE + " Step 3"))
         self.assertTrue(self.ask("retry", **phone).startswith("Step 3 of 4"))
 
+    def test_every_speaker_that_knows_nobody_says_it(self):
+        self.allergies("parmesan")
+        assist.ui_cooking("Quibbelbert", {"recipe_id": self.recipe(), "step": 0, "action": "open"})
+        household = {"speaker": ("household", None)}
+        for device, step in (("kitchen", 2), ("living room", 3)):
+            said = self.ask("next", device=device, **household)
+            self.assertTrue(said.startswith("Attention, allergy: 50 grams parmesan" + MORE + " Step %d" % step), said)
+            self.assertTrue(self.ask("retry", device=device, **household).startswith("Step %d" % step))
+
+    def test_a_warning_given_in_part_is_completed(self):
+        self.allergies("parmesan", "tomatoes")
+        self.recipe()
+        whole = preferences.marks_or_unknown
+        with mock.patch.object(preferences, "marks_or_unknown", side_effect=lambda r: {"ingredients": [2], "unknown": True}):
+            start = self.ask("cook", dish="Quibble pan")
+            self.assertIn("Attention, allergy: 50 grams parmesan" + MORE + " " + UNCHECKED, start)
+            self.assertTrue(self.ask("retry").startswith("Step 1"))
+        self.assertIs(preferences.marks_or_unknown, whole)
+        self.assertTrue(self.ask("retry").startswith("Attention, allergy: 200 grams tomatoes and 50 grams parmesan" + MORE + " Step 1"))
+        self.assertTrue(self.ask("retry").startswith("Step 1"))
+
     def test_not_said_again_once_the_page_is_closed(self):
         self.allergies("parmesan")
         page, kitchen = {"recipe_id": self.recipe(), "step": 0}, ("household", None)
