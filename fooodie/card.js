@@ -1391,7 +1391,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // a window is open – or the cooking mode is still loading its recipe and will open one (welcome/news must wait)
   // _busy: the same for a window nobody asked for: none under the cooking mode of another card (it covers the page)
-  _busy() { return this._levelOpen() || this._cookElsewhere(); }
+  _busy() { return this._levelOpen() || this._viewsLoading > 0 || this._cookElsewhere(); }
   _cookElsewhere() {
     const page = fooodieCook(), c = page.card;
     return !!(c && c !== this && c._cookCleanup) || [...page.loading].some((s) => s !== this && s.isConnected);
@@ -1747,7 +1747,7 @@ class AppleFooodieCard extends HTMLElement {
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
       if (s && s.timers) this._timersWatch();     // kitchen timers running (also set on another device): show them here
       await this._trLoad();
-      if (s && s.setup && this._c.direct && !this._setupShown && !this.shadowRoot.querySelector(".level .dialog")) {
+      if (s && s.setup && this._c.direct && !this._setupShown && !this._busy()) {
         this._setupShown = true;             // first start: guided setup (HA administrators only)
         this._show("setup");
         this._loadSoon();
@@ -3651,7 +3651,7 @@ class AppleFooodieCard extends HTMLElement {
   async _cookFromPlan(id, date) {
     const from = this.shadowRoot.activeElement;      // before loading: the button that was pressed
     this._cookLoading = (this._cookLoading || 0) + 1;      // a count: another start (or _cooking_mode) keeps its own mark
-    const gone = this._cookGone, page = fooodieCook();
+    const gone = this._cookGone, asked = this._showCall, page = fooodieCook();
     const no = ++page.starts;                        // its place from the tap on: one after it, on any card, comes first
     page.loading.add(this);
     let rz;
@@ -3663,7 +3663,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     if (gone !== this._cookGone) return;   // the card was taken away while the recipe loaded
     if (rz && !(rz.steps || []).length) this._message(T("This recipe has no steps."));      // (nothing came of it: others are not touched)
-    else if (rz && no > page.last) this._cooking_mode(rz, date, from, null, no);
+    else if (rz && no > page.last && asked === this._showCall) this._cooking_mode(rz, date, from, null, no);
     this._swipeLater();                    // no cooking mode came of it: what waited for it goes on
   }
 
@@ -3901,7 +3901,7 @@ class AppleFooodieCard extends HTMLElement {
     if (kept) page.card = this;                      // no other card of this page goes on with it as well
     const refused = (x) => [401, 403].includes(Number(x && x.status));       // (one deleted meanwhile can still be cooked)
     let over = false;
-    const fresh = this._recipeReadLatest(r0.id);
+    const asked = this._showCall, known = this._rcache[r0.id], fresh = this._recipeReadLatest(r0.id);
     // whenever it comes, also when this card is long gone: what the browser kept of this source is not opened again
     fresh.catch((e) => { if (refused(e)) fooodieRefusedNow(source); });
     try {
@@ -3911,13 +3911,15 @@ class AppleFooodieCard extends HTMLElement {
       else fresh.catch((e) => { if (refused(e) && run === this._cookRun) this._cookEnd(); });
     } catch (x) {
       over = !!kept && refused(x);
-      r = this._marksOld(this._rcache[r0.id] || r0);         // else take what is there, also what was saved meanwhile
+      const now = this._rcache[r0.id];               // else take what is there, or what was saved here meanwhile
+      if (now && now !== known) r = this._marksOld(now);
     }
     if (this._cookStarting === run) this._cookStarting = 0;
     this._cookLoaded();
     // access refused meanwhile, by whatever was asked (counted, too: the clock may have been set back)
     if (kept && (fooodieRefusals(source) !== refusals || fooodieRefusedAt(source) >= kept.began)) over = true;
-    const late = page.last !== last || (kept && page.card !== this);      // another card was faster
+    // another card was faster, or another view was asked for since (going on after a reload: that one stays underneath)
+    const late = page.last !== last || (kept ? page.card !== this : asked !== this._showCall);
     const waits = this._cookWaits; if (kept) this._cookWaits = null;             // null: someone called it off
     if (run !== this._cookRun || over || late) {      // (closed meanwhile, or no longer allowed)
       if (kept && page.card === this && !this._cookCleanup) {       // (not when this card is cooking something else by now)
@@ -4851,6 +4853,20 @@ class AppleFooodieCard extends HTMLElement {
     if (this._miniBar) this._miniBar.put(p, text, error);
   }
 
+  // a recipe read for a view; null: that view is no longer the one open, the recipe comes too late and opens nothing
+  // (something closed, replaced or asked for since, a cooking mode begun or ended). What opens by itself waits meanwhile
+  async _recipeForView(id) {
+    const level = this.shadowRoot.querySelector(".level");
+    const view = () => [level.lastChild, this._showCall, this._cookRun], before = view();
+    this._viewsLoading = (this._viewsLoading || 0) + 1;
+    try {
+      const r = await this._recipeReadLatest(id);
+      return view().every((x, i) => x === before[i]) ? r : null;
+    } finally {
+      this._viewsLoading -= 1;
+      this._swipeLater();                    // no view came of it: what waited for it goes on
+    }
+  }
   async _show(kind, o = {}) {
     // the control that asked for this view – taken before the view loads anything, so Tab pressed while it loads does
     // not become the dialog's opener. Each call keeps its own; it counts only if no newer view was asked for meanwhile
@@ -5803,7 +5819,7 @@ class AppleFooodieCard extends HTMLElement {
         k.for_it.length ? `👍 ${k.for_it.map((n) => this._before(n)).join(", ")}` : "", k.other ? T`+${k.other} other suggestions` : ""].filter(Boolean);
       tx.append(this._el("div", "small", meta.join(" · ")));
       if (k.note) tx.append(this._el("div", "small", `„${k.note}“`));
-      const view = this._button(T("View recipe"), () => this._recipeShort(k.recipe_id), "link");
+      const view = this._button(T("View recipe"), () => this._recipeShort(k.recipe_id, view), "link");
       tx.append(view);
       card.append(image, brand.yes, brand.no, brand.must, tx);
       stack.replaceChildren(card);
@@ -5864,10 +5880,10 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._swipeButtonThere) { this._swipeButtonThere = true; document.addEventListener("keydown", (e) => this._swipeButton && this._swipeButton(e)); }
     show();
   }
-  // look at a recipe briefly above the cards (the swipe dialog stays underneath)
-  async _recipeShort(id) {
-    const from = this.shadowRoot.activeElement;      // before loading: Tab pressed meanwhile does not change it
-    const r = await this._recipeReadLatest(id);
+  // look at a recipe briefly above the cards (the swipe dialog stays underneath); from: the button on its card
+  async _recipeShort(id, from) {
+    const r = await this._recipeForView(id);
+    if (!r || !from.isConnected) return;             // closed, or already voted: another dish is shown by now
     const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
     const name = this._el("b", null, r.title);
     const shut = () => { h.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
@@ -6066,7 +6082,8 @@ class AppleFooodieCard extends HTMLElement {
   async _f_recipe({ id }) {
     // (editing redraws the view in the same dialog)
     this._focus({ recipe_id: id });
-    const r = await this._recipeReadLatest(id);
+    const r = await this._recipeForView(id);
+    if (!r) return;
     const f = this._window(r.title);
     this._recipeView(f, r);
   }
@@ -6080,7 +6097,10 @@ class AppleFooodieCard extends HTMLElement {
       const z = this._el("button", "line");
       const tx = this._el("div", "text"); tx.append(this._el("div", "v-name", r.title), this._el("div", "meta", r.hint || ({ preview: T("Preview") })[r.status] || ""));
       z.append(this._imageBox(r, "mini"), tx);
-      z.addEventListener("click", async () => { const v = await this._run(() => this._api(`recipe/${r.id}`), false); if (!v) return; const ff = this._window(v.title); this._preview(ff, v); });
+      z.addEventListener("click", async () => {
+        const v = await this._run(() => this._recipeForView(r.id), false);
+        if (v) this._preview(this._window(v.title), v);
+      });
       items.append(z);
     }
     if (!rz.length) items.append(this._el("div", "small", T("All reviewed.")));
