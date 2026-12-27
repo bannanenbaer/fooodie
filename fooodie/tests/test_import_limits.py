@@ -70,6 +70,17 @@ class LongRecipe(unittest.TestCase):
         kept = db.recipe(rid)
         self.assertEqual((kept["ingredients"], kept["status"]), (["1 egg"], "preview"))
 
+    def test_accepted_as_it_is_stored(self):
+        """… not as it is shown: “Backpulver” for “Backin” would push the end of the line out."""
+        line = "1 Pck. Backin für den Teig, " + "fein gesiebt und " * 15 + "mit den Erdnüssen"
+        rid = db.save_recipe({"title": "Quibble pan", "ingredients": [line, "200 g Mehl"], "steps": ["Rühren."],
+                              "status": "preview"})
+        self.assertGreater(len(db.recipe(rid)["ingredients"][0]), ingredients.LINE_MAX)
+        with mock.patch.object(api.plan, "check_who"):
+            status, answer = api.handle(api.Caller(safe_who="Alex"), "POST", "/recipe/%d/accept" % rid, {}, {})
+        self.assertEqual(status, 200, answer)
+        self.assertTrue(db.recipe(rid)["ingredients"][0].endswith("mit den Erdnüssen"))
+
     def test_a_picture_for_every_step(self):
         addresses = ["https://a.example/%d.jpg" % i for i in range(ingredients.STEPS_MAX + 1)]
         with mock.patch.object(recipe_import.net, "fetch", return_value=(b"x" * 1001, "image/jpeg", "")):

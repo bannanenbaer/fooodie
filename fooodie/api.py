@@ -1079,6 +1079,13 @@ def _ingredients_typed(lines: list[Any] | None) -> list[str]:
     return typed
 
 
+def _lists_stored(rid: int, sent: dict[str, Any]) -> dict[str, list[Any]]:
+    """The ingredients and steps of a recipe that were not sent along: as stored, not as shown (without its brand names,
+    which can make a line too long to keep)."""
+    stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
+    return {k: json.loads(stored.get(k) or "[]") for k in ("ingredients", "steps") if k not in sent}
+
+
 def recipe_new(d):
     """Recipe written by hand (family recipe, from memory …) – accepted right away."""
     title = str(d.get("title") or "").strip()
@@ -2142,6 +2149,7 @@ def route(c, method, p, q, d, own=None):
             for k in ("title", "ingredients", "steps", "servings"):
                 if k in d:
                     r[k] = _ingredients_typed(d[k]) if k == "ingredients" else d[k]
+            r.update(_lists_stored(rid, d))
             r["status"] = "ok"
             r["hint"] = None
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
@@ -2208,10 +2216,7 @@ def route(c, method, p, q, d, own=None):
                 # as one: an undo in between would take the headings just written away; not saved, whatever it was: the
                 # pictures as before, too
                 with recipe_import.stored_with(files, here) if files else contextlib.nullcontext(), db.transaction():
-                    stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
-                    for k in ("ingredients", "steps"):
-                        if k not in d:       # not edited: as stored, not as shown (without its brand names)
-                            r[k] = json.loads(stored.get(k) or "[]")
+                    r.update(_lists_stored(rid, d))
                     db.save_recipe(r, rid)
                     if versions != images:
                         db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(versions), rid)
