@@ -298,25 +298,16 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
         unnamed = len(names) < len(lines) or any(not set(used[i]) & set(lines) for i in among)
         said = [_("Attention, allergy: %s, and maybe something else.") % _enumerate(names)] if names else []
         return said + ([general] if unnamed else [])
-
-    def heard(what: str) -> bool:
-        return any(listener in session.get(what, ()) for session in sessions)
-
-    def mark(what: str) -> None:
-        for session in sessions:
-            session.setdefault(what, set()).add(listener)
-    before = []
-    # what could not be checked in full is said again as a whole once it can be
-    if not heard("told") and not (marks.get("unknown") and heard("unchecked")):
-        before = words(marked, steps, _("Attention, this dish is not suitable for everyone because of an allergy."))
-        if marks.get("more"):
-            before = [_("Attention, this dish is not suitable for everyone because of an allergy.")]
-    if not marks.get("unknown"):
-        mark("told")
-    if marks.get("unknown") and not heard("unchecked"):
+    before = words(marked, steps, _("Attention, this dish is not suitable for everyone because of an allergy."))
+    if marks.get("more"):
+        before = [_("Attention, this dish is not suitable for everyone because of an allergy.")]
+    if marks.get("unknown"):
         unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.")
         before.append(unchecked.lstrip("⚠ "))
-        mark("unchecked")
+    # what could not be checked, or not in full, is said once it can be: it is another sentence then
+    before = [said for said in before if not any((listener, said) in session.get("told", ()) for session in sessions)]
+    for session in sessions:
+        session.setdefault("told", set()).update((listener, said) for said in before)
     after = words(sorted(set(used[step]) & set(marked)), {step} & steps, _("Attention, allergy in this step."))
     return " ".join(before), " ".join(after)
 
@@ -406,7 +397,7 @@ def ui_cooking(who, data):
                       "paged": _last_said()}
         if action == "step" and before.get("recipe_id") == recipe_id and time.time() - before["ts"] <= COOK_APPLIES:
             # what the voice has said about allergies (_allergy_words) is not said again
-            _cook[key].update({said: before[said] for said in ("told", "unchecked") if said in before})
+            _cook[key]["told"] = before.get("told", set())
         for _voice_key, voice in _voice_sessions(recipe_id, who, plan.access(who) == "full"):
             voice.update(step=step_index, ts=time.time())
     return {"ok": True}
@@ -416,6 +407,12 @@ def _page_of(person: str | None, now: float) -> dict[str, Any] | None:
     """The open cooking page a voice drives: the person's own, or the only one there is if nobody is known."""
     active = [v for v in _cook.values() if v.get("ui") and now - v["ts"] <= COOK_APPLIES and person in (None, v["who"])]
     return active[0] if len(active) == 1 else None
+
+
+def _pages(recipe_id: int, who: str | None, now: float) -> list[dict[str, Any]]:
+    """The open pages of a recipe that turn when “who” is told of (_cooking_event): one's own, for the household all."""
+    return [v for v in _cook.values() if v.get("ui") and v["recipe_id"] == recipe_id and now - v["ts"] <= COOK_APPLIES
+            and who in (None, v["who"])]
 
 
 def cook(device, dish, day, code, person=None):
@@ -432,8 +429,7 @@ def cook(device, dish, day, code, person=None):
         for k in sorted(own, key=lambda k: _cook[k]["ts"])[:-(OWN_SESSIONS - 1)]:
             _cook.pop(k)
         session = _cook[key] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
-        page = _page_of(person, now)
-        if page and page["recipe_id"] == r["id"]:      # open already: starts anew, too, or “next” would go on where it was
+        for page in _pages(r["id"], person, now):      # open already: starts anew, too, or “next” would go on where it was
             page.update(step=0, ts=now)
         _keep_said("start", r["id"], 0, person)
     _cooking_event("start", r["id"], 0, person)
@@ -493,8 +489,8 @@ def step(device, how, person=None, only_own=False):
                 k.update(step=max(0, new), ts=now)
                 if voice is not None:              # the speaker spoken to always keeps up with the page that led
                     voice.update(step=k["step"], ts=now)
-                for _voice_key, voice_session in along:
-                    voice_session.update(step=k["step"], ts=now)
+                for session in [*(value for _key, value in along), *_pages(r["id"], who, now)]:
+                    session.update(step=k["step"], ts=now)
                 event = ("step", r["id"], k["step"], who)
                 answer = _step_sentence(r, k["step"])
                 read_out = k["step"]
