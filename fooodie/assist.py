@@ -270,9 +270,11 @@ def _allergy_speak(line: str) -> str | None:
     return _ingredient_speak(re.sub(r"[\s,]*[()][\s,]*", ", ", line.lstrip("# ")))
 
 
-def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, Any]]) -> tuple[str, str]:
+def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, Any]],
+                   listener: str | tuple[str]) -> tuple[str, str]:
     """What the voice says about allergies in the family, never whose, before and after a step (of a recipe from
-    _as_shown): before it what concerns the whole dish, once (told) in these cooking sessions; "" for nothing."""
+    _as_shown): before it what concerns the whole dish, once (told) in these cooking sessions to each listener – a
+    person, or a speaker (its device) that knows nobody: what one said is not heard in another room. "" for nothing."""
     import ingredients
     import preferences
     marks = preferences.marks_or_unknown(recipe["stored"])
@@ -288,17 +290,19 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
         unnamed = len(names) < len(lines) or any(not set(used[i]) & set(lines) for i in among)
         said = [_("Attention, allergy: %s, and maybe something else.") % _enumerate(names)] if names else []
         return said + ([general] if unnamed else [])
-    before = []
-    if not any(session.get("told") for session in sessions):
-        before = words(marked, steps, _("Attention, this dish is not suitable for everyone because of an allergy."))
-        if marks.get("more"):
-            before = [_("Attention, this dish is not suitable for everyone because of an allergy.")]
-    # what could not be checked, or not in full, is said once it can be
-    sessions[0]["told"] = bool(before) or not marks.get("unknown") or any(session.get("told") for session in sessions)
-    if marks.get("unknown") and not any(session.get("unchecked") for session in sessions):
-        unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.")
-        before.append(unchecked.lstrip("⚠ "))
-        sessions[0]["unchecked"] = True
+    before = words(marked, steps, _("Attention, this dish is not suitable for everyone because of an allergy."))
+    if marks.get("more"):
+        before = [_("Attention, this dish is not suitable for everyone because of an allergy.")]
+    unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.").lstrip("⚠ ")
+    if marks.get("unknown"):
+        before.append(unchecked)
+    # what could not be checked, or not in full, is said once it can be: it is another sentence then
+    before = [said for said in before if not any((listener, said) in session.get("told", ()) for session in sessions)]
+    for session in sessions:
+        told = session.setdefault("told", set())
+        told.update((listener, said) for said in before)
+        if not marks.get("unknown"):
+            told.discard((listener, unchecked))     # checked again in full: if it fails anew, that is said anew
     after = words(sorted(set(used[step]) & set(marked)), {step} & steps, _("Attention, allergy in this step."))
     return " ".join(before), " ".join(after)
 
@@ -354,10 +358,11 @@ def ui_cooking(who, data):
         if action not in ("open", "step"):
             raise Error(_("Invalid cooking page action."))
         before = _cook.get(key) or {}
-        _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who}
+        _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who,
+                      "told": set()}
         if action == "step" and before.get("recipe_id") == recipe_id and time.time() - before["ts"] <= COOK_APPLIES:
             # what the voice has said about allergies (_allergy_words) is not said again
-            _cook[key].update({said: before[said] for said in ("told", "unchecked") if said in before})
+            _cook[key]["told"] = before["told"]     # the same set: a check under way still writes to it
         for _voice_key, voice in _voice_sessions(recipe_id, who, who):
             voice.update(step=step_index, ts=time.time())
     return {"ok": True}
@@ -386,7 +391,7 @@ def cook(device, dish, day, code, person=None, only_own=False):
         session = _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
     _cooking_event("start", r["id"], 0, person)
     start = _("Let's cook %s. Say “next step”, “step back” or “repeat the step”.") % _speakable(r["title"])
-    before, after = _allergy_words(r, 0, [session])
+    before, after = _allergy_words(r, 0, [session], person or (device,))
     said = (start, before, _step_sentence(r, 0), after)
     return " ".join(sentence for sentence in said if sentence)
 
@@ -459,7 +464,7 @@ def step(device, how, person=None, only_own=False):
                 read_out = k["step"]
     _cooking_event(*event)
     if read_out is not None:                   # outside the lock: the check of a long recipe takes its time
-        before, after = _allergy_words(r, read_out, [k, voice or {}])
+        before, after = _allergy_words(r, read_out, [k, voice or {}], person or (device,))
         answer = " ".join(sentence for sentence in (before, answer, after) if sentence)
     return answer
 
