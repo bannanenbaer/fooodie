@@ -303,11 +303,26 @@ class LateAnswer(unittest.TestCase):
                   console.log(JSON.stringify([...got, c._rcache[7].ingredients.length, asked]));""" % (first, first))
                 self.assertEqual(got, [2 if first else 1, 2, 2, 2])
 
+    def test_a_refusal_that_was_overtaken_does_not_count(self):
+        """An old question is refused after the recipe was read, or saved here: what is kept stays, the view gets it."""
+        for name, meanwhile in {"read": "const later = c._recipeFresh(7); waiting.pop()[0](); await later;",
+                                "saved": "c._recipeStored(newer);"}.items():
+            with self.subTest(name):
+                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _swipeLater() {},
+                    shadowRoot: { querySelector: () => ({}) } });
+                  const view = c._recipeForView(7);
+                  stored = newer; const [old] = waiting.splice(0); %s
+                  old[1](Object.assign(new Error("gone"), { status: 404, own: true })); await go(); await go();
+                  const r = await view.catch(() => null);
+                  console.log(JSON.stringify([r && r.ingredients.length, 7 in c._rcache, asked]));""" % meanwhile)
+                self.assertEqual(got, [2, True, 2])
+
     def test_a_picture_set_here_is_not_replaced_by_an_older_answer(self):
         """The first change is refused, as somebody else was faster; the question for theirs is answered late."""
         for own, shown in ((True, 6), (False, 5)):
             with self.subTest(own=own):
-                got = run(PAGE + SLOW + """let sent = 0; stored = { ...stored, image: 5 }; El.prototype.prepend = () => {};
+                got = run(PAGE + SLOW + """let sent = 0; stored = { ...stored, image: 5 };
+                  El.prototype.prepend = () => {};
                   const c = make("picture", { _run: (f) => f(), _load: () => {},
                     _api: (path) => path === "recipe/7" ? answer(path)
                       : Promise.resolve(sent++ ? { image: 6 } : null) });
