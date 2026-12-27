@@ -1642,14 +1642,15 @@ def _import_job(jid, j):
         steps = [z for z in data.get("steps") or [] if z is not None and str(z).strip()]
         longest = max((len(str(z).strip()) for z in data["ingredients"]), default=0)          # (cut in lines already)
         shortened = db.too_long(lines, steps) or longest > ingredients.LINE_MAX
-        data["ingredients"] = lines[:ingredients.LINES_MAX]
+        lines = lines[:ingredients.LINES_MAX]
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
-        language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
-        data["ingredients"] = [brands.plain(z, language) for z in data["ingredients"]]
-        keep = brands.kept(data["ingredients"])
-        data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
-                         for z in steps[:ingredients.STEPS_MAX]]
-        if shortened or db.too_long(data["ingredients"], data["steps"]):          # (other words can make a line longer)
+        language = brands.language_of(lines)                          # unsure: product brands stay as they are
+        lines = [brands.plain(z, language) for z in lines]
+        keep = brands.kept(lines)
+        steps = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
+                 for z in steps[:ingredients.STEPS_MAX]]
+        data.update(ingredients=lines, steps=steps)
+        if shortened or db.too_long(lines, steps):          # (other words can make a line longer)
             data["not_read"] = [*(data.get("not_read") or []), "length"]
     with recipe_import.PICTURES:         # “has a picture” and its files as one: merged in between, it would be lost
         old = db.recipe(target["id"]) if target else None        # (deleted or merged meanwhile: a new recipe)
