@@ -52,6 +52,13 @@ class Pins(unittest.TestCase):
     def test_the_repository_fits(self):
         self.assertEqual([p for p in ib.check() if "requirements-integration.in" in p or "fixed version" in p], [])
 
+    def test_config_and_manifest_versions_match(self):
+        """The gate catches a version mismatch between fooodie/config.yaml and custom_components/fooodie/manifest.json:
+        images.yml ships whatever is on main at once, so the add-on and the integration must always carry the same
+        version. (A release bumps both together; this fails until they do.)"""
+        self.assertEqual(ib.app_version(), ib.integration_version())
+        self.assertEqual([p for p in ib.check() if "Version differs" in p], [])
+
 
 if __name__ == "__main__":
     unittest.main()

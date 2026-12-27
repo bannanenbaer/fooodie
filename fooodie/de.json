@@ -550,6 +550,14 @@
  "Source: ": "Quelle: ",
  "Ingredients": "Zutaten",
  "Method": "Zubereitung",
+ " ⚠ allergy": " ⚠ Allergie",
+ "⚠ not suitable for everyone (allergy)": "⚠ passt nicht für alle (Allergie)",
+ "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.": "⚠ Allergien können gerade nicht vollständig geprüft werden – bitte prüf die Zutaten selbst.",
+ "Allergies as of %s – they can change, always check the ingredients yourself.": "Stand der Allergien: %s – sie können sich ändern, prüf die Zutaten immer selbst.",
+ "⚠ allergy: someone in the family must not eat this. As of %s – allergies can change, always check the ingredients yourself.": "⚠ Allergie: Jemand in der Familie darf das nicht essen. Stand %s – Allergien können sich ändern, prüf die Zutaten immer selbst.",
+ "Attention, allergy: %s, and maybe something else.": "Achtung, Allergie: %s und vielleicht noch anderes.",
+ "Attention, this dish is not suitable for everyone because of an allergy.": "Achtung, dieses Gericht passt wegen einer Allergie nicht für alle.",
+ "Attention, allergy in this step.": "Achtung, Allergie bei diesem Schritt.",
  "For this: ": "Dafür: ",
  "Past days can no longer be changed.": "Vergangene Tage lassen sich nicht mehr ändern.",
  "At most %d side dishes per day.": "Höchstens %d Beilagen pro Tag.",
@@ -656,5 +664,6 @@
  "does not match the text: %s": "passt nicht zum Text: %s",
  "incomplete: %s": "unvollständig: %s",
  "no JSON in the answer": "kein JSON in der Antwort",
- "“no recipe”, although the text lists ingredients": "„kein Rezept“, obwohl der Text Zutaten auflistet"
+ "“no recipe”, although the text lists ingredients": "„kein Rezept“, obwohl der Text Zutaten auflistet",
+ "This recipe has no web address to import from again.": "Dieses Rezept hat keine Webadresse, von der neu importiert werden kann."
 }

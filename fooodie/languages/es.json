@@ -1063,7 +1063,16 @@
 "Your vote is still missing for %d dishes – tap and swipe.": "Todavía falta tu voto para %d platos – toca y desliza.",
 "Your vote is still missing for 1 dish – tap and swipe.": "Todavía falta tu voto para 1 plato – toca y desliza.",
 "about once a month": "más o menos una vez al mes",
-"allergies and less often what you don't like; the others only see “not suitable for everyone” – without names. It is highlighted for you in recipes.": "alergias y, con menos frecuencia, lo que no te gusta; los demás solo ven «no apto para todos» – sin nombres. En las recetas se te resalta.",
+"allergies and less often what you don't like.": "alergias y, con menos frecuencia, lo que no te gusta.",
+"In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.": "En las recetas tus alergias se marcan para todos los que cocinan, en cada dispositivo y en papel: como «⚠ alergia» en el ingrediente o el paso, sin nombres. El asistente de voz también las dice.",
+"Allergies as of %s – they can change, always check the ingredients yourself.": "Alergias a fecha de %s – pueden cambiar, revisa siempre tú mismo los ingredientes.",
+"⚠ allergy: someone in the family must not eat this. As of %s – allergies can change, always check the ingredients yourself.": "⚠ alergia: alguien de la familia no debe comerlo. A fecha de %s – las alergias pueden cambiar, revisa siempre tú mismo los ingredientes.",
+"Attention, allergy: %s, and maybe something else.": "Atención, alergia: %s y quizá algo más.",
+"Attention, this dish is not suitable for everyone because of an allergy.": "Atención, este plato no es apto para todos por una alergia.",
+"Attention, allergy in this step.": "Atención, alergia en este paso.",
+" ⚠ allergy": " ⚠ alergia",
+"Allergy or intolerance in the family": "Alergia o intolerancia en la familia",
+"⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.": "⚠ Ahora mismo no se pueden comprobar del todo las alergias – revisa tú mismo los ingredientes.",
 "almost the same title": "título casi igual",
 "already suggested – tapping votes for it": "ya propuesto – al tocarlo votas a favor",
 "also matches in ingredients": "también coincide en los ingredientes",
@@ -1551,5 +1560,6 @@
 "incomplete: %s": "incompleta: %s",
 "no JSON in the answer": "no hay JSON en la respuesta",
 "{0} of 5 stars": "{0} de 5 estrellas",
-"“no recipe”, although the text lists ingredients": "«no hay receta», aunque el texto enumera ingredientes"
+"“no recipe”, although the text lists ingredients": "«no hay receta», aunque el texto enumera ingredientes",
+"This recipe has no web address to import from again.": "Esta receta no tiene una dirección web desde la que volver a importar."
 }

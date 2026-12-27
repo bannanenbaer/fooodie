@@ -382,7 +382,8 @@ class PrintPicture(unittest.TestCase):
                 return 0, p.bottom - p.px(20)
             return real(p, pos, *a)
         s = {"title": "Dal", "meta": "4 Portionen", "ingredients": [("200 g Linsen", "")], "steps": [],
-             "source": "", "image": png((400, 300), (255, 0, 0))}
+             "source": "", "image": png((400, 300), (255, 0, 0)),
+             "marked": {"ingredients": [], "steps": [], "info": []}, "allergy_notes": []}
         with mock.patch.object(recipe_print, "_column", side_effect=full_first_page):
             out = recipe_print.pages(s, 40)
         p = recipe_print._Pages(40)

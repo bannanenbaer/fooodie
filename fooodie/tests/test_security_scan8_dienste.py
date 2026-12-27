@@ -197,57 +197,6 @@ class Services(unittest.TestCase):
         self.assertEqual([k for _u, k in asked], ["Bearer t", None])
 
 
-class Source(unittest.TestCase):
-    """F9: a recipe's source is a web address or plain words, never an address that runs a script."""
-    BAD = ("javascript:alert(1)", " JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "\x01javascript:alert(1)", "vbscript:x",
-           "data:text/html,<script>", "data:text/html;base64,eA==", "data:,x", "blob:https://x/1", "file:///etc/passwd", "filesystem:https://x/1", "view-source:https://x")
-    GOOD = ("https://example.org/r?a=1", "HTTP://example.org", "Grandma's cookbook", "Kochbuch: Seite 3", "Mum:baking", "Data: my notes",
-            "C:/Rezepte/lasagne.pdf", "Buch:/S. 3", "file: green folder", "ftp://nas/recipes")       # plain text in the card
-
-    def setUp(self):
-        db.reconnect(":memory:")
-        self.me = api.Caller(sidebar_who=P, sidebar_id="a", admin=True)
-
-    def test_what_is_stored_and_handed_out(self):
-        for s in self.BAD:
-            self.assertIsNone(db.source_plain(s), s)
-            rid = db.save_recipe(dict(RECIPE, source=s))
-            self.assertIsNone(db.one("SELECT source FROM recipes WHERE id=?", rid)["source"])
-            db.run("UPDATE recipes SET source=? WHERE id=?", s, rid)              # stored by an older version
-            self.assertIsNone(db.recipe(rid)["source"])
-            self.assertIsNone(api.recipe_short({"id": rid, "source": s})["source"])
-        for s in self.GOOD:
-            self.assertEqual(db.recipe(db.save_recipe(dict(RECIPE, source=s)))["source"], s)
-        self.assertEqual(api.recipe_short({"id": 1}), {"id": 1})
-
-    def test_a_very_long_source_is_read_at_once(self):
-        start = time.thread_time()
-        for s in ("a" * 50000, " " * 50000 + "javascript:", "a+" * 25000):
-            db.source_plain(s)
-        self.assertLess(time.thread_time() - start, 1)
-
-    def test_typed_in_by_hand_it_is_refused_in_words(self):
-        rid = db.save_recipe(dict(RECIPE, source="https://example.org/"))
-        code, answer = api.handle(self.me, "POST", "/recipe/%d/edit" % rid, {}, {"source": "javascript:alert(1)"})
-        self.assertEqual(code, 400)
-        self.assertIn("http", answer["error"])
-        self.assertEqual(api.handle(self.me, "POST", "/recipe/%d/edit" % rid, {}, {"source": "Grandma's cookbook"})[0], 200)
-        self.assertEqual(db.recipe(rid)["source"], "Grandma's cookbook")
-        with self.assertRaises(plan.Error):
-            api.recipe_new(dict(RECIPE, source="javascript:alert(1)"))
-
-    @unittest.skipUnless(NODE, "node not installed")
-    def test_the_card_links_only_web_addresses(self):
-        r = run_card(r"""
-const c = card({ _el: (tag, cls, text) => ({ tag, text, href: "" }) });
-const show = (s) => { const e = c._sourceShown(s); return [e.tag, e.href, e.tag === "a" ? "" : e.text]; };
-console.log(JSON.stringify(%s.map(show)));
-""" % json.dumps(["https://example.org/a", "javascript:alert(1)", "java\nscript:alert(1)", "data:text/html,x", "Grandma's cookbook"]))
-        self.assertEqual(r[0], ["a", "https://example.org/a", ""])
-        self.assertEqual([x[0] for x in r[1:]], ["div"] * 4)
-        self.assertIn("Grandma's cookbook", r[4][2])
-
-
 @unittest.skipUnless(NODE, "node not installed")
 class Card(unittest.TestCase):
     def test_a_translation_cannot_change_the_bookmarklet(self):

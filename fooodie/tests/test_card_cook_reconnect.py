@@ -365,12 +365,12 @@ out.b = [see(a), see(b)[0], said.at(-1)]; await tap(b, "✕");
 await a._cookFromPlan(8, ""); await settle(); out.a = [see(a)[0], said.at(-1), page().loading.size]; await tap(a, "✕");
 // nothing comes of it: no mark stays
 out.told = [];
-const none = plan({ _message: (x) => out.told.push(x), _rcache: { 9: { id: 9, steps: [] } }, _run: async () => undefined });
+const none = plan({ _message: (x) => out.told.push(x), _rcache: { 9: { id: 9, steps: [], allergy: {} } }, _run: async () => undefined });
 await none._cookFromPlan(9, ""); await none._cookFromPlan(5, ""); out.none = page().loading.size;
 const off = plan({ _api: () => slow }), taken = off._cookFromPlan(8, ""); off._cookEnd(); await taken; out.taken = [see(off), page().loading.size];
 // nor does it stop one still loading, here or on another card
 for (const [n, id] of [[0, 9], [1, 5]]) {
-  let on; const wait = new Promise((ok) => { on = ok; }), x = plan({ _message() {}, _rcache: { 9: { id: 9, steps: [] } },
+  let on; const wait = new Promise((ok) => { on = ok; }), x = plan({ _message() {}, _rcache: { 9: { id: 9, steps: [], allergy: {} } },
     _api: (p) => (p === "recipe/8" ? wait : api(p)) });
   const tapped = x._cookFromPlan(8, ""); await (n ? none : x)._cookFromPlan(id, ""); on({ ...recipe, id: 8 }); await tapped; await settle();
   out["other" + n] = see(x)[0]; await tap(x, "✕");

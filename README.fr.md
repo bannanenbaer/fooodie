@@ -78,7 +78,7 @@ texte peut ensuite être corrigé dans un éditeur intégré.
   reçoit cette description ou, à défaut, le titre, les ingrédients principaux et ton souhait. Les numéros de téléphone et les
   adresses e-mail sont omis dans la mesure où Fooodie les reconnaît.
 - **Garde-manger** (optionnel) – scanner des codes-barres (Open Food Facts), dates de péremption, stock minimum.
-- **Notes, allergies et préférences** – les préférences sont stockées chiffrées et montrées uniquement à leur propriétaire. Les allergènes courants (les 14 allergènes de l'UE, dans les six langues) détectent aussi leurs ingrédients typiques, par ex. « crustacés et mollusques » → crevettes, moules.
+- **Notes, allergies et préférences** – les préférences sont stockées chiffrées et montrées uniquement à leur propriétaire. La recette, le mode cuisine, la TV et la recette imprimée signalent, sans noms, ce que quelqu'un de la famille ne doit pas manger ; l'assistant vocal le dit aussi. Les allergènes courants (les 14 allergènes de l'UE, dans les six langues) détectent aussi leurs ingrédients typiques, par ex. « crustacés et mollusques » → crevettes, moules.
   > **Remarque :** Fooodie ne reconnaît les allergènes qu'aux mots de la liste des ingrédients et des étapes et peut en manquer – par ex. dans les produits tout prêts, sous des noms inhabituels, en cas de fautes de frappe ou sous forme de traces. Vérifie toujours toi-même les ingrédients et l'emballage. Nous déclinons toute responsabilité.
 - **Rappels** via l'app compagnon de Home Assistant (voter, décongeler, courses manquantes).
 - **Assistant vocal** – « Qu'est-ce qu'on mange aujourd'hui ? », cuisiner pas à pas à la voix, liste de courses, planifier

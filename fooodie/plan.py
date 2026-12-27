@@ -493,7 +493,7 @@ def meals_of(date, t=None):
 def _day(date):
     W = voters()
     half = len(W) / 2
-    vs = db.rows("""SELECT v.*, r.title, r.image, r.minutes, r.source AS recipe_source, r.status = 'activity' AS activity,
+    vs = db.rows("""SELECT v.*, r.title, r.image, r.minutes, r.status = 'activity' AS activity,
                            (SELECT a.emoji FROM activities a WHERE a.recipe_id=r.id) AS emoji
                     FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=? ORDER BY v.ts, v.id""", date)
     voted = set()
@@ -1092,6 +1092,7 @@ def overview(start=None, days=7, who=None):
     import recipe_search
     import preferences
     start = _date(start) if start else today()
+    state = preferences.state()       # before the entries: one made meanwhile must not look as if it was checked here
     try:
         entries = allergy_entries()
         unknown = False
@@ -1132,4 +1133,5 @@ def overview(start=None, days=7, who=None):
                          "text": _("Allergies cannot be checked right now – the plan may hold a dish someone must not "
                                    "eat. If this lasts, put the key file back, or remove the entries shown as “not readable” "
                                    "under Allergies and enter them again.")})
-    return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins()}
+    return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins(),
+            "allergies": state}
