@@ -32,7 +32,7 @@ MAX_PAGES = 30                      # drawn pages at most – a real sheet has a
 # each), 30 at 150 dpi, never fewer than 4 (600 dpi: 0.56 GB). api._RENDER draws two sheets at once: 0.8 GB, at 600 dpi 1.1 GB
 PAGE_MEMORY = 400_000_000
 NEED_TEXT = 4000                    # characters of the ingredients above one step, and NEEDS_TEXT above all steps together: a
-NEEDS_TEXT = 300_000                # long step has many parts, each named them all again – 3 MB made 1.4 GB (scan 2026-12-24 F5)
+NEEDS_TEXT = 300_000                # long step has many parts, and each would name all of them again
 LIST_TEXT = 300                     # characters of one shopping-list entry or note that are drawn, wrapped to the column (F38)
 
 

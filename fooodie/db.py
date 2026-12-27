@@ -140,7 +140,7 @@ def _upgrade(c):
     for s, kind in (("every", "REAL"), ("times", "INTEGER"), ("remind", "TEXT"), ("series", "INTEGER")):   # 0.9.3.3: own timers (repeat, push)
         if s not in columns:
             c.execute("ALTER TABLE timers ADD COLUMN %s %s" % (s, kind))
-    # sections remembered by an older version: asked again some day, counted from now (scan 2026-12-24 F67)
+    # sections remembered by an older version: asked again some day, counted from now
     c.execute("INSERT OR IGNORE INTO section_asked SELECT name, ? FROM section_memory", (time.time(),))
     columns = {r[1] for r in c.execute("PRAGMA table_info(imports)")}
     if "text" not in columns:
@@ -474,13 +474,23 @@ def source_web(text):
         return None
 
 
+def _ingredients_json(lines: Any) -> str:
+    """Ingredients as they are stored: headings in one form (“Für die Soße:” -> “## Für die Soße”)."""
+    import ingredients as _z
+    return json.dumps(_z.groups_normal(text_list(lines, INGREDIENTS_MAX, _z.LINE_MAX)), ensure_ascii=False)
+
+
+def ingredients_saved(lines: Any) -> list[str]:
+    """Ingredients as recipe() gives them back once they are saved."""
+    return _without_brands(_ingredients_json(lines), "[]")[0]
+
+
 def save_recipe(d, rid=None):
-    import ingredients as _z      # headings in one form (“Für die Soße:” -> “## Für die Soße”)
-    lines = text_list(d.get("ingredients"), INGREDIENTS_MAX, _z.LINE_MAX)
+    import ingredients as _z
     steps = text_list(d.get("steps"), STEPS_MAX, _z.STEP_MAX)
     fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": source_stored(d.get("source")),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
-                  "ingredients": json.dumps(_z.groups_normal(lines), ensure_ascii=False),
+                  "ingredients": _ingredients_json(d.get("ingredients")),
                   "steps": json.dumps(steps, ensure_ascii=False), "status": d.get("status", "ok"),
                   "origin": d.get("origin"), "hint": d.get("hint"), "mealie_slug": d.get("mealie_slug")}
     if "image" in d:

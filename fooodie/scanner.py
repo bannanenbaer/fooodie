@@ -62,7 +62,7 @@ def detect(code, look_up=None):
                 db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
                       ean, p.get("name") or "", p.get("brand") or "", p.get("ingredient") or "", p.get("amount") or 1,
                       p.get("unit") or "stk", p.get("shelf_life_days"), time.time())
-    # (cut: a name stored before it was cut when read, F89)
+    # (cut: a name stored before it was cut when read)
     name, ingredient = (p.get("name") or "").strip()[:120], (p.get("ingredient") or "").strip().lower()
     if ingredient and ingredients.entry(ingredient):
         text = ingredients.display(ingredient, ingredient)

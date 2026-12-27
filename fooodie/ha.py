@@ -146,12 +146,12 @@ _read: contextvars.ContextVar[dict[tuple[str, str], Any] | None] = contextvars.C
 
 
 def too_long(text):
-    """Too long to be read: nobody's product, never changed, merged, ticked off or taken off by the app (scan 2026-12-24 F4)."""
+    """Too long to be read: nobody's product, never changed, merged, ticked off or taken off by the app."""
     return len(str(text or "")) > LONG
 
 
 def _one_run(f):
-    """While f runs, each text is read once (a list of a thousand entries is compared many times, F25)."""
+    """While f runs, each text is read once (a list of a thousand entries is compared many times)."""
     @functools.wraps(f)
     def run(*a, **kw):
         token = _read.set({})
@@ -691,7 +691,7 @@ def _parts(text):
     import ingredients
     text = "".join(" " + x if "\u2044" in (x := unicodedata.normalize("NFKC", c)) else x for c in _plain(text))
     # as decimals: “1 ¹/₁₀ kg” (Mealie's 1,1 kg) is not read otherwise (review)
-    # (six digits each at most: a row of digits is no fraction, and costs no time – scan 2026-12-24 F4)
+    # (six digits each at most: a row of digits is no fraction, and costs no time)
     text = re.sub(r"(?<!\d)(?:(\d{1,6})\s+)?(\d{1,6})[/\u2044](\d{1,6})(?!\d)", lambda m: "%.2f" % (int(m[1] or 0) + int(m[2]) / int(m[3])) if int(m[3])
                   else m[0], text)
     return [(x["name"], x["unit"], x["amount"]) for x in ingredients.split(text)]
@@ -981,7 +981,7 @@ class _Write:
         texts = {u: s for u, s in self.before.items() if u not in self.holds}
         texts |= {u: self.holds[u] for u in self.ours if u not in self.summed}
         off: dict[str, str] = {}
-        of: dict[frozenset[str], list[str]] = {}                # product -> its entries (each looked up once, F25)
+        of: dict[frozenset[str], list[str]] = {}                # product -> its entries (each looked up once)
         for u, s in texts.items():
             of.setdefault(_words(s), []).append(u)
         others: dict[frozenset[str], int] = {}                  # product -> how many more entries of it the list has
