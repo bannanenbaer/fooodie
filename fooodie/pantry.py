@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS cooked (date TEXT PRIMARY KEY, recipe_id INTEGER, ts 
 SHELF_LIFE = {"Obst & Gemüse": 6, "Brot & Backwaren": 4, "Kühlregal": 10, "Fleisch & Fisch": 3, "Nudeln, Reis & Konserven": 365,
            "Backen & Gewürze": 365, "Getränke": 180, "Tiefkühl": 180, "Drogerie & Haushalt": 730, "Sonstiges": 30}
 SOON_DAYS = 3
+TEXT_MAX = 400           # characters of a name or line that are read, as ingredients.split (F58)
+EAN_MAX = 20             # digits of a code that are kept; a real one has 8 to 14 (F26)
+ANSWER_MAX = 1024 * 1024 # bytes of an Open Food Facts answer – a longer one is none (F89)
 OFF = ("https://world.openfoodfacts.org/api/v2/product/%s.json"
        "?fields=product_name,product_name_de,brands,quantity,product_quantity,product_quantity_unit,categories_tags")
 
@@ -114,7 +117,7 @@ def key(name):
     """An ingredient name as the pantry keeps it – exactly as a recipe line is deducted (deduct): without a brand, the
     same in every language (a brand's product gets its German name, as catalogue keys), the catalogue's key where it
     knows the ingredient (“Philadelphia natur” -> “frischkäse”), otherwise the name in lower case."""
-    low = str(name or "").strip().lower()
+    low = str(name or "").strip()[:TEXT_MAX].lower()
     if low and db.one("SELECT 1 FROM stock WHERE ingredient=? UNION SELECT 1 FROM min_stock WHERE ingredient=?", low, low):
         return low                   # a name the pantry already keeps (e.g. from the overview) is used as it is
     return _derive(name)
@@ -124,7 +127,7 @@ def _parts(text):
     """A text read for pantry names: German, brand-free, and always as with an amount – a recipe line with one and a
     name without (“Chili Bohnen”) then give the same name (“chili-bohnen”). Only the names count, not the amount."""
     with i18n.temporarily("de"):     # pantry names in German whatever the request's language
-        line = brands.canonical(brands.plain(str(text or "").strip(), "de")).strip()
+        line = brands.canonical(brands.plain(str(text or "").strip()[:TEXT_MAX], "de")).strip()
         t = ingredients.split(line) if line else []
         if t and t[0]["amount"] is None and ":" not in line:     # no amount found (“Mystery: 40 g”, “circa 2 Eier” have one)
             t = ingredients.split("1 " + line)
@@ -156,27 +159,32 @@ def _amount_off(text):
     return {"kg": (number * 1000, "g"), "g": (number, "g"), "l": (number * 1000, "ml"), "cl": (number * 10, "ml"), "ml": (number, "ml")}[e]
 
 
-def product(ean):
-    """Known product or suggestion from Open Food Facts. -> dict with name, ingredient, amount, unit, shelf_life_days."""
+def product(ean, turn=None):
+    """Known product or suggestion from Open Food Facts. -> dict with name, ingredient, amount, unit, shelf_life_days.
+    turn(ask): asks Open Food Facts when there is a slot for it (F66) – a product known already needs none."""
     ean = re.sub(r"\D", "", str(ean or ""))
-    if len(ean) < 8:
+    if not 8 <= len(ean) <= EAN_MAX:
         raise plan.Error(_('Not a valid barcode.'))
     p = db.one("SELECT * FROM products WHERE ean=?", ean)
-    if p:
+    if p and (p["name"] or p["ingredient"]):          # (kept without a name: the look-up failed or was busy then – asked again)
         p["known"] = True
         return p
     name, brand, amount, unit, source = "", "", 1.0, "stk", None
-    try:
+
+    def ask():
         req = urllib.request.Request(OFF % ean, headers={"User-Agent": _('fooodie/1.3 (Home Assistant app)')})
         with urllib.request.urlopen(req, timeout=12) as r:
-            d = json.loads(r.read().decode())
+            return r.read(ANSWER_MAX + 1)
+    try:
+        raw = turn(ask) if turn else ask()
+        d = json.loads(raw.decode()) if len(raw) <= ANSWER_MAX else None
         if isinstance(d, dict) and d.get("status") == 1:
             # anyone can edit Open Food Facts: a field may come as a number or a list – taken as text, never a 500
             pr = d.get("product")
             pr = pr if isinstance(pr, dict) else {}
-            name = str(pr.get("product_name_de") or pr.get("product_name") or "").strip()
+            name = str(pr.get("product_name_de") or pr.get("product_name") or "").strip()[:120]        # as check_in keeps them (F89)
             brands = pr.get("brands") or ""
-            brand = (",".join(map(str, brands)) if isinstance(brands, list) else str(brands)).split(",")[0].strip()
+            brand = (",".join(map(str, brands)) if isinstance(brands, list) else str(brands)).split(",")[0].strip()[:80]
             if pr.get("product_quantity") and pr.get("product_quantity_unit") in ("g", "ml"):
                 amount, unit = float(pr["product_quantity"]), pr["product_quantity_unit"]
             else:
@@ -208,7 +216,7 @@ def check_in(d, who):
     if expiry:
         dt.date.fromisoformat(expiry)
     count = max(1, min(int(d.get("count") or 1), 24))
-    ean = re.sub(r"\D", "", str(d.get("ean") or "")) or None
+    ean = re.sub(r"\D", "", str(d.get("ean") or ""))[:EAN_MAX] or None
     for _x in range(count):
         db.run("INSERT INTO stock (ingredient, ean, name, amount, unit, expiry, ts, who) VALUES (?,?,?,?,?,?,?,?)",
               ingredient, ean, name or ingredient, amount, unit, expiry, time.time(), who)
@@ -216,7 +224,7 @@ def check_in(d, who):
         shelf_life = (dt.date.fromisoformat(expiry) - _today()).days if expiry else None
         old = db.one("SELECT shelf_life_days FROM products WHERE ean=?", ean)
         db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
-              ean[:20], name, str(d.get("brand") or "")[:80], ingredient, amount, unit,
+              ean, name, str(d.get("brand") or "")[:80], ingredient, amount, unit,
               shelf_life if shelf_life and shelf_life > 0 else (old or {}).get("shelf_life_days"), time.time())
     return {"ingredient": ingredient, "count": count}
 
@@ -227,7 +235,7 @@ def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
     if stock_id:
         rows = db.rows("SELECT * FROM stock WHERE id=?", int(stock_id))
     elif ean:
-        rows = db.rows("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean)))
+        rows = db.rows("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean))[:EAN_MAX])
     else:
         rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", key(ingredient))
     if not rows:
@@ -247,7 +255,7 @@ def deduct(ingredient_list):
     spice = spice_paprika(ingredient_list)
     for text in ingredient_list:
         with i18n.temporarily("de"):     # names as the stock keeps them, in German (see key)
-            parts = ingredients.split(brands.canonical(brands.plain(str(text), "de")))
+            parts = ingredients.split(brands.canonical(brands.plain(str(text)[:TEXT_MAX], "de")))
         for z in parts:
             z["name"] = _paprika(z["name"], text, spice)
             dim, value = ingredients.in_base(z)

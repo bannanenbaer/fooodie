@@ -11,6 +11,7 @@ import re
 import sqlite3
 import threading
 import time
+from urllib.parse import urlsplit
 
 import kept
 import migrate
@@ -65,6 +66,8 @@ CREATE TABLE IF NOT EXISTS approvals (
 );
 CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS section_memory (name TEXT PRIMARY KEY, section TEXT);
+-- when the AI was asked for it; a table of its own, so that an older version can still write section_memory
+CREATE TABLE IF NOT EXISTS section_asked (name TEXT PRIMARY KEY, ts REAL);
 CREATE TABLE IF NOT EXISTS shopped (date TEXT, recipe_id INTEGER, ts REAL, PRIMARY KEY (date, recipe_id));
 -- shopping at retailers: what went into which retailer's cart (sent once, not again unless asked)
 CREATE TABLE IF NOT EXISTS retailer_sent (item TEXT, retailer TEXT, ts REAL, PRIMARY KEY (item, retailer));
@@ -136,6 +139,8 @@ def _upgrade(c):
     for s, kind in (("every", "REAL"), ("times", "INTEGER"), ("remind", "TEXT"), ("series", "INTEGER")):   # 0.9.3.3: own timers (repeat, push)
         if s not in columns:
             c.execute("ALTER TABLE timers ADD COLUMN %s %s" % (s, kind))
+    # sections remembered by an older version: asked again some day, counted from now (scan 2026-12-24 F67)
+    c.execute("INSERT OR IGNORE INTO section_asked SELECT name, ? FROM section_memory", (time.time(),))
     columns = {r[1] for r in c.execute("PRAGMA table_info(imports)")}
     if "text" not in columns:
         c.execute("ALTER TABLE imports ADD COLUMN text TEXT")
@@ -363,6 +368,8 @@ def recipe(rid, full=True):
     if r:
         for own in ("groups_tried", "picture_order", "picture_removed"):
             r.pop(own, None)
+        r["source_text"] = source_stored(r["source"])                # the card shows this as text (a link only for http/https)
+        r["source"] = source_web(r["source"])                        # every other client gets only a safe web value (old data too)
         r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))
         stored = r["ingredients"], r["steps"]
         lines, steps = _plain.get((*stored, ingredients.list_language()), sum(len(x or "") for x in stored),
@@ -407,9 +414,28 @@ def _number(x):
         return None
 
 
+def source_stored(text):
+    """A source as it is kept: the text as typed, trimmed – nothing is refused or dropped (“Omas Kochbuch”, “WhatsApp: Oma”)."""
+    return str(text or "").strip()[:1000] or None
+
+
+def source_web(text):
+    """The one rule: the address only if it is a clean web address – http:// or https:// with a real host and no
+    whitespace anywhere, otherwise None. A link is made only from this, so anything else is shown as plain text and
+    can never run as a script or open an app."""
+    text = source_stored(text)
+    if not text or re.search(r"[\s\x00-\x1f\x7f]", text):   # whitespace or a control char is never part of a web address
+        return None
+    try:                                              # malformed (e.g. “http://[bad”) raises in urlsplit or on .hostname
+        parts = urlsplit(text)
+        return text if parts.scheme in ("http", "https") and parts.hostname else None
+    except ValueError:
+        return None
+
+
 def save_recipe(d, rid=None):
     import ingredients as _z      # headings in one form (“Für die Soße:” -> “## Für die Soße”)
-    fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": (str(d["source"])[:1000] if d.get("source") else None),
+    fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": source_stored(d.get("source")),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
                   "ingredients": json.dumps(_z.groups_normal(text_list(d.get("ingredients"), _z.LINES_MAX, 300)),
                                             ensure_ascii=False),

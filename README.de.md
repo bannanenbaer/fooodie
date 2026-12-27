@@ -76,7 +76,7 @@ jeden Text kannst du danach in einem eingebauten Editor korrigieren.
   Gericht. Der gewählte Bilddienst bekommt diese Beschreibung, ohne sie Titel, Hauptzutaten und deinen Wunsch. Telefonnummern
   und Mailadressen werden weggelassen, soweit Fooodie sie erkennt.
 - **Vorrat** (optional) – Barcodes scannen (Open Food Facts), Haltbarkeitsdaten, Mindestbestand.
-- **Bewertungen, Allergien & Vorlieben** – Vorlieben werden verschlüsselt gespeichert und nur der eigenen Person gezeigt. Häufige Allergene (die 14 EU-Allergene, in allen sechs Sprachen) treffen auch ihre typischen Zutaten, z. B. „Schalentiere“ → Garnelen, Muscheln.
+- **Bewertungen, Allergien & Vorlieben** – Vorlieben werden verschlüsselt gespeichert und nur der eigenen Person gezeigt. Rezept, Kochmodus, TV und Ausdruck markieren ohne Namen, was jemand aus der Familie nicht essen darf; der Sprachassistent sagt es auch. Häufige Allergene (die 14 EU-Allergene, in allen sechs Sprachen) treffen auch ihre typischen Zutaten, z. B. „Schalentiere“ → Garnelen, Muscheln.
   > **Hinweis:** Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und der Schritte und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung.
 - **Erinnerungen** über die Home-Assistant-App (abstimmen, auftauen, fehlende Lebensmittel).
 - **Sprachassistent** – „Was gibt's heute zu essen?“, Schritt für Schritt per Sprache kochen, Einkaufsliste, Planen und
@@ -189,6 +189,13 @@ rest_command:
 ```
 
 Der Schlüssel gehört nur in den Header `X-Api-Key` – nie in die Adresse (`?key=…`) oder in `data`.
+
+> **Wer so einen Schlüssel nutzen kann:** Jeder Benutzer von Home Assistant kann einen `rest_command` mit beliebigem Pfad
+> und beliebigen Daten aufrufen, auch wer in Fooodie nur ansehen darf oder dort nicht eingetragen ist. Ein Schlüssel darin
+> gibt allen seine Rechte. Trage deshalb nie einen Schlüssel **„Voll“** in einen `rest_command` ein. Mit **„Nur Einkauf“**
+> können sie die Liste füllen und Strichcodes scannen; wer weniger erlauben will, schreibt die Adresse aus
+> (`…/api/shopping/fill`) statt `{{ path }}`. Ein Schlüssel **„Nur lesen“** in `fooodie_get` zeigt ihnen Plan, Rezepte und
+> Vorrat der Familie, auch wenn „Nur die eingetragenen Personen“ an ist: Lass ihn weg, wenn du diese Einstellung nutzt.
 
 ### Geräteschlüssel (abgeschafft)
 Bis 0.9.2.8 haben Dashboard-Karten ihr Gerät bestätigt und einen Geräteschlüssel bekommen („Gerät: iPad (App)“ unter

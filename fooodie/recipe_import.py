@@ -1871,6 +1871,7 @@ def image_load(url, until=None):
 def off_pasted(text, url=None):
     """Recipe text pasted by the user, or the recipe data (JSON-LD) that the bookmarklet
     “To Fooodie” copied in the user's own browser (then with page address and picture)."""
+    import db
     text = (text or "").strip()
     report(20, _('Reading text …'))
     r = off_jsonld([text]) if text.startswith(("{", "[")) else None
@@ -1882,7 +1883,7 @@ def off_pasted(text, url=None):
                            _('The recipe data contains no list of ingredients – please copy the text of the page and paste it.'))
     if not url:
         m = re.match(r"^(https?://\S+)\s", text)
-        url = (r or {}).get("url") or (m.group(1) if m else None)
+        url = db.source_web((r or {}).get("url")) or (db.source_web(m.group(1)) if m else None)      # (the data are anybody's: only a web address, one rule)
     image_url = (r or {}).get("image_url")
     until = time.monotonic() + IMPORT_TIME          # all its pictures together, not 21 × 6 hops × 60 s (F12)
     own = None if r else _read_plain(text, True)         # clear headings and lists: no AI needed
@@ -1987,13 +1988,16 @@ def _off_files(paths, url, away):
     pdf_photo: str | None = None
     empty = False                    # a photo without a text
     missing: list[str] = []          # what to say about what was not read
+    part = _('Not all pages of the PDF could be read – part of the recipe may be missing.')
+    only_text = False                # a PDF whose pages the image model does not get
     for i, p in enumerate(paths):
         step = _('page %d of %d') % (i + 1, len(paths)) if len(paths) > 1 else _('running')
         report(5 + int(40 * i / max(1, len(paths))), _('Text recognition %s …') % step)
         if read.is_pdf(p):
             t, pages = read.pdf_text(p)
             if not getattr(t, "whole", True):
-                missing = [_('Not all pages of the PDF could be read – part of the recipe may be missing.')]
+                missing = [part]
+            only_text = only_text or bool(t.strip()) and not pages
             away.extend({os.path.dirname(x) for x in pages})
             texts.append(t)
             images += pages
@@ -2013,9 +2017,9 @@ def _off_files(paths, url, away):
             images.append(p)
             photo = photo or p
     text = "\n\n".join(texts)
-    # a photo with hardly a word on it, or one nobody read (integration): the text is that of the others
+    # a photo with hardly a word on it, or pictures nobody read (integration): the text is that of the others
     unread = [_('Not all pictures could be read – part of the recipe may be missing.')] \
-        if photo and (not read.ocr_available() or empty) else []
+        if empty or images and not read.ocr_available() else []
     try:
         r, said = _off_source(None, text, None, own=True)
         hint = _('Read by text recognition – please check briefly.')
@@ -2030,6 +2034,8 @@ def _off_files(paths, url, away):
         left_out: list[str] = []
         r, source = off_images_with_ai(images, left_out, counted=len(text) >= AI_TEXT_MIN and not isinstance(e, ai.NoAnswer))     # its text was with the AI
         hint = (_('Text recognition was not enough – the image model (%s) read the photo. Please check carefully, reading errors are possible.') % source)
+        if only_text:
+            missing = [part]
         if left_out:
             hint = _('Not all pictures could be read – part of the recipe may be missing.') + " " + hint
         hint = " ".join([*missing, hint])

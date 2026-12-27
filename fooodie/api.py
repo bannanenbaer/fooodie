@@ -90,6 +90,7 @@ FILL_REPEAT = 10
 COMMENTS_MAX = 200     # notes per recipe
 RATING_AHEAD = 14      # a rating for a planned day ahead (cooked early) – not for any day in years (F15)
 FILL_WAIT = 5
+_AI_PLANS = runtime.Slots(2, 1)          # AI plans worked out at the same time, one per person
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
@@ -119,6 +120,12 @@ class Caller:
         self.safe_who = safe_who or sidebar_who
         self.read, self.from_ha, self.admin, self.api_key = read, from_ha, admin, api_key
         self.voice_changed = False      # a checked voice run changed something (assist_answer)
+
+
+def _placeholder(c, r):
+    """The placeholder recipe of an activity (leftovers, eating out) is changed like the activities themselves: by the admins (F45)."""
+    if r and r["status"] == "activity" and not may_configure(c):
+        raise plan.Error(_("Only Home Assistant administrators may change Fooodie's settings."))
 
 
 def may_configure(c):
@@ -334,21 +341,33 @@ def min_check():
 
 
 # ---------------------------------------------------------------- barcode scanner (wall tablet)
-def barcode_scan(code, source=""):
-    """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”."""
+def barcode_scan(code, source="", turn=None):
+    """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”.
+    turn: see pantry.product; none free for a while (Open Food Facts hangs): as without network, the package is not lost."""
     try:
         ean = scanner.valid_code(code)
     except ValueError as e:
         raise plan.Error(str(e)) from e
     if scanner.duplicate(ean):
         return {"ean": ean, "duplicate": True, "message": ""}
-    info = scanner.detect(ean)
+
+    def look_up(code):
+        try:
+            return pantry.product(code, turn=turn)
+        except plan.Unavailable as e:
+            raise OSError(str(e)) from e
+    info = scanner.detect(ean, look_up)
     info["pantry"] = scanner.off_pantry(ean, info["ingredient"])
     info["on_list"], info["already_on_it"] = False, False
     if ha.available():
         if _items():
-            entity = _items()
-            if scanner.already_on_it(open_shopping_list(), info["text"]):
+            entity, pending, unnamed = _items(), open_shopping_list(), _(scanner.UNKNOWN) % ean
+            if info["known"] and unnamed in pending:
+                # on the list since a scan that could not look it up: that entry gets the name, no second one is added
+                # (in the language of the scan: the whole list is written anew)
+                runtime.spawn_or(lambda: None, _scanned_rename, unnamed, info["text"])
+                info["already_on_it"] = True
+            elif scanner.already_on_it(pending, info["text"]):
                 info["already_on_it"] = True
             else:
                 # Add it right away (instant feedback on the tablet); sorting it into its shop section
@@ -382,6 +401,42 @@ def _resort():
         shopping_fill(only_sort=True)
 
 
+def _list_rename(old: str, new: str, locked: bool = False) -> None:
+    """An open entry gets another name, or goes when the new one is on the list already. locked: the caller holds the
+    list; otherwise plan.Unavailable when it is busy."""
+    entity, on_it = _items(), open_shopping_list()
+    if old not in on_it:
+        return
+    if entity == ha.EINKAUFSLISTE:
+        ha.shopping_rename(entity, old, new, scanner.already_on_it([o for o in on_it if o != old], new))
+        return
+
+    def make(pending):
+        if old not in pending:             # ticked off or renamed while the list was busy: nothing comes back
+            return {"items": pending}
+        rest = [o for o in pending if o != old]
+        return {"items": scanner.new_list(rest, new)["items"] or rest}
+    with contextlib.nullcontext() if locked else _list_lock():
+        ha.shopping_list_new(entity, make)
+
+
+_scanned_names: dict[str, str] = {}      # entries on the list whose name a later scan has found: old -> new
+_RENAME_QUEUED = threading.Lock()        # as _RESORT_QUEUED: one job waits for the list, for all of them
+
+
+def _scanned_rename(old: str, new: str) -> None:
+    """In the background, as rewriting the list takes a while. A busy list is waited for: the tablet has already said
+    that the product is on it, and the empty package may be gone."""
+    _scanned_names[old] = new
+    if not _RENAME_QUEUED.acquire(blocking=False):
+        return
+    with runtime.keep_going(), _list_lock(wait=False):
+        _RENAME_QUEUED.release()                          # from here on a new scan queues the next job
+        while _scanned_names:
+            with runtime.keep_going():                    # one that fails does not keep the others from their name
+                _list_rename(*_scanned_names.popitem(), locked=True)
+
+
 def barcode_name(ean, name):
     try:
         t = scanner.set_name(ean, name)
@@ -390,17 +445,10 @@ def barcode_name(ean, name):
     busy = None
     if ha.available():
         with runtime.keep_going():          # the name is remembered anyway
-            entity = _items()
-            if t["old"] in open_shopping_list() and entity == ha.EINKAUFSLISTE:
-                ha.shopping_rename(entity, t["old"], t["new"])
-            elif t["old"] in open_shopping_list():
-                try:
-                    with _list_lock():
-                        ha.shopping_list_new(entity, lambda pending: {
-                            "items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
-                            or [o for o in pending if o != t["old"]]})
-                except plan.Unavailable as e:
-                    busy = e
+            try:
+                _list_rename(t["old"], t["new"])
+            except plan.Unavailable as e:
+                busy = e
     if busy:
         raise busy                          # the name is kept – the list entry not renamed yet: “try again in a moment”
     return {"ok": True, "text": t["new"], "unknown": scanner.unknown()}
@@ -759,6 +807,19 @@ def ha_language_forget():
     _ha_language_cache["ts"] = 0
 
 
+CLASSIFY_MAX = 2000      # names and boxes chosen in the preview of one shopping list
+CLASSIFY_TEXT = 10_000   # characters of one of them (it names every meal it stands for)
+
+
+def _classify(d):
+    """What was chosen in the preview, as the request names it (None: no preview) – checked before the list is locked (F41)."""
+    chosen = d.get("classify")
+    if chosen is not None and not (isinstance(chosen, list) and len(chosen) <= CLASSIFY_MAX
+                                   and all(isinstance(t, str) and len(t) <= CLASSIFY_TEXT for t in chosen)):
+        raise plan.Error(_('Invalid value: %s') % "classify")
+    return chosen
+
+
 def _printer_error(e):
     """printer.Error -> a message people understand (German/English …), the technical detail in brackets."""
     text = {"off": _("The printer does not answer – is it switched on and in the home network?"),
@@ -770,10 +831,11 @@ def _printer_error(e):
     return plan.Error((text + " (%s)" % e) if text else _("Printing failed: %s") % e)
 
 
-def _print(address, title, items):
+def _print(address, title, items, who=None):
     """Print the list on the network printer (setting printer) -> {"ok", "way", "printer"}."""
     try:
-        return {"ok": True, "way": printer.print_list(address, title, items), "printer": address}
+        return {"ok": True, "way": printer.print_list(address, title, items, turn=lambda make: _rendered(make, who)),
+                "printer": address}
     except printer.Error as e:
         raise _printer_error(e) from e
 
@@ -803,17 +865,33 @@ def _find_printers():
         _FIND_LOCK.release()
 
 
-_RENDER = threading.BoundedSemaphore(2)
+_RENDER = runtime.Slots(2, 1)
+_LOOK_UPS = runtime.Slots(2, 1)         # products looked up at Open Food Facts for the pantry (F66)
 
 
-def _rendered(make):
-    """A recipe sheet as PDF or pages – at most two at a time; more at once are turned away, not queued (F36)."""
-    if not _RENDER.acquire(blocking=False):
-        raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+def _asking(c):
+    """Whose slot a request takes: the person's; all keys without a person share one."""
+    return c.safe_who or c.sidebar_id or ""
+
+
+def _in_turn(slots, make, who, wait=0):
+    """make() in a slot of its own; more at once, or a second one of the same person, are turned away – after `wait` seconds
+    at most (each holds a shared thread meanwhile)."""
+    end = time.monotonic() + wait
+    while not slots.acquire(who):
+        if time.monotonic() >= end:
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+        time.sleep(0.05)
     try:
         return make()
     finally:
-        _RENDER.release()
+        slots.release(who)
+
+
+def _rendered(make, who=None):
+    """A sheet as PDF or raster pages – at most two at a time (F36), one per person: whoever may only view cannot keep the
+    others from printing (F72)."""
+    return _in_turn(_RENDER, make, who)
 
 
 def _printer_for(d, admin=False):
@@ -844,21 +922,60 @@ def _printer_for(d, admin=False):
     return None, {"choose": found}
 
 
-def _recipe_document(rid, servings):
-    """Recipe -> (sheet, printer.Document); the PDF is made once, only when needed."""
+SHEET_PICTURE = 3 * 1024 * 1024       # bytes: a picture of a sheet as it is stored – the app's own are well below
+SHEET_PIXELS = 12_000_000             # … and in pixels
+SHEET_PICTURES = 60 * 1024 * 1024     # … and of all pictures of one sheet
+
+
+def _sheet_picture(raw):
+    """A picture as a print sheet takes it: as it is, made smaller when it is large, None when it cannot be. Opened like
+    any other picture from outside (read.open_picture): the sheet draws only the formats that are allowed there."""
+    try:
+        with read.open_picture(raw) as in_:
+            large = in_.width * in_.height > SHEET_PIXELS
+    except (ValueError, OSError):        # too large to be opened at all, or no picture: the sheet shows none there
+        return None
+    if not large and len(raw) <= SHEET_PICTURE:
+        return raw
+    with runtime.keep_going():
+        return recipe_import.picture_jpeg(raw)
+    return None
+
+
+def _sheet_pictures(paths):
+    """The pictures of a print sheet (None: no picture). Files on the share may be anything: one too large in bytes or
+    pixels is made smaller or left out, and past SHEET_PICTURES the sheet goes on without the rest (F53)."""
+    left, res, dropped = SHEET_PICTURES, [], 0
+    for path in paths:
+        dropped += bool(path and left <= 0)
+        raw = _picture(path) if path and left > 0 else None
+        raw = _sheet_picture(raw) if raw else None
+        left -= len(raw or b"")
+        res.append(raw)
+    if dropped:
+        print("print sheet: the pictures are too large together, the last %d are left out" % dropped, flush=True)
+    return res
+
+
+def _recipe_document(rid, servings, who=None):
+    """Recipe -> (sheet, printer.Document); the PDF is made once, only when needed. who: see _rendered."""
     r = db.recipe(rid)
     if not r:
         raise plan.Error(_('Recipe does not exist.'))
-    image = _picture(_image_path(rid, False)) if r.get("image") else None
-    step_images = [_picture(_image_path(rid, False, i)) if v else None for i, v in enumerate(r.get("step_images") or [])]
-    s = recipe_print.sheet(r, servings, image, step_images)
+
+    def sheet():                          # in a slot, too: its pictures are read and made smaller here
+        image, *step_images = _sheet_pictures([_image_path(rid, False) if r.get("image") else None] + [
+            _image_path(rid, False, i) if v else None for i, v in enumerate(r.get("step_images") or [])])
+        r["allergy"] = preferences.marks_or_unknown(r)
+        return recipe_print.sheet(r, servings, image, step_images)
+    s = _rendered(sheet, who)
     made = {}
 
     def pdf():
         if "pdf" not in made:
-            made["pdf"] = _rendered(lambda: recipe_print.pdf(s, i18n.language()))
+            made["pdf"] = _rendered(lambda: recipe_print.pdf(s, i18n.language()), who)
         return made["pdf"]
-    return s, printer.Document(pdf, lambda dpi: _rendered(lambda: recipe_print.pages(s, dpi)))
+    return s, printer.Document(pdf, lambda dpi: recipe_print.pages(s, dpi), turn=lambda make: _rendered(make, who))
 
 
 def _pdf_name(title):
@@ -944,6 +1061,11 @@ def poll_send(who, start, days, test=False):
     return a
 
 
+def _stored_source(rid):
+    row = db.one("SELECT source FROM recipes WHERE id=?", rid)
+    return row["source"] if row else None
+
+
 def recipe_new(d):
     """Recipe written by hand (family recipe, from memory …) – accepted right away."""
     title = str(d.get("title") or "").strip()
@@ -961,7 +1083,7 @@ def recipe_new(d):
     ingredients, steps = lines(d.get("ingredients")), lines(d.get("steps"))
     if not ingredients:
         raise plan.Error(_('Please enter at least one ingredient.'))
-    source = str(d.get("source") or "").strip() or None
+    source = db.source_stored(d.get("source"))
     rid = db.save_recipe(dict(title=title, ingredients=ingredients, steps=steps, source=source, status="ok",
                                    origin="self", image=0, **numbers))
     return db.recipe(rid)
@@ -1511,8 +1633,20 @@ def _duplicates():
     return {"duplicates": pairs} if whole else {"duplicates": pairs, "stopped": True}       # the page says so (F48)
 
 
+def status_bare(res):
+    """The status for someone without access, or without any key: only what the page and the card need to start – no names,
+    no round, no counts (F30, F15)."""
+    return dict(res, voters=[], round={"active": False, "who": None}, recipes=0, without_source=0, preview=0, timers=0, ai=False)
+
+
 def recipe_short(r):
-    return {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
+    # r is a raw recipe row OR a db.recipe() dict (which already carries source_text); in both cases source_text ends up
+    # right because setdefault reads short["source"] while it is still the raw value, before source_web reduces it.
+    short = {k: r[k] for k in ("id", "title", "source", "source_text", "image", "servings", "minutes", "status", "hint") if k in r}
+    if "source" in short:
+        short.setdefault("source_text", db.source_stored(short["source"]))   # the raw text, so a non-web source still shows
+        short["source"] = db.source_web(short["source"])                     # the link value only (None for a text source)
+    return short
 
 
 # recipe_id -> (ingredients JSON, features) – classifying takes time and only changes with the ingredients
@@ -1553,6 +1687,8 @@ def recipes(search="", status="ok"):
     cooked = plan.cooked()
     stars = preferences.sections()
     for r in res:
+        r["source_text"] = db.source_stored(r["source"])     # kept so a text source (“Omas Kochbuch”) is not shown as “no source”
+        r["source"] = db.source_web(r["source"])
         r["stars"] = stars.get(r["id"])
         g = cooked.get(r["id"])
         r["last_used"], r["times"] = (g["last_used"], g["times"]) if g else (None, 0)
@@ -1659,23 +1795,19 @@ def _recipe_shown(r, who):
         r["filter_manual"] = [str(k) for k, v in filters.tags_by(r["id"]).items() if v["source"] == "manual"]
     r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"], r["title"])
     r["lead"] = _lead_shown(r)
-    # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
-    # view_origin = index of the stored step (step pictures and notes belong to it)
     r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])
     r["rating"] = preferences.rating(r["id"], who)
     # a stored step with a picture or a note stays a step of its own (also a “Tipp:” one): both stay reachable
     keep = db.step_keep(r)
-    view = ingredients.view_steps(r["steps"], keep)
-    r["view_steps"] = [t for t, _ in view]
-    r["view_origin"] = [o for _, o in view]
-    r["view_info"] = ingredients.view_info(r["steps"], keep)     # trivia and closing wishes, shown below the steps
-    r["view_tips"] = ingredients.view_tips(r["steps"], keep)     # per shown step: its tips (“TIPP: …” steps), to open
-    split = len(view) != len(r["steps"]) or bool(r["view_info"]) or any(r["view_tips"])
+    # long steps are shown split; the stored steps and the editor stay as they are
+    r.update(ingredients.view_fields(r["steps"], keep))
+    split = len(r["view_steps"]) != len(r["steps"]) or bool(r["view_info"]) or any(r["view_tips"])
     r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], ingredients.mapped_view(r["steps"], keep), r["title"])
                              if split else r["step_ingredients"])
     # “Marinade from step 2” – a tip is read with its step (two sauces, one of them in a tip: no wrong reference)
     r["view_components"] = ingredients.step_components(r["ingredients"], [" ".join([t, *tp]) for t, tp in
                                                                            zip(r["view_steps"], r["view_tips"], strict=True)])
+    r["allergy"] = preferences.marks_or_unknown(r)
     return r
 
 
@@ -1715,6 +1847,11 @@ def route(c, method, p, q, d, own=None):
         return assist_answer(d, c=c)
     if p == "/assist/cooking" and method == "POST":    # confirmed device: checked above for every POST
         return assist.ui_cooking(safe, d)
+    if p == "/assist/cooking":                         # what was said meanwhile: only to somebody known, not to a key
+        if not safe or c.api_key:
+            raise plan.Error(_("This device is not confirmed yet: open “Fooodie” in the sidebar once – "
+                               "then this works here too."))
+        return {"on": settings.value("voice_assistant") == "on", **assist.heard(safe, q.get("since"))}
     if p == "/assist/setup" and method == "POST":
         plan.check_admin(c.sidebar_who or "")
         try:
@@ -1734,7 +1871,7 @@ def route(c, method, p, q, d, own=None):
         configure_check(c)
         return news.latest(i18n.language())
     if p in ("", "/status"):
-        return {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
+        res = {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
                 "access": plan.access(c.sidebar_who) if c.sidebar_who else None, "days": int(runtime.get("FOOODIE_DAYS", "7")),
                 "round": dict(_round), "tv": bool(runtime.get("FOOODIE_TV_CAST")), "pantry": runtime.get("FOOODIE_PANTRY") == "true",
                 "home_days": bool(settings.value("home_days")),
@@ -1744,6 +1881,7 @@ def route(c, method, p, q, d, own=None):
                 "timers": len(timers.running()), "ai": ai.configured(),
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
+        return status_bare(res) if res["access"] == "none" else res
     if p == "/plan":
         # own stars only for a verified person (sidebar, API key, confirmed device) – never for a name sent along (F40)
         return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), safe)
@@ -1839,7 +1977,9 @@ def route(c, method, p, q, d, own=None):
         # correct kind (main dish/cake …), effort, cost by hand – the AI then leaves it alone
         plan.check_who(who)
         try:
-            return classify.by_manual(int(d.get("id") or 0), {k: d.get(k) for k in ("kind", "effort", "cost")})
+            rid = int(d.get("id") or 0)
+            _placeholder(c, db.one("SELECT status FROM recipes WHERE id=?", rid))
+            return classify.by_manual(rid, {k: d.get(k) for k in ("kind", "effort", "cost")})
         except ValueError as e:
             raise plan.Error(str(e)) from e
     if p == "/rating" and method == "POST":
@@ -1948,14 +2088,14 @@ def route(c, method, p, q, d, own=None):
         if not act:
             return _recipe_shown(r, safe)
         if act == "pdf" and method == "GET":         # “Save as PDF”: the sheet of the print button as a file (base64 in JSON)
-            s, doc = _recipe_document(rid, q.get("servings"))
+            s, doc = _recipe_document(rid, q.get("servings"), _asking(c))
             return {"name": _pdf_name(s["title"]), "pdf": base64.b64encode(doc.pdf()).decode()}
         if act == "print" and method == "POST":      # print on the network printer (the HA app on iPhone/iPad cannot print a page)
             plan.check_who(who)
             address, answer = _printer_for(d, may_configure(c))
             if answer:
                 return answer
-            s, doc = _recipe_document(rid, d.get("servings"))
+            s, doc = _recipe_document(rid, d.get("servings"), _asking(c))
             try:
                 return {"ok": True, "way": printer.send(address, doc), "printer": address}
             except printer.Error as e:
@@ -1983,6 +2123,8 @@ def route(c, method, p, q, d, own=None):
         if method != "POST":      # actions change something – never via GET (prefetching, link previews, fooodie_get …)
             raise plan.Error(_('Only via POST.'))
         plan.check_who(who)
+        if act != "translate":
+            _placeholder(c, r)
         if act == "accept":
             for k in ("title", "ingredients", "steps", "servings"):
                 if k in d:
@@ -1990,6 +2132,7 @@ def route(c, method, p, q, d, own=None):
             r["status"] = "ok"
             r["hint"] = None
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
+            r["source"] = _stored_source(rid)        # accept does not change the source – keep it exactly (not lost)
             db.save_recipe(r, rid)
             fresh = db.recipe(rid)
             if not fresh:                       # discarded meanwhile (another tap or device): nothing to accept any more
@@ -2027,9 +2170,9 @@ def route(c, method, p, q, d, own=None):
             if "title" in d and not str(d["title"]).strip():
                 raise plan.Error(_('The title must not be empty.'))
             shown = list(r["ingredients"])
-            for k in ("title", "source"):
-                if k in d:
-                    r[k] = (str(d[k] or "").strip() or None) if k == "source" else str(d[k]).strip()
+            if "title" in d:
+                r["title"] = str(d["title"]).strip()
+            r["source"] = db.source_stored(d["source"]) if "source" in d else _stored_source(rid)   # as typed, or keep; refuse nothing
             for k in ("servings", "minutes"):
                 if k in d:
                     try:
@@ -2131,7 +2274,9 @@ def route(c, method, p, q, d, own=None):
                 return recipe_translate.translate(r, d.get("target"))
             except recipe_translate.Error as e:
                 raise plan.Error(str(e)) from e
-        if act == "new_import" and r.get("source"):
+        if act == "new_import":
+            if not r.get("source"):      # r["source"] is the web value only; a text source cannot be re-imported
+                raise plan.Error(_('This recipe has no web address to import from again.'))
             return {"job": import_trigger(r["source"], who)}
         return None
     m = re.match(r"^/image64/(\d+)(?:_s(\d+))?$", p)
@@ -2167,7 +2312,8 @@ def route(c, method, p, q, d, own=None):
                 j["draft"] = draft
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
         if j and j["recipe_id"]:
-            j["recipe"] = db.recipe(j["recipe_id"])
+            recipe = db.recipe(j["recipe_id"])
+            j["recipe"] = recipe and _recipe_shown(recipe, safe)      # the preview has the allergy marks, too
         return j or {"status": "unknown"}
     if p == "/suggestion" and method == "POST":
         if d.get("change"):
@@ -2187,7 +2333,8 @@ def route(c, method, p, q, d, own=None):
         with _plan_lock():
             return plan.day_empty(d.get("date"), who)
     if p == "/plan/for_all" and method == "POST":
-        return plan.for_all_approve(int(d["plan_id"]), who)
+        with _plan_lock():             # as for moving: not while days change places
+            return plan.for_all_approve(int(d["plan_id"]), who)
     if p == "/suggestion/delete" and method == "POST":
         if not d.get("id"):
             raise plan.Error(_('Please give the suggestion.'))
@@ -2202,11 +2349,13 @@ def route(c, method, p, q, d, own=None):
     if p == "/plan/manual" and method == "POST":
         return plan.manual_plan(who, d.get("days") or {})
     if p == "/plan/ai" and method == "POST":
-        return plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days")))
+        # (each one reads and compares all recipes, F16)
+        return _in_turn(_AI_PLANS, lambda: plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days"))), _asking(c), FILL_WAIT)
     if p == "/plan/ai_day" and method == "POST":
         if not d.get("date"):
             raise plan.Error(_('Please give a day.'))
-        return plan.ai_day(who, d["date"], (d.get("reason") or "").strip() or None, fixed=bool(d.get("fixed")))
+        return _in_turn(_AI_PLANS, lambda: plan.ai_day(who, d["date"], (d.get("reason") or "").strip() or None, fixed=bool(d.get("fixed"))),
+                        _asking(c), FILL_WAIT)
     if p == "/filter":
         if method == "GET":
             return filters.items()
@@ -2236,10 +2385,10 @@ def route(c, method, p, q, d, own=None):
     if p == "/plan/approve" and method == "POST":
         return plan.approve(int(d["plan_id"]), who)
     if p == "/shopping/fill" and method == "POST":
-        tw = _days_choice(d)
+        tw, chosen = _days_choice(d), _classify(d)
         # impatient taps (or a script started twice): one fill at a time, the same request within FILL_REPEAT
         # seconds gets the answer of the first instead of filling again
-        sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw, bool(d.get("new"))],
+        sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), chosen, tw, bool(d.get("new"))],
                          sort_keys=True, default=str)
         # wait a little for a fill that runs, never for ever: in the integration a waiting request holds one of Home
         # Assistant's shared threads (F29)
@@ -2247,13 +2396,18 @@ def route(c, method, p, q, d, own=None):
             t, last_sig, last = _FILL_LAST
             if last_sig == sig and time.time() - t < FILL_REPEAT:
                 return last
-            res = shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
+            res = shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), chosen, tw,
                                 new=bool(d.get("new")))
             _FILL_LAST[:] = [time.time(), sig, res]
             return res
     if p == "/printer/find" and method == "POST":
         configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
-        return {"printers": printer.find(ha.host_addresses())}
+        if not _FIND_LOCK.acquire(blocking=False):         # one search at a time (F29)
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+        try:
+            return {"printers": printer.find(ha.host_addresses())}
+        finally:
+            _FIND_LOCK.release()
     if p == "/printer/test" and method == "POST":
         configure_check(c)
         address = str(d.get("address") or "").strip() or (runtime.get("FOOODIE_PRINTER") or "").strip()
@@ -2275,7 +2429,7 @@ def route(c, method, p, q, d, own=None):
         if answer:
             return answer
         notes = shopping.for_remembered()
-        return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in items])
+        return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in items], _asking(c))
     # ---- kitchen timers (cooking mode and every card; they run on the server, see timers.py)
     if p == "/timers":
         if method == "POST":
@@ -2314,7 +2468,8 @@ def route(c, method, p, q, d, own=None):
         return None
     # ---- barcode scanner on the wall tablet
     if p == "/shopping/barcode" and method == "POST":
-        return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "")
+        return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "",
+                            lambda ask: _in_turn(_LOOK_UPS, ask, _asking(c), FILL_WAIT))        # (two packages in a row: the second waits)
     if p == "/products/unknown":
         if method == "POST":
             plan.check_who(who)
@@ -2322,7 +2477,7 @@ def route(c, method, p, q, d, own=None):
         return {"unknown": scanner.unknown()}
     m = re.match(r"^/product/(\d+)$", p)
     if m:
-        return pantry.product(m.group(1))
+        return pantry.product(m.group(1), turn=lambda ask: _in_turn(_LOOK_UPS, ask, _asking(c)))
     if p == "/stock":
         if method == "POST":
             plan.check_who(who)

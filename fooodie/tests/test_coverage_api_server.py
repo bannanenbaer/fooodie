@@ -163,7 +163,7 @@ class ShoppingAndScanner(Base):
                 mock.patch.object(api, "open_shopping_list", return_value=["4000000000001", "Brot"]), \
                 mock.patch("ha.shopping_rename") as rename, mock.patch("ha.shopping_list_new") as new:
             api.barcode_name("4000000000001", "Milch")
-        rename.assert_called_once_with(ha.EINKAUFSLISTE, "4000000000001", "Milch")
+        rename.assert_called_once_with(ha.EINKAUFSLISTE, "4000000000001", "Milch", False)
         new.assert_not_called()
 
     def test_barcode_name_not_on_the_list(self):
@@ -372,12 +372,12 @@ class Recipes(Base):
             api._recipe_document(424242, None)
         rid = self.recipe(image=1)
         os.makedirs(self.images)
-        write(os.path.join(self.images, "%d.jpg" % rid), b"picture")
+        write(os.path.join(self.images, "%d.jpg" % rid), picture := jpeg())
         with mock.patch("recipe_print.sheet", return_value="SHEET") as sh, mock.patch("recipe_print.pdf", return_value=b"%PDF") as pdf:
             s, doc = api._recipe_document(rid, 4)
             self.assertEqual((doc.pdf(), doc.pdf()), (b"%PDF", b"%PDF"))
         self.assertEqual(s, "SHEET")
-        self.assertEqual(sh.call_args[0][2], b"picture")
+        self.assertEqual(sh.call_args[0][2], picture)
         pdf.assert_called_once()           # made once, only when needed
 
 

@@ -8,7 +8,8 @@
   speed are those of the text-to-speech engine in Home Assistant (Fooodie only picks the engine),
 - by an own script (gets the label),
 - as a critical push to the phones of chosen people, at their own volume (also on iPhone/iPad in silent mode). People
-  who may only view (a kiosk tablet) never get a push.
+  who may only view (a kiosk tablet) never get a push. A timer they set rings on the phones, too, but without the text
+  they gave it: “Kitchen timer”, or the dish when it belongs to a step of a recipe.
 
 Everything runs in threads of its own: a slow speaker never holds up the timers.
 """
@@ -19,11 +20,14 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as Busy
 from collections.abc import Callable
 from typing import Any
 
+import db
 import ha
+import ingredients
 import plan
 import runtime
 import i18n
 import settings
+import timers
 from i18n import _
 
 # announcements have workers of their own: a speaker that takes its time never holds up the timer checks
@@ -34,6 +38,8 @@ _speaker_pools: dict[str, ThreadPoolExecutor] = {}
 STARTING_AT_MOST = 10         # seconds a speaker may take to start the announcement
 SPEAKING_AT_MOST = 30          # seconds to wait for a speaker to finish before its volume is set back
 _WAIT = 0.5
+WAITING_AT_MOST = 5           # announcements one speaker has before it (spoken or waiting); a push or script: every timer's
+_waiting: dict[str, int] = {}
 
 
 def _pairs(values, low=1, high=100):
@@ -55,6 +61,13 @@ def _pairs(values, low=1, high=100):
 def text(timer):
     label = (timer.get("label") or "").strip() or _("Kitchen timer")
     return (_("%s – time is up (late: Fooodie was not running)") if timer.get("late") else _("%s – time is up")) % label
+
+
+def _dish(timer):
+    """The dish of a timer at a recipe step, counted as shown (long ones are split) – "" without one. For the critical push of a timer set by
+    someone who may only view: their own words never reach the phones of the others (F80)."""
+    r, step = db.recipe(timer.get("recipe_id")), timer.get("step")
+    return r["title"] if r and step is not None and 0 <= step < len(ingredients.view_steps(r.get("steps"), db.step_keep(r))) else ""
 
 
 def engine():
@@ -89,6 +102,46 @@ def _speaker_pool(entity):
         if entity not in _speaker_pools:
             _speaker_pools[entity] = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fooodie-speaker")
         return _speaker_pools[entity]
+
+
+def _enter(name):
+    """A place in the queue of this speaker, person or script – False when it is full (F50: it would speak for hours)."""
+    most = WAITING_AT_MOST if name.startswith("media_player.") else timers.MAX_RUNNING
+    with _speakers_lock:
+        if _waiting.get(name, 0) >= most:
+            return False
+        _waiting[name] = _waiting.get(name, 0) + 1
+        return True
+
+
+def _leave(name):
+    with _speakers_lock:
+        _waiting[name] -= 1
+
+
+def _begin(result):
+    """The job is done by this worker – False when it was given up."""
+    with _speakers_lock:
+        result["begun"] = "given_up" not in result
+        return result["begun"]
+
+
+def _give_up(name, result):
+    """The job could not be handed to a worker: its place is free again, and it is not done with some later timer (the pool
+    may have it in its queue already) – False when a worker has begun with it all the same."""
+    with _speakers_lock:
+        if result.get("begun"):
+            return False
+        result["given_up"] = True
+        _waiting[name] -= 1
+        return True
+
+
+def _answered(timer):
+    """Someone stopped the timer while its announcement waited. Not known (database locked): announced."""
+    with runtime.keep_going():
+        return timers.answered(timer.get("id"))
+    return False
 
 
 def reachable(entity):
@@ -171,6 +224,8 @@ def jobs(timer):
     if not ha.available():
         return []
     message = text(timer)
+    # “Try” names nobody: its text is Fooodie's own
+    pushed_text = message if "who" not in timer or timer["who"] in timers.people() else text(dict(timer, label=_dish(timer)))
     todo: list[tuple[str, Callable[[], Any]]] = []
     import api
     phones = api.phones()                                # without a phone there is nobody to push to
@@ -182,9 +237,9 @@ def jobs(timer):
         if script:
             todo.append((script, lambda: ha.call_service("script", "turn_on", {
                 "entity_id": script, "variables": {"label": timer.get("label") or "", "message": message, "late": bool(timer.get("late"))}})))
-        todo += [(name, functools.partial(push, name, v, message, timer)) for name, v in volumes.items() if name in may]
+        todo += [(name, functools.partial(push, name, v, pushed_text, timer)) for name, v in volumes.items() if name in may]
     pushed = {name for name, _job in todo}
-    todo += [(name, functools.partial(push, name, volumes.get(name, 0.8), message, timer))
+    todo += [(name, functools.partial(push, name, volumes.get(name, 0.8), pushed_text, timer))
              for name in timer.get("remind") or [] if name in may and name not in pushed]
     return todo
 
@@ -207,15 +262,32 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
         if skipped is not None and name.startswith("media_player.") and not reachable(name):
             skipped.append(name)
             continue
+        if not _enter(name):                            # the cards still ring; only this one is not spoken
+            print("Timer announcement left out, too many are waiting: %s" % name, flush=True)
+            if failed is not None:
+                failed.append(name)
+            continue
         result: dict[str, bool] = {}
-        def run(job=job, result=result):
-            i18n.apply(None)                            # the background language (a reused worker may hold another)
-            with runtime.keep_going() as outcome:       # one speaker that fails does not stop the others
-                result["ok"] = job() is not False
-            if outcome.error is not None:
+        def run(name=name, job=job, result=result):
+            if not _begin(result):
+                return
+            try:
+                i18n.apply(None)                        # the background language (a reused worker may hold another)
+                with runtime.keep_going() as outcome:   # one speaker that fails does not stop the others
+                    result["ok"] = _answered(timer) or job() is not False
+                if outcome.error is not None:
+                    result["ok"] = False
+            finally:
+                _leave(name)
+        with runtime.keep_going() as handed:
+            running.append((name, (start or pool(name))(run), result))
+            done.append(name)
+        if handed.error is not None:                     # no thread to be had: the others are still announced
+            if _give_up(name, result):
                 result["ok"] = False
-        running.append((name, (start or pool(name))(run), result))
-        done.append(name)
+            else:
+                done.append(name)
+            running.append((name, None, result))
     if failed is None:
         return done
     end = time.monotonic() + wait

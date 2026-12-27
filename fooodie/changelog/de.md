@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.7 – Quelladressen von Rezepten werden jetzt geprüft
+
+- **Die Quelle eines Rezepts wird nur dann ein Link, wenn sie eine Webadresse ist** (http:// oder https://). Alles andere bleibt als reiner Text erhalten und wird so angezeigt.
+
 ## 0.9.3.6 – der Kochmodus bleibt offen, wenn das WLAN abbricht
 
 ### Kochmodus
