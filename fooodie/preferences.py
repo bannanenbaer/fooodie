@@ -8,17 +8,20 @@ Health data (allergies) are stored encrypted with AES-256-GCM, which every syste
 and the person and the kind of entry as associated data, so an entry cannot be moved to another person unnoticed. The
 key is only on the VM (preferences.key2 in /data; in the integration in the fooodie folder of the Home Assistant
 configuration directory), not in the database – so the NAS backup only
-contains unreadable data. Everyone sees only their own entries; the others only notice the effect (the AI plan leaves
-out matching dishes, hint “does not suit everyone” without names). The entries never go to an AI.
+contains unreadable data. Everyone sees only their own entries; the others notice the effect: the AI plan leaves out
+matching dishes, and a recipe marks the ingredients and steps somebody must not eat (marks) – without names, and never
+the list itself. The entries never go to an AI.
 """
 import base64
 import collections
 import contextlib
 import difflib
 import errno
+import hashlib
 import os
 import pathlib
 import re
+import sqlite3
 import threading
 import time
 import unicodedata
@@ -831,6 +834,112 @@ def hits(recipe, entries=None):
         if yes:
             res[kind].add(who)
     return res
+
+
+_ENTRIES = "SELECT id, who, kind, value FROM preferences ORDER BY id"
+
+
+def _state_of(rows: list[Any]) -> str:
+    return hashlib.sha256(repr([(row["id"], row["kind"], row["value"]) for row in rows]).encode()).hexdigest()[:16]
+
+
+def state() -> str:
+    """Changes with every entry added or removed, and says nothing else about them: whoever keeps a recipe with its
+    marks (the card) sees by it that they are old. "" if the store cannot be read."""
+    try:
+        _tables()
+        return _state_of(db.rows(_ENTRIES))
+    except sqlite3.Error:
+        return ""
+
+
+def _allergies() -> tuple[list[Any], bool, str]:
+    """-> (what somebody in the family must not eat, all of it readable?, the state() of just these entries). Unlike
+    planning_entries the readable ones count even when others cannot be read: a mark more helps, and the view says that
+    something is missing."""
+    try:
+        _tables()
+        cipher, found = None, db.rows(_ENTRIES)
+        if any(row["kind"] != "dislike" for row in found):       # without an allergy no key is needed
+            cipher, found = _snapshot(_ENTRIES)
+    except (ImportError, OSError, ValueError, sqlite3.Error):
+        return [], False, state()
+    entries: list[Any] = []
+    whole = True
+    for row in found:
+        if row["kind"] == "dislike":           # one whose kind is missing (damaged) counts, as in plan.allergy_entries
+            continue
+        try:
+            entries += _matchers(_decrypt(cipher, row["who"], row["kind"], row["value"]))
+        except ValueError:
+            whole = False
+    return entries, whole, _state_of(found)
+
+
+_MARKED_PARTS = ("ingredients", "steps", "info")
+# (state, language, recipe) -> places: a long recipe takes seconds, and is opened again and again
+_marks_found = kept.Kept(400_000)
+
+
+def marks(recipe: dict[str, Any]) -> dict[str, Any]:
+    """Where a recipe as shown (api._recipe_shown) names what somebody in the family must not eat, for every view and
+    every device: only the places, never who or what. -> {ingredients, steps, info: the lines, shown steps and lines
+    below them; more: it does not suit everyone, but no place can be named; unknown: not everything could be checked –
+    to be said, not to look as if all were well; checked: there are allergies at all; state}"""
+    entries, whole, now = _allergies()
+    steps = [str(step) for step in recipe["steps"]]
+    unread = bool(entries) and sum(map(len, steps)) > CHECK_MAX
+    shown_fields = ("ingredients", "steps", "view_steps", "view_origin", "view_tips", "view_info")
+    text = repr([recipe[field] for field in shown_fields] + [unread])
+
+    def look() -> dict[str, Any]:
+        return _places(recipe, steps, entries, unread)
+    # kept only if every entry could be read: what was found without some is not the answer once others are there
+    # the language of the device: some words for an ingredient are only known in one
+    key = (now, ingredients.list_language(), hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest())
+    places = _marks_found.get(key, _held, look) if whole else look()
+    return {**places, "unknown": unread or not whole, "checked": bool(entries) or not whole, "state": now}
+
+
+def _held(places: dict[str, Any]) -> int:
+    """What kept places weigh, in characters: some ten for each number."""
+    return 10 * sum(len(places[part]) for part in _MARKED_PARTS)
+
+
+def _line_names(line: str, entries: list[Any]) -> bool:
+    """An ingredient line or heading names one of the entries."""
+    texts, hung = _recipe_texts({"ingredients": [line]}), _hung(line)
+    heading = ingredients.is_heading(line)
+    return any((entry.in_step(line) if heading else entry.hits(line)) if isinstance(entry, allergens.Group)
+               else any(entry in text for text in texts) or _in_hung(entry, hung) for entry in entries)
+
+
+def _step_names(step: str, entries: list[Any]) -> bool:
+    """A step, tip or info line names one of the entries."""
+    return any(entry.in_step(step) if isinstance(entry, allergens.Group)
+               else _in_hung(entry, _hung(step))
+               or allergens.word_in_food(entry, _step_text(step), getattr(entry, "full", "")) for entry in entries)
+
+
+def _places(recipe: dict[str, Any], steps: list[str], entries: list[Any], unread: bool) -> dict[str, Any]:
+    """The places for marks(): entries are what somebody must not eat, unread: the steps are too long to be looked at."""
+    places: dict[str, Any] = {part: [] for part in _MARKED_PARTS}
+    if entries:
+        places["ingredients"] = [i for i, line in enumerate(recipe["ingredients"]) if _line_names(str(line), entries)]
+    if entries and not unread:
+        origin = recipe["view_origin"]
+        places["info"] = [i for i, line in enumerate(recipe["view_info"]) if _step_names(line, entries)]
+        shown = {i for i, (step, tips) in enumerate(zip(recipe["view_steps"], recipe["view_tips"], strict=True))
+                 if any(_step_names(text, entries) for text in (step, *tips))}
+        for stored, step in enumerate(steps):   # a long step is shown in parts: found only in the whole, all count
+            if places["info"] and stored == origin[-1]:     # (cut from the last step: the line below it has the mark)
+                continue
+            if _step_names(step, entries) and not any(origin[i] == stored for i in shown):
+                shown |= {i for i, belongs in enumerate(origin) if belongs == stored}
+        places["steps"] = sorted(shown)
+    # the plan's own check has the last word: what it finds and no place shows is said for the whole dish
+    found = not unread and bool(hits(recipe, [("", "allergy", entry) for entry in entries])["allergy"])
+    return {**places, "more": found and not any(places.values())}
 
 
 # ---------------------------------------------------------------- duplicate recipes

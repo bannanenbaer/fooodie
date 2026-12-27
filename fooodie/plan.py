@@ -1062,6 +1062,7 @@ def overview(start=None, days=7, who=None):
     import recipe_search
     import preferences
     start = _date(start) if start else today()
+    state = preferences.state()       # before the entries: one made meanwhile must not look as if it was checked here
     try:
         entries = allergy_entries()
         unknown = False
@@ -1096,4 +1097,5 @@ def overview(start=None, days=7, who=None):
                          "text": _("Allergies cannot be checked right now – the plan may hold a dish someone must not "
                                    "eat. If this lasts, put the key file back, or remove the entries shown as “not readable” "
                                    "under Allergies and enter them again.")})
-    return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins()}
+    return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins(),
+            "allergies": state}
