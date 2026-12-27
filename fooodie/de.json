@@ -97,6 +97,8 @@
  "At least one person must be allowed to plan.": "Mindestens eine Person muss planen dürfen.",
  "At most %d days at once.": "Höchstens %d Tage auf einmal.",
  "At most 20 activities.": "Höchstens 20 Aktivitäten.",
+ "A recipe can have at most %d ingredients.": "Ein Rezept kann höchstens %d Zutaten haben.",
+ "This ingredient is too long, at most %d characters fit: %s": "Diese Zutat ist zu lang, höchstens %d Zeichen passen: %s",
  "A very long ingredient was shortened – please compare it with the original.": "Eine sehr lange Zutat wurde gekürzt – bitte mit dem Original vergleichen.",
  "The recipe is very long, part of it is missing: at most %d ingredients and %d steps are kept.": "Das Rezept ist sehr lang, ein Teil fehlt: Höchstens %d Zutaten und %d Schritte werden gespeichert.",
  "At most 8 photos/PDFs at once.": "Höchstens 8 Fotos/PDFs auf einmal.",

@@ -1066,6 +1066,19 @@ def _stored_source(rid):
     return row["source"] if row else None
 
 
+def _ingredients_typed(lines: list[Any] | None) -> list[str]:
+    """Ingredients entered by hand. What a recipe cannot keep is refused: cut off without a word, it could be the
+    allergen."""
+    typed = [str(z).strip() for z in lines or [] if str(z).strip()]
+    if len(typed) > ingredients.LINES_MAX:
+        raise plan.Error(_("A recipe can have at most %d ingredients.") % ingredients.LINES_MAX)
+    long = next((z for z in typed if len(z) > ingredients.LINE_MAX), None)
+    if long:
+        raise plan.Error(_("This ingredient is too long, at most %d characters fit: %s")
+                         % (ingredients.LINE_MAX, long[:60] + " …"))
+    return typed
+
+
 def recipe_new(d):
     """Recipe written by hand (family recipe, from memory …) – accepted right away."""
     title = str(d.get("title") or "").strip()
@@ -1077,14 +1090,12 @@ def recipe_new(d):
             numbers[k] = int(d[k]) if d.get(k) not in (None, "") else None
         except (TypeError, ValueError):
             raise plan.Error(_('%s must be a number.') % k.capitalize()) from None
-    def lines(x):
-        return [str(z).strip() for z in (x or []) if str(z).strip()]
-
-    ingredients, steps = lines(d.get("ingredients")), lines(d.get("steps"))
-    if not ingredients:
+    typed = _ingredients_typed(d.get("ingredients"))
+    if not typed:
         raise plan.Error(_('Please enter at least one ingredient.'))
+    steps = [str(z).strip() for z in d.get("steps") or [] if str(z).strip()]
     source = db.source_stored(d.get("source"))
-    rid = db.save_recipe(dict(title=title, ingredients=ingredients, steps=steps, source=source, status="ok",
+    rid = db.save_recipe(dict(title=title, ingredients=typed, steps=steps, source=source, status="ok",
                                    origin="self", image=0, **numbers))
     return db.recipe(rid)
 
@@ -1596,11 +1607,12 @@ def _import_job(jid, j):
         joined = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()]
         steps = [z for z in data.get("steps") or [] if z is not None and str(z).strip()]
         longest = max((len(str(z).strip()) for z in data["ingredients"]), default=0)
-        data["hint"] = recipe_import.too_long(joined, steps, data.get("hint"), longest)
         data["ingredients"] = joined[:ingredients.LINES_MAX]
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
         language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
         data["ingredients"] = [brands.plain(z, language) for z in data["ingredients"]]
+        longest = max([longest, *(len(z) for z in data["ingredients"])])          # (“Backpulver” is longer than “Backin”)
+        data["hint"] = recipe_import.too_long(joined, steps, data.get("hint"), longest)
         keep = brands.kept(data["ingredients"])
         data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
                          for z in steps[:ingredients.STEPS_MAX]]
@@ -2129,7 +2141,7 @@ def route(c, method, p, q, d, own=None):
         if act == "accept":
             for k in ("title", "ingredients", "steps", "servings"):
                 if k in d:
-                    r[k] = d[k]
+                    r[k] = _ingredients_typed(d[k]) if k == "ingredients" else d[k]
             r["status"] = "ok"
             r["hint"] = None
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
@@ -2180,9 +2192,10 @@ def route(c, method, p, q, d, own=None):
                         r[k] = int(d[k]) if d[k] not in (None, "") else None
                     except (TypeError, ValueError):
                         raise plan.Error(_('%s must be a number.') % k.capitalize()) from None
-            for k in ("ingredients", "steps"):
-                if k in d:
-                    r[k] = [str(x).strip() for x in (d[k] or []) if str(x).strip()]
+            if "ingredients" in d:
+                r["ingredients"] = _ingredients_typed(d["ingredients"])
+            if "steps" in d:
+                r["steps"] = [str(x).strip() for x in (d["steps"] or []) if str(x).strip()]
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
             with recipe_import.PICTURES:
                 before = db.recipe(rid) or r       # (read again: edited by someone else meanwhile, its pictures moved)

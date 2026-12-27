@@ -271,6 +271,8 @@
 "At most %d days at once.": "Al massimo %d giorni alla volta.",
 "At most %d entries per list.": "Al massimo %d voci per elenco.",
 "At most 20 activities.": "Al massimo 20 attività.",
+"A recipe can have at most %d ingredients.": "Una ricetta può avere al massimo %d ingredienti.",
+"This ingredient is too long, at most %d characters fit: %s": "Questo ingrediente è troppo lungo, al massimo %d caratteri: %s",
 "A very long ingredient was shortened – please compare it with the original.": "Un ingrediente molto lungo è stato accorciato: confrontalo con l'originale.",
 "The recipe is very long, part of it is missing: at most %d ingredients and %d steps are kept.": "La ricetta è molto lunga e ne manca una parte: si conservano al massimo %d ingredienti e %d passaggi.",
 "At most {0} photos/PDFs at once: only the first {1} of {2} are imported. Tap “Import”": "Al massimo {0} foto/PDF alla volta: vengono importati solo i primi {1} di {2}. Tocca «Importa»",

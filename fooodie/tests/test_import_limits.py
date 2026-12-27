@@ -45,11 +45,30 @@ class LongRecipe(unittest.TestCase):
         said = "A very long ingredient was shortened – please compare it with the original."
         long = "200 g " + "rice, " * 60 + "peanuts"
         for lines, expected in (([long], said + " Checked."), (["1 egg", long[:300]], "Checked."),
-                                (["3 EL rote", "vegane " + "Paste " * 49], said + " Checked.")):
+                                (["3 EL rote", "vegane " + "Paste " * 49], said + " Checked."),
+                                (["1 Pck. Backin für den Teig, " + "fein gesiebt und " * 15 + "mit den Erdnüssen", "200 g Mehl"],
+                                 said + " Checked.")):
             with self.subTest(lines=lines):
                 recipe = self.imported(lines, ["Stir."], "Checked.")
                 self.assertLessEqual(max(map(len, recipe["ingredients"])), ingredients.LINE_MAX)
                 self.assertEqual(recipe["hint"], expected)
+
+    def test_by_hand_it_is_refused(self):
+        """… while the one who typed it is still there to shorten it."""
+        long, many = ["200 g " + "rice, " * 60 + "peanuts"], ["1 egg"] * 201
+        self.assertEqual(api.recipe_new({"title": "Pan", "ingredients": ["1 egg"] * 199 + ["x" * 300]})["ingredients"][-1],
+                         "x" * 300)
+        rid = db.save_recipe({"title": "Quibble pan", "ingredients": ["1 egg"], "steps": ["Stir."], "status": "preview"})
+        for typed, said in ((long, "This ingredient is too long, at most 300 characters fit: 200 g rice"),
+                            (many, "at most 200 ingredients")):
+            for path, data in (("/recipe/new", {"title": "Pan"}), ("/recipe/%d/edit" % rid, {}),
+                               ("/recipe/%d/accept" % rid, {})):
+                with self.subTest(path=path, said=said), mock.patch.object(api.plan, "check_who"):
+                    status, answer = api.handle(api.Caller(safe_who="Alex"), "POST", path, {}, dict(data, ingredients=typed))
+                    self.assertEqual(status, 400, answer)
+                    self.assertIn(said, answer["error"])
+        kept = db.recipe(rid)
+        self.assertEqual((kept["ingredients"], kept["status"]), (["1 egg"], "preview"))
 
     def test_a_picture_for_every_step(self):
         addresses = ["https://a.example/%d.jpg" % i for i in range(ingredients.STEPS_MAX + 1)]
