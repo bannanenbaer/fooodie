@@ -115,6 +115,8 @@ class Cook(AssistBase):
         self.assertEqual(steps(), [0, 0, 1])
         A.step("kitchen", "next")
         self.assertEqual(steps(), [1, 1, 1])
+        A.step("kitchen", "end")
+        self.assertEqual(list(A._cook), ["ui:Kim"])
 
     def test_nobody_pushes_out_the_sessions_of_others(self):
         A.ui_cooking("Alex", {"action": "open", "recipe_id": self.dal, "step": 0})
