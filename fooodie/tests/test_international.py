@@ -215,6 +215,8 @@ class Translation(unittest.TestCase):
             self.assertEqual(translation.texts("fr")["Week"], "Semaine")
             with self.assertRaises(ValueError):
                 translation.edit("fr", {"Hello %s": "Bonjour"})
+            with self.assertRaisesRegex(ValueError, "link.*percent sign"):       # the placeholder is there: say what else
+                translation.edit("fr", {"Hello %s": "Bonjour %s, 50 %"})
             # a new AI run does not overwrite manual work
             translation._run("fr", ["Save", "Week"], lambda p: ({"Save": "Enregistrer", "Week": "Semaine KI"}, "t"))
             self.assertEqual(translation.texts("fr")["Week"], "Semaine")

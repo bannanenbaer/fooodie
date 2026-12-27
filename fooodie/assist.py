@@ -783,8 +783,15 @@ def _rest_command_there():
     return False
 
 
+def _lacks(code):
+    """No sentences yet, or a command stored by an older version of which none passes the check any more?"""
+    stored, usable = sentences(code), triggers([code])
+    return not stored or any(commands and a not in usable for a, commands in stored.items())
+
+
 def setup(on=True, ai=True):
-    """Create/update the automation in HA (on) or remove it. AI languages without sentences are caught up in the background."""
+    """Create/update the automation in HA (on) or remove it. AI languages that lack sentences are caught up in the
+    background."""
     import ha
     if not ha.available():
         raise Error(_("Only possible in the Home Assistant app."))
@@ -810,7 +817,7 @@ def setup(on=True, ai=True):
         there = _rest_command_there()
     _state.update(languages=codes, message=_("Voice assistant ready in: %s.") % ", ".join(c.upper() for c in codes) +
                   ("" if there is not False else " " + _("Missing in Home Assistant: rest_command.fooodie_post (see the README).")))
-    missing = [c for c in languages() if not sentences(c)]
+    missing = [c for c in languages() if _lacks(c)]
     if ai and missing and not _state["running"]:
         def go():
             _state["running"] = True

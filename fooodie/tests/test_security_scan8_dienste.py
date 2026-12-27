@@ -25,6 +25,7 @@ import api
 import assist
 import assist_sentences
 import db
+import ha
 import i18n
 import image_ai
 import ingredients
@@ -176,25 +177,32 @@ class Services(unittest.TestCase):
     def test_the_home_assistant_token_stays_with_home_assistant(self):
         asked = []
 
-        class Picture:
-            def __enter__(self):
-                return self
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append((self.headers["Host"].split(":")[0], self.path, self.headers["Authorization"]))
+                self.send_response(302 if self.path == "/moved" else 200)
+                if self.path == "/moved":
+                    self.send_header("Location", "http://localhost:%d/taken" % self.server.server_port)
+                self.end_headers()
+                self.wfile.write(b"jpg")
 
-            def __exit__(self, *a):
-                return False
+            def log_message(self, *_a):
+                pass
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        here = "http://127.0.0.1:%d" % server.server_port
 
-            def read(self, _n):
-                return b"jpg"
-
-        def urlopen(req, timeout):
-            asked.append((req.full_url, req.get_header("Authorization")))
-            return Picture()
-        for url in ("/api/image/1", "https://pictures.example/1"):
-            with mock.patch("urllib.request.urlopen", urlopen), mock.patch("ha.token", return_value="t"), mock.patch("ha.available", return_value=True), \
-                    mock.patch.dict(os.environ, {"AI_IMAGE_ENTITY": "ai_task.x"}), \
+        def picture(url):
+            with mock.patch.object(ha, "URL", here + "/api"), mock.patch("ha.token", return_value="t"), \
+                    mock.patch("ha.available", return_value=True), mock.patch.dict(os.environ, {"AI_IMAGE_ENTITY": "ai_task.x"}), \
                     mock.patch("ha.call", return_value={"service_response": {"url": url}}):
-                image_ai._about_ha("soup")
-        self.assertEqual([k for _u, k in asked], ["Bearer t", None])
+                return image_ai._about_ha("soup")
+        self.assertEqual((picture("/own"), picture(here + "/named")), (b"jpg", b"jpg"))
+        with self.assertRaises(ha.ERRORS):
+            picture("/moved")
+        self.assertEqual(asked, [("127.0.0.1", "/own", "Bearer t"), ("127.0.0.1", "/named", None), ("127.0.0.1", "/moved", "Bearer t")])
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -608,6 +616,10 @@ class Voice(unittest.TestCase):
                 self.assertEqual(plain(x), x)
         with mock.patch.object(assist, "sentences", return_value={"meal": ["ماذا نأكل {day}؟", 7]}):      # stored
             self.assertEqual(assist.triggers(["ar"]), {"meal": ["ماذا نأكل {day}"]})
+        for stored, lacks in (({}, True), ({"meal": ["[was] {day}"]}, True), ({"meal": ["was essen wir {day}", "{day}"]}, False),
+                              ({"meal": ["was essen wir {day}"], "cook": []}, False)):
+            with mock.patch.object(assist, "sentences", return_value=stored):                       # asked for anew
+                self.assertEqual(assist._lacks("pl"), lacks, stored)
         with mock.patch.object(assist_sentences, "INTENTS", ["meal"]):                              # fresh from the AI
             self.assertEqual(assist._sentences({"sentences": {"meal": ["ماذا نأكل {day}؟"]}, "days": assist_sentences.DAYS["en"]}),
                              {"meal": ["ماذا نأكل {day}"]})
