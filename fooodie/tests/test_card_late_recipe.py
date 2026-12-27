@@ -174,21 +174,23 @@ class LateAnswer(unittest.TestCase):
         self.assertEqual(got, [[], ["setup"]])
 
     def test_a_cooking_start_before_another_view_opens_nothing(self):
-        """Cooking mode is tapped, then a recipe: the recipe is shown, whichever answer comes first."""
+        """Cooking mode is tapped, then a recipe or a side dish: that is shown, whichever answer comes first."""
         got = run(PAGE + SLOW + """const res = [], dish = { ...stored, id: 8 };
           for (const start of ["_cookFromPlan(8, '2026-12-27')", "_cooking_mode(dish, '2026-12-27')"])
-            for (const first of [8, 7]) {
+            for (const [first, side] of [[8, false], [7, false], [8, true]]) {
               const held = {}; let shown = 0;
               const c = make("view", { _focus() {}, _dialogRole() {}, _scrollLock() {}, _vl: [], _run: (f) => f(),
-                _recipeView: () => { shown += 1; },
+                _recipeView: () => { shown += 1; }, _courseDay: () => { shown += 1; return "today"; },
                 _api: (path) => new Promise((ok) => { (held[path] = held[path] || []).push(ok); }) });
               const come = async (id) => { for (let n = 0; n < 3; n++) {
                 for (const ok of (held["recipe/" + id] || []).splice(0)) ok({ ...stored, id }); await settle(); } };
-              eval("c." + start); await settle(); c._show("recipe", { id: 7 }); await settle();
+              eval("c." + start); await settle();
+              if (side) c._courseChoose({ date: "2026-12-27" }, "side"); else c._show("recipe", { id: 7 });
+              await settle();
               await come(first); await come(15 - first);
               res.push([shown, !!c.tree.querySelector(".cook")]); }
           console.log(JSON.stringify(res)); process.exit(0);""")
-        self.assertEqual(got, [[1, False]] * 4)
+        self.assertEqual(got, [[1, False]] * 6)
 
     def test_views_opened_during_a_change(self):
         for view in ("_f_recipe({ id: 7 })", "_recipeShort(7, c.tree)"):

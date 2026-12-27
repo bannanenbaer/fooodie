@@ -2893,6 +2893,7 @@ class AppleFooodieCard extends HTMLElement {
     return [m];
   }
   async _courseChoose(t, kind) {
+    this._viewAsked();
     const title = { starter: T("Starter"), side: T("Side"), dessert: T("Dessert") }[kind];
     const f = this._window(T`${title} for ${this._courseDay(t.date)}`);
     const search = Object.assign(this._el("input", "input"), { placeholder: kind === "side" ? T("Search recipes or just type, e.g. rice") : T("Search recipes …") });
@@ -4763,11 +4764,13 @@ class AppleFooodieCard extends HTMLElement {
     if (this._miniBar) this._miniBar.put(p, text, error);
   }
 
+  // another view is wanted now: what was asked for before and still loads opens nothing any more
+  _viewAsked() { this._viewCall = (this._viewCall || 0) + 1; }
   // a recipe read for a view; null: that view is no longer the one open, the recipe comes too late and opens nothing
   // (something closed, replaced or asked for since, a cooking mode begun or ended). What opens by itself waits meanwhile
   async _recipeForView(id) {
     const level = this.shadowRoot.querySelector(".level");
-    this._viewCall = (this._viewCall || 0) + 1;              // two tapped in a row: only the later one opens
+    this._viewAsked();                       // two tapped in a row: only the later one opens
     const view = () => [level.lastChild, this._viewCall, this._cookRun], before = view();
     this._viewsLoading = (this._viewsLoading || 0) + 1;
     try {
@@ -4785,7 +4788,7 @@ class AppleFooodieCard extends HTMLElement {
     const level = this.shadowRoot.querySelector(".level"), now = this.shadowRoot.activeElement;
     const from = level && !level.children.length && now && !level.contains(now) ? now : null;
     const call = this._showCall = (this._showCall || 0) + 1, windows = this._windows || 0;
-    this._viewCall = (this._viewCall || 0) + 1;
+    this._viewAsked();
     try { await this["_f_" + kind](o); } catch (e) { this._message(String(e.message || e), true); }
     if (from && from.isConnected && call === this._showCall && (this._windows || 0) > windows && level.children.length) this._opener = from;
   }
