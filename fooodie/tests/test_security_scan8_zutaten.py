@@ -172,7 +172,8 @@ class Check(unittest.TestCase):
     ENTRIES = [("A", "allergy", GROUPS["nuts"]), *own("Kiwis"), ("B", "dislike", GROUPS["nuts"])]
 
     def test_long_words_and_many_parts(self):
-        # the length squared per word, a string per semicolon, everything again for every entry; nothing known from before
+        # the length squared per word, a string per semicolon, everything again for every entry;
+        # nothing known from before
         for module, memory in ((allergens, "_kept"), (preferences, "_own_food"), (preferences, "_hung_words"),
                                (preferences, "_groups_found")):
             empty = mock.patch.object(module, memory, kept.Kept(4_000_000))
