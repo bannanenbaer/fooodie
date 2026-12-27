@@ -848,8 +848,10 @@ def _state_of(rows: list[Any]) -> str:
 
 
 def _with_partly(entries: str) -> str:
-    """The state of the entries, and of the recipes that were read only in part: which, and compared by now or not."""
-    rows = db.rows("SELECT id, read_partly, compared_at FROM recipes WHERE read_partly IS NOT NULL ORDER BY id")
+    """The state of the entries, and of the recipes that were read only in part: which, compared by now or not, and their
+    text (imported again with the same gaps, or completed: an open view must show the list the notice is about)."""
+    rows = db.rows("SELECT id, read_partly, compared_at, ingredients, steps FROM recipes "
+                   "WHERE read_partly IS NOT NULL ORDER BY id")
     return hashlib.sha256(repr([entries, rows]).encode()).hexdigest()[:16]
 
 
@@ -938,7 +940,11 @@ def marks_or_unknown(recipe: dict[str, Any]) -> dict[str, Any]:
     # an import that read only a part of it: the allergen may be in the rest, whoever is allergic to what
     partly = {"read_partly": recipe["read_partly"]} if recipe.get("read_partly") else {}
     with runtime.keep_going():
-        return {**marks({**ingredients.view_fields(recipe["steps"], db.step_keep(recipe)), **recipe}), **partly}
+        found = {**marks({**ingredients.view_fields(recipe["steps"], db.step_keep(recipe)), **recipe}), **partly}
+        now = db.recipe(recipe["id"]) or {}
+        # changed or compared since this recipe was read: its state is not the one of now, the card asks again
+        same = all(now.get(field) == recipe.get(field) for field in ("ingredients", "steps", "read_partly"))
+        return found if same else {**found, "state": ""}
     return {"unknown": True, **partly}
 
 

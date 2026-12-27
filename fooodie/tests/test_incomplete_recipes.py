@@ -216,6 +216,31 @@ class Said(Case):
             self.post(rid, "compared")
         self.assertEqual(len(set(states)), 3)
 
+    def test_changed_while_it_is_read(self):
+        """What came between reading the recipe and its state is not shown as up to date: the card asks again."""
+        rid = self.imported(["text"])
+        for act in (lambda: self.post(rid, "compared"),
+                    lambda: db.run("UPDATE recipes SET compared_by=NULL, compared_at=NULL WHERE id=?", rid)):
+            recipe = db.recipe(rid)
+            act()
+            self.assertEqual(api._recipe_shown(recipe, None)["allergy"]["state"], "")
+            self.assertEqual(api._recipe_shown(db.recipe(rid), None)["allergy"]["state"], preferences.state())
+        recipe = db.recipe(rid)
+        db.run("DELETE FROM recipes WHERE id=?", rid)
+        self.assertEqual(preferences.marks_or_unknown(recipe)["state"], "")
+
+    def test_imported_again_with_the_same_gaps(self):
+        """Neither its notice nor its confirmation changes, but its text: open views read it again."""
+        rid = self.imported(["text"])
+        for change in ({"ingredients": ["1 Zwiebel", "50 g Erdnüsse"]}, {"steps": ["Mit Senf kochen."]}):
+            recipe, before = db.recipe(rid), preferences.state()
+            db.save_recipe(dict(db.recipe(rid), not_read=["text"], **change), rid)
+            self.assertNotEqual(preferences.state(), before)
+            self.assertEqual(api._recipe_shown(recipe, None)["allergy"]["state"], "")
+        before = preferences.state()
+        db.save_recipe(dict(db.recipe(rid), title="Anders"), rid)
+        self.assertEqual(preferences.state(), before)
+
     def test_on_paper_and_in_the_pdf(self):
         rid = self.imported(["text"])
         sheet = api._recipe_document(rid, None)[0]
@@ -434,6 +459,33 @@ class Card(unittest.TestCase):
           };
           console.log(JSON.stringify([box, f, away, save].map((x) => [from(x), from(x, true)])));""")
         self.assertEqual(got, [[False, False], [0, 2], [False, 2], [0, False]])
+
+    def test_the_keyboard_and_the_place_stay_when_the_list_is_another_one(self):
+        """Confirmed, but changed elsewhere: drawn anew without losing the focus or jumping to the top."""
+        got = run(VIEWS + """let clock = 0; Date.now = () => clock;
+          const late = recipe7({ read_partly: ["text"] }), got = [];
+          late.ingredients = ["Wasser"];
+          const c = make("confirm", { _api: async () => null, _recipeFresh: async () => late, _recipeStored() {},
+            _imageBox: () => el("span"), _imageField: () => el("span"),
+            _rating: () => null, _classification: () => el("span") });
+          Object.defineProperty(c, "_may", { value: true });
+          const label = "Compared with the original, the ingredients are complete";
+          for (const at of ["button", "elsewhere"]) {
+            const box = el("div"), pane = { scrollTop: 300 }, other = el("button");
+            top.append(box, other); box.closest = () => pane;
+            c._recipeView(box, recipe7({ read_partly: ["text"] }));
+            const all = box.replaceChildren.bind(box);
+            box.replaceChildren = (...x) => { all(...x); pane.scrollTop = 0; };
+            const button = box.all().find((x) => x.textContent === label && !x.children.length);
+            (at === "button" ? button : other).focus();
+            for (const _ of [1, 2]) { clock += 1000; await button.act(); await settle(); }
+            const now = c.shadowRoot.activeElement;
+            const drawn = box.all().some((x) => x.textContent === "Wasser");
+            got.push([drawn, pane.scrollTop, now === other || now.textContent,
+              box.contains(now)]);
+          }
+          console.log(JSON.stringify(got));""")
+        self.assertEqual(got, [[True, 300, "Ingredients", True], [True, 300, True, False]])
 
     def test_confirmed_with_two_taps(self):
         got = run(VIEWS + """const asked = [], kept = [], drawn = [], got = {};
