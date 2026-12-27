@@ -277,9 +277,10 @@ def _allergy_speak(line: str) -> str | None:
     return _ingredient_speak(re.sub(r"[\s,]*[()][\s,]*", ", ", line.lstrip("# ")))
 
 
-def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, Any]]) -> tuple[str, str]:
+def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, Any]], who: str | None) -> tuple[str, str]:
     """What the voice says about allergies in the family, never whose, before and after a step (of a recipe from
-    _as_shown): before it what concerns the whole dish, once (told) in these cooking sessions; "" for nothing."""
+    _as_shown): before it what concerns the whole dish, once (told) in these cooking sessions to who is speaking – what
+    the kitchen speaker said, somebody with a phone elsewhere has not heard. "" for nothing."""
     import ingredients
     import preferences
     marks = preferences.marks_or_unknown(recipe["stored"])
@@ -295,17 +296,25 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
         unnamed = len(names) < len(lines) or any(not set(used[i]) & set(lines) for i in among)
         said = [_("Attention, allergy: %s, and maybe something else.") % _enumerate(names)] if names else []
         return said + ([general] if unnamed else [])
+
+    def heard(what: str) -> bool:
+        return any(who in session.get(what, ()) for session in sessions)
+
+    def mark(what: str) -> None:
+        for session in sessions:
+            session.setdefault(what, set()).add(who)
     before = []
-    if not any(session.get("told") for session in sessions):
+    if not heard("told"):
         before = words(marked, steps, _("Attention, this dish is not suitable for everyone because of an allergy."))
         if marks.get("more"):
             before = [_("Attention, this dish is not suitable for everyone because of an allergy.")]
     # what could not be checked, or not in full, is said once it can be
-    sessions[0]["told"] = bool(before) or not marks.get("unknown") or any(session.get("told") for session in sessions)
-    if marks.get("unknown") and not any(session.get("unchecked") for session in sessions):
+    if before or not marks.get("unknown"):
+        mark("told")
+    if marks.get("unknown") and not heard("unchecked"):
         unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.")
         before.append(unchecked.lstrip("⚠ "))
-        sessions[0]["unchecked"] = True
+        mark("unchecked")
     after = words(sorted(set(used[step]) & set(marked)), {step} & steps, _("Attention, allergy in this step."))
     return " ".join(before), " ".join(after)
 
@@ -410,7 +419,7 @@ def cook(device, dish, day, code, person=None):
         session = _cook[key] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
     _cooking_event("start", r["id"], 0, person)
     start = _("Let's cook %s. Say “next step”, “step back” or “repeat the step”.") % _speakable(r["title"])
-    before, after = _allergy_words(r, 0, [session])
+    before, after = _allergy_words(r, 0, [session], person)
     said = (start, before, _step_sentence(r, 0), after)
     return " ".join(sentence for sentence in said if sentence)
 
@@ -480,7 +489,7 @@ def step(device, how, person=None, only_own=False):
                 read_out = k["step"]
     _cooking_event(*event)
     if read_out is not None:                   # outside the lock: the check of a long recipe takes its time
-        before, after = _allergy_words(r, read_out, [k, voice or {}])
+        before, after = _allergy_words(r, read_out, [k, voice or {}], person)
         answer = " ".join(sentence for sentence in (before, answer, after) if sentence)
     return answer
 

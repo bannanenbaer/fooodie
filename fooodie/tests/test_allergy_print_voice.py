@@ -130,9 +130,8 @@ class Printed(Base):
 
 
 class Spoken(Base):
-    def ask(self, intent, **more):
-        return assist.answer({"intent": intent, "language": "en", "device": "kitchen", **more}, None,
-                             speaker=("person", "Quibbelbert"))["answer"]
+    def ask(self, intent, speaker=("person", "Quibbelbert"), **more):
+        return assist.answer({"intent": intent, "language": "en", "device": "kitchen", **more}, None, speaker)["answer"]
 
     def test_as_cooking_starts_and_at_the_step(self):
         self.allergies("parmesan", "peanuts", "kiwi")
@@ -218,6 +217,27 @@ class Spoken(Base):
         self.ask("cook", dish="Quibble pan")
         assist.ui_cooking("Quibbelbert", {"recipe_id": recipe_id, "step": 0, "action": "open"})
         self.assertTrue(self.ask("next").startswith("Step 2 of 4"))
+
+    def test_what_the_kitchen_heard_is_said_again_on_a_phone(self):
+        """The page of the person with the phone moved along, but they have not heard the warning."""
+        self.allergies("parmesan")
+        page = {"recipe_id": self.recipe(), "step": 0, "action": "open"}
+        kitchen, phone = ("household", None), {"speaker": ("read", "Quibbelbert"), "device": "phone"}
+        self.ask("cook", kitchen, dish="Quibble pan")
+        assist.ui_cooking("Quibbelbert", page)
+        self.assertTrue(self.ask("next", kitchen).startswith("Step 2 of 4"))
+        self.assertTrue(self.ask("next", **phone).startswith("Attention, allergy: 50 grams parmesan" + MORE + " Step 3"))
+        self.assertTrue(self.ask("retry", **phone).startswith("Step 3 of 4"))
+
+    def test_not_said_again_once_the_page_is_closed(self):
+        self.allergies("parmesan")
+        page, kitchen = {"recipe_id": self.recipe(), "step": 0}, ("household", None)
+        with mock.patch.object(preferences, "_snapshot", side_effect=OSError("no key")):
+            self.assertIn(UNCHECKED, self.ask("cook", kitchen, dish="Quibble pan"))
+        assist.ui_cooking("Quibbelbert", {**page, "action": "open"})
+        self.assertTrue(self.ask("next", kitchen).startswith("Attention, allergy: 50 grams parmesan"))
+        assist.ui_cooking("Quibbelbert", {**page, "action": "close"})
+        self.assertTrue(self.ask("retry", kitchen).startswith("Step 2 of 4"))
 
     def test_not_fully_checked_is_said_once(self):
         self.allergies("parmesan")

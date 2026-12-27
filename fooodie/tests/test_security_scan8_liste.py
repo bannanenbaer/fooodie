@@ -513,6 +513,14 @@ class Printing(Data):
         self.assertTrue(api._RENDER.acquire("u1"))                          # free afterwards
         api._RENDER.release("u1")
 
+    def test_the_allergies_are_looked_up_in_the_same_turn(self):
+        rid = db.save_recipe({"title": "Dal", "ingredients": ["200 g Linsen"], "steps": ["Kochen."]})
+        held, look = [], api.preferences.marks_or_unknown
+        with mock.patch.object(api.preferences, "marks_or_unknown",
+                               side_effect=lambda r: held.append(api._RENDER.acquire("u1")) or look(r)):
+            api._recipe_document(rid, None, "u1")
+        self.assertEqual(held, [False])
+
     def test_the_pictures_are_read_in_the_same_turn(self):
         rid = db.save_recipe({"title": "Dal", "ingredients": ["200 g Linsen"], "steps": ["Kochen."]})
         held = []
@@ -550,8 +558,11 @@ class Printing(Data):
             # only what may be opened anywhere else: a TIFF or ICO file on the share is not drawn either
             self.assertEqual(api._sheet_pictures(["TIFF", "ICO", "PNG"]), [None, None, files["PNG"]])
             self.assertNotIn(got[2], (None, wide))
-            with mock.patch.object(api, "SHEET_PICTURES", len(small)):
-                self.assertEqual(api._sheet_pictures(["small", "small"]), [small, None])
+            with mock.patch.object(api, "SHEET_PICTURES", len(small)), mock.patch("builtins.print") as said:
+                self.assertEqual(api._sheet_pictures(["small", None]), [small, None])
+                said.assert_not_called()
+                self.assertEqual(api._sheet_pictures(["small", None, "small"]), [small, None, None])
+                self.assertIn("the last 1 are left out", said.call_args[0][0])
             with mock.patch.object(Image, "open", side_effect=Image.DecompressionBombError()):
                 self.assertIsNone(api._sheet_picture(small))
             with mock.patch.object(read, "FULL_DECODE_PIXELS", 1000):
