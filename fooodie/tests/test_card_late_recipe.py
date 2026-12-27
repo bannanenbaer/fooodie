@@ -317,6 +317,38 @@ class LateAnswer(unittest.TestCase):
                   console.log(JSON.stringify([r && r.ingredients.length, 7 in c._rcache, asked]));""" % meanwhile)
                 self.assertEqual(got, [2, True, 2])
 
+    def test_a_failure_that_was_overtaken_does_not_count(self):
+        """No answer, no session or no recipe to the older question: every view gets what the later one brought."""
+        got = run(PAGE + SLOW + """const res = {};
+          const fails = { network: (w) => w[1](new Error("no network")), "no recipe": (w) => w[2](),
+            session: (w) => w[1](Object.assign(new Error("no session"), { status: 401 })) };
+          const views = { fresh: (c) => c._recipeFresh(7), view: (c) => c._recipeForView(7),
+            cooking: async (c) => { const at = Date.now();
+              await c._cooking_mode(stored, "2026-12-26", null, { recipe: stored, began: at, at, step: 0, timers: [] });
+              await tap(c, "All ingredients");
+              const shown = c.tree.querySelector(".cook").all().map((x) => x.textContent);
+              return { ingredients: shown.filter((x) => /^(200 g|1 Kiwi)/.test(x)), allergy: {} }; } };
+          const old = stored;
+          for (const how of Object.keys(fails)) for (const view of Object.keys(views)) {
+            stored = old; waiting = [];
+            const c = make(view, { _vl: [], _load: () => {}, _api: (path) => {
+              const now = stored; return new Promise((ok, no) => waiting.push([() => ok(now), no, () => ok({})])); } });
+            const first = views[view](c); await settle(); stored = newer;
+            const [failing] = waiting.splice(0), later = c._recipeFresh(7); await go(); await later;
+            fails[how](failing); const r = await first.catch(() => null);
+            (res[how] = res[how] || []).push(r && [r.ingredients.length, !!r.allergy.unknown]);
+            if (c._cookCleanup) c._cookCleanup(); }
+          console.log(JSON.stringify(res)); process.exit(0);""")
+        self.assertEqual(got, dict.fromkeys(["network", "no recipe", "session"], [[2, False]] * 3))
+
+    def test_a_recipe_that_is_gone_is_forgotten_while_another_one_changes(self):
+        """The change of another recipe is no reason to ask again: the connection may be gone by then."""
+        got = run(SLOW + """const c = card({ _rcache: { 7: stored }, _load: () => {}, _api: answer });
+          const view = c._recipeFresh(7).catch(() => "gone"); c._recipeStored({ ...stored, id: 8 });
+          waiting.pop()[1](Object.assign(new Error("gone"), { status: 404, own: true }));
+          console.log(JSON.stringify([await view, Object.keys(c._rcache), asked]));""")
+        self.assertEqual(got, ["gone", ["8"], 1])
+
     def test_a_picture_set_here_is_not_replaced_by_an_older_answer(self):
         """The first change is refused, as somebody else was faster; the question for theirs is answered late."""
         for own, shown in ((True, 6), (False, 5)):

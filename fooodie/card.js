@@ -3228,10 +3228,11 @@ class AppleFooodieCard extends HTMLElement {
     if (a && now && a.state !== now) return undefined;
     return a && a.unknown && Date.now() - ((this._rcacheAt || {})[id] || 0) >= 60000 ? undefined : r;
   }
-  // a recipe changed here: kept as it is now, or (without r) read anew the next time. A new object, by which a read
-  // that is still on its way sees that its answer is older than the change
+  // a recipe changed here: kept as it is now, or (without r) read anew the next time. Counted, by which a read that is
+  // still on its way sees that its answer is older than the change
   _recipeChanged(id, r) {
-    this._rcache = { ...this._rcache };
+    const changes = this._rcacheChanges = this._rcacheChanges || {};
+    changes[id] = (changes[id] || 0) + 1;
     if (r) this._rcache[id] = r; else delete this._rcache[id];
   }
   // the same for one part (picture, notes) of a recipe r that is open. change: recipe -> the part as it is now, asked
@@ -3241,22 +3242,26 @@ class AppleFooodieCard extends HTMLElement {
     Object.assign(r, change(r));
     this._recipeChanged(r.id, now);
   }
-  // read it now, and again if a recipe or the language was changed here meanwhile: the answer may be the old one,
-  // without what was added and the allergy warning at it. Overtaken by the answer to a later question: that one counts.
-  // Refused for good is an answer, too: then the one read before is not kept
+  // read it now, and again if it or the language was changed here meanwhile: the answer may be the old one, without
+  // what was added and the allergy warning at it. Overtaken by the answer to a later question: that one counts, also
+  // if this one failed. Refused for good is an answer, too: then the one read before is not kept
   async _recipeReadLatest(id) {
     const answered = this._rcacheRead = this._rcacheRead || {};
+    const changes = this._rcacheChanges = this._rcacheChanges || {};
     for (;;) {
-      const no = this._recipeReads = (this._recipeReads || 0) + 1, kept = this._rcache;
-      let r, refused = null;
+      const no = this._recipeReads = (this._recipeReads || 0) + 1, kept = this._rcache, before = changes[id];
+      let r, error = null;
       try { r = await this._api(`recipe/${id}`); }
-      catch (e) { if (!fooodieSaidNo(e)) throw e; refused = e; }
-      if (!refused && (!r || !r.id)) throw new Error(T("Home Assistant not reachable"));    // a sign-in page or a proxy answered, no recipe
-      if (kept !== this._rcache) continue;
-      if (answered[id] > no) return kept[id];
-      if (refused) { this._recipeChanged(id); throw refused; }
+      catch (e) { error = e; }
+      // a sign-in page or a proxy answered, no recipe
+      if (!error && (!r || !r.id)) error = new Error(T("Home Assistant not reachable"));
+      const same = kept === this._rcache && before === changes[id], refused = error && fooodieSaidNo(error);
+      if (same && answered[id] > no) return kept[id];
+      if (error && !refused) throw error;
+      if (!same) continue;
+      if (refused) { this._recipeChanged(id); throw error; }
       answered[id] = no;
-      this._rcache[id] = r;
+      kept[id] = r;
       (this._rcacheAt = this._rcacheAt || {})[id] = Date.now();
       return r;
     }
