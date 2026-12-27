@@ -317,6 +317,17 @@ class LateAnswer(unittest.TestCase):
                   console.log(JSON.stringify([r && r.ingredients.length, 7 in c._rcache, asked]));""" % meanwhile)
                 self.assertEqual(got, [2, True, 2])
 
+    def test_an_overtaken_answer_after_a_change_asks_again(self):
+        """The later question was answered, but its recipe was dropped here, or is in the language of before."""
+        for name, change in {"dropped": "c._recipeChanged(7);", "another language": "c._rcache = {};"}.items():
+            with self.subTest(name):
+                got = run(SLOW + """const c = card({ _rcache: {}, _api: answer });
+                  const view = c._recipeFresh(7), [old] = waiting.splice(0), later = c._recipeFresh(7);
+                  await go(); await later; stored = newer; %s
+                  old[0](); await go(); await go(); const r = await view;
+                  console.log(JSON.stringify([r && r.ingredients.length, asked]));""" % change)
+                self.assertEqual(got, [2, 3])
+
     def test_a_failure_that_was_overtaken_does_not_count(self):
         """No answer, no session or no recipe to the older question: every view gets what the later one brought."""
         got = run(PAGE + SLOW + """const res = {};
