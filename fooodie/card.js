@@ -5393,7 +5393,17 @@ class AppleFooodieCard extends HTMLElement {
     fill(r.id ? this._factor(r) : 1);
     const notices = this._el("div", "notices"), method = this._recipeMethod(r);
     // compared, but changed elsewhere: drawn anew – not in place of the editor, nor while “Accept” is on its way
-    const changed = (n) => { if (edit.isConnected && !edit.disabled) newDraw(n); };
+    const changed = (n) => {
+      if (!edit.isConnected || edit.disabled) return;
+      const inside = target.contains(this.shadowRoot.activeElement);
+      const pane = target.closest(".f-content") || target, top = pane.scrollTop;
+      newDraw(n);
+      pane.scrollTop = top;
+      if (!inside) return;                                  // the keyboard goes on above the new list
+      const head = target.querySelector(".i-head h4");
+      head.tabIndex = -1;
+      head.focus({ preventScroll: true });
+    };
     const warn = () => {
       const at = this.shadowRoot.activeElement, inside = at && notices.contains(at);
       const lines = [...this._allergyNotice(r), ...this._comparedWithOriginal(r, warn, changed)];

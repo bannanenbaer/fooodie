@@ -938,7 +938,9 @@ def marks_or_unknown(recipe: dict[str, Any]) -> dict[str, Any]:
     # an import that read only a part of it: the allergen may be in the rest, whoever is allergic to what
     partly = {"read_partly": recipe["read_partly"]} if recipe.get("read_partly") else {}
     with runtime.keep_going():
-        return {**marks({**ingredients.view_fields(recipe["steps"], db.step_keep(recipe)), **recipe}), **partly}
+        found = {**marks({**ingredients.view_fields(recipe["steps"], db.step_keep(recipe)), **recipe}), **partly}
+        # imported again or compared since this recipe was read: its state is not the one of now, the card asks again
+        return found if db.read_partly(recipe["id"]) == recipe.get("read_partly", []) else {**found, "state": ""}
     return {"unknown": True, **partly}
 
 
