@@ -1595,7 +1595,8 @@ def _import_job(jid, j):
         # only as many lines as a recipe keeps (db.save_recipe) go through the brand rules (scan 2026-12-19 F11)
         joined = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()]
         steps = [z for z in data.get("steps") or [] if z is not None and str(z).strip()]
-        data["hint"] = recipe_import.too_long(len(joined), len(steps), data.get("hint"))
+        longest = max((len(str(z).strip()) for z in data["ingredients"]), default=0)
+        data["hint"] = recipe_import.too_long(joined, steps, data.get("hint"), longest)
         data["ingredients"] = joined[:ingredients.LINES_MAX]
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
         language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are

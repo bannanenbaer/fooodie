@@ -40,6 +40,17 @@ class LongRecipe(unittest.TestCase):
                 self.assertEqual((len(recipe["ingredients"]), len(recipe["steps"])), (min(lines, 200), min(steps, 150)))
                 self.assertEqual(recipe["hint"], expected)
 
+    def test_a_shortened_ingredient_is_said(self):
+        """What is cut off could be the allergen: also of a line joined from two."""
+        said = "A very long ingredient was shortened – please compare it with the original."
+        long = "200 g " + "rice, " * 60 + "peanuts"
+        for lines, expected in (([long], said + " Checked."), (["1 egg", long[:300]], "Checked."),
+                                (["3 EL rote", "vegane " + "Paste " * 49], said + " Checked.")):
+            with self.subTest(lines=lines):
+                recipe = self.imported(lines, ["Stir."], "Checked.")
+                self.assertLessEqual(max(map(len, recipe["ingredients"])), ingredients.LINE_MAX)
+                self.assertEqual(recipe["hint"], expected)
+
     def test_a_picture_for_every_step(self):
         addresses = ["https://a.example/%d.jpg" % i for i in range(ingredients.STEPS_MAX + 1)]
         with mock.patch.object(recipe_import.net, "fetch", return_value=(b"x" * 1001, "image/jpeg", "")):

@@ -181,7 +181,7 @@ def _expiry(z, who):
                         steps = [s for s in r["steps"] if s]
                         source = db.source_stored(r.get("source"))   # keep the source as given: a web address becomes a link, other text is shown as text
                         hint = None if ingredients and steps else _("From Mealie without ingredients or steps – please check.")
-                        hint = recipe_import.too_long(len(ingredients), len(steps), hint)
+                        hint = recipe_import.too_long(ingredients, steps, hint)
                         rid = db.save_recipe({"title": r.get("name") or slug, "source": source, "ingredients": ingredients, "steps": steps,
                                                    "servings": r.get("servings"), "minutes": r.get("minutes"), "origin": "mealie",
                                                    "mealie_slug": slug, "status": "ok", "hint": hint, "image": 0})

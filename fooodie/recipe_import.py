@@ -1061,12 +1061,16 @@ IMPORT_TIME = 300                 # seconds a whole import may spend fetching (p
 STEP_IMAGES_TIME = 100            # … and its step pictures alone: the recipe and its main picture go first
 
 
-def too_long(lines: int, steps: int, hint: str | None) -> str | None:
-    """The hint of an import, with a word on it if the recipe has more ingredients or steps than are kept."""
-    if lines <= ingredients.LINES_MAX and steps <= ingredients.STEPS_MAX:
-        return hint
-    said = _("The recipe is very long, part of it is missing: at most %d ingredients and %d steps are kept.")
-    return " ".join([said % (ingredients.LINES_MAX, ingredients.STEPS_MAX), hint or ""]).strip()
+def too_long(lines: list[typing.Any], steps: list[typing.Any], hint: str | None, longest: int = 0) -> str | None:
+    """The hint of an import, with a word on it if the recipe has more ingredients or steps than are kept, or an
+    ingredient longer than one is kept (longest: its length, if the lines here are cut already)."""
+    said = []
+    if len(lines) > ingredients.LINES_MAX or len(steps) > ingredients.STEPS_MAX:
+        said.append(_("The recipe is very long, part of it is missing: at most %d ingredients and %d steps are kept.")
+                    % (ingredients.LINES_MAX, ingredients.STEPS_MAX))
+    if max([longest, *(len(str(z)) for z in lines)]) > ingredients.LINE_MAX:
+        said.append(_("A very long ingredient was shortened – please compare it with the original."))
+    return " ".join([*said, hint or ""]).strip() or None
 
 
 def _referer(url):

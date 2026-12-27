@@ -437,7 +437,7 @@ def save_recipe(d, rid=None):
     import ingredients as _z      # headings in one form (“Für die Soße:” -> “## Für die Soße”)
     fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": source_stored(d.get("source")),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
-                  "ingredients": json.dumps(_z.groups_normal(text_list(d.get("ingredients"), _z.LINES_MAX, 300)),
+                  "ingredients": json.dumps(_z.groups_normal(text_list(d.get("ingredients"), _z.LINES_MAX, _z.LINE_MAX)),
                                             ensure_ascii=False),
                   "steps": json.dumps(text_list(d.get("steps"), _z.STEPS_MAX, _z.STEP_MAX), ensure_ascii=False),
                   "status": d.get("status", "ok"),
