@@ -119,6 +119,20 @@ class Server(unittest.TestCase):
             self.assertEqual(self.marks(rid)[1], {**SHOWN, "unknown": True})
         self.assertEqual(self.marks(rid)[1], {**SHOWN, "ingredients": [0], "unknown": True})
 
+    def test_an_entry_made_while_the_marks_are_looked_for(self):
+        """These marks belong to the next state: not kept for this one, which comes back when the entry is removed."""
+        rid = self.recipe(["2 Kiwis", "200 ml Milch"], [])
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        read = preferences._allergies
+
+        def meanwhile():
+            preferences.enter("Quibbelbert", "allergy", "Milch")
+            return read()
+        with mock.patch.object(preferences, "_allergies", side_effect=meanwhile):
+            self.assertEqual(self.marks(rid)[1]["ingredients"], [0, 1])
+        db.run("DELETE FROM preferences WHERE who='Quibbelbert'")
+        self.assertEqual(self.marks(rid)[1]["ingredients"], [0])
+
     def test_other_entries_readable_than_before(self):
         """As many could be read as the last time, but not the same ones."""
         rid = self.recipe(["2 Kiwis", "200 ml Milch"], [])
@@ -348,6 +362,49 @@ class EveryView(unittest.TestCase):
         found, doubt = ["Nusssoße ⚠ allergy", "2 Kiwis ⚠ allergy"], [[], [NOT_CHECKED]]
         self.assertEqual(r, [doubt, doubt, [[*found, "rest ⚠ allergy"], []], [found, [FITS_NOT]], 2, 2,
                              [["1 Mango ⚠ allergy"], []], [["1 Mango ⚠ allergy"], [FITS_NOT]], 0])
+
+    def test_the_day_and_the_tv_ask_again_if_nothing_was_ever_read(self):
+        r = self.follow(self.DRAWN + """dialog.remove(); c._cookCleanup(); c._rcache = {}; answer = null; await draw();
+          const panel = tv.querySelector(".tv-recipe"); seen.push(said7(day), said7(tv), panel.hidden); asked.length = 0;
+          await load(); seen.push(asked.length);                             // still out of reach: once each
+          answer = recipe7({ ...OURS, state: "now" }); await load(); seen.push(said7(day), said7(tv), panel.hidden);
+          await load(); seen.push(asked.length);
+          c._rcache = {}; answer = null; day.replaceChildren(); tv.replaceChildren(); await draw();
+          day.replaceChildren(); tv.replaceChildren(); await load(); seen.push(c._marksOpen.size);""")
+        found = ["Nusssoße ⚠ allergy", "2 Kiwis ⚠ allergy"]
+        self.assertEqual(r, [[[], []], [[], []], True, 2,
+                             [[*found, "rest ⚠ allergy"], []], [found, [FITS_NOT]], False, 4, 0])
+
+    def test_the_keyboard_stays_where_it_was_when_the_marks_come(self):
+        r = self.follow(self.DRAWN + """await draw(); const at = () => c.shadowRoot.activeElement;
+          const button = () => day.querySelectorAll("button").find((b) => b.textContent === "View full recipe");
+          const before = button(); before.focus(); entered("new"); answer = recipe7(OURS); await load();
+          seen.push(at() === button(), at() !== before);
+          field(dialog).focus(); entered("newer"); answer = recipe7({ ...OURS, steps: [], state: "newer" }); await load();
+          seen.push(at() === field(dialog));          // it was elsewhere: not drawn to the day""")
+        self.assertEqual(r, [True, True, True])
+
+    def test_an_allergy_entered_while_the_recipe_is_on_its_way(self):
+        r = self.follow("""const before = loads.length, open = () => { const box = el("div"); top.append(box);
+            c._recipeView(box, recipe7({ steps: [], ingredients: [], info: [], state: "now" })); return settle(); };
+          await open(); seen.push(loads.length - before);
+          entered("new"); await open(); seen.push(loads.length - before);
+          entered("newer"); let come; answer = new Promise((ok) => { come = ok; });       // and while cooking begins
+          c._cookCleanup(); c._cooking_mode(old, "", null); await settle(); come(old); await settle();
+          seen.push(loads.length - before);""")
+        self.assertEqual(r, [0, 1, 2])
+
+    def test_out_of_reach_after_an_allergy_was_entered(self):
+        """Every load that fails draws the day anew: that must not start the next one."""
+        r = self.follow(self.DRAWN + """let plans = 0; dialog.remove(); c._cookCleanup(); entered("new");
+          Object.assign(c, { _load: Card.prototype._load, _loadSoon: Card.prototype._loadSoon, _snapshot: () => null,
+            _deviceConfirm: async () => {}, _searchSoon() {},
+            _render() { day.replaceChildren(); tv.replaceChildren(); draw(); },
+            _api: async (p) => { if (p === "recipe/7") return structuredClone(old);
+              if (p.startsWith("plan?") && ++plans > 50) return new Promise(() => {});
+              throw new Error("no network"); } });
+          await c._load(); for (let k = 0; k < 9; k++) await settle(); seen.push(plans, !!c._error);""")
+        self.assertEqual(r, [2, True])
 
     def test_a_recipe_changed_elsewhere_while_it_is_cooked(self):
         """The day behind cooking mode shows the new recipe; the text being cooked stays, so its marks are in doubt."""

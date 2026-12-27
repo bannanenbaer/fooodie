@@ -2292,11 +2292,12 @@ class AppleFooodieCard extends HTMLElement {
     }
     k.append(rowEl);
     if (a.recipe_id) {
-      const ov = this._el("div", "tv-recipe");
+      const ov = this._el("div", "tv-recipe"); ov.hidden = true;       // until there is something to show
       k.append(ov);
       const id = Number(a.recipe_id);
       const reveal = (r) => {
         if ((this._round || {}).recipe_id != id) return;       // the round went on to another recipe meanwhile
+        ov.hidden = false;
         ov.replaceChildren();
         ov.append(this._imageBox(r, "tv-image", true));
         const tx = this._el("div", "tvtext");
@@ -2312,7 +2313,7 @@ class AppleFooodieCard extends HTMLElement {
         }
         ov.append(tx);
       };
-      this._showFollowed(id, ov, reveal).catch(() => ov.remove());
+      this._showFollowed(id, ov, reveal);
     }
   }
 
@@ -2755,7 +2756,7 @@ class AppleFooodieCard extends HTMLElement {
         ingr.append(abbr);
       };
       if (g.activity) ingr.replaceChildren(this._el("div", "none-yet", T("No cooking on this day – nothing to buy.")));
-      else this._showFollowed(g.recipe_id, ingr, render_view).catch(() => {});
+      else this._showFollowed(g.recipe_id, ingr, render_view);
     } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)), ...this._dayWarning(t, g));
     else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")), ...this._dayWarning(t, g));
     // nothing to vote on: no heading for it (the menu and the buttons follow)
@@ -3277,14 +3278,42 @@ class AppleFooodieCard extends HTMLElement {
     (this._marksOpen = this._marksOpen || new Set()).add(look);
     if (first) first.then((late) => {
       if (open() && !asked && late !== r) take(late);       // r: it came in time and is what the view shows
+      if (open()) this._marksCompare(shown);
     }).catch(() => {});
+    else this._marksCompare(shown);
+  }
+  // an allergy was entered while the recipe was on its way: only a new plan says which of the two is older. Once for
+  // these two: a load that fails draws the day anew, which comes back here
+  _marksCompare(marks) {
+    const now = this._plan && this._plan.allergies, pair = `${marks && marks.state} ${now}`;
+    if (!now || !marks || marks.state === now || this._marksPair === pair) return;
+    this._marksPair = pair;
+    this._ts = 0;
+    this._load();
   }
   // the recipe of a view drawn with the plan (day, TV): shown at once if it was read before, else when it is there
   async _showFollowed(id, box, show) {
+    let r;
+    try { r = this._cached(id) || await this._recipeFresh(id); }
+    catch (e) {                                           // and none kept: asked again after the next load of the plan
+      const retry = () => {
+        if (!box.isConnected && this.isConnected) this._marksOpen.delete(retry);
+        if (!box.isConnected) return;
+        this._marksOpen.delete(retry);
+        this._showFollowed(id, box, show);
+      };
+      (this._marksOpen = this._marksOpen || new Set()).add(retry);
+      return;
+    }
     // its own copy: cooking mode or a dialog may show the kept one, and the text there must not change
-    const r = { ...(this._cached(id) || await this._recipeFresh(id)) };
+    r = { ...r };
     show(r);
-    this._followMarks(r, () => box.isConnected, () => show(r), null, true);
+    this._followMarks(r, () => box.isConnected, () => {
+      const at = this.shadowRoot.activeElement, inside = at && box.contains(at);
+      show(r);
+      const same = inside && [...box.querySelectorAll("button")].find((b) => b.textContent === at.textContent);
+      if (same) same.focus({ preventScroll: true });       // drawn anew: the keyboard goes on at the same place
+    }, null, true);
   }
   // do the places of the marks in one fit the other?
   _sameText(a, b) {
