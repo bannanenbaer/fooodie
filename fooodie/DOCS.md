@@ -80,6 +80,10 @@ Fooodie fetches recipe pages, pictures and the free picture service itself, dire
 (public addresses only, never the home network or the machine itself). An HTTP proxy in the app's environment
 (`HTTPS_PROXY`) is not used for these requests – the check needs the real destination.
 
+Fooodie cannot know the public address of your home: an imported page that names it is treated like any other page on the
+internet. Keep the administration page of your router (and other devices) from answering on the public address, or
+protect it with a password – as is advisable anyway.
+
 ### Direct port 8098 (off by default)
 Everything works through Home Assistant: the sidebar and the dashboard card use Ingress (you are logged in to Home
 Assistant), and `rest_command`s reach the app at its internal address `http://<hostname>:8098` – copy the full hostname

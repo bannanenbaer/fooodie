@@ -52,6 +52,7 @@ import plan
 import prep
 import printer
 import preferences
+import read
 import recipe_import
 import recipe_text
 import recipe_print
@@ -529,6 +530,9 @@ def files_save(files):
 
 
 MARKER = "@@FILES@@"
+DRAFT = "@@DRAFT@@"             # a text nothing could read, as the form for own recipes starts with it (JSON)
+# an address to import: no control characters (it is written to the log), nothing the database cannot store, not endless
+_LINK = re.compile(r"https?://[^\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]{1,8000}\Z")
 MARKER_SQL = "substr(text, 1, 9) = '@@FILES@@'"      # SQLite LIKE ignores case – compare exactly
 
 
@@ -563,18 +567,30 @@ def upload_paths(text):
 
 def import_trigger(url, who, auto=False, text=None, files=None):
     url = (url or "").strip() or None
-    text = (text or "").strip() or None
-    if text and text.lstrip().lower().startswith("@@files"):   # internal marker for uploaded files – never from outside
+    # half an emoji (cut while copying) goes first: the database cannot store it, and a marker could hide behind it
+    text = re.sub("[\ud800-\udfff]", "", text or "").strip() or None
+    if text and text.lower().startswith(("@@files", "@@draft")):   # internal markers – never from outside
         raise plan.Error(_('Invalid recipe text.'))
+    if text:
+        most = recipe_text.DATA_LIMIT if recipe_text.is_data(text) else recipe_text.TEXT_LIMIT
+        if len(text) > most:
+            raise plan.Error(str(read.too_much_text(most)))
+        if files:                            # one of them would be left out without a word
+            raise plan.Error(_('Please give either a text or photos/PDFs, not both at once.'))
     paths = files_save(files)
-    if paths:
-        text = "@@FILES@@" + json.dumps(paths)
-    if not text and not (url and re.match(r"^https?://", url)):
-        raise plan.Error(_('Please give a link (https://…) or paste the recipe text.'))
-    if url and not re.match(r"^https?://", url):
-        url = None
-    jid = db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)",
-                url, who, "waiting", time.time(), 1 if auto else 0, text)
+    try:
+        if paths:
+            text = MARKER + json.dumps(paths)
+        if not text and not (url and _LINK.match(url)):
+            raise plan.Error(_('Please give a link (https://…) or paste the recipe text.'))
+        if url and not _LINK.match(url):
+            url = None
+        jid = db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)",
+                    url, who, "waiting", time.time(), 1 if auto else 0, text)
+    except BaseException:                    # nobody would ever delete files that no import knows
+        if paths:
+            shutil.rmtree(os.path.dirname(paths[0]), ignore_errors=True)
+        raise
     _import_language[jid] = i18n.language()     # the worker thread shows the progress in the language of the request
     import_queue.put(jid)
     return jid
@@ -604,7 +620,7 @@ def batch_import(urls, who, report=True, review=False):
         raise plan.Error(_('At most %d entries per list.') % (10 * BATCH_MAX))
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
-        if not re.match(r"^https?://", u):
+        if not _LINK.match(u):
             s["error"].append(_('%s (not a link)') % u)
             continue
         old = db.one("SELECT title FROM recipes WHERE source=?", u)
@@ -1014,7 +1030,7 @@ def _small_step_images_new():
                     raw = _picture(pf)             # never through a link planted on the share
                     if raw is None:
                         continue
-                    with Image.open(io.BytesIO(raw)) as in_:
+                    with Image.open(io.BytesIO(raw), formats=("JPEG",)) as in_:
                         if in_.size[0] < 400:
                             new.add(int(m.group(1)))
         for rid in new:
@@ -1284,6 +1300,22 @@ def groups_catch_up():
             time.sleep(300)
 
 
+TEXT_KEPT = 7 * 86400          # seconds the pasted text of a failed import stays
+
+
+def _orphans_remove():
+    """Upload folders that no import names (their import was never stored): gone after an hour – they count for the
+    300 MB that block all uploads. An upload just being stored has no import yet, hence the hour."""
+    if not os.path.isdir(UPLOADS):
+        return
+    old = [e for e in os.scandir(UPLOADS) if e.is_dir(follow_symlinks=False) and e.stat().st_mtime < time.time() - 3600]
+    if old:
+        named = " ".join(j["text"] for j in db.rows("SELECT text FROM imports WHERE " + MARKER_SQL))
+        for e in old:
+            if e.name not in named:
+                shutil.rmtree(e.path, ignore_errors=True)
+
+
 def _uploads_cleanup():
     """Delete uploaded photos/PDFs as soon as their import is done – the recipe picture is saved by then (F25)."""
     with runtime.keep_going():
@@ -1292,6 +1324,10 @@ def _uploads_cleanup():
                 for o in {os.path.dirname(x) for x in upload_paths(j["text"])}:
                     shutil.rmtree(o, ignore_errors=True)
             db.run("UPDATE imports SET text='@@FILES_GONE@@' WHERE id=?", j["id"])
+        # pasted text: nobody reads it once the recipe is there; after an error the form for own recipes starts with it
+        db.run("UPDATE imports SET text=NULL WHERE text IS NOT NULL AND substr(text, 1, 7)<>'@@FILES' AND "
+               "(status='done' OR status='error' AND ts<?)", time.time() - TEXT_KEPT)
+        _orphans_remove()
 
 
 def import_worker():
@@ -1385,7 +1421,7 @@ def _import_run(jid):
             _import_job(jid, j)
             error = None
         except (RuntimeError, OSError, ValueError, http.client.HTTPException) as e:   # blocked, not found, no recipe, AI or network gone
-            if isinstance(e, recipe_import.Locked) or (type(e) is RuntimeError and len(str(e)) < 300):
+            if isinstance(e, (recipe_import.Locked, recipe_import.AiEnough)) or (type(e) in (RuntimeError, ai.NoAnswer) and len(str(e)) < 300):
                 print("Import %s: %s" % (j.get("url") or "Text/Datei", e), flush=True)      # expected: short, without traceback
             else:
                 traceback.print_exc()
@@ -1404,6 +1440,22 @@ def _import_run(jid):
             db.run("UPDATE recipes SET status='import_error', hint=? WHERE source=? AND mealie_slug IS NOT NULL AND status<>'ok'",
                   _('Re-import failed: %s') % error[:200], j["url"])
     return True
+
+
+def _import_draft(jid):
+    """A pasted text nothing could read: the form for own recipes starts with it. Worked out once – it takes seconds
+    for a long text – and kept instead of the text. None: files, recipe data or no text."""
+    t = (db.one("SELECT substr(text, 1, ?) t FROM imports WHERE id=?", recipe_text.DATA_LIMIT, jid) or {}).get("t") or ""
+    if t.startswith(DRAFT):
+        try:
+            return json.loads(t[len(DRAFT):])
+        except ValueError:                   # not readable (cut, damaged): the import is still shown, without a draft
+            return None
+    if not t or t.startswith("@@FILES") or recipe_text.is_data(t):
+        return None
+    draft = recipe_text.draft(t)
+    db.run("UPDATE imports SET text=? WHERE id=? AND status='error'", DRAFT + json.dumps(draft, ensure_ascii=False), jid)
+    return draft
 
 
 def _import_job(jid, j):
@@ -2117,14 +2169,13 @@ def route(c, method, p, q, d, own=None):
         return {"imports": items, "running": [j["id"] for j in items if j["status"] not in ("done", "error")]}
     m = re.match(r"^/import/(\d+)$", p)
     if m:
-        j = db.one("SELECT * FROM imports WHERE id=?", int(m.group(1)))
+        j = db.one("SELECT id, url, who, status, recipe_id, error, ts, auto FROM imports WHERE id=?", int(m.group(1)))
         if j and not (c.safe_who and j["who"] == c.safe_who) and not plan.is_admin(c.safe_who or ""):
             j = None                                # someone else's import (job numbers count up): as if there were none
         if j:
-            t = j.pop("text", None) or ""
-            # a pasted text nothing could read: the form for own recipes starts with it
-            if j["status"] == "error" and t and not t.startswith(MARKER) and not recipe_text.is_data(t):
-                j["draft"] = recipe_text.draft(t)
+            draft = _import_draft(j["id"]) if j["status"] == "error" else None
+            if draft:
+                j["draft"] = draft
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
         if j and j["recipe_id"]:
             recipe = db.recipe(j["recipe_id"])
