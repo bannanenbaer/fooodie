@@ -110,6 +110,16 @@ class Heading(unittest.TestCase):
         entries = [("Anna", "allergy", allergens.GROUPS["eggs"]), ("Ben", "allergy", allergens.GROUPS["peanuts"])]
         for line, who in (("## Für den Kuchen", set()), ("1 Kuchen", {"Anna"}), ("## Für die Erdnusssoße", {"Ben"})):
             self.assertEqual(preferences.hits({"ingredients": [line, "200 g Reismehl"]}, entries)["allergy"], who, line)
+            named = preferences._line_names(line, line.startswith("#"), [entries[0][2], entries[1][2]])
+            self.assertEqual(named, bool(who), line)
+
+    def test_with_nothing_below_it_counts_as_an_ingredient(self):
+        entries = [("Anna", "allergy", allergens.GROUPS["eggs"])]
+        for lines in (["1 Zucchini", "## Schnitzel"], ["## Schnitzel", "## Salat", "1 Zucchini"], ["## Schnitzel"]):
+            self.assertEqual(preferences.hits({"ingredients": lines}, entries)["allergy"], {"Anna"}, lines)
+            shown = {"ingredients": lines, "view_origin": [], "view_info": [], "view_steps": [], "view_tips": []}
+            places = preferences._places(shown, [], [entries[0][2]], False)
+            self.assertEqual(places["ingredients"], [lines.index("## Schnitzel")])
 
 
 # (allergen, a step?, text, warned about)

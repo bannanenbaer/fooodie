@@ -15,6 +15,7 @@ import re
 from collections.abc import Collection
 from typing import Any
 
+import allergens
 import brands
 import ingredients_en as _en
 import ingredients_world as _world
@@ -397,25 +398,44 @@ def is_heading(line):
     return str(line or "").lstrip().startswith(ABOUT.strip())
 
 
+def named_parts(lines):
+    """For each line: is it a heading with ingredients below it? It says what is made of them (“## Kuchen”). One with
+    nothing below it may be an ingredient itself."""
+    return [is_heading(z) and bool(below) and not is_heading(below)
+            for z, below in zip(lines, [*lines[1:], ""], strict=True)] if lines else []
+
+
+_PART = re.compile(r"(?:zutaten|ingr[eé]d\w*)(?: (?:für|for|pour|para|per|voor) .*)?|"
+                   r"(?:für|zum|zur|for|pour|para|per|voor) "
+                   r"(?:(?:den|die|das|the|la|le|les|el|los|las|il|lo|gli|het|de) |l['’])?\w+", re.I)
+
+
+def _nothing_said(heading):
+    """Only the name of a part (“Für die Soße”, but not “Zum Garnieren Kapern”)?"""
+    name = heading[len(ABOUT):]
+    return bool(_PART.fullmatch(name)) and not catalog_hits(name.lower()) \
+        and not any(g.hits(name) for g in allergens.GROUPS.values())
+
+
 def groups_normal(items):
     """Lines like “Für die Soße:” / “Rösti:” (no number, colon at the end) and “## …” uniformly as a heading.
-    Headings without a following ingredient are dropped."""
+    A heading without a following ingredient is dropped only if it names nothing but a part: “Erdnüsse:” stays, and the
+    allergy check reads headings, too."""
     off: list[str] = []
     for z in items or []:
         t = re.sub(r"\s+", " ", str(z or "")).strip()
         if not t:
             continue
         if t.startswith("#"):
-            t = ABOUT + t.lstrip("# ").rstrip(":").strip()
+            t = ABOUT + t.lstrip("# ").rstrip(": ")
         elif re.match(r"^[^\d½¼¾⅓⅔⅛]{2,50}:$", t) and len(t.split()) <= 6:
-            t = ABOUT + t[:-1].strip()
+            t = ABOUT + t.rstrip(": ")
         if t.strip() == ABOUT.strip():         # a bare “#” line: no empty heading
             continue
-        if is_heading(t) and off and is_heading(off[-1]):
-            off[-1] = t
-            continue
+        while is_heading(t) and off and is_heading(off[-1]) and (off[-1] == t or _nothing_said(off[-1])):
+            off.pop()
         off.append(t)
-    while off and is_heading(off[-1]):
+    if off and is_heading(off[-1]) and _nothing_said(off[-1]):
         off.pop()
     return off
 

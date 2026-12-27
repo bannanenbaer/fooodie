@@ -232,11 +232,16 @@ def _ingredient_speak(z):
 def ingredients(dish, day, code):
     r = _recipe_off(dish, day, code)
     z = [x for x in (_ingredient_speak(z) for z in r.get("ingredients") or []) if x]
+    partly = " " + _partly_read() if r.get("read_partly") else ""
     if not z:
-        return _("No ingredients are saved for %s.") % _speakable(r["title"])
+        return _("No ingredients are saved for %s.") % _speakable(r["title"]) + partly
     if r.get("servings"):
-        return _("For %s (%s servings) you need: %s.") % (_speakable(r["title"]), r["servings"], _enumerate(z))
-    return _("For %s you need: %s.") % (_speakable(r["title"]), _enumerate(z))
+        return _("For %s (%s servings) you need: %s.") % (_speakable(r["title"]), r["servings"], _enumerate(z)) + partly
+    return _("For %s you need: %s.") % (_speakable(r["title"]), _enumerate(z)) + partly
+
+
+def _partly_read() -> str:
+    return _("⚠ The ingredients were not read completely – please compare them with the original.").lstrip("⚠ ")
 
 
 def _as_shown(r):
@@ -292,6 +297,8 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
     before = words(marked, steps, _("Attention, this dish is not suitable for everyone because of an allergy."))
     if marks.get("more"):
         before = [_("Attention, this dish is not suitable for everyone because of an allergy.")]
+    if marks.get("read_partly"):
+        before.append(_partly_read())
     unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.").lstrip("⚠ ")
     if marks.get("unknown"):
         before.append(unchecked)
