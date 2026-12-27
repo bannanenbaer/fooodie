@@ -8,12 +8,8 @@ import unittest
 
 from tests.test_card_startup import NODE, run
 
-
-@unittest.skipUnless(NODE, "node not installed")
-class HeadingsUndo(unittest.TestCase):
-    def test_what_was_typed_stays(self):
-        r = run(r"""
-class N {
+# elements the recipe editor draws into
+NODES = r"""class N {
   constructor(tag, cls, text) { Object.assign(this, { tag, text, children: [], value: "", title: "" }); }
   append(...a) { for (const x of a) if (x && typeof x === "object") { x.parentElement = this; this.children.push(x); } }
   after(x) { const p = this.parentElement; x.parentElement = p; p.children.splice(p.children.indexOf(this) + 1, 0, x); }
@@ -21,12 +17,20 @@ class N {
   remove() { const p = this.parentElement; if (p) p.children = p.children.filter((x) => x !== this); }
   addEventListener(_kind, f) { this.listener = f; }
   focus(how) { focused = [this.value, !!how && how.preventScroll]; card.shadowRoot.activeElement = this; }
+  scrollIntoView() { this.scrolled = true; }
   contains(x) { return this === x || this.all().includes(x); }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   querySelectorAll(tag) { return this.all().filter((c) => c.tag === tag); }
   querySelector(tag) { return this.querySelectorAll(tag)[0]; }
 }
 let focused = null, card = null;
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class HeadingsUndo(unittest.TestCase):
+    def test_what_was_typed_stays(self):
+        r = run(NODES + r"""
 const NOW = ["## M", "a", "b", "## B", "c"], BEFORE = ["a", "b", "c"], out = {};
 for (const mode of ["same", "typed", "own twice", "in title", "in field", "refused", "translated", "cancel", "again"]) {
   const target = new N("div"); let sent, closed = 0, kept = null, drawn = null, held = false;
@@ -63,7 +67,7 @@ for (const mode of ["same", "typed", "own twice", "in title", "in field", "refus
       const own = new N("div"), field = new N("input"), all = row.parentElement; field.value = x; own.append(field); own.parentElement = all;
       all.children.splice(all.children.indexOf(row), 0, own);
     }
-    await button("Save").click(); out[mode] = sent.ingredients; continue;
+    await button("Save").click(); out[mode] = [sent.ingredients, sent.ingredients_seen]; continue;
   }
   const state = [closed, !!button("as before"), focused, kept];
   await button("Save").click();
@@ -78,7 +82,8 @@ console.log(JSON.stringify(out));
                              "in title": [0, False, None, drawn, "New", ["my step"], None, False],
                              "in field": [0, False, ["b", True], drawn, "New", ["my step"], None, False],
                              "refused": [0, True, None, None, "New", ["my step"], None, True],      # not changed: not sent
-                             "translated": False, "cancel": [1, ["a", "b", "c"]], "again": ["## M", "a", "b", "## B", "c"]})
+                             "translated": False, "cancel": [1, ["a", "b", "c"]],
+                             "again": [["## M", "a", "b", "## B", "c"], ["a", "b", "c"]]})
 
 
 if __name__ == "__main__":
