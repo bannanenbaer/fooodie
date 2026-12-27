@@ -86,6 +86,36 @@ class LateAnswer(unittest.TestCase):
           c._cookCleanup(); process.exit(0);""")
         self.assertTrue(got)
 
+    def test_cooking_goes_on_with_a_change_when_the_answer_takes_too_long(self):
+        got = run(PAGE + SLOW + """const c = make("cook", { _api: answer, _vl: [], _load: () => {} });
+          const began = Date.now(), kept = { recipe: stored, began, at: began, step: 0, timers: [] };
+          const begun = c._cooking_mode(stored, "2026-12-26", null, kept);
+          c._recipeStored(newer); await go(); await pass(4001); await begun; await tap(c, "All ingredients");
+          console.log(JSON.stringify([asked,
+            c.tree.querySelector(".cook").all().some((x) => x.textContent === "1 Kiwi")]));
+          c._cookCleanup(); process.exit(0);""")
+        self.assertEqual(got, [2, True])
+
+    def test_of_two_tapped_in_a_row_the_later_one_opens(self):
+        got = run(PAGE + """const res = {};
+          const tapped = {
+            review: (c, id) => c.level.all().filter((x) => x.className === "line")[id - 1].on.click(),
+            short: (c, id) => c._recipeShort(id, c.level),
+            recipe: (c, id) => { c._show("recipe", { id }); },
+          };
+          for (const view of Object.keys(tapped)) for (const first of [1, 2]) {
+            const held = {}, shown = [];
+            const c = make(view, { _focus() {}, _dialogRole() {}, _scrollLock() {},
+              _recipeView: (_, r) => shown.push(r.id), _preview: (_, r) => shown.push(r.id),
+              _api: (path) => path.startsWith("recipe/") ? new Promise((ok) => { held[path] = ok; })
+                : Promise.resolve({ recipes: [{ id: 1, title: "A" }, { id: 2, title: "B" }] }) });
+            c.level = c.tree.querySelector(".level"); await c._f_review();
+            tapped[view](c, 1); tapped[view](c, 2);
+            for (const id of [first, 3 - first]) { held["recipe/" + id]({ id, title: "x" }); await settle(); }
+            (res[view] = res[view] || []).push(shown); }
+          console.log(JSON.stringify(res)); process.exit(0);""")
+        self.assertEqual(got, dict.fromkeys(["review", "short", "recipe"], [[2], [2]]))
+
     def test_a_view_left_meanwhile_opens_nothing(self):
         """The recipe comes late: shown only if the view that asked for it is still the open one."""
         got = run(PAGE + SLOW + """const res = {};
