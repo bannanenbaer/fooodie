@@ -12,6 +12,7 @@ import functools
 import os
 import math
 import re
+from collections.abc import Collection
 from typing import Any
 
 import brands
@@ -1249,6 +1250,18 @@ def view_info(steps, keep=()):
     """The trivia cut from the last step and the closing wishes. Nothing is lost: the recipe and the print show it below
     the steps, the cooking mode on its last step, the voice reads it with the last step."""
     return _view(steps, keep)[2]
+
+
+# where a recipe as shown can carry an allergy mark (preferences.marks, print, voice)
+MARKED_PARTS = ("ingredients", "steps", "info")
+
+
+def view_fields(steps: list[str], keep: Collection[int] = ()) -> dict[str, Any]:
+    """A recipe's steps as shown, the way the card gets them: view_origin is the index of the stored step (pictures and
+    notes belong to it), view_info the trivia below the steps, view_tips the tips per shown step."""
+    shown, tips, info = _view(steps, keep)
+    return {"view_steps": [text for text, _stored in shown], "view_origin": [stored for _text, stored in shown],
+            "view_info": info, "view_tips": tips}
 
 
 # words that end the name of the dish in a title: “Chicken Tikka Masala | mit Basmati-Reis und Koriander”

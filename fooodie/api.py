@@ -956,6 +956,7 @@ def _recipe_document(rid, servings, who=None):
     def sheet():                          # in a slot, too: its pictures are read and made smaller here
         image, *step_images = _sheet_pictures([_image_path(rid, False) if r.get("image") else None] + [
             _image_path(rid, False, i) if v else None for i, v in enumerate(r.get("step_images") or [])])
+        r["allergy"] = preferences.marks_or_unknown(r)
         return recipe_print.sheet(r, servings, image, step_images)
     s = _rendered(sheet, who)
     made = {}
@@ -1050,6 +1051,11 @@ def poll_send(who, start, days, test=False):
     return a
 
 
+def _stored_source(rid):
+    row = db.one("SELECT source FROM recipes WHERE id=?", rid)
+    return row["source"] if row else None
+
+
 def recipe_new(d):
     """Recipe written by hand (family recipe, from memory …) – accepted right away."""
     title = str(d.get("title") or "").strip()
@@ -1067,7 +1073,7 @@ def recipe_new(d):
     ingredients, steps = lines(d.get("ingredients")), lines(d.get("steps"))
     if not ingredients:
         raise plan.Error(_('Please enter at least one ingredient.'))
-    source = str(d.get("source") or "").strip() or None
+    source = db.source_stored(d.get("source"))
     rid = db.save_recipe(dict(title=title, ingredients=ingredients, steps=steps, source=source, status="ok",
                                    origin="self", image=0, **numbers))
     return db.recipe(rid)
@@ -1615,7 +1621,13 @@ def _duplicates():
 
 
 def recipe_short(r):
-    return {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
+    # r is a raw recipe row OR a db.recipe() dict (which already carries source_text); in both cases source_text ends up
+    # right because setdefault reads short["source"] while it is still the raw value, before source_web reduces it.
+    short = {k: r[k] for k in ("id", "title", "source", "source_text", "image", "servings", "minutes", "status", "hint") if k in r}
+    if "source" in short:
+        short.setdefault("source_text", db.source_stored(short["source"]))   # the raw text, so a non-web source still shows
+        short["source"] = db.source_web(short["source"])                     # the link value only (None for a text source)
+    return short
 
 
 # recipe_id -> (ingredients JSON, features) – classifying takes time and only changes with the ingredients
@@ -1656,6 +1668,8 @@ def recipes(search="", status="ok"):
     cooked = plan.cooked()
     stars = preferences.sections()
     for r in res:
+        r["source_text"] = db.source_stored(r["source"])     # kept so a text source (“Omas Kochbuch”) is not shown as “no source”
+        r["source"] = db.source_web(r["source"])
         r["stars"] = stars.get(r["id"])
         g = cooked.get(r["id"])
         r["last_used"], r["times"] = (g["last_used"], g["times"]) if g else (None, 0)
@@ -1762,23 +1776,19 @@ def _recipe_shown(r, who):
         r["filter_manual"] = [str(k) for k, v in filters.tags_by(r["id"]).items() if v["source"] == "manual"]
     r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"], r["title"])
     r["lead"] = _lead_shown(r)
-    # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
-    # view_origin = index of the stored step (step pictures and notes belong to it)
     r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])
     r["rating"] = preferences.rating(r["id"], who)
     # a stored step with a picture or a note stays a step of its own (also a “Tipp:” one): both stay reachable
     keep = db.step_keep(r)
-    view = ingredients.view_steps(r["steps"], keep)
-    r["view_steps"] = [t for t, _ in view]
-    r["view_origin"] = [o for _, o in view]
-    r["view_info"] = ingredients.view_info(r["steps"], keep)     # trivia and closing wishes, shown below the steps
-    r["view_tips"] = ingredients.view_tips(r["steps"], keep)     # per shown step: its tips (“TIPP: …” steps), to open
-    split = len(view) != len(r["steps"]) or bool(r["view_info"]) or any(r["view_tips"])
+    # long steps are shown split; the stored steps and the editor stay as they are
+    r.update(ingredients.view_fields(r["steps"], keep))
+    split = len(r["view_steps"]) != len(r["steps"]) or bool(r["view_info"]) or any(r["view_tips"])
     r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], ingredients.mapped_view(r["steps"], keep), r["title"])
                              if split else r["step_ingredients"])
     # “Marinade from step 2” – a tip is read with its step (two sauces, one of them in a tip: no wrong reference)
     r["view_components"] = ingredients.step_components(r["ingredients"], [" ".join([t, *tp]) for t, tp in
                                                                            zip(r["view_steps"], r["view_tips"], strict=True)])
+    r["allergy"] = preferences.marks_or_unknown(r)
     return r
 
 
@@ -2093,6 +2103,7 @@ def route(c, method, p, q, d, own=None):
             r["status"] = "ok"
             r["hint"] = None
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
+            r["source"] = _stored_source(rid)        # accept does not change the source – keep it exactly (not lost)
             db.save_recipe(r, rid)
             fresh = db.recipe(rid)
             if not fresh:                       # discarded meanwhile (another tap or device): nothing to accept any more
@@ -2130,9 +2141,9 @@ def route(c, method, p, q, d, own=None):
             if "title" in d and not str(d["title"]).strip():
                 raise plan.Error(_('The title must not be empty.'))
             shown = list(r["ingredients"])
-            for k in ("title", "source"):
-                if k in d:
-                    r[k] = (str(d[k] or "").strip() or None) if k == "source" else str(d[k]).strip()
+            if "title" in d:
+                r["title"] = str(d["title"]).strip()
+            r["source"] = db.source_stored(d["source"]) if "source" in d else _stored_source(rid)   # as typed, or keep; refuse nothing
             for k in ("servings", "minutes"):
                 if k in d:
                     try:
@@ -2233,7 +2244,9 @@ def route(c, method, p, q, d, own=None):
                 return recipe_translate.translate(r, d.get("target"))
             except recipe_translate.Error as e:
                 raise plan.Error(str(e)) from e
-        if act == "new_import" and r.get("source"):
+        if act == "new_import":
+            if not r.get("source"):      # r["source"] is the web value only; a text source cannot be re-imported
+                raise plan.Error(_('This recipe has no web address to import from again.'))
             return {"job": import_trigger(r["source"], who)}
         return None
     m = re.match(r"^/image64/(\d+)(?:_s(\d+))?$", p)
@@ -2269,7 +2282,8 @@ def route(c, method, p, q, d, own=None):
                 j["draft"] = draft
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
         if j and j["recipe_id"]:
-            j["recipe"] = db.recipe(j["recipe_id"])
+            recipe = db.recipe(j["recipe_id"])
+            j["recipe"] = recipe and _recipe_shown(recipe, safe)      # the preview has the allergy marks, too
         return j or {"status": "unknown"}
     if p == "/suggestion" and method == "POST":
         if d.get("change"):

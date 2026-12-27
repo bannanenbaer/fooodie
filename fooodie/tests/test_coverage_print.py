@@ -187,7 +187,8 @@ class Layout(unittest.TestCase):
         def spy(*a, **k):
             calls.append(a[4])
             return real(*a, **k)
-        s = {"title": "T", "meta": "M", "ingredients": [("item", "x")] * n, "steps": [], "source": "", "image": None}
+        s = {"title": "T", "meta": "M", "ingredients": [("item", "x")] * n, "steps": [], "source": "", "image": None,
+             "marked": {"ingredients": [], "steps": [], "info": []}, "allergy_notes": []}
         with mock.patch.object(recipe_print, "_column", side_effect=spy):
             out = recipe_print.pages(s, 150)
         return calls, out

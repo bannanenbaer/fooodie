@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.3.7 – bronadressen van recepten worden nu gecontroleerd
+
+- **De bron van een recept wordt alleen een link als het een webadres is** (http:// of https://). Al het andere blijft behouden en wordt als tekst getoond.
+
 ## 0.9.3.6 – de kookmodus blijft open als de wifi wegvalt
 
 ### Kookmodus

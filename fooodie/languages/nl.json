@@ -1063,7 +1063,16 @@
 "Your vote is still missing for %d dishes – tap and swipe.": "Je stem ontbreekt nog bij %d gerechten – tik en veeg.",
 "Your vote is still missing for 1 dish – tap and swipe.": "Je stem ontbreekt nog bij 1 gerecht – tik en veeg.",
 "about once a month": "ongeveer eens per maand",
-"allergies and less often what you don't like; the others only see “not suitable for everyone” – without names. It is highlighted for you in recipes.": "allergieën en minder vaak wat je niet lust; de anderen zien alleen „niet voor iedereen geschikt” – zonder namen. In recepten wordt het voor jou gemarkeerd.",
+"allergies and less often what you don't like.": "allergieën en minder vaak wat je niet lust.",
+"In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.": "In recepten worden je allergieën gemarkeerd voor iedereen die kookt, op elk apparaat en op papier: als „⚠ allergie” bij het ingrediënt of de stap, zonder namen. De spraakassistent noemt ze ook.",
+"Allergies as of %s – they can change, always check the ingredients yourself.": "Allergieën per %s – ze kunnen veranderen, controleer de ingrediënten altijd zelf.",
+"⚠ allergy: someone in the family must not eat this. As of %s – allergies can change, always check the ingredients yourself.": "⚠ allergie: iemand in het gezin mag dit niet eten. Stand %s – allergieën kunnen veranderen, controleer de ingrediënten altijd zelf.",
+"Attention, allergy: %s, and maybe something else.": "Let op, allergie: %s en misschien nog iets anders.",
+"Attention, this dish is not suitable for everyone because of an allergy.": "Let op, dit gerecht is door een allergie niet voor iedereen geschikt.",
+"Attention, allergy in this step.": "Let op, allergie bij deze stap.",
+" ⚠ allergy": " ⚠ allergie",
+"Allergy or intolerance in the family": "Allergie of intolerantie in het gezin",
+"⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.": "⚠ Allergieën kunnen nu niet volledig worden gecontroleerd – controleer de ingrediënten zelf.",
 "almost the same title": "bijna dezelfde titel",
 "already suggested – tapping votes for it": "al voorgesteld – tikken stemt ervoor",
 "also matches in ingredients": "past ook qua ingrediënten",
@@ -1546,5 +1555,6 @@
 "incomplete: %s": "onvolledig: %s",
 "no JSON in the answer": "geen JSON in het antwoord",
 "{0} of 5 stars": "{0} van 5 sterren",
-"“no recipe”, although the text lists ingredients": "‘geen recept’, terwijl de tekst ingrediënten opsomt"
+"“no recipe”, although the text lists ingredients": "‘geen recept’, terwijl de tekst ingrediënten opsomt",
+"This recipe has no web address to import from again.": "Dit recept heeft geen webadres om opnieuw te importeren."
 }

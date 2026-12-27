@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.7 – les adresses source des recettes sont maintenant vérifiées
+
+- **La source d'une recette ne devient un lien que si c'est une adresse web** (http:// ou https://). Le reste est conservé et affiché comme du texte.
+
 ## 0.9.3.6 – le mode cuisine reste ouvert quand le Wi-Fi coupe
 
 ### Mode cuisine

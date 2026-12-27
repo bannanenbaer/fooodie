@@ -483,6 +483,12 @@ class Printing(Data):
             s = recipe_print.sheet(r)
         self.assertGreater(len(s["step_needs"]), 1000)
         self.assertLessEqual(sum(len(x) for need in s["step_needs"] for x in need), recipe_print.NEEDS_TEXT + len(s["step_needs"]))
+
+    def test_an_allergy_among_the_ingredients_left_out(self):
+        """“…” above a step has the mark if one of the parts it stands for has it, and only then."""
+        lines, marks = ["Reis", "Salz", "Erdnuss"], ["", "", " ⚠"]
+        with mock.patch.object(recipe_print, "NEED_TEXT", 5):
+            self.assertEqual(recipe_print._needed([[0, 1, 2], [0, 1]], lines, marks), [["Reis", "… ⚠"], ["Reis", "…"]])
         self.assertEqual(s["step_needs"][0][-1], "…")
         self.assertEqual(len(s["ingredients"]), 200)                       # the list itself is whole
         s = recipe_print.sheet({"title": "Kuchen", "ingredients": ["## Teig", "200 g Zucker", "3 Eier"], "steps": ["Zucker und Eier rühren."]})
