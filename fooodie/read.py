@@ -211,7 +211,8 @@ def _for_one_recipe(text):
 
 
 class PdfText(str):
-    """The text of a PDF; whole: False when it has more pages than were read (MAX_PAGES), or one could not be read."""
+    """The text of a PDF; whole: False when it has more pages than were read (MAX_PAGES), or one of them may hold more
+    than was read: it could not be read, or it is a picture among pages with text."""
     whole = True
 
     @classmethod
@@ -231,19 +232,31 @@ def pdf_text(path):
         raise too_much_text() from None
     text, whole = "\f".join(printed[:MAX_PAGES]), len(printed) <= MAX_PAGES + 1
     if len(text.strip()) >= 120:
-        return PdfText.of(_for_one_recipe(text), whole), []
+        bare = {n for n, page in enumerate(printed[:-1][:MAX_PAGES], 1) if not page.strip()}
+        return PdfText.of(_for_one_recipe(text), whole and not (bare and bare & _picture_pages(path, bare))), []
     import shutil
     folder = tempfile.mkdtemp(prefix="pdf_")
     done = False
     try:          # fixed pixel size instead of dpi: a huge page is not rendered huge
         _run(["pdftoppm", "-scale-to", "2400", "-l", str(MAX_PAGES), "-png", path, os.path.join(folder, "s")])
         pages = sorted(glob.glob(os.path.join(folder, "s*.png")))
-        text = _for_one_recipe("\n\n".join(ocr_image(s) for s in pages))
+        texts = [ocr_image(s) for s in pages]
+        text, whole = _for_one_recipe("\n\n".join(texts)), whole and all(t.strip() for t in texts)
         done = True
     finally:
         if not done:
             shutil.rmtree(folder, ignore_errors=True)
     return PdfText.of(text, whole), pages        # the caller deletes the folder (_from_files)
+
+
+def _picture_pages(path, default):
+    """The numbers of the pages with pictures (poppler); default if that cannot be found out."""
+    try:
+        printed = _run(["pdfimages", "-list", "-l", str(MAX_PAGES), path], timeout=60)
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        return default
+    numbers = [line.split()[0] for line in printed.decode("utf-8", "replace").splitlines()[2:] if line.strip()]
+    return {int(number) for number in numbers if number.isdigit()}
 
 
 def pdf_image(path):
@@ -390,11 +403,14 @@ def _pdf_text_pure(path):
     texts = [_page_text(p) for p in pages[:MAX_PAGES]]
     text, whole = "\n\n".join(t or "" for t in texts), len(pages) <= MAX_PAGES and None not in texts
     if len(text.strip()) >= 120:
+        whole = whole and not any(_has_picture(p) for p, t in zip(pages, texts, strict=False) if not t.strip())
         return PdfText.of(_for_one_recipe(text), whole), []
     folder = tempfile.mkdtemp(prefix="pdf_")
     images = None
+    given: set[int] = set()                # the pages that gave a picture; of all others only a blank one is no loss
     try:
-        images = _pdf_images_pure(reader, folder, Image)          # the same reader: the file is parsed once
+        images = _pdf_images_pure(reader, folder, Image, given=given)      # the same reader: the file is parsed once
+        whole = whole and not any(t.strip() or _has_picture(pages[n]) for n, t in enumerate(texts) if n not in given)
     finally:
         if not images:                     # failed, or a scan without a picture: nobody else would delete it
             shutil.rmtree(folder, ignore_errors=True)
@@ -417,6 +433,20 @@ def _xobject(page, name):
         return x
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
+
+
+def _has_picture(page):
+    """May this page show a picture? In doubt yes. Nothing is decoded."""
+    try:
+        if page["/Resources"]["/XObject"]:
+            return True
+    except KeyError:
+        pass
+    except (TypeError, ValueError, AttributeError):
+        return True
+    with runtime.keep_going():                    # a broken page
+        return _inline_pictures(page, 0) > 0
+    return True
 
 
 def _stated_pixels(x):
@@ -484,9 +514,10 @@ def _inline_pictures(page, stop=None):
 
 
 @_pypdf_limited
-def _pdf_images_pure(path, folder, Image, best_only=False):
+def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
     """Embedded images of the first pages, saved as PNG in folder (at most 2 per page, no huge or tiny ones).
     path: a file or an open PdfReader. -> paths (largest per page), or with best_only the largest photo overall.
+    given: gets the number (from 0) of each page that has one.
     Pictures are decoded one at a time, and only those whose stated size passes the limit (F7: twenty large pictures
     of a page were decoded at once inside Home Assistant before any size check)."""
     from pypdf import PdfReader
@@ -547,6 +578,8 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
                     page_best, page_area = target, pixels
                 if pixels > area:
                     best, area = target, pixels
+        if page_best and given is not None:
+            given.add(n)
         if page_best and page_best not in res:
             res.append(page_best)
     return best if best_only else res
