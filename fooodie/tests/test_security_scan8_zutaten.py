@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess  # nosec B404
+import sys
 import threading
 import time
 import tracemalloc
@@ -75,9 +76,16 @@ OWN = (("Himbeeren", "200 g Him- und Brombeeren", True), ("Johannisbeeren", "Rot
 
 
 def seconds(work):
-    start = time.thread_time()              # the time of this thread: other work on the computer does not count
-    work()
-    return time.thread_time() - start
+    """The time of this thread: other work on the computer does not count, and neither does measuring the coverage – it
+    makes Python several times slower, so a limit would say more about that than about the work."""
+    tracer = sys.gettrace()
+    sys.settrace(None)
+    try:
+        start = time.thread_time()
+        work()
+        return time.thread_time() - start
+    finally:
+        sys.settrace(tracer)
 
 
 def own(value):
@@ -128,7 +136,7 @@ class Found(unittest.TestCase):
         entries = [e for i in range(100) for e in own("aa%c%cbbbbbb" % (99 + i // 26, 97 + i % 26))]
         steps = [(chain + str(i)).ljust(20_000, ".") for i in range(10)]
         with mock.patch.object(preferences, "_hung_words", kept.Kept(100_000)), mock.patch.object(allergens, "hung", wraps=allergens.hung) as looked:
-            self.assertLess(seconds(lambda: preferences.hits({"ingredients": [], "steps": steps}, entries)), 5)
+            self.assertLess(seconds(lambda: preferences.hits({"ingredients": [], "steps": steps}, entries)), 1.5)
             self.assertEqual(looked.call_count, 10)                       # not again for every entry, though too much to remember
             preferences.hits({"ingredients": [], "steps": [*steps, "y"]}, entries)
             self.assertEqual(looked.call_count, 10)                       # over the limit: nobody with an allergy may eat it anyway
@@ -164,12 +172,23 @@ class Check(unittest.TestCase):
     ENTRIES = [("A", "allergy", GROUPS["nuts"]), *own("Kiwis"), ("B", "dislike", GROUPS["nuts"])]
 
     def test_long_words_and_many_parts(self):
-        # F1, F17, F18, F34: the length squared per word, a string per semicolon, everything again for every entry
-        entries = [("A", "allergy", g) for g in GROUPS.values()] + [e for i in range(100) for e in own("zqword%c%c" % (97 + i // 26, 97 + i % 26))]
-        self.assertLess(seconds(lambda: allergens._food(" " + "schwenk" * 2856 + "1 ")), 2)
+        # the length squared per word, a string per semicolon, everything again for every entry;
+        # nothing known from before
+        for module, memory in ((allergens, "_kept"), (preferences, "_own_food"), (preferences, "_hung_words"),
+                               (preferences, "_groups_found")):
+            empty = mock.patch.object(module, memory, kept.Kept(4_000_000))
+            empty.start()
+            self.addCleanup(empty.stop)
+        entries = [("A", "allergy", g) for g in GROUPS.values()]
+        entries += [e for i in range(100) for e in own("zqword%c%c" % (97 + i // 26, 97 + i % 26))]
+        self.assertLess(seconds(lambda: allergens._food(" " + "schwenk" * 2856 + "1 ")), 0.1)
         recipe = {"ingredients": ["1 g Salz"], "steps": ["%d" % i + ";" * 19000 for i in range(10)]}
-        self.assertLess(seconds(lambda: self.assertFalse(preferences.hits(recipe, entries)["allergy"])), 5)
-        with mock.patch.object(allergens, "_food", side_effect=AssertionError("read again")):       # the next day of the plan
+        with mock.patch.object(allergens, "_food", wraps=allergens._food) as read:
+            self.assertLess(seconds(lambda: self.assertFalse(preferences.hits(recipe, entries)["allergy"])), 2.5)
+        # once for the groups and once for own words, never per entry
+        self.assertEqual(read.call_count, 2 * len(recipe["steps"]))
+        # the next day of the plan
+        with mock.patch.object(allergens, "_food", side_effect=AssertionError("read again")):
             self.assertFalse(preferences.hits(recipe, entries)["allergy"])
 
     def test_too_long_to_check_is_never_harmless(self):
@@ -328,12 +347,12 @@ class Buying(unittest.TestCase):
             self.assertEqual(prep._heading_word(heading), word, heading)
         self.assertTrue(prep.made_here("400 ml Sud der Marinade", ["## Für die Marinade"]))
         lines = [z for i in range(100) for z in ("## " + "-" * 290 + "%d" % i, "%d g Salz" % i)]
-        self.assertLess(seconds(lambda: self.assertEqual(len(prep.to_buy(lines)), 100)), 2)
+        self.assertLess(seconds(lambda: self.assertEqual(len(prep.to_buy(lines)), 100)), 0.5)
 
     def test_dots_and_digits(self):
         # F11: dots, digits and a missing space could be split in n³ ways
         lines = ["." * 95 + "1" * (190 - i % 9) + ";brine" for i in range(200)]
-        self.assertLess(seconds(lambda: prep.to_buy(lines)), 2)
+        self.assertLess(seconds(lambda: prep.to_buy(lines)), 0.5)
         for text, first in (("100 ml aufgefangene Flüssigkeit", True), ("100ml Wasser", True), ("1-2 EL kaltes Wasser", True), ("1 Wasser", True),
                             ("- 1 EL Saft", True), ("Flüssigkeit (Aquafaba)", True), ("1 Dose Kichererbsen", False), ("1 Glas Gurken Wasser", False)):
             self.assertEqual(bool(prep._LIQUID_FIRST.search(text)), first, text)
