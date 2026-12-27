@@ -194,7 +194,8 @@ def product(ean, turn=None):
             except plan.Error:         # “inf”, “nan” or 1e400 from anyone's edit there: not cached, no Infinity in JSON (F35)
                 amount, unit = 1.0, "stk"
             source = "openfoodfacts"
-    except (OSError, ValueError, TypeError, AttributeError, http.client.HTTPException):    # no network / odd answer: by hand
+    # no network / odd answer (RecursionError: nested deeper than the parser goes): by hand
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError, http.client.HTTPException):
         pass
     ingredient = ingredient_by(name) if name else ""
     dept = ingredients.section(ingredient) or "Sonstiges"

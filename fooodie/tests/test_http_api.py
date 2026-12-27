@@ -1219,12 +1219,15 @@ class Scanner(Base):
         self.assertIn("unknown", self.call("/api/products/unknown")[1])
         with mock.patch("scanner.set_name", side_effect=ValueError("no")):
             self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "1", "name": "x"})[0], 400)
-        with mock.patch("scanner.set_name", return_value={"old": "4006", "new": "Hafermilch"}), \
+        unnamed = "Unknown item (EAN 4006381333948)"
+        with mock.patch("scanner.set_name", return_value="Hafermilch"), \
                 mock.patch("ha.available", return_value=True), mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), \
-                mock.patch.object(self.server.api, "open_shopping_list", return_value=["4006"]), mock.patch("ha.shopping_list_new") as new:
-            self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "4006", "name": "Hafermilch"})[1]["text"], "Hafermilch")
+                mock.patch.object(self.server.api, "open_shopping_list", return_value=[unnamed]), \
+                mock.patch("ha.shopping_list_new") as new:
+            named = self.as_device(A, "/api/products/unknown", {"ean": "4006381333948", "name": "Hafermilch"})[1]
+            self.assertEqual(named["text"], "Hafermilch")
         new.assert_called_once()
-        self.assertIn("Brot", new.call_args[0][1](["4006", "Brot"])["items"])
+        self.assertIn("Brot", new.call_args[0][1]([unnamed, "Brot"])["items"])
 
     def test_stock(self):
         self.assertIn("unknown", self.call("/api/stock")[1])          # also with the pantry off: the card asks it once

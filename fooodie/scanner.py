@@ -14,7 +14,9 @@ import ha
 import shopping
 import db as db
 import pantry
+import i18n
 import ingredients
+import translation
 from i18n import _
 
 LOCK_S = 10
@@ -105,7 +107,7 @@ def unknown():
 
 
 def set_name(ean, name):
-    """Name an unknown code later. -> {old, new} (texts on the shopping list to replace)"""
+    """Name an unknown code later. -> its text on the shopping list"""
     ean, name = valid_code(ean), str(name or "").strip()[:80]
     if len(name) < 2:
         raise ValueError("Bitte einen Namen angeben.")
@@ -115,4 +117,13 @@ def set_name(ean, name):
     else:
         db.run("INSERT INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
               ean, name, "", ingredient, 1, "stk", None, time.time())
-    return {"old": _(UNKNOWN) % ean, "new": detect(ean)["text"]}
+    return detect(ean)["text"]
+
+
+def unnamed_on(pending, ean):
+    """The entry of a product scanned before its name was known, or None. The scan may have been in another language."""
+    texts = set()
+    for code in ("en", "de", *translation.present()):
+        with i18n.temporarily(code):
+            texts.add(_(UNKNOWN).replace("%s", ean))           # an odd “%” in one language stops no scan
+    return next((o for o in pending if o in texts), None)
