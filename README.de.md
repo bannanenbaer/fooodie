@@ -76,7 +76,7 @@ jeden Text kannst du danach in einem eingebauten Editor korrigieren.
   Gericht. Der gewählte Bilddienst bekommt diese Beschreibung, ohne sie Titel, Hauptzutaten und deinen Wunsch. Telefonnummern
   und Mailadressen werden weggelassen, soweit Fooodie sie erkennt.
 - **Vorrat** (optional) – Barcodes scannen (Open Food Facts), Haltbarkeitsdaten, Mindestbestand.
-- **Bewertungen, Allergien & Vorlieben** – Vorlieben werden verschlüsselt gespeichert und nur der eigenen Person gezeigt. Häufige Allergene (die 14 EU-Allergene, in allen sechs Sprachen) treffen auch ihre typischen Zutaten, z. B. „Schalentiere“ → Garnelen, Muscheln.
+- **Bewertungen, Allergien & Vorlieben** – Vorlieben werden verschlüsselt gespeichert und nur der eigenen Person gezeigt. Rezept, Kochmodus und TV markieren ohne Namen, was jemand aus der Familie nicht essen darf. Häufige Allergene (die 14 EU-Allergene, in allen sechs Sprachen) treffen auch ihre typischen Zutaten, z. B. „Schalentiere“ → Garnelen, Muscheln.
   > **Hinweis:** Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und der Schritte und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung.
 - **Erinnerungen** über die Home-Assistant-App (abstimmen, auftauen, fehlende Lebensmittel).
 - **Sprachassistent** – „Was gibt's heute zu essen?“, Schritt für Schritt per Sprache kochen, Einkaufsliste, Planen und

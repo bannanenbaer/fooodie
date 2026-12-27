@@ -1636,6 +1636,9 @@ def _recipe_shown(r, who):
     # “Marinade from step 2” – a tip is read with its step (two sauces, one of them in a tip: no wrong reference)
     r["view_components"] = ingredients.step_components(r["ingredients"], [" ".join([t, *tp]) for t, tp in
                                                                            zip(r["view_steps"], r["view_tips"], strict=True)])
+    r["allergy"] = {"unknown": True}                              # said by every view, unless the check gets through
+    with runtime.keep_going():
+        r["allergy"] = preferences.marks(r)
     return r
 
 
@@ -2130,7 +2133,8 @@ def route(c, method, p, q, d, own=None):
                 j["draft"] = recipe_text.draft(t)
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
         if j and j["recipe_id"]:
-            j["recipe"] = db.recipe(j["recipe_id"])
+            recipe = db.recipe(j["recipe_id"])
+            j["recipe"] = recipe and _recipe_shown(recipe, safe)      # the preview has the allergy marks, too
         return j or {"status": "unknown"}
     if p == "/suggestion" and method == "POST":
         if d.get("change"):

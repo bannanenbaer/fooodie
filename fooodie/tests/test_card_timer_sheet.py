@@ -21,7 +21,7 @@ class El {
   get isConnected() { let e = this; while (e.parent) e = e.parent; return e === root.top; }
   append(...k) { for (const x of k) { if (x.parent) x.remove(); x.parent = this; this.children.push(x); } }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((x) => x !== this); this.parent = null; }
-  replaceChildren() { for (const x of [...this.children]) x.remove(); }
+  replaceChildren(...k) { for (const x of [...this.children]) x.remove(); this.append(...k); }
   all() { return this.children.flatMap((x) => [x, ...x.all()]); }
   matches(sel) { return sel.split(",").some((s) => { s = s.trim().split(" ").pop(); return s.startsWith(".") ? this.classList.contains(s.slice(1))
     : s === "[data-timer]" ? "timer" in this.dataset : s === this.tagName; }); }
@@ -34,7 +34,7 @@ class El {
 }
 const el = (t, c, x) => new El(t, c, x);
 const top = el("div", "top"); root.top = top;
-const timers = (o) => card(Object.assign({
+const timers = (o) => card(Object.assign({ _c: {},
   shadowRoot: { get activeElement() { return root.activeElement; }, contains: (x) => top.contains(x) },
   _el: el, _button: (text, act, cls) => Object.assign(el("button", cls, text), { act }),
   _gselect: () => Object.assign(el("div", "gsel"), { value: "once" }),
