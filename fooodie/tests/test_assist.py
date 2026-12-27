@@ -173,6 +173,16 @@ class Answer(Reason):
         A._keep_said("step", self.lasagne, 1, P)
         self.assertEqual([e["step"] for e in A.heard(P, str(since))["events"]], [1])
 
+    def test_a_page_that_slept_stays_open_when_the_dish_was_started_again(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 1})
+        A._keep_said("end", self.lasagne, 3)
+        A._keep_said("end", self.curry, 2)
+        self.assertEqual([e["action"] for e in A.heard(P, None)["events"]], ["end", "end"])
+        A._keep_said("start", self.lasagne, 0, P)
+        A._keep_said("step", self.lasagne, 1, P)
+        self.assertEqual([(e["action"], e["recipe_id"]) for e in A.heard(P, None)["events"]],
+                         [("end", self.curry), ("start", self.lasagne), ("step", self.lasagne)])
+
     def test_household_voice_uses_only_unambiguous_open_page(self):
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
         A.ui_cooking("Another person", {"action": "open", "recipe_id": self.curry, "step": 0})

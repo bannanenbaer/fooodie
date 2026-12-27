@@ -361,8 +361,10 @@ def heard(who: str, since: str | None) -> dict[str, Any]:
         after = page["paged"]
     elif after > last:                     # a number of before a restart, with a clock that was ahead
         after = 0
-    events = [data for number, data in said
-              if number > after and (number > page["paged"] or data["recipe_id"] != page["recipe_id"])]
+    # started again since: the end before it closes no page that asks only now
+    started = {data["recipe_id"]: number for number, data in said if data["action"] == "start"}
+    events = [data for number, data in said if number > after and number >= started.get(data["recipe_id"], 0)
+              and (number > page["paged"] or data["recipe_id"] != page["recipe_id"])]
     return {"last": last, "events": events}
 
 
