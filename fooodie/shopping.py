@@ -42,7 +42,7 @@ SECTION_WORDS = 8         # a name of more words is a sentence, no product (“b
 
 def _asked_as(name):
     """The name as it may stand in the prompt all recipes share, without quotes and brackets: a product, no text that
-    talks to the AI (F67). Empty: not asked."""
+    talks to the AI. Empty: not asked."""
     name = " ".join(re.sub(r'["\[\];]', " ", name).split())
     return ai.page_text(name, 80) if len(name.split()) <= SECTION_WORDS else ""
 
@@ -158,7 +158,8 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
             # one group per recipe (F40); an entry of the list in the lines _entry reads it as
-            # – not one the app wrote for a recipe: its line was rewritten with that recipe alone, or stays as it is when the AI was away then (F87)
+            # – not one the app wrote for a recipe: its line was rewritten with that recipe alone, or stays as it is
+            # when the AI was away then
             own = for_remembered()
             lines_all = {"": [z for t in present or [] if t not in own for z in ingredients.entry_lines(t)]}
             days_all = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
@@ -567,7 +568,7 @@ def _held_view(held):
 
 class _Choice(frozenset[str]):
     """The names and tokens chosen in the preview, taken apart once: “<prefix><name>@<date>|<key>,…” means these meals,
-    without meals (an older card) every one. Looked up for each ingredient of each meal (scan 2026-12-24 F41)."""
+    without meals (an older card) every one. Looked up for each ingredient of each meal."""
     meals: dict[tuple[str, str], set[str] | None]
     showed: bool                         # the card said which held boxes it showed
 

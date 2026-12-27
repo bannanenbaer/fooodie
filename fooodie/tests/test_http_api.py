@@ -99,9 +99,13 @@ class Base(unittest.TestCase):
 
     # ---- helpers
     def call(self, path, data=None, headers=None, method=None, raw=None, content_type="application/json"):
+        """A body whose Content-Length is given is only announced: the server closes the connection when it refuses one
+        unread, and the answer could be lost with it while the body is still being sent."""
         body = raw if raw is not None else (json.dumps(data).encode() if data is not None else None)
         h = {"Content-Type": content_type} if body is not None else {}
         h.update(headers or {})
+        if "Content-Length" in h:
+            body, method = None, "POST"
         req = urllib.request.Request(self.url + path, body, h, method=method)
         try:
             with urllib.request.urlopen(req) as r:
@@ -850,7 +854,9 @@ class Recipes(Base):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/discard" % racing, {})[0], 400)
         self.assertIsNotNone(db.recipe(racing))                         # the accepted recipe stays
         gone = self.recipe("Weg2", status="preview")
-        with mock.patch("db.save_recipe", side_effect=lambda r, rid: db.run("DELETE FROM recipes WHERE id=?", rid)):
+        opened = db.recipe(gone)
+        db.run("DELETE FROM recipes WHERE id=?", gone)
+        with mock.patch("db.recipe", side_effect=[opened, None]):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/accept" % gone, {})[0], 400)   # discarded meanwhile
         self.assertIsNone(db.recipe(gone))                              # not brought back
         self.assertEqual(self.as_device(B, "/api/recipe/%d/delete" % rid, {})[0], 400)    # admins only
