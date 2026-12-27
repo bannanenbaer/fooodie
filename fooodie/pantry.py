@@ -38,9 +38,9 @@ CREATE TABLE IF NOT EXISTS cooked (date TEXT PRIMARY KEY, recipe_id INTEGER, ts 
 SHELF_LIFE = {"Obst & Gemüse": 6, "Brot & Backwaren": 4, "Kühlregal": 10, "Fleisch & Fisch": 3, "Nudeln, Reis & Konserven": 365,
            "Backen & Gewürze": 365, "Getränke": 180, "Tiefkühl": 180, "Drogerie & Haushalt": 730, "Sonstiges": 30}
 SOON_DAYS = 3
-TEXT_MAX = 400           # characters of a name or line that are read, as ingredients.split (F58)
-EAN_MAX = 20             # digits of a code that are kept; a real one has 8 to 14 (F26)
-ANSWER_MAX = 1024 * 1024 # bytes of an Open Food Facts answer – a longer one is none (F89)
+TEXT_MAX = 400           # characters of a name or line that are read, as ingredients.split
+EAN_MAX = 20             # digits of a code that are kept; a real one has 8 to 14
+ANSWER_MAX = 1024 * 1024 # bytes of an Open Food Facts answer – a longer one is none
 OFF = ("https://world.openfoodfacts.org/api/v2/product/%s.json"
        "?fields=product_name,product_name_de,brands,quantity,product_quantity,product_quantity_unit,categories_tags")
 
@@ -161,7 +161,7 @@ def _amount_off(text):
 
 def product(ean, turn=None):
     """Known product or suggestion from Open Food Facts. -> dict with name, ingredient, amount, unit, shelf_life_days.
-    turn(ask): asks Open Food Facts when there is a slot for it (F66) – a product known already needs none."""
+    turn(ask): asks Open Food Facts when there is a slot for it – a product known already needs none."""
     ean = re.sub(r"\D", "", str(ean or ""))
     if not 8 <= len(ean) <= EAN_MAX:
         raise plan.Error(_('Not a valid barcode.'))
@@ -182,7 +182,7 @@ def product(ean, turn=None):
             # anyone can edit Open Food Facts: a field may come as a number or a list – taken as text, never a 500
             pr = d.get("product")
             pr = pr if isinstance(pr, dict) else {}
-            name = str(pr.get("product_name_de") or pr.get("product_name") or "").strip()[:120]        # as check_in keeps them (F89)
+            name = str(pr.get("product_name_de") or pr.get("product_name") or "").strip()[:120]     # as check_in does
             brands = pr.get("brands") or ""
             brand = (",".join(map(str, brands)) if isinstance(brands, list) else str(brands)).split(",")[0].strip()[:80]
             if pr.get("product_quantity") and pr.get("product_quantity_unit") in ("g", "ml"):

@@ -527,7 +527,7 @@ def choose_format(info, has_ps=False):
 class Document:
     """What is printed: pdf() always, ps() if there is a PostScript form, pages(dpi) as Pillow pictures for raster.
     turn(make): makes the raster data when its turn has come – from drawing the pages until they are encoded, so the big
-    page pictures of only a few jobs are in memory at once (F51, F52)."""
+    page pictures of only a few jobs are in memory at once."""
 
     def __init__(self, pdf, pages, ps=None, turn=None):
         self.pdf, self.pages, self.ps = pdf, pages, ps
@@ -629,7 +629,7 @@ def _open(host, port, timeout):
         return False
 
 
-FIND_TIME = 25               # seconds the printers found may take to say what they are, all together (F29)
+FIND_TIME = 25               # seconds the printers found may take to say what they are, all together
 
 
 def find(own=None, timeout=0.6):

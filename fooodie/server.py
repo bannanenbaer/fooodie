@@ -92,11 +92,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SUPERVISOR = "172.30.32.2"       # Ingress requests come from here, with the logged-in HA user in the header
 HA_CORE = "172.30.32.1"          # HA itself (rest_command of dashboard cards, automations) – other apps in the 172.30.x network are not
 # who holds what in memory at the same time; the first two until the request is answered, as its data stays until then
-_LARGE = runtime.Slots(3, 2)          # large uploads: at most three, two of them of one person (scan 2026-12-24 F3)
-_MEDIUM = runtime.Slots(12, 3)        # bodies above SMALL_BODY of known callers, a few per person (F79)
-_ANONYMOUS = runtime.Slots(8, 4)      # bodies of callers without key while they are read, not all for one address (F22, F27)
+_LARGE = runtime.Slots(3, 2)          # large uploads: at most three, two of them of one person
+_MEDIUM = runtime.Slots(12, 3)        # bodies above SMALL_BODY of known callers, a few per person
+_ANONYMOUS = runtime.Slots(8, 4)      # bodies of callers without key while they are read, not all for one address
 SMALL_BODY = 256 * 1024          # a body up to this size needs no slot – and is all that someone in the sidebar who may only view can send
-ASSIST_BODY = 64 * 1024          # a sentence of the voice assistant; it has no key and waits for no slot (F27)
+ASSIST_BODY = 64 * 1024          # a sentence of the voice assistant; it has no key and waits for no slot
 SHOPPING_KEY_PATHS = {"/shopping/fill", "/shopping/barcode", "/shopping/descriptions", "/status"}   # key “shopping only”
 _PUBLIC_GET = re.compile(r"^(?:/api)?(?:|/index\.html|/card\.js|/status|/languages|/language/[a-z]{2,3}|/image/[\w.]+)$")   # F25
 
@@ -362,11 +362,11 @@ def nas_care():
 KEEP_ALIVE = 15                   # seconds an idle kept-alive connection may wait for its next request
 HEADER_TIME = 45                  # request line and headers in all, the wait on a kept connection included (F19)
 MAX_CONNECTIONS = 200             # open connections at once; more are closed right away (F19)
-PER_ADDRESS = 20                  # open connections of one address (the sidebar's Supervisor excepted, F1) – so many
-#                                   are kept free for Home Assistant Core besides (F63)
+PER_ADDRESS = 20                  # open connections of one address (the sidebar's Supervisor excepted) – so many
+#                                   are kept free for Home Assistant Core besides
 SUPERVISOR_RESERVE = 20           # slots only the sidebar (Supervisor) may take
 BODY_TIME = 120                   # seconds for a whole body: a client sending one byte at a time loses its slot (F14)
-KEYLESS_TIME = 20                 # … and for one of a caller without a key (F27)
+KEYLESS_TIME = 20                 # … and for one of a caller without a key
 BODY_IDLE = 20                    # … in which nothing at all may arrive: a phone that lost its connection holds no slot
 HEADER_BYTES = 64 * 1024          # request line and headers in all (the parser alone keeps 100 lines of 64 KB, F30)
 JSON_ITEMS = 200_000              # commas, brackets and braces of one JSON body (F7)
@@ -419,7 +419,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self, n, known=True):
         """n bytes of the body within BODY_TIME (not known: KEYLESS_TIME) in all (each read waits at most what is left): a
-        client that sends a byte now and then no longer keeps an upload slot for ever (F14). Too slow: what came so far –
+        client that sends a byte now and then no longer keeps an upload slot for ever. Too slow: what came so far –
         the caller sees it is short and closes the connection. So does a client that sends nothing for BODY_IDLE."""
         end = time.monotonic() + (BODY_TIME if known else min(BODY_TIME, KEYLESS_TIME))
         parts, got = [], 0
@@ -696,7 +696,7 @@ class Handler(BaseHTTPRequestHandler):
             person = (k.get("who") or "") if k else (device or {}).get("who") if device else sidebar
             access = plan.access(person) if (k or device or sidebar) else None
             writer = access == "full"
-            if sidebar and access == "none":       # shut out: refused before anything is read (F79)
+            if sidebar and access == "none":       # shut out: refused before anything is read
                 return self._json({"error": _('No access to Fooodie – please ask an admin.'), "code": "no_access"}, 403)
             known = bool(k or device or (internal and ip != HA_CORE))
             spoken = ip == HA_CORE and not known and re.fullmatch(r"(?:/api)?/assist/?", u.path) is not None
@@ -708,7 +708,7 @@ class Handler(BaseHTTPRequestHandler):
             if n:
                 large = n > 4 * 1024 * 1024
                 gate = (_LARGE if large else _MEDIUM if known and n > SMALL_BODY else None if known or spoken
-                        else _ANONYMOUS)                                    # unknown callers: few bodies at a time (F22)
+                        else _ANONYMOUS)                                    # unknown callers: few bodies at a time
                 holder = (self.headers.get("X-Remote-User-Id") or "" if ip == SUPERVISOR else "") or person or ip
                 if gate is not None and not gate.acquire(holder):
                     return self._json({"error": _("Large uploads are already running – please try again in a moment.")
@@ -716,7 +716,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._slot = (gate, holder) if gate is not None else None
                 try:
                     self._continue()                  # every check passed: now the client may send its body
-                    self._waits(not known)            # (a slow body without a key gives way to a new connection, F44)
+                    self._waits(not known)            # (a slow body without a key gives way to a new connection)
                     body = self._body(n, known)
                     if self._cut_off():
                         return
@@ -905,8 +905,8 @@ class Server(ThreadingHTTPServer):
 
     def _take(self, address):
         """A connection slot. The sidebar (Supervisor) has its own reserve; any other address at most PER_ADDRESS
-        connections and never the reserve – one caller cannot lock the sidebar and the cards out (F1). Home Assistant Core
-        (voice assistant, automations) has PER_ADDRESS slots nobody else gets, not even the sidebar (F63)."""
+        connections and never the reserve – one caller cannot lock the sidebar and the cards out. Home Assistant Core
+        (voice assistant, automations) has PER_ADDRESS slots nobody else gets, not even the sidebar."""
         with self._count:
             here, core = self._per_address.get(address, 0), self._per_address.get(HA_CORE, 0)
             others = sum(self._per_address.values()) - core - self._per_address.get(SUPERVISOR, 0)
@@ -925,7 +925,7 @@ class Server(ThreadingHTTPServer):
 
     def _make_room(self):
         """Other apps in the host network share Home Assistant Core's address: when it has no slot left, its connection that
-        waits longest for its client is closed, so idle ones never shut the voice assistant out (F44). Under _count."""
+        waits longest for its client is closed, so idle ones never shut the voice assistant out. Under _count."""
         old = next(iter(self._waiting), None)
         if old is None:
             return False
