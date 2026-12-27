@@ -691,15 +691,19 @@ class Bodies(Base):
                 time.sleep(0.01)
         self.assertEqual(self.server._LARGE._held, {})
 
+    @staticmethod
+    def announced(size):
+        """A body that is announced only: refused unread, sending it could cost the client the answer."""
+        return {"method": "POST", "headers": {"Content-Type": "application/json", "Content-Length": str(size)}}
+
     def test_sidebar_bodies(self):
         # F79: any Home Assistant user could have 200 bodies of 4 MB in memory
         body = {"x": "a" * (self.server.SMALL_BODY + 1)}
-        # refused unread: only announced, as a body still being sent then may cost the client the answer
-        announced = {"headers": {"Content-Length": str(self.server.SMALL_BODY + 1)}}
-        self.assertEqual(self.ingress(OUTSIDER, "/api/vote", {"x": 1}, admin=False, **announced)[0], 413)          # may only view
+        announced = self.announced(self.server.SMALL_BODY + 1)
+        self.assertEqual(self.ingress(OUTSIDER, "/api/vote", admin=False, **announced)[0], 413)     # may only view
         self.assertEqual(self.ingress(A, "/api/vote", body)[0], 400)                             # read, and no vote
         with mock.patch.object(self.server, "_MEDIUM", runtime.Slots(12, 0)):
-            self.assertEqual(self.ingress(A, "/api/vote", {"x": 1}, **announced)[0], 503)
+            self.assertEqual(self.ingress(A, "/api/vote", **announced)[0], 503)
             self.assertEqual(self.ingress(A, "/api/vote", {"x": 1})[0], 400)                     # a small one needs none
         with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}), \
                 mock.patch.object(self.server.Handler, "_body") as read:
@@ -710,9 +714,9 @@ class Bodies(Base):
     def test_the_voice_assistant_waits_for_no_slot(self):
         # F27: eight unknown callers without a body shut it out
         with mock.patch.object(self.server, "_ANONYMOUS", runtime.Slots(0, 0)):
-            self.assertEqual(self.from_ha("/api/vote", {"x": 1})[0], 503)
+            self.assertEqual(self.from_ha("/api/vote", **self.announced(8))[0], 503)
             self.assertNotIn(self.from_ha("/api/assist", {"text": "Hallo"})[0], (413, 503))
-            self.assertEqual(self.from_ha("/api/assist", {"text": "x" * self.server.ASSIST_BODY})[0], 413)
+            self.assertEqual(self.from_ha("/api/assist", **self.announced(self.server.ASSIST_BODY + 1))[0], 413)
 
     def test_a_body_without_a_key_is_waited_for_less(self):
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(self.server, "KEYLESS_TIME", 0.3):
