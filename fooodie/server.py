@@ -797,7 +797,7 @@ class Handler(BaseHTTPRequestHandler):
             res = dict(res, key_header=bool(header_key and self._safe_who))      # the card may stop sending its key in the payload
         if isinstance(res, dict) and "voters" in res and u.path.rstrip("/") in ("", "/api", "/status", "/api/status") \
                 and ip != SUPERVISOR and not k and not self._safe_who and not local_test:
-            # the status without any key (other apps, HA Core's address, the home network): nothing of the family (F15)
+            # the status without any key (other apps, HA Core's address, the home network): nothing of the family
             res = api.status_bare(res)
         if isinstance(res, tuple) and res[0] == "image":
             try:

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Security scan of 2026-12-24, services: AI servers, translations, the voice assistant, kitchen timers, the plan, the
+"""Limits and checks of the services: AI servers, translations, the voice assistant, kitchen timers, the plan, the
 card's links and saved plans, the image workflow."""
 import contextlib
 import datetime as dt
@@ -83,7 +83,7 @@ class Answers(http.server.BaseHTTPRequestHandler):
 
 
 class Services(unittest.TestCase):
-    """F10, F43, F83: every answer of an AI server is limited in size and time, and a redirect takes no key away."""
+    """Every answer of an AI server is limited in size and time, and a redirect takes no key away."""
 
     @classmethod
     def setUpClass(cls):
@@ -208,7 +208,7 @@ class Services(unittest.TestCase):
 @unittest.skipUnless(NODE, "node not installed")
 class Card(unittest.TestCase):
     def test_a_translation_cannot_change_the_bookmarklet(self):
-        # F31: the whole code was a translatable text
+        # only its two messages are texts to translate
         r = run_card(r"""
 const inside = eval(require("fs").readFileSync(process.argv[2], "utf8")
   + "\n;({ mark: () => fooodieBookmark(), keys: Object.keys(FOOODIE_DE), say: (f) => { T = f; } });");
@@ -225,7 +225,7 @@ console.log(JSON.stringify({ same: strings === same, key: inside.keys.some((k) =
             self.assertFalse([k for k in translation.bundled(code) if k.startswith("javascript:")], code)
 
     def test_a_login_that_ended_takes_the_saved_plans_along(self):
-        # F85: Home Assistant empties localStorage on “Log out” only
+        # Home Assistant empties localStorage on “Log out” only
         r = run_card(r"""
 let told = null, listeners = 0;
 const connection = { addEventListener: (name, f) => { if (name === "reconnect-error") { told = f; listeners++; } } };
@@ -242,7 +242,7 @@ console.log(JSON.stringify({ listeners, lost, after: left() }));
 
 class Keys(unittest.TestCase):
     def test_the_warning_stands_where_keys_are_explained(self):
-        # F42, F84, F123: every user of Home Assistant can call a rest_command
+        # the documentation says who can use the key of a rest_command
         for name in ("README.md", "README.de.md", "README.es.md", "README.fr.md", "README.it.md", "README.nl.md"):
             with open(os.path.join(ROOT, name), encoding="utf-8") as f:
                 self.assertIn("/api/shopping/fill`) ", f.read().replace("\n> ", " "), name)
@@ -252,7 +252,7 @@ class Keys(unittest.TestCase):
 
 class Workflow(unittest.TestCase):
     def test_a_pull_request_builds_with_read_only_rights(self):
-        # F19: the job of a pull request held a token that may push packages
+        # a pull request's job may only read
         with open(os.path.join(ROOT, ".github", "workflows", "images.yml"), encoding="utf-8") as f:
             text = f.read()
         jobs = dict(re.findall(r"^  (\w+):\n((?:    .*\n|\n|  #.*\n)+)", text[text.index("\njobs:"):], re.M))
@@ -265,7 +265,7 @@ class Workflow(unittest.TestCase):
 
 class Translations(unittest.TestCase):
     def test_placeholders_of_a_translation(self):
-        # F56: “%%s %999999999s” passed as “%s” and cost a gigabyte
+        # a width or flag is no plain placeholder
         same = translation._same_placeholders
         for en, tr in (("Not found: %s", "Nicht da: %s"), ("- %s (%.1f★, %d ratings)", "- %s (%.1f★, %d Noten)"),
                        ("%(a)s and %(b)d", "%(b)d und %(a)s"), ("UHT milk 3.5 %", "H-Milch 3,5 %"), ("%d %% done", "%d %% fertig")):
@@ -275,7 +275,7 @@ class Translations(unittest.TestCase):
             self.assertFalse(same(en, tr), tr)
 
     def test_a_translation_adds_no_link_or_picture(self):
-        # F74, F118, F130: the texts also go into Home Assistant's notifications, which show Markdown
+        # the texts also go into Home Assistant's notifications, which show Markdown
         for tr in ("[Klick](https://x.example)", "![](https://x.example/a.png)", "[a][b]", "[a]: x", "https://x.example", "www.x.example",
                    "javascript:x", "[a] (x)"):
             self.assertFalse(translation._usable("Shopping list", tr), tr)
@@ -296,7 +296,7 @@ class Translations(unittest.TestCase):
 
 
 class RecipeTranslation(unittest.TestCase):
-    """F24: each question to the AI may cost money."""
+    """Each question to the AI may cost money."""
 
     def setUp(self):
         self.addCleanup(recipe_translate._count.update, dict(recipe_translate._count))
@@ -344,7 +344,6 @@ class Plan(unittest.TestCase):
         return [db.save_recipe(dict(RECIPE, title="Dish %d" % i)) for i in range(n)]
 
     def test_a_day_takes_a_limited_number_of_suggestions(self):
-        # F49
         ids = self.recipes(plan.SUGGESTIONS_MAX + 1)
         for r in ids[:-1]:
             plan.suggest(day_in(1), r, P)
@@ -371,7 +370,7 @@ class Plan(unittest.TestCase):
         self.assertEqual((made["id"], [h["days"] for h in made["hints"]]), (None, [[day_in(1)], [day_in(2)]]))
 
     def test_allergies_are_checked_once_per_recipe(self):
-        # F49: the same dish on many days
+        # the same dish on many days
         import preferences
         for n in range(5):
             plan.suggest(day_in(n), self.rid, P)
@@ -383,7 +382,7 @@ class Plan(unittest.TestCase):
         self.assertEqual([v["fits_not"] for t in shown["days"] for v in t["suggestions"]], [True] * 5)
 
     def test_the_ai_plan_classifies_a_planned_dish_once(self):
-        # F16: a planned side dish or activity was classified again at every step of the search
+        # a planned side dish or activity was classified again at every step of the search
         side = db.save_recipe({"title": "Bratkartoffeln", "ingredients": ["500 g Kartoffeln"], "steps": ["Braten."], "kind": "side"})
         db.run("UPDATE recipes SET kind='side' WHERE id=?", side)
         monday = 7 - plan.today().weekday()
@@ -417,7 +416,7 @@ class Plan(unittest.TestCase):
             api._AI_PLANS.release("x")
 
     def test_a_plan_is_fixed_as_one(self):
-        # F71: a day exchanged between two steps lost its mark
+        # a day exchanged between two steps lost its mark
         ids = self.recipes(3)
         with mock.patch.object(plan, "is_admin", return_value=True), mock.patch.object(plan, "check_admin"):
             made = plan.ai_plan(P, day_in(1), 3, do_search=False)
@@ -438,7 +437,7 @@ class Plan(unittest.TestCase):
                 plan.for_all_approve(99999, P)
 
     def test_approving_for_everyone_waits_for_the_plan_lock(self):
-        # F71: never while days change places
+        # never while days change places
         held = []
 
         @contextlib.contextmanager
@@ -465,7 +464,6 @@ class Access(unittest.TestCase):
         db.reconnect(":memory:")
 
     def test_status_without_access_tells_nothing(self):
-        # F30, F104
         db.save_recipe(dict(RECIPE))
         guest = api.Caller(sidebar_who="Nobody Known", sidebar_id="n", admin=False)
         with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}), \
@@ -480,7 +478,6 @@ class Access(unittest.TestCase):
         self.assertEqual(mine["recipes"], 1)
 
     def test_the_placeholder_of_an_activity_belongs_to_the_admins(self):
-        # F45
         rid = db.save_recipe(dict(RECIPE))
         db.run("UPDATE recipes SET status='activity' WHERE id=?", rid)
         guest = api.Caller(sidebar_who=P, sidebar_id="a", admin=False)
@@ -512,7 +509,7 @@ class Voice(unittest.TestCase):
         return {"recipe_id": self.rid, "step": 0, "ts": ts or time.time(), "who": who}
 
     def test_a_viewer_moves_only_their_own_session(self):
-        # F73: the session of the household's speaker
+        # the session of the household's speaker
         assist._cook["dev:kitchen"] = self.session(None)
         assist._cook["dev:guest"] = self.session("Guest")
         self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, "Guest", "Guest")], ["dev:guest"])
@@ -534,7 +531,7 @@ class Voice(unittest.TestCase):
         assist.ui_cooking("Guest", {"action": "close", "recipe_id": self.rid, "step": 1})
         self.assertIn("Step 3 of 3", self.say("next"))
         assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 0})
-        self.assertEqual(assist._cook["dev:kitchen"]["step"], 2)                    # the tablet's own taps move no speaker (F73)
+        self.assertEqual(assist._cook["dev:kitchen"]["step"], 2)      # the tablet's own taps move no speaker
         self.assertIn("Step 2 of 3", self.say("next"))
         self.assertIn("Step 3 of 3", self.say("next"))
         self.assertIn("last step", self.say("next"))                                # all of them are done
@@ -565,7 +562,6 @@ class Voice(unittest.TestCase):
         self.assertIn("Nothing is being cooked", self.say("next"))
 
     def test_one_person_keeps_a_few_sessions_and_never_evicts_the_others(self):
-        # F55
         now = time.time()
         assist._cook["dev:kitchen"] = self.session(None, now - 100)
         for i in range(8):
@@ -582,14 +578,12 @@ class Voice(unittest.TestCase):
         self.assertNotIn("dev:h0", assist._cook)
 
     def test_the_device_comes_from_the_run_and_is_no_page(self):
-        # F54, F92
         run = {"user_id": None, "intent": "cook", "slots": {"dish": "Soup"}, "device": "ui:" + P}
         with mock.patch("ha_users.run", return_value=run):
             assist.answer({"intent": "cook", "dish": "Soup", "device": "another", "language": "en"}, lambda date: {})
         self.assertEqual(list(assist._cook), ["dev:ui:" + P])
 
     def test_sentences_from_the_ai(self):
-        # F90, F91
         check = assist_sentences.check_sentence
         for bad, why in (("[a] {dish}", "no word"), ("{dish}", "no word"), ("(a|[b]) {dish}", "no word"), ("(|a) {dish}", "no word"),
                          ("cook {dish};now", "syntax"), ("cook <rule>", "syntax"), ("[a]" * 13 + " cook", "groups")):
@@ -625,7 +619,7 @@ class Voice(unittest.TestCase):
                              {"meal": ["ماذا نأكل {day}"]})
 
     def test_the_slots_of_one_template(self):
-        # F90: “{dish}” and “{day}” from two templates of an intent do not make a sentence of their own
+        # “{dish}” and “{day}” from two templates of an intent do not make a sentence of their own
         with mock.patch.object(assist_sentences, "INTENTS", ["meal"]), \
                 mock.patch.dict(assist_sentences.SENTENCES["en"], {"meal": ["what is on {day}", "is there {dish}"]}):
             good = assist._sentences({"sentences": {"meal": ["was gibt es {day}", "gibt es {dish}", "gibt es {dish} am {day}"]},
@@ -640,7 +634,6 @@ class Timers(unittest.TestCase):
         announce._waiting.clear()
 
     def test_started_and_stopped_in_a_loop(self):
-        # F50
         now = time.time()
         with mock.patch.object(timers, "MAX_PER_MINUTE", 3):
             for _n in range(3):
@@ -653,7 +646,7 @@ class Timers(unittest.TestCase):
             timers.start(P, 60)
 
     def test_a_speaker_has_a_short_queue_and_skips_what_was_answered(self):
-        # F50: thirty rings would be spoken one after the other for a quarter of an hour
+        # only a few announcements wait for a speaker
         waiting, spoken, failed = [], [], []
 
         class Later:
@@ -715,7 +708,7 @@ class Timers(unittest.TestCase):
             self.assertFalse(announce._answered({"id": tid}))
 
     def test_the_push_of_a_viewers_timer_never_carries_their_text(self):
-        # F80: the timer of a view-only kitchen tablet still rings on the phones – the words are Fooodie's own
+        # the timer of a view-only kitchen tablet still rings on the phones – the words are Fooodie's own
         rid = db.save_recipe(dict(RECIPE))
         values = {"timer_announce": True, "timer_speakers": ["media_player.kitchen=50"], "timer_script": "", "timer_push": [P + "=80"], "timer_tts": "tts.x"}
         sent = []

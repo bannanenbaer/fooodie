@@ -123,7 +123,7 @@ class Caller:
 
 
 def _placeholder(c, r):
-    """The placeholder recipe of an activity (leftovers, eating out) is changed like the activities themselves: by the admins (F45)."""
+    """The placeholder recipe of an activity (leftovers, eating out) is changed by the admins, like these."""
     if r and r["status"] == "activity" and not may_configure(c):
         raise plan.Error(_("Only Home Assistant administrators may change Fooodie's settings."))
 
@@ -1677,7 +1677,7 @@ def _duplicates():
 
 def status_bare(res):
     """The status for someone without access, or without any key: only what the page and the card need to start – no names,
-    no round, no counts (F30, F15)."""
+    no round, no counts."""
     return dict(res, voters=[], round={"active": False, "who": None}, recipes=0, without_source=0, preview=0, timers=0, ai=False)
 
 
@@ -2392,7 +2392,7 @@ def route(c, method, p, q, d, own=None):
     if p == "/plan/manual" and method == "POST":
         return plan.manual_plan(who, d.get("days") or {})
     if p == "/plan/ai" and method == "POST":
-        # (each one reads and compares all recipes, F16)
+        # (each one reads and compares all recipes)
         return _in_turn(_AI_PLANS, lambda: plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days"))), _asking(c), FILL_WAIT)
     if p == "/plan/ai_day" and method == "POST":
         if not d.get("date"):

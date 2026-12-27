@@ -334,7 +334,7 @@ def _ui_key(who):
 def _voice_sessions(recipe_id, who, by):
     """The voice sessions of this recipe that move along with the page or session of “who”: their own, and those of the
     household (a speaker that knows nobody) if “by” – whoever moves it now – may plan or is the household itself: a person
-    who may only view drives nobody else's (F73). A session past its hours is not woken up."""
+    who may only view drives nobody else's. A session past its hours is not woken up."""
     household = not by or plan.access(by) == "full"
     now = time.time()
     return [(key, value) for key, value in _cook.items() if not key.startswith("ui:") and value.get("recipe_id") == recipe_id
@@ -394,7 +394,7 @@ def cook(device, dish, day, code, person=None, only_own=False):
         for k in own[:max(0, len(own) - OWN_SESSIONS + 1)]:       # one person cooks on a few devices: the oldest goes
             _cook.pop(k)
         while len(_cook) >= 50:                   # a household has a few speakers, not thousands
-            if only_own:                          # who may only view never pushes out somebody else's session (F55)
+            if only_own:                          # who may only view never pushes out somebody else's session
                 raise Error(_("Too many requests at once – please try again in a moment."))
             _cook.pop(min(_cook, key=lambda k: _cook[k]["ts"]), None)
         session = _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
@@ -580,7 +580,7 @@ def _said_in(run, d):
 def who_speaks(d):
     """-> ("household", None) speaker | ("person", name) may plan | ("read", name) query only | ("no", None) no access
     or no real run of the voice automation (e.g. rest_command called by hand). The speaker (device) is the one of the
-    run, whatever the request says: a run is never used on another one's cooking session (F92)."""
+    run, whatever the request says: a run is never used on another one's cooking session."""
     run = None
     with runtime.keep_going():
         import ha_users
@@ -641,7 +641,7 @@ def answer(d, fill, speaker=None, changed=None):
         kind, name = speaker or who_speaks(d)
         if kind == "no":
             raise Error(_("Fooodie only answers its voice assistant – and only people who may use Fooodie."))
-        # a key of its own kind: a device that calls itself “ui:<name>” is not that person's cooking page (F54)
+        # a key of its own kind: a device that calls itself “ui:<name>” is not that person's cooking page
         device = "dev:" + str(d.get("device") or "-")[:80]
         # the sentence is taken apart only after the voice run is checked (F202): an unverified request parses nothing
         if dish and not day:                     # “I vote for lasagne on Friday” -> dish + day

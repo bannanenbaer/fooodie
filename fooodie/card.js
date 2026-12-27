@@ -667,7 +667,7 @@ function T(s, ...values) {
 }
 
 // translated when it is used, not when the script loads (the language is known only later – Gemini 4.3)
-// The code itself is never translated (F31): only the two messages, as strings of their own. The browser decodes %xx in a
+// The code itself is never translated: only the two messages, as strings of their own. The browser decodes %xx in a
 // javascript: address before it runs it, so a percent sign in a message is written as %25.
 const fooodieBookmark = () => {
   const say = (text) => JSON.stringify(text).replace(/%/g, "%25");
@@ -793,7 +793,7 @@ function fooodieStepMinutes(text) {
 
 // The login ended while the page is open (the session revoked on another device, the user removed): Home Assistant then
 // loads its login page, but empties localStorage only on “Log out” – the plans saved here for a fast start go with the
-// login (F85). 2 = ERR_INVALID_AUTH; every other error is a lost connection, for which the saved plan is there.
+// login. 2 = ERR_INVALID_AUTH; every other error is a lost connection, for which the saved plan is there.
 const fooodieLogins = new WeakSet();
 function fooodieLoginWatch(connection) {
   if (!connection || !connection.addEventListener || fooodieLogins.has(connection)) return;
