@@ -216,6 +216,25 @@ async def test_voice_limits_the_sentences_waiting(hass: HomeAssistant, setup_foo
         assert await again == voice_module.NO_ANSWER
 
 
+async def test_voice_answers_the_next_sentence_while_a_cancelled_one_works(
+        hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    """The work outlives the sentence it is for: its name must not be free for the next one (id() is given out again)."""
+    names: list[str] = []
+
+    def job(name, *_a, **_kw):
+        names.append(name)
+        fut = hass.loop.create_future()
+        fut.set_result("Pasta.")
+        return fut
+
+    fooodie = hass.data[DOMAIN]
+    ui = MagicMock(language="en", satellite_id=None, device_id="kitchen", context=None)
+    with patch.object(fooodie, "job", side_effect=job):
+        for _n in range(2):
+            assert await fooodie.voice._callback("meal")(ui, MagicMock(entities={})) == "Pasta."
+    assert len(set(names)) == 2
+
+
 async def test_voice_without_conversation(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
     fooodie = hass.data[DOMAIN]
     with patch("homeassistant.components.conversation.agent_manager.get_agent_manager", side_effect=KeyError):

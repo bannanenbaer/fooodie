@@ -44,7 +44,10 @@ def main():
         print(json.dumps({"ok": r}))
     except recipe_import.Locked as e:
         print(json.dumps({"locked": str(e)}))
-    except (PlaywrightError, RuntimeError, OSError, KeyError, ValueError) as e:      # page errors, own messages, missing or odd input
+    except PlaywrightError as e:             # the browser's own words belong into the log
+        print(str(e)[:1000], file=sys.stderr, flush=True)
+        print(json.dumps({"error": str(recipe_import.not_loaded())}))
+    except (RuntimeError, OSError, KeyError, ValueError) as e:      # own messages, missing or odd input
         print(json.dumps({"error": str(e)[:1000]}))
 
 

@@ -52,8 +52,8 @@ class Scanner(unittest.TestCase):
         self.assertFalse(a["known"])
         self.assertEqual(a["text"], "Unbekannter Artikel (EAN %s)" % NOTHING)
         self.assertEqual([u["ean"] for u in scanner.unknown()], [NOTHING])
-        t = scanner.set_name(NOTHING, "Spülmaschinentabs")
-        self.assertEqual(t["old"], a["text"])
+        self.assertEqual(scanner.set_name(NOTHING, "Spülmaschinentabs"), "Spülmaschinentabs")
+        self.assertEqual(scanner.unnamed_on(["Brot", a["text"]], NOTHING), a["text"])
         self.assertEqual(scanner.unknown(), [])
         self.assertTrue(scanner.detect(NOTHING, search)["known"])
 
