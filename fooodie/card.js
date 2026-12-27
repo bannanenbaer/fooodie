@@ -3868,7 +3868,7 @@ class AppleFooodieCard extends HTMLElement {
     if (kept) page.card = this;                      // no other card of this page goes on with it as well
     const refused = (x) => [401, 403].includes(Number(x && x.status));       // (one deleted meanwhile can still be cooked)
     let over = false;
-    const fresh = this._recipeReadLatest(r0.id);
+    const known = this._rcache[r0.id], fresh = this._recipeReadLatest(r0.id);
     // whenever it comes, also when this card is long gone: what the browser kept of this source is not opened again
     fresh.catch((e) => { if (refused(e)) fooodieRefusedNow(source); });
     try {
@@ -3878,7 +3878,8 @@ class AppleFooodieCard extends HTMLElement {
       else fresh.catch((e) => { if (refused(e) && run === this._cookRun) this._cookEnd(); });
     } catch (x) {
       over = !!kept && refused(x);
-      r = this._marksOld(this._rcache[r0.id] || r0);         // else take what is there, also what was saved meanwhile
+      const now = this._rcache[r0.id];               // else take what is there, or what was saved here meanwhile
+      if (now && now !== known) r = this._marksOld(now);
     }
     if (this._cookStarting === run) this._cookStarting = 0;
     this._cookLoaded();
@@ -4763,6 +4764,13 @@ class AppleFooodieCard extends HTMLElement {
     if (this._miniBar) this._miniBar.put(p, text, error);
   }
 
+  // asked before something is loaded for a view; the answer, afterwards: is the view that wanted it still the one open?
+  // (nothing closed, replaced or asked for since, no cooking mode begun or ended) Otherwise the late view stays away
+  _viewStays() {
+    const level = this.shadowRoot.querySelector(".level");
+    const view = () => [level.lastChild, this._showCall, this._cookRun], before = view();
+    return () => view().every((x, i) => x === before[i]);
+  }
   async _show(kind, o = {}) {
     // the control that asked for this view – taken before the view loads anything, so Tab pressed while it loads does
     // not become the dialog's opener. Each call keeps its own; it counts only if no newer view was asked for meanwhile
@@ -5694,7 +5702,7 @@ class AppleFooodieCard extends HTMLElement {
         k.for_it.length ? `👍 ${k.for_it.map((n) => this._before(n)).join(", ")}` : "", k.other ? T`+${k.other} other suggestions` : ""].filter(Boolean);
       tx.append(this._el("div", "small", meta.join(" · ")));
       if (k.note) tx.append(this._el("div", "small", `„${k.note}“`));
-      const view = this._button(T("View recipe"), () => this._recipeShort(k.recipe_id), "link");
+      const view = this._button(T("View recipe"), () => this._recipeShort(k.recipe_id, view), "link");
       tx.append(view);
       card.append(image, brand.yes, brand.no, brand.must, tx);
       stack.replaceChildren(card);
@@ -5755,10 +5763,10 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._swipeButtonThere) { this._swipeButtonThere = true; document.addEventListener("keydown", (e) => this._swipeButton && this._swipeButton(e)); }
     show();
   }
-  // look at a recipe briefly above the cards (the swipe dialog stays underneath)
-  async _recipeShort(id) {
-    const from = this.shadowRoot.activeElement;      // before loading: Tab pressed meanwhile does not change it
-    const r = await this._recipeReadLatest(id);
+  // look at a recipe briefly above the cards (the swipe dialog stays underneath); from: the button on its card
+  async _recipeShort(id, from) {
+    const stays = this._viewStays(), r = await this._recipeReadLatest(id);
+    if (!stays() || !from.isConnected) return;       // closed, or already voted: another dish is shown by now
     const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
     const name = this._el("b", null, r.title);
     const shut = () => { h.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
@@ -5957,7 +5965,8 @@ class AppleFooodieCard extends HTMLElement {
   async _f_recipe({ id }) {
     // (editing redraws the view in the same dialog)
     this._focus({ recipe_id: id });
-    const r = await this._recipeReadLatest(id);
+    const stays = this._viewStays(), r = await this._recipeReadLatest(id);
+    if (!stays()) return;
     const f = this._window(r.title);
     this._recipeView(f, r);
   }
@@ -5971,7 +5980,10 @@ class AppleFooodieCard extends HTMLElement {
       const z = this._el("button", "line");
       const tx = this._el("div", "text"); tx.append(this._el("div", "v-name", r.title), this._el("div", "meta", r.hint || ({ preview: T("Preview") })[r.status] || ""));
       z.append(this._imageBox(r, "mini"), tx);
-      z.addEventListener("click", async () => { const v = await this._run(() => this._api(`recipe/${r.id}`), false); if (!v) return; const ff = this._window(v.title); this._preview(ff, v); });
+      z.addEventListener("click", async () => {
+        const stays = this._viewStays(), v = await this._run(() => this._recipeReadLatest(r.id), false);
+        if (v && stays()) this._preview(this._window(v.title), v);
+      });
       items.append(z);
     }
     if (!rz.length) items.append(this._el("div", "small", T("All reviewed.")));

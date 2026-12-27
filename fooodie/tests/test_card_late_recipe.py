@@ -76,8 +76,48 @@ class LateAnswer(unittest.TestCase):
           c._cookCleanup(); process.exit(0);""")
         self.assertTrue(got)
 
+    def test_cooking_starts_out_of_reach_from_a_newer_view(self):
+        """The view that starts it has the recipe newer than what is kept here: cooked as the view had it."""
+        got = run(PAGE + SLOW + """const c = make("cook", { _rcache: { 7: stored }, _api: answer, _vl: [], _load: () => {} });
+          const begun = c._cooking_mode(newer, "2026-12-26", null);
+          for (const [, no] of waiting.splice(0)) no(new Error("no network"));
+          await begun; await tap(c, "All ingredients");
+          console.log(JSON.stringify(c.tree.querySelector(".cook").all().some((x) => x.textContent === "1 Kiwi")));
+          c._cookCleanup(); process.exit(0);""")
+        self.assertTrue(got)
+
+    def test_a_view_left_meanwhile_opens_nothing(self):
+        """The recipe comes late: shown only if the view that asked for it is still the open one."""
+        got = run(PAGE + SLOW + """const res = {};
+          const views = {
+            recipe: (c) => c._show("recipe", { id: 7 }),
+            short: (c, from) => c._recipeShort(7, from),
+            review: async (c) => { await c._f_review(); c.level.all().find((x) => x.className === "line").on.click(); },
+          };
+          const left = {
+            stays: () => {},
+            closed: (c) => Card.prototype._to.call(c),
+            replaced: (c) => c._window("Another one"),
+            "another one asked for": (c) => { c._f_nothing = () => {}; c._show("nothing"); },
+            "cooking mode begun": (c) => { c._cookRun = (c._cookRun || 0) + 1; },
+            voted: (c, from) => from.remove(),
+          };
+          for (const view of Object.keys(views)) for (const way of Object.keys(left)) {
+            const c = make(view, { _trap() {}, _focus() {}, _dialogRole() {}, _scrollLock() {},
+              _recipeView: () => { shown += 1; }, _preview: () => { shown += 1; },
+              _api: (path) => path === "recipe/7" ? answer(path) : Promise.resolve({ recipes: [stored] }) });
+            let shown = 0; c.level = c.tree.querySelector(".level");
+            const from = el("button"); c._window("Cards").append(from);
+            views[view](c, from); await settle(); left[way](c, from); await go(); await settle();
+            (res[way] = res[way] || {})[view] = shown; }
+          console.log(JSON.stringify(res)); process.exit(0);""")
+        none = {"recipe": 0, "short": 0, "review": 0}
+        self.assertEqual(got, {
+            "stays": {"recipe": 1, "short": 1, "review": 1}, "closed": none, "replaced": none,
+            "another one asked for": none, "cooking mode begun": none, "voted": {"recipe": 1, "short": 0, "review": 1}})
+
     def test_views_opened_during_a_change(self):
-        for view in ("_f_recipe({ id: 7 })", "_recipeShort(7)"):
+        for view in ("_f_recipe({ id: 7 })", "_recipeShort(7, c.tree)"):
             with self.subTest(view):
                 got = run(PAGE + SLOW + """let shown; const c = make("view", { _api: answer, _focus() {}, _trap() {},
                     _window: () => el("div"), _recipeView: (box, r) => { shown = r.ingredients.length; } });
