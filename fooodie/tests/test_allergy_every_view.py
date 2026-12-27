@@ -365,7 +365,8 @@ class EveryView(unittest.TestCase):
 
     def test_the_day_and_the_tv_ask_again_if_nothing_was_ever_read(self):
         r = self.follow(self.DRAWN + """dialog.remove(); c._cookCleanup(); c._rcache = {}; answer = null; await draw();
-          const panel = tv.querySelector(".tv-recipe"); seen.push(said7(day), said7(tv), panel.hidden); asked.length = 0;
+          const panel = tv.querySelector(".tv-recipe");
+          seen.push(said7(day), said7(tv), panel.hidden); asked.length = 0;
           await load(); seen.push(asked.length);                             // still out of reach: once each
           answer = recipe7({ ...OURS, state: "now" }); await load(); seen.push(said7(day), said7(tv), panel.hidden);
           await load(); seen.push(asked.length);
@@ -380,7 +381,8 @@ class EveryView(unittest.TestCase):
           const button = () => day.querySelectorAll("button").find((b) => b.textContent === "View full recipe");
           const before = button(); before.focus(); entered("new"); answer = recipe7(OURS); await load();
           seen.push(at() === button(), at() !== before);
-          field(dialog).focus(); entered("newer"); answer = recipe7({ ...OURS, steps: [], state: "newer" }); await load();
+          field(dialog).focus(); entered("newer");
+          answer = recipe7({ ...OURS, steps: [], state: "newer" }); await load();
           seen.push(at() === field(dialog));          // it was elsewhere: not drawn to the day""")
         self.assertEqual(r, [True, True, True])
 
