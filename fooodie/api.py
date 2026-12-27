@@ -952,6 +952,27 @@ def _stored_source(rid):
     return row["source"] if row else None
 
 
+def _recipe_to_save(rid: int, d: dict[str, Any]) -> dict[str, Any]:
+    """Inside the transaction that saves d: the recipe as it is stored now. ingredients_seen: the list the person began
+    with – if another one is stored by now, theirs does not replace it unseen (the same one, sent twice, may)."""
+    now = db.recipe(rid)
+    if not now:                             # deleted or discarded meanwhile (another tap or device)
+        raise plan.Error(_('Recipe does not exist.'))
+    seen = d.get("ingredients_seen")
+    if "ingredients" in d and seen is not None \
+            and now["ingredients"] not in (seen, db.ingredients_saved(d["ingredients"])):
+        raise plan.Error(_("The ingredients were changed in the meantime – your entries are not saved yet."))
+    return now
+
+
+def _comparison_check(rid: int, d: dict[str, Any], before: list[str]) -> None:
+    """After saving, in the same transaction: ingredients that replaced a list nobody has seen (an older card does not
+    say which one it began with) or was not wanted (compared: false) were not compared with the original."""
+    unseen = "ingredients" in d and (d.get("ingredients_seen") is None or d.get("compared") is False)
+    if unseen and db.recipe(rid)["ingredients"] != before:
+        db.run("UPDATE recipes SET compared_by=NULL, compared_at=NULL WHERE id=?", rid)
+
+
 def recipe_new(d):
     """Recipe written by hand (family recipe, from memory …) – accepted right away."""
     title = str(d.get("title") or "").strip()
@@ -1479,13 +1500,20 @@ def _import_job(jid, j):
     data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
     if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
         # only as many lines as a recipe keeps (db.save_recipe) go through the brand rules (scan 2026-12-19 F11)
-        data["ingredients"] = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()][:200]
+        lines = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()]
+        steps = [z for z in data.get("steps") or [] if z is not None and str(z).strip()]
+        longest = max((len(str(z).strip()) for z in data["ingredients"]), default=0)          # (cut in lines already)
+        shortened = db.too_long(lines, steps) or longest > ingredients.LINE_MAX
+        lines = lines[:db.INGREDIENTS_MAX]
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
-        language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
-        data["ingredients"] = [brands.plain(z, language) for z in data["ingredients"]]
-        keep = brands.kept(data["ingredients"])
-        data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
-                         for z in [z for z in data.get("steps") or [] if z is not None and str(z).strip()][:150]]
+        language = brands.language_of(lines)                          # unsure: product brands stay as they are
+        lines = [brands.plain(z, language) for z in lines]
+        keep = brands.kept(lines)
+        steps = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
+                 for z in steps[:db.STEPS_MAX]]
+        data.update(ingredients=lines, steps=steps)
+        if shortened or db.too_long(lines, steps):          # (other words can make a line longer)
+            data["not_read"] = [*(data.get("not_read") or []), "length"]
     with recipe_import.PICTURES:         # “has a picture” and its files as one: merged in between, it would be lost
         old = db.recipe(target["id"]) if target else None        # (deleted or merged meanwhile: a new recipe)
         if old:         # taking over from Mealie: replace the preliminary entry with the fresh data
@@ -1685,6 +1713,7 @@ def _recipe_shown(r, who):
     r["view_components"] = ingredients.step_components(r["ingredients"], [" ".join([t, *tp]) for t, tp in
                                                                            zip(r["view_steps"], r["view_tips"], strict=True)])
     r["allergy"] = preferences.marks_or_unknown(r)
+    r["compared"] = db.compared(r["id"]) if who else None           # a name: only for people Fooodie knows
     return r
 
 
@@ -1993,18 +2022,15 @@ def route(c, method, p, q, d, own=None):
             raise plan.Error(_('Only via POST.'))
         plan.check_who(who)
         if act == "accept":
-            for k in ("title", "ingredients", "steps", "servings"):
-                if k in d:
-                    r[k] = d[k]
-            r["status"] = "ok"
-            r["hint"] = None
-            r.pop("image", None)               # not saved back: a picture may have been set since it was read
-            r["source"] = _stored_source(rid)        # accept does not change the source – keep it exactly (not lost)
-            db.save_recipe(r, rid)
-            fresh = db.recipe(rid)
-            if not fresh:                       # discarded meanwhile (another tap or device): nothing to accept any more
-                raise plan.Error(_('Recipe does not exist.'))
-            return recipe_short(fresh)
+            with db.transaction():             # read and saved as one: nothing saved elsewhere meanwhile is lost
+                r = _recipe_to_save(rid, d)
+                before = r["ingredients"]
+                r.update({k: d[k] for k in ("title", "ingredients", "steps", "servings") if k in d})
+                r.update(status="ok", hint=None, source=_stored_source(rid))      # the source stays exactly as it is
+                r.pop("image", None)           # nor is the picture saved back
+                db.save_recipe(r, rid)
+                _comparison_check(rid, d, before)
+                return recipe_short(db.recipe(rid))
         if act in ("discard", "delete"):
             with recipe_import.PICTURES:      # recipe and files as one: not while it is merged or gets a picture (Copilot)
                 if act == "discard":
@@ -2028,6 +2054,13 @@ def route(c, method, p, q, d, own=None):
                         db.run("DELETE FROM recipes WHERE id=?", rid)
                 recipe_import.pictures_remove(rid)
             return {"ok": True}
+        if act == "compared":                 # compared with the original: the ingredients are complete
+            if not db.compared_now(rid, who, d.get("ingredients")):        # only the list this person has seen
+                raise plan.Error(_("The recipe was changed in the meantime – please compare it again."))
+            fresh = db.recipe(rid)
+            if not fresh:                       # deleted in this moment
+                raise plan.Error(_('Recipe does not exist.'))
+            return _recipe_shown(fresh, safe)
         if act == "headings_undo":            # the ingredients as they were before the headings were fetched
             if not db.headings_undo(rid):
                 raise plan.Error(_('The ingredients were changed since – nothing to undo.'))
@@ -2060,11 +2093,13 @@ def route(c, method, p, q, d, own=None):
                 # as one: an undo in between would take the headings just written away; not saved, whatever it was: the
                 # pictures as before, too
                 with recipe_import.stored_with(files, here) if files else contextlib.nullcontext(), db.transaction():
-                    stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
+                    replaced = _recipe_to_save(rid, d)["ingredients"]
+                    stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid)
                     for k in ("ingredients", "steps"):
                         if k not in d:       # not edited: as stored, not as shown (without its brand names)
-                            r[k] = json.loads(stored.get(k) or "[]")
+                            r[k] = json.loads(stored[k] or "[]")
                     db.save_recipe(r, rid)
+                    _comparison_check(rid, d, replaced)
                     if versions != images:
                         db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(versions), rid)
                     if "ingredients" in d:   # written by hand: headings are never fetched for it (again)
@@ -2077,7 +2112,7 @@ def route(c, method, p, q, d, own=None):
                 return _recipe_shown(saved, safe)
             except sqlite3.Error:            # saved already: the plain recipe, not an error that invites a second save
                 # marked: without its notes and the rest of the view – the card must not keep it as the full recipe
-                return dict(saved, view_incomplete=True)
+                return dict(saved, view_incomplete=True, allergy={"unknown": True, "read_partly": saved["read_partly"]})
         if act == "image" and method == "POST":
             # set a picture afterwards: uploaded file (base64) or picture link. “image” becomes the version number,
             # so that browsers load the new picture instead of the old one from their cache.

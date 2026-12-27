@@ -492,6 +492,17 @@ const FOOODIE_DE = {
 "⏳ waiting …": "⏳ wartet …",
 "⚠ Allergies & intolerances": "⚠ Allergien & Unverträglichkeiten",
 "⚠ not suitable for everyone (allergy)": "⚠ passt nicht für alle (Allergie)",
+"⚠ The ingredients were not read completely – please compare them with the original.": "⚠ Die Zutaten wurden nicht vollständig gelesen – bitte mit dem Original vergleichen.",
+"The AI only read a part of the long text.": "Die KI hat nur einen Teil des langen Textes gelesen.",
+"Not all pages of the PDF could be read.": "Nicht alle Seiten des PDFs konnten gelesen werden.",
+"Not all pictures could be read.": "Nicht alle Bilder ließen sich lesen.",
+"The recipe is longer than Fooodie can keep.": "Das Rezept ist länger, als Fooodie speichern kann.",
+"Compared with the original, the ingredients are complete": "Mit dem Original verglichen, Zutaten sind vollständig",
+"This is how the ingredients are stored now. Your own ones are still in the fields above.": "So sind die Zutaten jetzt gespeichert. Deine eigenen stehen noch oben in den Feldern.",
+"Use the stored ingredients": "Gespeicherte Zutaten übernehmen",
+"Keep my ingredients": "Meine Zutaten behalten",
+"Really complete? Tap again to confirm": "Wirklich vollständig? Zum Bestätigen noch einmal tippen",
+"Compared with the original by {0} on {1}": "Mit dem Original verglichen von {0} am {1}",
 "✅ Approve for everyone": "✅ Für alle genehmigen",
 "✍️ Without barcode": "✍️ Ohne Strichcode",
 "✍️ Write it yourself": "✍️ Selbst schreiben",
@@ -2731,7 +2742,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!g.activity) d.append(this._cookedButton(t));
       const render_view = (r) => {
         // no steps here. The day itself says that a dish does not suit everyone, but only if all allergies can be read
-        const notice = this._allergyNotice(r, !!(r.allergy || {}).unknown && this._allergyInSteps(r));
+        const notice = this._allergyNotice(r, !!(r.allergy || {}).unknown && this._allergyInSteps(r), g.read_partly);
         if (!r.ingredients.length) {
           const none = r.status === "note" ? T("Note – no recipe") : T("No ingredients stored.");
           ingr.replaceChildren(this._el("div", "none-yet", none), ...notice); return;
@@ -2765,13 +2776,21 @@ class AppleFooodieCard extends HTMLElement {
     return d;
   }
 
-  // the warning at the top of a day: its dish or one of its courses is not for everyone; short: only the sign, for a narrow column
+  // the warnings at the top of a day about its dish and its courses; short: only one sign, for a narrow column
   _dayWarning(t, g, short) {
-    if (!(g && g.fits_not) && !(t.courses || []).some((x) => x.fits_not)) return [];
-    const w = this._fitsNot();
-    if (short) { w.title = w.textContent; w.setAttribute("role", "img"); w.setAttribute("aria-label", w.textContent); w.textContent = "⚠"; }
+    const dishes = [g, ...(t.courses || [])].filter(Boolean);
+    const some = (what) => dishes.some((x) => x[what]);
+    const warnings = this._dishWarnings({ fits_not: some("fits_not"), read_partly: some("read_partly") });
+    if (!short || !warnings.length) return warnings;
+    const w = warnings[0], all = warnings.map((x) => x.textContent).join(" ");
+    w.title = all; w.setAttribute("role", "img"); w.setAttribute("aria-label", all); w.textContent = "⚠";
     return [w];
   }
+  // what the plan says about a dish: it is not for everyone, its ingredients may be incomplete
+  _dishWarnings(x) {
+    return [...(x.fits_not ? [this._fitsNot()] : []), ...(x.read_partly ? [this._readPartly()] : [])];
+  }
+  _readPartly() { return this._el("div", "warning", T(FOOODIE_READ_PARTLY)); }
   _fitsNot() { return this._el("div", "warning", T("⚠ not suitable for everyone (allergy)")); }
 
   _details(t, embedded) {
@@ -2784,7 +2803,7 @@ class AppleFooodieCard extends HTMLElement {
       tx.append(this._el("div", "v-name", v.title));
       const author = v.source === "ai" ? T("AI plan") : v.source === "mealie" ? T("from Mealie") : T`by ${this._before(v.author)}${v.source === "change" ? T(" (change)") : v.source === "plan" ? T(" (plan)") : ""}`;
       tx.append(this._el("div", "meta", [author, v.stars ? `★ ${String(v.stars).replace(".", ",")}` : "", v.note].filter(Boolean).join(" · ")));
-      if (v.fits_not) tx.append(this._fitsNot());
+      tx.append(...this._dishWarnings(v));
       header.append(tx);
       if (!v.activity) header.addEventListener("click", () => this._show("recipe", { id: v.recipe_id }));
       r.append(header);
@@ -2879,7 +2898,7 @@ class AppleFooodieCard extends HTMLElement {
       if (g.recipe_id) n.addEventListener("click", () => this._show("recipe", { id: g.recipe_id }));
       z.append(n);
       if (this._may) { const x = this._button("✕", () => this._run(() => this._api("course/away", { id: g.id }))); x.className = "g-away"; x.title = T("Remove"); z.append(x); }
-      if (g.fits_not) n.append(this._fitsNot());
+      n.append(...this._dishWarnings(g));
       m.append(z);
     }
     if (this._may) {
@@ -3209,10 +3228,11 @@ class AppleFooodieCard extends HTMLElement {
     return [places.steps, places.info].some((lines) => (lines || []).length > 0);
   }
   // what the marks cannot say: not (fully) checked, and found without a place this view shows (elsewhere)
-  _allergyNotice(r, elsewhere = false) {
+  _allergyNotice(r, elsewhere = false, partlySaid = false) {
     const allergy = r.allergy || { unknown: true }, notices = [];
     if (allergy.more || elsewhere) notices.push(this._fitsNot());
     if (allergy.unknown) notices.push(this._el("div", "warning", T(FOOODIE_ALLERGY_UNCHECKED)));
+    if (!partlySaid && (allergy.read_partly || []).length) notices.push(this._readPartly());
     return notices;
   }
   // draw now, and again once my own list is there (the first time in this page): the family's marks do not wait for it
@@ -3221,8 +3241,8 @@ class AppleFooodieCard extends HTMLElement {
     draw();
     if (!known) this._myPreferences().then(draw);
   }
-  // a recipe read before – not one whose marks are older than the last change of an allergy. One not fully checked
-  // (or without marks, as saving returns it) is asked for again, but not at every redraw: once a minute
+  // a recipe read before – not one whose marks are older than the last change of an allergy or comparison. One not
+  // fully checked (or without marks, as saving returns it) is asked for again, but not at every redraw: once a minute
   _cached(id) {
     const r = this._rcache[id], a = r && (r.allergy || { unknown: true }), now = this._plan && this._plan.allergies;
     if (a && now && a.state !== now) return undefined;
@@ -3297,6 +3317,7 @@ class AppleFooodieCard extends HTMLElement {
       const allergy = (old ? this._marksOld(fits ? late : r) : late).allergy;
       if (JSON.stringify(allergy) === JSON.stringify(shown)) return;
       r.allergy = shown = allergy;                   // in the recipe itself: a note being saved is written into it, too
+      if (!old) r.compared = late.compared;
       show();
     };
     const look = async () => {
@@ -4673,7 +4694,8 @@ class AppleFooodieCard extends HTMLElement {
       const all = [...f.querySelectorAll("button, input, select, textarea, summary, a[href], [tabindex]:not([tabindex='-1'])")]
         .filter((x) => !x.disabled && x.getClientRects().length);
       if (!all.length) { e.preventDefault(); return; }
-      const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1], known = all.includes(now);
+      const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1];
+      const known = now !== f && f.contains(now);    // also a text that got the focus: Tab goes on from there by itself
       if (e.shiftKey && (now === first || !known)) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && (now === last || !known)) { e.preventDefault(); first.focus(); }
     });
@@ -5319,7 +5341,8 @@ class AppleFooodieCard extends HTMLElement {
     target.append(imageSpace);
     const buttons = this._el("div", "row");
     if ((r.steps || []).length && r.id && r.status !== "preview") buttons.append(this._button(T("👩‍🍳 Cooking mode – step by step"), () => this._cooking_mode(r), "button blue"));
-    if (r.id && this._may) buttons.append(this._button(T("✏️ Edit"), () => this._recipeEditor(target, r, newDraw), "button"));
+    const edit = this._button(T("✏️ Edit"), () => this._recipeEditor(target, r, newDraw), "button");
+    if (r.id && this._may) buttons.append(edit);
     if (r.id) buttons.append(this._button(T("🖨 Print"), () => this._print(r), "button"));
     if (r.id) buttons.append(this._button(T("📄 Save as PDF"), () => this._savePdf(r), "button"));
     if (r.id && this._admin && r.status !== "preview") {
@@ -5369,11 +5392,33 @@ class AppleFooodieCard extends HTMLElement {
     }
     fill(r.id ? this._factor(r) : 1);
     const notices = this._el("div", "notices"), method = this._recipeMethod(r);
-    notices.append(...this._allergyNotice(r));
+    // compared, but changed elsewhere: drawn anew – not in place of the editor, nor while “Accept” is on its way
+    const changed = (n) => {
+      if (!edit.isConnected || edit.disabled) return;
+      const inside = target.contains(this.shadowRoot.activeElement);
+      const pane = target.closest(".f-content") || target, top = pane.scrollTop;
+      newDraw(n);
+      pane.scrollTop = top;
+      if (!inside) return;                                  // the keyboard goes on above the new list
+      const head = target.querySelector(".i-head h4");
+      head.tabIndex = -1;
+      head.focus({ preventScroll: true });
+    };
+    const warn = () => {
+      const at = this.shadowRoot.activeElement, inside = at && notices.contains(at);
+      const lines = [...this._allergyNotice(r), ...this._comparedWithOriginal(r, warn, changed)];
+      notices.replaceChildren(...lines);
+      if (!inside) return;                                  // drawn anew: the keyboard goes on at the same place
+      const same = [...notices.querySelectorAll("button")].find((b) => b.textContent === at.textContent);
+      const next = same || lines.at(-1) || notices;
+      if (!same) next.tabIndex = -1;
+      next.focus({ preventScroll: true });
+    };
+    warn();
     target.append(zkopf, notices, ul, note, this._el("h4", null, T("Method")), ...method.nodes);
     // an allergy entered while the recipe is open: only the marks are drawn again, an open tip stays open
     if (r.id) this._followMarks(r, () => ul.isConnected, () => {
-      notices.replaceChildren(...this._allergyNotice(r)); fill(this._factor(r)); method.mark();
+      warn(); fill(this._factor(r)); method.mark();
     });
     if (r.source_text || r.source) target.append(this._sourceShown(r.source, r.source_text));
     if (r.id && r.status !== "preview") {
@@ -5383,6 +5428,47 @@ class AppleFooodieCard extends HTMLElement {
       reveal();
       target.append(box);
     }
+  }
+
+  // below the notices of a recipe: what an import could not read, and the button that says the ingredients are complete
+  // all the same (two taps, it takes a warning away) – or who has said so. Editing does not take the warning away.
+  // confirmed(): only the notices, a note being typed stays; changed(n): the recipe reads otherwise by now
+  _comparedWithOriginal(r, confirmed, changed) {
+    const parts = (r.allergy || {}).read_partly || [], by = r.compared;
+    if (!parts.length) {
+      const day = by && new Date(by.ts * 1000).toLocaleDateString(fooodieLocale());
+      return by ? [this._el("div", "small", T("Compared with the original by {0} on {1}", by.who, day))] : [];
+    }
+    const reasons = parts.filter((k) => FOOODIE_NOT_READ[k]).map((k) => T(FOOODIE_NOT_READ[k])).join(" ");
+    const box = [this._el("div", "small", reasons)];
+    if (!r.id || !this._may) return box;
+    const label = T("Compared with the original, the ingredients are complete");
+    let sure = null, asked = 0;
+    const button = this._button(label, async () => {
+      if (sure && Date.now() - asked < 600) return;             // a double tap is no answer to the question
+      if (!sure) {
+        asked = Date.now();
+        button.textContent = T("Really complete? Tap again to confirm");
+        sure = setTimeout(() => { sure = null; button.textContent = label; }, 5000);
+        return;
+      }
+      clearTimeout(sure); sure = null; button.textContent = label;
+      const changes = () => (this._rcacheChanges || {})[r.id], before = changes(), kept = this._rcache[r.id];
+      let now = await this._run(() => this._api(`recipe/${r.id}/compared`, { ingredients: r.ingredients }), false);
+      // refused (changed elsewhere), the answer lost on its way, or saved here or read meanwhile: as it is stored now
+      const late = !now || changes() !== before || this._rcache[r.id] !== kept;
+      if (late) now = await this._recipeFresh(r.id).catch(() => null);
+      if (now && (now.compared || !late)) this._recipeStored(now);
+      if (!now) return;
+      if (!this._sameText(now, r)) changed(now);
+      else if (now.compared) {
+        Object.assign(r, { allergy: now.allergy, compared: now.compared });
+        confirmed();
+      }
+    }, "button");
+    const row = this._el("div", "row confirm");
+    row.append(button);
+    return [...box, row];
   }
 
   // the steps of a recipe view and the trivia below them; mark(): their marks, again when they have changed
@@ -5439,6 +5525,18 @@ class AppleFooodieCard extends HTMLElement {
     this._rz = null; this._dataState = null; this._ts = 0; this._load();
   }
 
+  // the ingredients were changed elsewhere while they were being edited: the stored ones, to choose from
+  _ingredientsStored(list, use, keep) {
+    const box = this._el("div", "hint"), lines = this._el("ul");
+    lines.append(...list.map((x) => this._el("li", null, x)));
+    const row = this._el("div", "row");
+    row.append(this._button(T("Use the stored ingredients"), use, "button blue"),
+      this._button(T("Keep my ingredients"), keep, "button"));
+    const text = T("This is how the ingredients are stored now. Your own ones are still in the fields above.");
+    box.append(this._el("p", null, text), lines, row);
+    return box;
+  }
+
   // correct a recipe: title, servings, time, source, ingredients (one per line), steps (one per line)
   _recipeEditor(target, r, done, sameTranslate) {
     const newCreate = !r.id;
@@ -5462,7 +5560,8 @@ class AppleFooodieCard extends HTMLElement {
           if (JSON.stringify(ingredientsRead()) === JSON.stringify(shown)) { zliste.replaceChildren(); for (const x of old.ingredients) lineNew(x); }
           else for (const [row, x] of rows) if (x.startsWith("##") && !old.ingredients.includes(x) && row.querySelector("input").value.trim() === x) row.remove();
           if (!zliste.children.length) lineNew("");
-          Object.assign(r, old); stored = old.ingredients; undo.remove(); this._recipeStored(r); this._message(T("Ingredients as before"));
+          Object.assign(r, old); stored = seen = old.ingredients;
+          undo.remove(); this._recipeStored(r); this._message(T("Ingredients as before"));
           // the button or the field is gone: the keyboard goes on at the ingredients; anywhere else it stays where it is
           if (gone && !zliste.contains(at)) ([...zliste.querySelectorAll("input")].find((i) => i.value === at.value) || zliste.querySelector("input")).focus({ preventScroll: true });
         })()), "button small"));
@@ -5509,6 +5608,28 @@ class AppleFooodieCard extends HTMLElement {
     const rows = [...zliste.children].map((row) => [row, row.querySelector("input").value.trim()]);     // as opened
     const shown = rows.map(([, x]) => x).filter(Boolean);
     let stored = shown;                          // the list as Fooodie has it now: after an undo the one that came back
+    let seen = r.ingredients, latest = r;        // the stored list this person knows; the recipe as last read
+    let own = false;                             // their list is to replace one that was changed elsewhere
+    const elsewhere = this._el("div");
+    const changedElsewhere = async (sent) => {
+      const now = await this._recipeFresh(r.id).catch(() => null);
+      if (!now) return;
+      latest = now;
+      const same = (list) => JSON.stringify(now.ingredients) === JSON.stringify(list);
+      if (same(seen) || same(sent)) return;                          // refused for another reason
+      undo.remove();
+      const chosen = (mine) => {
+        seen = stored = now.ingredients; own = mine;
+        if (!mine) { zliste.replaceChildren(); for (const x of now.ingredients) lineNew(x); }
+        if (!zliste.children.length) lineNew("");
+        elsewhere.replaceChildren(); (mine ? save : zliste.querySelector("input")).focus();
+      };
+      const box = this._ingredientsStored(now.ingredients, () => chosen(false), () => chosen(true));
+      box.tabIndex = -1;
+      elsewhere.replaceChildren(box);
+      box.focus({ preventScroll: true });        // read out, and on a phone not hidden below the button that was tapped
+      box.scrollIntoView({ block: "start" });
+    };
     const zplus = this._button(T("＋ Ingredient"), () => lineNew("").focus(), "button small");
     zplus.type = "button";
     target.append(zliste, zplus);
@@ -5519,7 +5640,7 @@ class AppleFooodieCard extends HTMLElement {
     if (newCreate) sch.placeholder = T("Peel and dice the potatoes.\nSauté the onion in oil …"); sch.rows = Math.min(16, Math.max(6, (r.steps || []).length * 2));
     target.append(sch);
     const z = this._el("div", "row bottom");
-    z.append(this._button(T("Save"), async () => {
+    const save = this._button(T("Save"), async () => {
       await undoing;
       undo.inert = true;                         // from here on the list is on its way: no undo in between
       const lines = (t) => t.value.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -5530,19 +5651,24 @@ class AppleFooodieCard extends HTMLElement {
       // only a list that was changed: subheadings may have been fetched since, and a list that is sent counts as written by hand
       const list = ingredientsRead();
       if (newCreate || JSON.stringify(list) !== JSON.stringify(stored)) data.ingredients = list;
+      if (data.ingredients && !newCreate) Object.assign(data, { ingredients_seen: seen }, own && { compared: false });
       const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data), false);
       undo.inert = false;
+      if (!fresh && data.ingredients_seen) await changedElsewhere(list);
       if (!fresh) return;
       this._recipeStored(fresh); this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
       done(fresh);
-    }, "button blue"), this._button(T("Cancel"), async () => { await undoing; done(r); }, "button"));
-    target.append(z);
+    }, "button blue");
+    z.append(save, this._button(T("Cancel"), async () => { await undoing; done(latest); }, "button"));
+    target.append(elsewhere, z);
     const translate = async () => {
+      const began = seen;
       trButton.disabled = true; trStatus.textContent = T("Translating … (takes about 10–60 seconds)");
       const x = await this._run(() => this._api(`recipe/${r.id}/translate`, { target: FOOODIE_LANGUAGE }), false);
       trButton.disabled = false; trStatus.textContent = "";
       if (!x) return;
       title.value = x.title; undo.remove();       // the list as it was is not in this language
+      seen = began;                              // translated from this list, also if another one was seen meanwhile
       zliste.replaceChildren(); for (const zz of x.ingredients) lineNew(zz); if (!zliste.children.length) lineNew("");
       sch.value = x.steps.join("\n");
       trStatus.textContent = T("Translated – please check, then save.");
@@ -6411,6 +6537,11 @@ AppleFooodieCard.prototype._f_preferences = async function () {
 
 // Welcome: allergies on the first ever start of a person (common ones as one-tap chips, anything else typed in)
 const FOOODIE_ALLERGENS = ["nuts", "peanuts", "gluten", "milk", "eggs", "fish", "shellfish", "soy", "celery", "mustard", "sesame", "lupin", "sulphites"];
+// an import that read only a part of the recipe, as long as nobody has compared it with the original – and what it was
+const FOOODIE_READ_PARTLY = "⚠ The ingredients were not read completely – please compare them with the original.";
+const FOOODIE_NOT_READ = { text: "The AI only read a part of the long text.",
+  pages: "Not all pages of the PDF could be read.",
+  pictures: "Not all pictures could be read.", length: "The recipe is longer than Fooodie can keep." };
 const FOOODIE_ALLERGY_UNCHECKED = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.";
 // said where allergies are entered: what the others see of them
 const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.";
@@ -8370,6 +8501,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .course-hits .mini { width:44px; height:44px; flex:none; }
 .classification select.input { width:auto; padding:4px 8px; }
 .warning { font-size:12.5px; color:#FF9F0A; margin-top:2px; }
+.notices .confirm { margin: 6px 0 10px; } .notices .confirm .button { white-space: normal; }
 li.allergy, .step-allergy { color:#FF6961; font-weight:600; } li.dislike { color: var(--ef-muted); }
 li .brand { font-size:12px; font-weight:500; }
 .cook .brand, .cook > .warning, .tvtext .brand { font-size:inherit; }     /* read from a distance: as large as the text */

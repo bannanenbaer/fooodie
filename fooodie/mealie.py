@@ -183,7 +183,8 @@ def _expiry(z, who):
                         hint = None if ingredients and steps else _("From Mealie without ingredients or steps – please check.")
                         rid = db.save_recipe({"title": r.get("name") or slug, "source": source, "ingredients": ingredients, "steps": steps,
                                                    "servings": r.get("servings"), "minutes": r.get("minutes"), "origin": "mealie",
-                                                   "mealie_slug": slug, "status": "ok", "hint": hint, "image": 0})
+                                                   "mealie_slug": slug, "status": "ok", "hint": hint, "image": 0,
+                                                   "not_read": ["length"] if db.too_long(ingredients, steps) else []})
                         if r.get("id"):
                             with runtime.keep_going():      # without a picture is fine
                                 b = z.image(r["id"])

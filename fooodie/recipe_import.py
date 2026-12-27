@@ -907,10 +907,6 @@ def _for_ai(text):
     return text[max(0, first):][:AI_READS]
 
 
-def _ai_cut():
-    return _('The AI only read a part of the long text – part of the recipe may be missing.')
-
-
 def off_text_with_ai(text, title=None, steps_there=False):
     """steps_there: the page gave the steps already, only the ingredients are missing."""
     t = _for_ai(text)
@@ -1798,8 +1794,7 @@ def _off_source(r, text, title, own=False):
     try:
         k = off_text_with_ai(text, (r or {}).get("title") or title, bool((r or {}).get("steps")))
         hint = _('Ingredients/steps read from the text by the AI (%s) – please check briefly.') % k["ai"]
-        if own and len(text) > AI_READS:
-            hint = _ai_cut() + " " + hint
+        not_read = ["text"] if own and len(text) > AI_READS else []
     except RuntimeError as e:
         k = _read_plain(text, own)      # no AI could: the text itself, if it is laid out clearly
         if not k and not isinstance(e, ai.Unusable):
@@ -1807,12 +1802,12 @@ def _off_source(r, text, title, own=False):
         if not k:                       # what each AI did wrong is in the log
             raise RuntimeError(_('No AI could read the recipe from this text.')) from e
         k["title"] = title or k["title"]
-        hint = _('Read without AI – please check briefly.')
+        hint, not_read = _('Read without AI – please check briefly.'), []
     old = r or {}
     r = {"title": old.get("title") or k["title"] or _('Recipe without a name'),
          "ingredients": old.get("ingredients") if _enough(old.get("ingredients")) else k["ingredients"],
          "steps": old.get("steps") or k["steps"], "servings": old.get("servings") or k["servings"],
-         "minutes": old.get("minutes")}
+         "minutes": old.get("minutes"), "not_read": not_read}
     return r, hint
 
 
@@ -1988,8 +1983,7 @@ def _off_files(paths, url, away):
     photo: str | None = None
     pdf_photo: str | None = None
     empty = False                    # a photo without a text
-    missing: list[str] = []          # what to say about what was not read
-    part = _('Not all pages of the PDF could be read – part of the recipe may be missing.')
+    pages_missing = False            # a page of a PDF was not read
     only_text = False                # a PDF whose pages the image model does not get
     for i, p in enumerate(paths):
         step = _('page %d of %d') % (i + 1, len(paths)) if len(paths) > 1 else _('running')
@@ -1997,7 +1991,7 @@ def _off_files(paths, url, away):
         if read.is_pdf(p):
             t, pages = read.pdf_text(p)
             if not getattr(t, "whole", True):
-                missing = [part]
+                pages_missing = True
             only_text = only_text or bool(t.strip()) and not pages
             away.extend({os.path.dirname(x) for x in pages})
             texts.append(t)
@@ -2019,18 +2013,15 @@ def _off_files(paths, url, away):
             photo = photo or p
     text = "\n\n".join(texts)
     # a photo with hardly a word on it, or pictures nobody read (integration): the text is that of the others
-    unread = [_('Not all pictures could be read – part of the recipe may be missing.')] \
-        if empty or images and not read.ocr_available() else []
+    pictures_missing = empty or bool(images) and not read.ocr_available()
     try:
-        r, said = _off_source(None, text, None, own=True)
+        r, _hint = _off_source(None, text, None, own=True)
         hint = _('Read by text recognition – please check briefly.')
-        if _ai_cut() in said:
-            hint = _ai_cut() + " " + hint
-        hint = " ".join([*missing, *(unread if photo or not missing else []), hint])      # (pages of the PDF: said once)
+        pictures_missing = pictures_missing and bool(photo or not pages_missing)      # (pages of the PDF: said once)
     except AiEnough:
         raise
     except RuntimeError as e:
-        if not images and missing and len(text) < AI_TEXT_MIN:
+        if not images and pages_missing and len(text) < AI_TEXT_MIN:
             raise RuntimeError(
                 _('The pages of this PDF are pictures that cannot be read here – please send them as photos.')) from e
         if not images:
@@ -2039,10 +2030,9 @@ def _off_files(paths, url, away):
         r, source = off_images_with_ai(images, left_out, counted=len(text) >= AI_TEXT_MIN and not isinstance(e, ai.NoAnswer))     # its text was with the AI
         hint = (_('Text recognition was not enough – the image model (%s) read the photo. Please check carefully, reading errors are possible.') % source)
         if only_text:
-            missing = [part]
-        if left_out:
-            hint = _('Not all pictures could be read – part of the recipe may be missing.') + " " + hint
-        hint = " ".join([*missing, hint])
+            pages_missing = True
+        pictures_missing = bool(left_out)
+    r["not_read"] = [*r.get("not_read", []), *["pages"] * pages_missing, *["pictures"] * pictures_missing]
     r["ingredients"] = [ocr_correction(z) for z in r["ingredients"]]
     r["source"] = url
     r["hint"] = hint

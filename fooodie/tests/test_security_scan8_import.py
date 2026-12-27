@@ -207,12 +207,12 @@ class Pictures(Folder):
     def test_a_picture_left_out_is_named_in_the_hint(self):
         good, bad = self.file("good.jpg", picture()), self.file("bad.jpg", scans(picture(progressive=True), 200))
         answer = {"recipe_found": True, "title": "Dal", "ingredients": ["200 g Linsen", "1 Zwiebel"], "steps": ["Kochen."]}
-        hints = []
+        not_read = []
         for files in ([good, bad], [good]):
             with mock.patch.object(recipe_import, "report"), mock.patch.object(read, "ocr_available", return_value=False), \
                     mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")):
-                hints.append(recipe_import.off_files(files)["hint"])
-        self.assertTrue(hints[0].endswith(hints[1]) and len(hints[0]) > len(hints[1]))
+                not_read.append(recipe_import.off_files(files)["not_read"])
+        self.assertEqual(not_read, [["pictures"], []])
         with mock.patch.object(recipe_import, "report"), mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")):
             self.assertEqual(recipe_import.off_images_with_ai([good, bad])[0]["title"], "Dal")
 
@@ -453,15 +453,15 @@ class PdfText(Folder):
 
     def test_a_scanned_pdf_beside_one_with_text(self):
         """In Home Assistant nobody reads the scan when the text is enough: said."""
-        scan, hints = os.path.join(self.tmp, "p.png"), []
+        scan, not_read = os.path.join(self.tmp, "p.png"), []
         pathlib.Path(scan).write_bytes(picture(kind="PNG"))
         for ocr in (False, True):
             with mock.patch.object(read, "is_pdf", return_value=True), mock.patch.object(read, "pdf_image", return_value=None), \
                     mock.patch.object(read, "pdf_text", side_effect=[(read.PdfText("Dal"), []), (read.PdfText(""), [scan])]), \
                     mock.patch.object(read, "ocr_available", return_value=ocr), \
                     mock.patch.object(recipe_import, "_off_source", return_value=({"ingredients": []}, "")):
-                hints.append("Teil des Rezepts" in recipe_import._off_files(["a.pdf", "b.pdf"], None, [])["hint"])
-        self.assertEqual(hints, [True, False])
+                not_read.append(recipe_import._off_files(["a.pdf", "b.pdf"], None, [])["not_read"])
+        self.assertEqual(not_read, [["pictures"], []])
 
     def test_the_text_of_a_pdf_that_the_image_model_does_not_get(self):
         """A short PDF and a photo: only the photo goes to the image model, which is said."""
@@ -474,8 +474,8 @@ class PdfText(Folder):
                     mock.patch.object(read, "ocr_available", return_value=False), \
                     mock.patch.object(recipe_import, "_off_source", side_effect=RuntimeError("too short")), \
                     mock.patch.object(recipe_import, "off_images_with_ai", return_value=({"ingredients": []}, "AI")):
-                said[name] = "PDF" in recipe_import._off_files(["x.pdf", photo], None, [])["hint"]
-        self.assertEqual(said, {"text": True, "scan": False})
+                said[name] = recipe_import._off_files(["x.pdf", photo], None, [])["not_read"]
+        self.assertEqual(said, {"text": ["pages"], "scan": []})
 
     def test_the_daily_limit_of_the_ai_is_no_error_in_the_log(self):
         db.reconnect(":memory:")
@@ -809,7 +809,7 @@ class Pasted(unittest.TestCase):
 
     def test_the_hint_says_what_was_not_read(self):
         answer = {"recipe_found": True, "title": "Dal", "ingredients": ["1 Zwiebel", "2 Eier", "Salz"], "steps": ["Kochen."]}
-        photo, pdf, part = os.path.join(self.tmp, "a.jpg"), os.path.join(self.tmp, "a.pdf"), "part of the recipe may be missing"
+        photo, pdf = os.path.join(self.tmp, "a.jpg"), os.path.join(self.tmp, "a.pdf")
         with open(photo, "wb") as f:
             f.write(picture())
         with mock.patch.object(recipe_import, "report"), mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")), \
@@ -817,20 +817,20 @@ class Pasted(unittest.TestCase):
                 mock.patch.object(read, "ocr_available", return_value=False) as ocr, mock.patch.object(read, "pdf_image", return_value=None), \
                 mock.patch.object(read, "is_pdf", side_effect=lambda p: p == pdf), mock.patch.object(read, "pdf_text") as text:
             text.return_value = ("wort " * 100, [])
-            self.assertNotIn(part, recipe_import.off_files([pdf])["hint"])
-            self.assertIn(part, recipe_import.off_files([pdf, photo])["hint"])                   # the photo was read by nobody
+            self.assertEqual(recipe_import.off_files([pdf])["not_read"], [])
+            self.assertEqual(recipe_import.off_files([pdf, photo])["not_read"], ["pictures"])
             text.return_value = ("wort " * 3000, [])
-            self.assertIn("a part of the long text", recipe_import.off_files([pdf])["hint"])
-            self.assertIn("a part of the long text", recipe_import.off_pasted("wort " * 3000)["hint"])
-            self.assertNotIn(part, recipe_import._off_source(None, "wort " * 3000, None)[1])     # a page: its comments
-            self.assertNotIn(part, recipe_import.off_files([photo] * 4)["hint"])
-            self.assertIn(part, recipe_import.off_files([photo] * 5)["hint"])                    # four pictures go to the model
+            self.assertEqual(recipe_import.off_files([pdf])["not_read"], ["text"])
+            self.assertEqual(recipe_import.off_pasted("wort " * 3000)["not_read"], ["text"])
+            page = recipe_import._off_source(None, "wort " * 3000, None)[0]      # its comments make it long
+            self.assertEqual(page["not_read"], [])
+            self.assertEqual(recipe_import.off_files([photo] * 4)["not_read"], [])
+            self.assertEqual(recipe_import.off_files([photo] * 5)["not_read"], ["pictures"])   # four go to the model
             self.assertTrue(ocr.called)
 
     def test_the_hint_says_what_was_left_out(self):
         """A long text laid out clearly, pages of a PDF after the sixth, a photo with nothing to read beside one that has the recipe."""
         answer = {"recipe_found": True, "title": "Dal", "ingredients": ["1 Zwiebel", "2 Eier", "Salz"], "steps": ["Kochen."]}
-        pictures, pages = "Not all pictures", "Not all pages"
         photo, pdf = os.path.join(self.tmp, "a.jpg"), os.path.join(self.tmp, "a.pdf")
         for path, data in ((photo, picture()), (pdf, b"%PDF-")):
             with open(path, "wb") as f:
@@ -842,11 +842,11 @@ class Pasted(unittest.TestCase):
                 mock.patch.object(recipe_import.ai, "question_json", return_value=(answer, "x")) as asked, \
                 mock.patch.object(read, "pdf_image", return_value=None), mock.patch.object(read, "ocr_available", return_value=True), \
                 mock.patch.object(read, "ocr_image") as ocr, mock.patch.object(read, "_run") as run:
-            self.assertIn("a part of the long text", recipe_import.off_pasted(clear)["hint"])
+            self.assertEqual(recipe_import.off_pasted(clear)["not_read"], ["text"])
             self.assertIn("without AI", recipe_import.off_pasted(clear[:5000])["hint"])
             for n, left_out in ((6, False), (7, True)):
                 run.return_value = ("Zutaten Linsen Zwiebel Eier Salz\f" * n).encode()
-                self.assertEqual(pages in recipe_import.off_files([pdf])["hint"], left_out)
+                self.assertEqual("pages" in recipe_import.off_files([pdf])["not_read"], left_out)
             self.assertNotIn("Erdnuss", read.pdf_text(pdf)[0])
 
             def scan(command, **_kw):                                # a scan of seven pages, and no text read from it
@@ -856,10 +856,10 @@ class Pasted(unittest.TestCase):
                 return b"\f" * 7
             run.side_effect = scan
             ocr.return_value = ""
-            self.assertIn(pages, recipe_import.off_files([pdf])["hint"])
+            self.assertIn("pages", recipe_import.off_files([pdf])["not_read"])
             for words, left_out in (("Erdnuss dazu und alles gut mischen", False), (" \n", True)):
                 ocr.side_effect = ["wort " * 100, words]
-                self.assertEqual(pictures in recipe_import.off_files([photo, photo])["hint"], left_out)
+                self.assertEqual("pictures" in recipe_import.off_files([photo, photo])["not_read"], left_out)
             asked.side_effect = recipe_import.ai.Unusable("no recipe")
             self.assertRaisesRegex(RuntimeError, "No AI could read", recipe_import.off_pasted, clear)              # a draft keeps all of it
 
