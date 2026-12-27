@@ -13,6 +13,7 @@ from unittest import mock
 
 import api
 import db
+import i18n
 import plan
 import preferences
 from tests.test_card_cook_reconnect import PAGE
@@ -109,6 +110,16 @@ class Server(unittest.TestCase):
         preferences.enter("Quibbelbert", "allergy", "Milch")                       # another list: looked at again
         self.assertEqual(self.marks(rid)[1]["ingredients"], [0, 1])
 
+    def test_devices_in_different_languages(self):
+        """“Bosui” is a spring onion in Dutch only: what a German device was told is no answer for a Dutch one."""
+        rid = self.recipe(["4 bosuitjes"], [])
+        preferences.enter("Quibbelanna", "allergy", "Lenteui")
+        found = []
+        for language in ("de", "nl", "de"):
+            with i18n.temporarily(language):
+                found.append(self.marks(rid)[1]["ingredients"])
+        self.assertEqual(found, [[], [0], []])
+
     def test_what_was_missed_during_a_disturbance_is_not_kept(self):
         """One entry stays unreadable: “not everything” before and after, but not the same marks."""
         rid = self.recipe(["2 Kiwis"], [])
@@ -120,25 +131,57 @@ class Server(unittest.TestCase):
         self.assertEqual(self.marks(rid)[1], {**SHOWN, "ingredients": [0], "unknown": True})
 
     def test_an_entry_made_while_the_marks_are_looked_for(self):
-        """These marks belong to the next state: not kept for this one, which comes back when the entry is removed."""
-        rid = self.recipe(["2 Kiwis", "200 ml Milch"], [])
+        """These marks belong to the state with that entry: not kept for the one before, which is back at once."""
+        shown = self.marks(self.recipe(["2 Kiwis", "200 ml Milch"], []))[0]
         preferences.enter("Quibbelanna", "allergy", "Kiwi")
         read = preferences._allergies
 
         def meanwhile():
             preferences.enter("Quibbelbert", "allergy", "Milch")
-            return read()
+            found = read()
+            db.run("DELETE FROM preferences WHERE who='Quibbelbert'")
+            return found
         with mock.patch.object(preferences, "_allergies", side_effect=meanwhile):
-            self.assertEqual(self.marks(rid)[1]["ingredients"], [0, 1])
-        db.run("DELETE FROM preferences WHERE who='Quibbelbert'")
-        self.assertEqual(self.marks(rid)[1]["ingredients"], [0])
+            during = preferences.marks(shown)
+        self.assertEqual(during["ingredients"], [0, 1])
+        self.assertNotEqual(during["state"], preferences.state())                 # so the card asks again
+        self.assertEqual(preferences.marks(shown)["ingredients"], [0])
+
+    def test_an_entry_away_while_the_marks_are_looked_for(self):
+        """The other way round a warning would be missing. Back is the very same row, with its id: the worst case."""
+        shown = self.marks(self.recipe(["2 Kiwis"], []))[0]
+        preferences.enter("Quibbelanna", "allergy", "Kiwi")
+        entry, read = db.one("SELECT id, who, kind, value, ts FROM preferences"), preferences._allergies
+
+        def meanwhile():
+            db.run("DELETE FROM preferences")
+            found = read()
+            db.run("INSERT INTO preferences (id, who, kind, value, ts) VALUES (?,?,?,?,?)", *entry.values())
+            return found
+        with mock.patch.object(preferences, "_allergies", side_effect=meanwhile):
+            during = preferences.marks(shown)
+        self.assertEqual(during["ingredients"], [])
+        self.assertNotEqual(during["state"], preferences.state())
+        self.assertEqual(preferences.marks(shown)["ingredients"], [0])
+
+    def test_an_entry_made_while_the_plan_is_checked(self):
+        """The plan was checked without it, so it does not carry the state with it."""
+        read = plan.allergy_entries
+
+        def meanwhile():
+            found = read()
+            preferences.enter("Quibbelanna", "allergy", "Kiwi")
+            return found
+        with mock.patch.object(plan, "allergy_entries", side_effect=meanwhile):
+            self.assertNotEqual(plan.overview(days=1)["allergies"], preferences.state())
+        self.assertEqual(plan.overview(days=1)["allergies"], preferences.state())
 
     def test_other_entries_readable_than_before(self):
         """As many could be read as the last time, but not the same ones."""
         rid = self.recipe(["2 Kiwis", "200 ml Milch"], [])
         seen = []
         for entry in ("Kiwi", "Milch"):
-            with mock.patch.object(preferences, "_allergies", return_value=(preferences._matchers(entry), False)):
+            with mock.patch.object(preferences, "_allergies", return_value=(preferences._matchers(entry), False, "")):
                 seen.append(self.marks(rid)[1]["ingredients"])
         self.assertEqual(seen, [[0], [1]])
 
