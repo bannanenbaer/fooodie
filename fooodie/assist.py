@@ -432,7 +432,8 @@ def step(device, how, person=None, only_own=False):
         along = _voice_sessions(r["id"], who, not only_own)
 
         def close():
-            for key in [key for key, value in _cook.items() if value is k or value is voice]:
+            pages = _pages(r["id"], who, now)
+            for key in [key for key, value in _cook.items() if value is k or value is voice or value in pages]:
                 _cook.pop(key)
             for key, _session in along:
                 _cook.pop(key, None)
