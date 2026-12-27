@@ -445,8 +445,8 @@ def _session_now(device: str, person: str | None, only_own: bool, now: float) ->
         if recipe:
             return voice, ui, session, recipe
         # deleted meanwhile: nobody cooks it any more, but perhaps another dish on the screen
-        for key in [key for key, value in _cook.items() if value["recipe_id"] == session["recipe_id"]]:
-            _cook.pop(key)
+        for gone in [key for key, value in _cook.items() if value["recipe_id"] == session["recipe_id"]]:
+            _cook.pop(gone)
 
 
 def step(device, how, person=None, only_own=False):
