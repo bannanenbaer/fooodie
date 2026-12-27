@@ -79,11 +79,10 @@ def _about_ha(text):
     if not url:
         raise Error(_("Image AI in Home Assistant returned no image"))
     base = ha.URL[:-4] if ha.URL.endswith("/api") else ha.URL
-    # the token only to Home Assistant itself, never to another address the answer names
+    # the token only to Home Assistant itself, never to another address the answer names or redirects to
     req = urllib.request.Request(url) if url.startswith("http") else \
         urllib.request.Request(base + url, headers={"Authorization": "Bearer " + ha.token()})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return resp.read(15 * 1024 * 1024)
+    return net.service(req, 60, 15 * 1024 * 1024)
 
 
 def _pollinations(text):

@@ -28,6 +28,10 @@ _cache: dict[str, tuple[float, list[str]]] = {}
 _lock = threading.Lock()
 
 
+class TooLarge(ValueError):
+    """The answer is larger than max_bytes."""
+
+
 class Internal(ValueError):
     """Target is in the local network, is not http(s) or cannot be resolved."""
 
@@ -308,7 +312,7 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
                 break
             content += b
             if len(content) > max_bytes:
-                raise ValueError("response too large")
+                raise TooLarge("response too large")
             if announced and len(content) >= announced:               # all there: do not wait for the server to hang up
                 break
         if time.monotonic() > end:

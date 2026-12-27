@@ -1105,6 +1105,7 @@ def overview(start=None, days=7, who=None):
         if rid not in checked:
             checked[rid] = bool(preferences.hits(db.recipe(rid), entries)["allergy"])
         return checked[rid]
+    partly = {r["id"] for r in db.rows("SELECT id FROM recipes WHERE read_partly IS NOT NULL AND compared_at IS NULL")}
     res = []
     for i in range(days):
         d = iso(start + dt.timedelta(days=i))
@@ -1114,8 +1115,13 @@ def overview(start=None, days=7, who=None):
             t["recipe_id"] = v["recipe_id"]
         for v in t["suggestions"]:
             v["stars"] = stars.get(v["recipe_id"])
+            if v["recipe_id"] in partly:
+                v["read_partly"] = True
             if entries:      # only yes/no – the plan does not reveal who is affected
                 v["fits_not"] = fits_not(v["recipe_id"])
+        for c in t["courses"]:
+            if c["recipe_id"] in partly:
+                c["read_partly"] = True
         for c in t["courses"] if entries else ():        # a starter or a dessert, by its recipe or its name
             recipe = db.recipe(c["recipe_id"]) if c["recipe_id"] else {"ingredients": [c["text"]]}
             c["fits_not"] = bool(preferences.hits(recipe, entries)["allergy"])

@@ -11,6 +11,7 @@ import re
 import sqlite3
 import threading
 import time
+from typing import Any
 from urllib.parse import urlsplit
 
 import kept
@@ -164,6 +165,11 @@ def _upgrade(c):
         c.execute("ALTER TABLE recipes ADD COLUMN picture_order TEXT")
     if "picture_removed" not in columns:                      # 0.9.3.4: taken away by hand – none is added by itself
         c.execute("ALTER TABLE recipes ADD COLUMN picture_removed INTEGER")
+    # read_partly: what an import could not read (PARTS_NOT_READ), None: nothing known. The ingredients count as
+    # incomplete until a person has compared them with the original
+    for s, kind in (("read_partly", "TEXT"), ("compared_by", "TEXT"), ("compared_at", "REAL")):
+        if s not in columns:
+            c.execute("ALTER TABLE recipes ADD COLUMN %s %s" % (s, kind))
     if c.execute("PRAGMA user_version").fetchone()[0] < 1:
         # pasted text and bookmarklet data saved before origin "pasted" existed: their address is what the page said, not
         # one Fooodie loaded – such a recipe never shares an AI request either (scan 2026-12-19 F23). Once only: an
@@ -362,12 +368,37 @@ def _without_brands(ingredients_, steps):
     return lines, [brands.plain(x, language, prose=True, keep=keep) if isinstance(x, str) else x for x in json.loads(steps or "[]")]
 
 
+# why the ingredients of an import may be incomplete (stored as these keys): only a part of a long text, of the pages of
+# a PDF or of the pictures was read, or the recipe is longer than save_recipe keeps
+PARTS_NOT_READ = ("text", "pages", "pictures", "length")
+
+
+def compared(rid: int) -> dict[str, Any] | None:
+    """Who compared a partly read recipe with its original, and when; None: nobody (or it was read completely)."""
+    r = one("SELECT compared_by who, compared_at ts FROM recipes WHERE id=? AND compared_at IS NOT NULL", rid)
+    return r and dict(r)
+
+
+def compared_now(rid: int, who: str, seen: Any) -> bool:
+    """A person says that the ingredients they saw are complete; the first one stays. -> False: others are stored."""
+    with transaction():
+        r = recipe(rid)
+        if not r or r["ingredients"] != seen:
+            return False
+        run("UPDATE recipes SET compared_by=?, compared_at=? "
+            "WHERE id=? AND read_partly IS NOT NULL AND compared_at IS NULL", who, time.time(), rid)
+        return True
+
+
 def recipe(rid, full=True):
     import ingredients            # brand names out (also recipes saved before 0.9.3.2)
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:
         for own in ("groups_tried", "picture_order", "picture_removed"):
             r.pop(own, None)
+        # what was not read, as long as nobody has compared it; who did is told by compared() only
+        _by, at, partly = r.pop("compared_by"), r.pop("compared_at"), r["read_partly"]
+        r["read_partly"] = partly.split(",") if partly and at is None else []
         r["source_text"] = source_stored(r["source"])                # the card shows this as text (a link only for http/https)
         r["source"] = source_web(r["source"])                        # every other client gets only a safe web value (old data too)
         r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))
@@ -407,6 +438,16 @@ def text_list(x, count, length):
     return [str(t)[:length] for t in x if t is not None and str(t).strip()][:count]
 
 
+INGREDIENTS_MAX, STEPS_MAX = 200, 150          # what a recipe keeps
+
+
+def too_long(lines: list[Any], steps: list[Any]) -> bool:
+    """Would save_recipe leave out a part of these ingredients or steps?"""
+    import ingredients as _z
+    return (len(lines) > INGREDIENTS_MAX or len(steps) > STEPS_MAX or any(len(str(z)) > _z.LINE_MAX for z in lines)
+            or any(len(str(z)) > _z.STEP_MAX for z in steps))
+
+
 def _number(x):
     try:
         return int(float(x)) if x not in (None, "") else None
@@ -435,13 +476,18 @@ def source_web(text):
 
 def save_recipe(d, rid=None):
     import ingredients as _z      # headings in one form (“Für die Soße:” -> “## Für die Soße”)
+    lines = text_list(d.get("ingredients"), INGREDIENTS_MAX, _z.LINE_MAX)
+    steps = text_list(d.get("steps"), STEPS_MAX, _z.STEP_MAX)
     fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": source_stored(d.get("source")),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
-                  "ingredients": json.dumps(_z.groups_normal(text_list(d.get("ingredients"), 200, 300)), ensure_ascii=False),
-                  "steps": json.dumps(text_list(d.get("steps"), 150, _z.STEP_MAX), ensure_ascii=False), "status": d.get("status", "ok"),
+                  "ingredients": json.dumps(_z.groups_normal(lines), ensure_ascii=False),
+                  "steps": json.dumps(steps, ensure_ascii=False), "status": d.get("status", "ok"),
                   "origin": d.get("origin"), "hint": d.get("hint"), "mealie_slug": d.get("mealie_slug")}
     if "image" in d:
         fields["image"] = (d["image"] if isinstance(d["image"], int) and d["image"] > 1 else 1) if d["image"] else 0
+    if d.get("not_read"):              # an import, read in part (again): what was compared before does not count for it
+        fields.update(read_partly=",".join(k for k in PARTS_NOT_READ if k in d["not_read"]),
+                      compared_by=None, compared_at=None)
     if rid:
         run("UPDATE recipes SET " + ",".join(k + "=?" for k in fields) + " WHERE id=?", *fields.values(), rid)
         return rid

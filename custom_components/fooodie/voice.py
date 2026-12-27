@@ -12,6 +12,7 @@ who speaks comes from the conversation itself (the logged-in user, or nobody for
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +26,8 @@ NO_ANSWER = "Fooodie is not answering right now."
 BUSY = "Fooodie is busy – try again in a moment."
 PER_SPEAKER = 3                  # sentences of one user or voice satellite answered or waiting at once
 WAITING = 20                     # … of all together: a script never puts an endless queue before the others
+
+_NUMBER = itertools.count()
 
 
 class Voice:
@@ -62,7 +65,8 @@ class Voice:
             speaker = "user:%s" % user_id if user_id else "device:%s" % d["device"]
             if self._open.get(speaker, 0) >= PER_SPEAKER or sum(self._open.values()) >= WAITING:
                 return BUSY
-            fut = self.fooodie.job("voice:%s" % id(user_input), self.fooodie.assist_answer, d, user_id,
+            # a number of its own: the work can outlive what was asked, whose id() Python then gives to the next one
+            fut = self.fooodie.job("voice:%d" % next(_NUMBER), self.fooodie.assist_answer, d, user_id,
                                    pool=self.fooodie.voice_pool)
             if fut is None:
                 return NO_ANSWER

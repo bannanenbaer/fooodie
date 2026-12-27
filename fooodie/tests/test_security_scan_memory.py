@@ -230,7 +230,7 @@ class PypdfPages(unittest.TestCase):
 
         pages = [types.SimpleNamespace(extract_text=lambda **_kw: "Zutaten " * 30),
                  types.SimpleNamespace(extract_text=heavy),
-                 types.SimpleNamespace(extract_text=lambda **_kw: None)]
+                 types.SimpleNamespace(extract_text=lambda **_kw: None, get_contents=lambda: None)]
         pypdf = types.ModuleType("pypdf")
         pypdf.__path__ = []                                                    # a package: pypdf.errors can be imported
         pypdf.PdfReader = lambda path: types.SimpleNamespace(pages=pages)

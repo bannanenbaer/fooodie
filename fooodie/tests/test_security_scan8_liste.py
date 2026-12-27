@@ -368,6 +368,77 @@ class Pantry(Data):
             job(*args)
         self.assertEqual(todo.names(), ["Quibbelkram"])
 
+    def test_a_name_the_list_refused_is_put_with_the_next_scan_of_anything(self):
+        todo = Todo()
+        jobs = self.scans("todo.e", todo, "Quibbelkram")
+        with mock.patch.object(ha, "state", side_effect=lambda *_a: {"state": str(len(todo.items)), "attributes": {}}), \
+                mock.patch.object(api, "shopping_fill"), mock.patch("traceback.print_exc"):
+            unnamed = api.barcode_scan("4006381333931")["text"]
+            api.barcode_scan("4006381333931")
+            todo.always("add_item", "refuse")
+            job, args = jobs.pop()
+            job(*args)
+            self.assertEqual((todo.names(), list(api._scanned_names)), ([unnamed], [unnamed]))
+            todo.wrong.clear()
+            api._resort()                                                 # what a scan of another product starts
+        self.assertEqual((todo.names(), api._scanned_names), (["Quibbelkram"], {}))
+
+    def test_a_name_given_by_hand_counts_more_than_a_found_one_that_waits(self):
+        entry = "Unbekannter Artikel (EAN 4006381333931)"
+        todo = Todo(entry)
+        self.scans("todo.e", todo, "")
+        with mock.patch.object(ha, "state", return_value={"state": "1", "attributes": {}}), \
+                mock.patch.dict(api._scanned_names, {entry: "Gefunden"}), mock.patch("traceback.print_exc"):
+            todo.always("add_item", "refuse")
+            named = api.barcode_name("4006381333931", "Vonhand")["text"]
+            self.assertEqual((todo.names(), api._scanned_names), ([entry], {entry: named}))
+            todo.wrong.clear()
+            with api._list_lock():
+                api._scanned_names_put()
+            self.assertEqual((todo.names(), api._scanned_names), ([named], {}))
+        self.assertIn("Vonhand", named)
+
+    def test_a_name_found_meanwhile_is_not_forgotten(self):
+        def rename(old, new, locked):
+            if new == "Reis":
+                api._scanned_names[old] = "Milchreis"
+        with mock.patch.object(api, "_list_rename", side_effect=rename), \
+                mock.patch.dict(api._scanned_names, {"a": "Reis"}):
+            api._scanned_names_put()
+            self.assertEqual(api._scanned_names, {"a": "Milchreis"})
+            api._scanned_names_put()
+            self.assertEqual(api._scanned_names, {})
+
+    def test_nothing_is_put_for_an_entry_that_is_gone(self):
+        with mock.patch.object(api, "open_shopping_list", return_value=["Brot"]), \
+                mock.patch.object(ha, "shopping_list_new") as new, mock.patch.dict(api._scanned_names, {"a": "Reis"}):
+            api._scanned_names_put()
+            self.assertEqual(api._scanned_names, {})
+        new.assert_not_called()
+
+    def test_the_entry_of_an_unnamed_product_is_known_in_every_language(self):
+        ean = "4006381333931"
+        for first in ("en", "de", "fr"):
+            todo = Todo()
+            jobs = self.scans("todo.e", todo, "Quibbelkram")
+            with self.subTest(first), mock.patch.object(ha, "state", return_value={"state": "1", "attributes": {}}):
+                with i18n.temporarily(first):
+                    unnamed = api.barcode_scan(ean)["text"]
+                with i18n.temporarily("nl"), mock.patch.object(pantry, "product", side_effect=OSError("no network")):
+                    self.assertTrue(api.barcode_scan(ean)["already_on_it"])   # still without a name: no second entry
+                    self.assertEqual(todo.names(), [unnamed])
+                jobs.clear()
+                with i18n.temporarily("nl"):
+                    self.assertTrue(api.barcode_scan(ean)["already_on_it"])
+                job, args = jobs.pop()
+                job(*args)
+                self.assertEqual(todo.names(), ["Quibbelkram"])
+
+    def test_a_look_up_nested_too_deep_is_one_without_a_name(self):
+        with mock.patch("urllib.request.urlopen") as page, mock.patch("json.loads", side_effect=RecursionError):
+            page.return_value.__enter__.return_value.read.return_value = b"{}"
+            self.assertEqual(pantry.product("4006381333931")["name"], "")
+
     def test_a_busy_list_is_renamed_as_soon_as_it_is_free(self):
         """One job waits for all of them, so no more than one worker is kept; one that fails does not stop the others."""
         renamed = []
@@ -396,7 +467,9 @@ class Pantry(Data):
         self.assertFalse(waiting.is_alive())
         self.assertEqual(sorted(renamed), [("a", "Reis", True), ("b", "Milch", True), ("c", "Mehl", True)])
         log.assert_called_once()                                                  # said in the log
-        self.assertFalse(api._RENAME_QUEUED.locked() or api._scanned_names)
+        self.assertFalse(api._RENAME_QUEUED.locked())
+        self.assertEqual(api._scanned_names.pop("b"), "Milch")                    # kept for the next scan
+        self.assertFalse(api._scanned_names)
 
     def test_the_list_is_renamed_in_the_language_of_the_scan(self):
         jobs, seen = self.scans("todo.e", Todo(), "Quibbelkram"), []
