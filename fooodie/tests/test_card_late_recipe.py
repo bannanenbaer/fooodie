@@ -86,6 +86,36 @@ class LateAnswer(unittest.TestCase):
           c._cookCleanup(); process.exit(0);""")
         self.assertTrue(got)
 
+    def test_cooking_goes_on_with_a_change_when_the_answer_takes_too_long(self):
+        got = run(PAGE + SLOW + """const c = make("cook", { _api: answer, _vl: [], _load: () => {} });
+          const began = Date.now(), kept = { recipe: stored, began, at: began, step: 0, timers: [] };
+          const begun = c._cooking_mode(stored, "2026-12-26", null, kept);
+          c._recipeStored(newer); await go(); await pass(4001); await begun; await tap(c, "All ingredients");
+          console.log(JSON.stringify([asked,
+            c.tree.querySelector(".cook").all().some((x) => x.textContent === "1 Kiwi")]));
+          c._cookCleanup(); process.exit(0);""")
+        self.assertEqual(got, [2, True])
+
+    def test_of_two_tapped_in_a_row_the_later_one_opens(self):
+        got = run(PAGE + """const res = {};
+          const tapped = {
+            review: (c, id) => c.level.all().filter((x) => x.className === "line")[id - 1].on.click(),
+            short: (c, id) => c._recipeShort(id, c.level),
+            recipe: (c, id) => { c._show("recipe", { id }); },
+          };
+          for (const view of Object.keys(tapped)) for (const first of [1, 2]) {
+            const held = {}, shown = [];
+            const c = make(view, { _focus() {}, _dialogRole() {}, _scrollLock() {},
+              _recipeView: (_, r) => shown.push(r.id), _preview: (_, r) => shown.push(r.id),
+              _api: (path) => path.startsWith("recipe/") ? new Promise((ok) => { held[path] = ok; })
+                : Promise.resolve({ recipes: [{ id: 1, title: "A" }, { id: 2, title: "B" }] }) });
+            c.level = c.tree.querySelector(".level"); await c._f_review();
+            tapped[view](c, 1); tapped[view](c, 2);
+            for (const id of [first, 3 - first]) { held["recipe/" + id]({ id, title: "x" }); await settle(); }
+            (res[view] = res[view] || []).push(shown); }
+          console.log(JSON.stringify(res)); process.exit(0);""")
+        self.assertEqual(got, dict.fromkeys(["review", "short", "recipe"], [[2], [2]]))
+
     def test_a_view_left_meanwhile_opens_nothing(self):
         """The recipe comes late: shown only if the view that asked for it is still the open one."""
         got = run(PAGE + SLOW + """const res = {};
@@ -144,21 +174,23 @@ class LateAnswer(unittest.TestCase):
         self.assertEqual(got, [[], ["setup"]])
 
     def test_a_cooking_start_before_another_view_opens_nothing(self):
-        """Cooking mode is tapped, then a recipe: the recipe is shown, whichever answer comes first."""
+        """Cooking mode is tapped, then a recipe or a side dish: that is shown, whichever answer comes first."""
         got = run(PAGE + SLOW + """const res = [], dish = { ...stored, id: 8 };
           for (const start of ["_cookFromPlan(8, '2026-12-27')", "_cooking_mode(dish, '2026-12-27')"])
-            for (const first of [8, 7]) {
+            for (const [first, side] of [[8, false], [7, false], [8, true]]) {
               const held = {}; let shown = 0;
               const c = make("view", { _focus() {}, _dialogRole() {}, _scrollLock() {}, _vl: [], _run: (f) => f(),
-                _recipeView: () => { shown += 1; },
+                _recipeView: () => { shown += 1; }, _courseDay: () => { shown += 1; return "today"; },
                 _api: (path) => new Promise((ok) => { (held[path] = held[path] || []).push(ok); }) });
               const come = async (id) => { for (let n = 0; n < 3; n++) {
                 for (const ok of (held["recipe/" + id] || []).splice(0)) ok({ ...stored, id }); await settle(); } };
-              eval("c." + start); await settle(); c._show("recipe", { id: 7 }); await settle();
+              eval("c." + start); await settle();
+              if (side) c._courseChoose({ date: "2026-12-27" }, "side"); else c._show("recipe", { id: 7 });
+              await settle();
               await come(first); await come(15 - first);
               res.push([shown, !!c.tree.querySelector(".cook")]); }
           console.log(JSON.stringify(res)); process.exit(0);""")
-        self.assertEqual(got, [[1, False]] * 4)
+        self.assertEqual(got, [[1, False]] * 6)
 
     def test_views_opened_during_a_change(self):
         for view in ("_f_recipe({ id: 7 })", "_recipeShort(7, c.tree)"):
