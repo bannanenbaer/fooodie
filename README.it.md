@@ -195,8 +195,9 @@ La chiave va solo nell'intestazione `X-Api-Key`, mai nell'indirizzo (`?key=…`)
 > la lista e scansionare codici a barre, e le risposte mostrano loro i piatti previsti con i loro giorni, quali dei loro
 > ingredienti sono in casa e i nomi delle persone in Fooodie. Per permettere meno, scrivi l'indirizzo per intero
 > (`…/api/shopping/fill`) invece di `{{ path }}`: così non vedono più i nomi, ma ancora i piatti e quegli ingredienti.
-> Una chiave **«Sola lettura»** in `fooodie_get` mostra loro il piano, le ricette e la dispensa della famiglia, anche
-> con «Solo le persone indicate» attivo: non metterla se usi questa impostazione.
+> Per scansionare codici a barre serve allora un comando REST a parte con `…/api/shopping/barcode`. Una chiave **«Sola
+> lettura»** in `fooodie_get` mostra loro il piano, le ricette e la dispensa della famiglia, anche con «Solo le persone
+> indicate» attivo: non metterla se usi questa impostazione.
 
 ### Chiavi del dispositivo (eliminate)
 Fino alla 0.9.2.8 le schede della dashboard confermavano il proprio dispositivo e ricevevano una chiave del dispositivo

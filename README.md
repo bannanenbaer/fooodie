@@ -189,9 +189,9 @@ The key belongs only in the `X-Api-Key` header – never in the address (`?key=�
 > **“Full”** key into a `rest_command`. With a **“Shopping only”** key they can fill the list and scan barcodes, and the
 > answers show them the planned dishes with their days, which of their ingredients are at home, and the names of the
 > people in Fooodie. To allow less, write the address out (`…/api/shopping/fill`) instead of `{{ path }}`: they then no
-> longer see the names, but still the dishes and those ingredients. A **“Read only”** key in `fooodie_get` shows them
-> the family's plan, recipes and pantry, even with “Only the people listed” switched on: leave it out if you use that
-> setting.
+> longer see the names, but still the dishes and those ingredients. Scanning barcodes then needs a REST command of its
+> own with `…/api/shopping/barcode`. A **“Read only”** key in `fooodie_get` shows them the family's plan, recipes and
+> pantry, even with “Only the people listed” switched on: leave it out if you use that setting.
 
 ### Device keys (retired)
 Up to 0.9.2.8 dashboard cards confirmed their device and got a device key (“Device: iPad (App)” under ⚙ Settings →

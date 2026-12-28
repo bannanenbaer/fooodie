@@ -200,9 +200,10 @@ La clé va uniquement dans l'en-tête `X-Api-Key` – jamais dans l'adresse (`?k
 > **« Courses uniquement »**, ils peuvent remplir la liste et scanner des codes-barres, et les réponses leur montrent
 > les plats prévus avec leurs jours, lesquels de leurs ingrédients sont à la maison et les noms des personnes dans
 > Fooodie. Pour permettre moins, écris l'adresse en entier (`…/api/shopping/fill`) au lieu de `{{ path }}` : ils ne
-> voient alors plus les noms, mais toujours les plats et ces ingrédients. Une clé **« Lecture seule »** dans
-> `fooodie_get` leur montre le plan, les recettes et les réserves de la famille, même si « Seulement les personnes
-> indiquées » est activé : ne la mets pas si tu utilises ce réglage.
+> voient alors plus les noms, mais toujours les plats et ces ingrédients. Scanner des codes-barres demande alors une
+> commande REST à part avec `…/api/shopping/barcode`. Une clé **« Lecture seule »** dans `fooodie_get` leur montre le
+> plan, les recettes et les réserves de la famille, même si « Seulement les personnes indiquées » est activé : ne la
+> mets pas si tu utilises ce réglage.
 
 ### Clés d'appareil (supprimées)
 Jusqu'à 0.9.2.8, les cartes du tableau de bord confirmaient leur appareil et recevaient une clé d'appareil (« Appareil :
