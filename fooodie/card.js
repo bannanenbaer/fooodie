@@ -4038,16 +4038,23 @@ class AppleFooodieCard extends HTMLElement {
     let listAsked = 0;                                 // when the list applied last was asked for
     // Fooodie hears each step shown here. turns: how often; telling: under way; untold: it did not arrive
     let turns = 0, telling = null, untold = false;
-    let since = "", moved = 0;                         // the last number heard; when a step was tapped or said last
+    let since = "", moved = 0;                         // how far it has heard; when somebody tapped, or said a step
+    let settled = 0;                                   // when the step shown was tapped, or compared with what was said
     // a page left open for an hour (the screen stays on) asks less often until somebody goes on
     const idle = () => Date.now() - moved > 3600e3;
-    const syncCooking = (action) => {
-      const turn = turns += 1, wasIdle = idle();
+    const active = () => {
+      const wasIdle = idle();
       moved = Date.now();
       if (wasIdle && askClock) { clearTimeout(askClock); askClock = setTimeout(ask, 2000); }
+    };
+    // at: since when the step shown counts, if it is told late or again: it then does not undo what was said after it
+    // (ago, in seconds). Without it somebody has just opened or turned the page
+    const syncCooking = (action, at) => {
+      const turn = turns += 1, ago = at === undefined ? 0 : Math.max(0, Date.now() - at) / 1000;
+      if (at === undefined) { settled = Date.now(); active(); }
       const done = (failed) => { if (turn === turns) { telling = null; untold = failed; } };
-      telling = _withDeadline(this._api("assist/cooking", { action, recipe_id: r.id, step: i }), 10000)
-        .then((x) => { if (turn === turns && x && Number.isInteger(x.last)) since = x.last; done(false); },
+      telling = _withDeadline(this._api("assist/cooking", { action, recipe_id: r.id, step: i, ago }), 10000)
+        .then((x) => { if (turn === turns && x && typeof x.last === "string") since = x.last; done(false); },
           (e) => done(!fooodieSaidNo(e)));
       return telling;
     };
@@ -4108,8 +4115,9 @@ class AppleFooodieCard extends HTMLElement {
       sent.sync();
     };
     const closed = this._cookOpened(r.id, keep, told);
+    k.addEventListener("pointerdown", active, { capture: true });
     const keyBtn = (ev) => {
-      this._cookTouched = Date.now();
+      this._cookTouched = Date.now(); active();
       const target = (ev.composedPath && ev.composedPath()[0]) || ev.target;
       if (target && /^(TEXTAREA|INPUT)$/.test(target.tagName)) return;      // do not page while typing a note
       if (k.querySelector(".cook-sheet")) return;        // the timer sheet is open: its keys stay in it
@@ -4454,15 +4462,16 @@ class AppleFooodieCard extends HTMLElement {
     // Home Assistant lets only administrators follow this event: everybody else's card asks Fooodie itself
     let missed = 0;
     const listen = async () => {
-      // first Fooodie hears of the step shown here: it then leaves out what was said before
-      if (untold && !telling) syncCooking("step");
+      // first Fooodie hears of the step shown here: it then leaves out what was said before it was tapped
+      if (untold && !telling) syncCooking("step", settled);
       while (telling) await telling;
       if (untold) throw new Error("not reached");
-      const turn = turns, x = await _withDeadline(this._api(`assist/cooking?since=${since}`), 10000);
+      const turn = turns, asked = Date.now();
+      const x = await _withDeadline(this._api(`assist/cooking?since=${since}`), 10000);
       if (x && x.on === false) return false;                           // no voice assistant: nothing to wait for
-      if (!x || !Number.isInteger(x.last)) throw new Error("no answer");
+      if (!x || typeof x.last !== "string") throw new Error("no answer");
       if (!sessionOpen || turn !== turns) return true;                 // turned here meanwhile: asked again
-      since = x.last;
+      since = x.last; settled = Math.max(settled, asked);
       (x.events || []).forEach(follow);
       return true;
     };
@@ -4480,7 +4489,7 @@ class AppleFooodieCard extends HTMLElement {
         }
         if (!sessionOpen) return;
         if (!more) ask = null;
-        if (reopen && !(more && missed)) { reopen = false; syncCooking("open"); }
+        if (reopen && !(more && missed)) { reopen = false; syncCooking("open", more ? settled : undefined); }
         if (more) askClock = setTimeout(ask, pause || (idle() ? 30000 : 2000));
       };
       ask();

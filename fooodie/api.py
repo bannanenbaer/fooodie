@@ -1119,7 +1119,7 @@ def _typed(kind: str, lines: list[Any] | None) -> list[str]:
     if len(typed) > most:
         raise plan.Error(many % most)
     for line in typed:
-        if len(line) > longest:
+        if (ingredients.kept_length(line) if kind == "ingredients" else len(line)) > longest:
             raise plan.Error(long % (longest, line[:60] + " …"))
     return typed
 

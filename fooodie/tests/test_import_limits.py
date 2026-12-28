@@ -11,6 +11,7 @@ import db
 import i18n
 import ingredients
 import mealie
+import plan
 import recipe_import
 
 
@@ -48,6 +49,22 @@ class LongRecipe(unittest.TestCase):
                 recipe = self.imported(lines, ["Stir."], "Checked.")
                 self.assertLessEqual(max(map(len, recipe["ingredients"])), ingredients.LINE_MAX)
                 self.assertEqual(recipe["read_partly"], partly)
+
+    def test_a_heading_that_grows_when_it_is_stored(self):
+        """“#Sauce” is stored as “## Sauce”: two characters more, and the end of the line would be cut."""
+        for start, fits in (("#", 298), ("##", 299), ("## ", 300)):
+            sauce = start + "Sauce " * 60
+            for length, partly in ((fits, []), (fits + 1, ["length"])):
+                line = sauce[:length - 8] + " peanuts"
+                with self.subTest(start=start, length=length):
+                    recipe = self.imported([line, "1 egg"], ["Stir."], "Checked.")
+                    self.assertEqual(recipe["read_partly"], partly)
+                    typed = {"title": "Pan", "ingredients": [line, "1 egg"]}
+                    if partly:
+                        with self.assertRaisesRegex(plan.Error, "too long"):
+                            api.recipe_new(typed)
+                    else:
+                        self.assertTrue(api.recipe_new(typed)["ingredients"][0].endswith(" peanuts"))
 
     def test_by_hand_it_is_refused(self):
         """… while the one who typed it is still there to shorten it."""
