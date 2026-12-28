@@ -117,7 +117,7 @@ class Damaged(unittest.TestCase):
                         ("/settings", {"values": {"admins": ["Mog"]}}), ("/settings/restore", {})):
             status, answer = self.call(path, d)
             self.assertEqual(status, 503, path)                                # not “no allergies”: no answer at all
-            self.assertEqual(set(answer), {"error"})
+            self.assertEqual((set(answer), answer["code"]), ({"error", "code"}, "locked"))
         self.assertEqual(self.call("/card.js")[0], 503)
         self.assertEqual(api.handle(ADMIN, "GET", "/card.js", {}, {})[0], 200)
         with self.assertRaises(options.Damaged):
@@ -148,6 +148,16 @@ class Damaged(unittest.TestCase):
             settings.restore()                                                 # nobody saves meanwhile
         settings.restore()                                                     # nothing to do any more
         self.assertEqual(settings.current["days"], 3)
+
+    def test_locked_voice_tells_nothing_and_changes_nothing(self):
+        self.broken(copy=False)
+        for intent in ("week", "shopping", "swap"):
+            with self.subTest(intent):
+                said = api.assist_answer({"intent": intent, "language": "en"}, ("household", None))["answer"]
+                self.assertEqual(said, plan.locked())
+        self.broken()
+        said = api.assist_answer({"intent": "week", "language": "en"}, ("household", None))["answer"]
+        self.assertNotIn("locked", said)
 
     def test_nothing_to_restore(self):
         self.broken()
@@ -231,7 +241,7 @@ class Http(Base):
                 mock.patch.dict(settings._looked, {"ts": time.monotonic()}):
             for body in (None, {"x": 1}):
                 code, r = self.ingress(OUTSIDER, "/api/vote", body, admin=False)
-                self.assertEqual((code, set(r)), (503, {"error"}))             # not “no access – ask an admin”
+                self.assertEqual((code, r["code"]), (503, "locked"))           # not “no access – ask an admin”
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -255,6 +265,53 @@ console.log(JSON.stringify(out));
         self.assertEqual(r, [[["Bring back the last good state"], 0, asked, []],
                              [["Bring back the last good state"], 0, asked,
                               ["closed", "loaded", "The settings are back."]]])
+
+    def test_locked_the_card_says_so_instead_of_a_saved_plan(self):
+        r = go(r"""
+const out = [];
+for (const code of ["locked", undefined]) {
+  const k = el("div", "card"); top.replaceChildren(k); k.style = {}; const saved = [];
+  const c = timers({ _c: { size: "large" }, _plan: { hints: [], days: [], plans: [] }, _status: {}, _h: {},
+    _days: () => 7, _snapKey: () => "k", _snapSource: () => "s", _snapshot: (...a) => { saved.push(a); },
+    _deviceConfirm: async () => {}, _loadSoon() {},
+    _searchSoon() {}, _header: () => el("div"), _tsBar() { throw new Error("the plan is drawn"); },
+    _api: async () => { throw Object.assign(new Error("It is locked."), { status: 503, code }); } });
+  c.shadowRoot.querySelector = () => k;
+  delete c._load;                              // (the helper replaces it)
+  try { await c._load(); } catch (e) { out.push(e.message); continue; }
+  out.push([k.all().map((e) => e.textContent).join(""), saved]);
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [["🔒It is locked.", [["s", None]]], "the plan is drawn"])
+
+    def test_locked_is_no_restart_of_the_app(self):
+        r = go(r"""
+const out = [];
+for (const code of ["locked", undefined]) {
+  let asked = 0;
+  const c = timers({ _ingressBase: async () => "/x/",
+    _fetchApi: async () => { asked++; throw Object.assign(new Error("no"), { status: 503, code }); } });
+  setTimeout = (f) => f();
+  try { await c._api("plan"); } catch (e) { out.push([asked, e.code || ""]); }
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r[0], [1, "locked"])
+        self.assertGreater(r[1][0], 1)                                       # the app restarts: asked again
+
+    def test_an_open_dialog_says_locked_and_no_programming_error(self):
+        r = go(r"""
+const out = [];
+for (const _locked of [true, false]) {
+  const c = timers({ _locked, _error: "It is locked.", _viewAsked() {}, _message: (m) => out.push(m),
+    _f_move() { throw new Error("raw"); } });
+  c.shadowRoot.querySelector = () => null;
+  await c._show("move");
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, ["It is locked.", "raw"])
 
     def test_the_notice_on_the_card(self):
         r = go(r"""

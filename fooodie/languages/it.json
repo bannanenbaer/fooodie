@@ -1582,7 +1582,7 @@
 "{0} of 5 stars": "{0} stelle su 5",
 "“no recipe”, although the text lists ingredients": "«nessuna ricetta», anche se il testo elenca ingredienti",
 "This recipe has no web address to import from again.": "Questa ricetta non ha un indirizzo web da cui reimportare.",
-"⚠ The settings file cannot be read. Fooodie goes on with the last good state, changes are not saved.": "⚠ Il file delle impostazioni non è leggibile. Fooodie continua con l'ultimo stato valido; le modifiche non vengono salvate.",
+"⚠ The settings file cannot be read. Fooodie uses the last good state, changed settings are not saved.": "⚠ Il file delle impostazioni non è leggibile. Fooodie continua con l'ultimo stato valido; le modifiche alle impostazioni non vengono salvate.",
 "Bring back the last good state": "Ripristina l'ultimo stato valido",
 "The damaged file is kept beside it, unchanged, with any keys in it.": "Il file danneggiato resta accanto, invariato, con le eventuali chiavi.",
 "The settings are back.": "Le impostazioni sono di nuovo disponibili.",

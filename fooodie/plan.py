@@ -63,9 +63,17 @@ def read_only():
     return [w.strip() for w in raw.split(",") if w.strip()]
 
 
+def locked() -> str | None:
+    """No settings that can be read, not even a copy: nobody's rights are known. The sentence that says so, or None."""
+    if settings.problem() != "nothing":
+        return None
+    return _("Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It opens by itself "
+             "as soon as the file is repaired or a backup is restored.")
+
+
 def access(who):
     """full = plan and vote (voters), read = view only, none = “Fooodie” stays closed (only if only_listed_users is on)."""
-    if settings.problem() == "nothing":           # nobody's rights are known: closed until the settings are back
+    if locked():           # nobody's rights are known: closed until the settings are back
         return "none"
     if who in voters():
         return "full"

@@ -554,9 +554,9 @@ const FOOODIE_DE = {
 "🤖 AI: suggest a dish": "🤖 KI: Gericht vorschlagen",
 "🤖 Suggestion for {0}: {1}": "🤖 Vorschlag für {0}: {1}",
 "🥜 My allergies & preferences": "🥜 Meine Allergien & Vorlieben",
-  "⚠ The settings file cannot be read. Fooodie goes on with the last good state, changes are not saved.":
-    "⚠ Die Einstellungsdatei lässt sich nicht lesen. Fooodie läuft mit dem letzten guten Stand weiter, Änderungen "
-    + "werden nicht gespeichert.",
+  "⚠ The settings file cannot be read. Fooodie uses the last good state, changed settings are not saved.":
+    "⚠ Die Einstellungsdatei lässt sich nicht lesen. Fooodie läuft mit dem letzten guten Stand weiter, "
+    + "geänderte Einstellungen werden nicht gespeichert.",
   "Bring back the last good state": "Letzten guten Stand wiederherstellen",
   "The damaged file is kept beside it, unchanged, with any keys in it.": "Die beschädigte Datei bleibt unverändert daneben liegen, auch mit Schlüsseln darin.",
   "The settings are back.": "Die Einstellungen sind wieder da."
@@ -1489,7 +1489,7 @@ class AppleFooodieCard extends HTMLElement {
       } catch (e) {
         // 502/503/504: the proxy did not reach the app (it restarts, or the route is stale) – a read is asked once more
         // after a short pause, on a checked route; a write is never repeated, its outcome is unknown
-        const gateway = !post && [502, 503, 504].includes(e.status);
+        const gateway = !post && [502, 503, 504].includes(e.status) && e.code !== "locked";
         if ((e.status !== 401 && !gateway) || again) throw e;
         if (gateway) await new Promise((ok) => setTimeout(ok, 2000));
         _ingressState().session = null;              // the session lapsed (the Supervisor drops unused ones): a new one –
@@ -1784,6 +1784,9 @@ class AppleFooodieCard extends HTMLElement {
       this._error = String(e.message || e); this._dataState = null;
       this._refused = Number(e && e.status) === 403;
       this._noAccess = !!e && e.code === "no_access";
+      this._locked = !!e && e.code === "locked";
+      // nobody's rights are known: neither the plan on screen nor the one this device saved (the app still has it)
+      if (this._locked) { this._plan = null; this._snapshot(snapSource, null); }
       refusal(e);                                // also when it came from elsewhere (the device check)
     }
     this._loading = false; this._loadSoon();
@@ -2265,6 +2268,11 @@ class AppleFooodieCard extends HTMLElement {
       const b = this._el("div", "empty closed"); b.append(this._el("div", "i-symbol", "🔒"), this._el("h3", null, T("No access to Fooodie")),
         this._el("div", "small", T("An admin can add you in the app settings (voters or read_only).")),
         ...(this._noAccess || this._error === T("No access to Fooodie – please ask an admin.") ? [] : [this._el("div", "small", this._error)]));   // the server's own reason (a device not confirmed, an unknown name …)
+      k.append(b); return;
+    }
+    if (this._error && !this._plan && this._locked) {
+      const b = this._el("div", "empty closed");
+      b.append(this._el("div", "i-symbol", "🔒"), this._el("div", null, this._error));
       k.append(b); return;
     }
     if (this._error && !this._plan) { k.append(this._el("div", "empty", T("Fooodie not reachable: ") + this._error)); return; }
@@ -4994,7 +5002,8 @@ class AppleFooodieCard extends HTMLElement {
     const from = level && !level.children.length && now && !level.contains(now) ? now : null;
     const call = this._showCall = (this._showCall || 0) + 1, windows = this._windows || 0;
     this._viewAsked();
-    try { await this["_f_" + kind](o); } catch (e) { this._message(String(e.message || e), true); }
+    try { await this["_f_" + kind](o); }
+    catch (e) { this._message(this._locked ? this._error : String(e.message || e), true); }   // locked: no plan to show
     if (from && from.isConnected && call === this._showCall && (this._windows || 0) > windows && level.children.length) this._opener = from;
   }
 
@@ -6686,7 +6695,7 @@ const FOOODIE_NOT_READ = { text: "The AI only read a part of the long text.",
   pictures: "Not all pictures could be read.", length: "The recipe is longer than Fooodie can keep." };
 const FOOODIE_ALLERGY_UNCHECKED = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.";
 const FOOODIE_DAMAGED =
-  "⚠ The settings file cannot be read. Fooodie goes on with the last good state, changes are not saved.";
+  "⚠ The settings file cannot be read. Fooodie uses the last good state, changed settings are not saved.";
 // said where allergies are entered: what the others see of them
 const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.";
 // Shown wherever allergies are entered or highlighted: matching only sees the words of the ingredient list
@@ -8558,7 +8567,8 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .s-image.recipe-photo img { max-height:min(30vh, 300px); }
 .s-image.small { margin:6px 0 4px; border-radius:10px; }
 .s-image.small img { max-height:140px; }
-.empty.closed { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; }
+.empty.closed { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center;
+  width:auto; height:auto; }
 .i-symbol { font-size:46px; }
 .key-new { display:flex; flex-direction:column; gap:10px; }
 .key-field { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
