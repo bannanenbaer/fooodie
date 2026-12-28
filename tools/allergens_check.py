@@ -51,7 +51,7 @@ class Unreachable(Exception):
 
 
 class Outdated(Unreachable):
-    """A service answered, but only with a state older than the snapshot – nothing can be said about the lists of today."""
+    """A service answered, but only with a state older than the snapshot – this says nothing about today's lists."""
 
 
 class Layout(Exception):
