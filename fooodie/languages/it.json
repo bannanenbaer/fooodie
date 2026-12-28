@@ -1518,6 +1518,7 @@
 "For recipes without a photo": "Per le ricette senza foto",
 "e.g. http://imageserver.local:7860": "ad es. http://imageserver.local:7860",
 "e.g. rice": "p. es. riso",
+"“%s” names several foods: leave out the amount, or make one side dish of each.": "«%s» indica più alimenti: lascia vuota la quantità o crea un contorno per ciascuno.",
 "Every side dish needs a name.": "Ogni contorno ha bisogno di un nome.",
 "Reminders & timers": "Promemoria e timer",
 "did not get through: {0}": "non arrivato: {0}",

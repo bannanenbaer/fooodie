@@ -745,6 +745,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     recipe_names: set[str] = set()
     chosen: set[tuple[str, int]] = set()
     had: list[dict[str, Any]] = []       # what the meals computed again had on the list
+    unsure: set[str] = set()             # … but nobody knows how much: a side is multiplied by the servings of today
     for d in days_list:
         for v in db.rows("SELECT recipe_id FROM shopped WHERE date=?", d):
             key = v["recipe_id"]
@@ -756,6 +757,8 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
                 g = db.one("SELECT * FROM courses WHERE id=?", -key)
                 scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g and g["recipe_id"] else ""
                 lines = plan.course_lines(g) if g else []
+                if not scope:
+                    unsure |= {x["name"] for z in lines for x in ingredients.split(z)}
             else:
                 lines = (db.recipe(key) or {}).get("ingredients") or []
             had += _needs(lines, scope, d, key)
@@ -776,7 +779,8 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     # every day of the period is taken again, as if nothing had been taken over (the forgetting above may only be
     # stored once the list is written – deferred)
     return compute(stays, start=start, days=days, classify=classify,
-                   days_choice=days_choice if days_choice is not None else days_list, again=_that_fits(others, gone, had))
+                   days_choice=days_choice if days_choice is not None else days_list,
+                   again=_that_fits(others, gone, had, unsure))
 
 
 def _needs(lines, scope, d, key):
@@ -813,12 +817,12 @@ def _sums(parts):
     return res
 
 
-def _that_fits(others, gone, had):
+def _that_fits(others, gone, had, unsure):
     """Of what the other meals need (others) as much as the entries taken off (gone) held beside the share of the meals
     computed again (had: as they were taken over, so a new meal takes nobody's share): the rest was unticked when the
     list was made. What does not fit whole is put back in part. An entry with a “+” that is not read apart sets no
-    limit. In doubt rather too much: missing things are worse."""
-    mixed = {x["name"] for x in gone if " + " in x["original"]}
+    limit, nor does one whose share is not known (unsure). In doubt rather too much: missing things are worse."""
+    mixed = unsure | {x["name"] for x in gone if " + " in x["original"]}
     entries, own, need = (_sums(p) for p in (gone, had, others))
     room = {}
     for k, entry in entries.items():

@@ -60,10 +60,12 @@ class Sides(unittest.TestCase):
 
     def test_what_cannot_be_saved(self):
         for wrong in (None, [{"name": "x%d" % i} for i in range(31)], ["Reis"], [{"name": " "}],
-                      [{"name": "Reis"}, {"name": "reis"}], [{"name": "Reis", "amount": "etwas"}]):
+                      [{"name": "Reis"}, {"name": "reis"}], [{"name": "Reis", "amount": "etwas"}],
+                      [{"name": "Reis und Bohnen", "amount": "75 g"}]):
             with self.assertRaises(ValueError):
                 sides.save(wrong, sides.listing()["revision"])
         self.assertEqual(len(sides.listing()["sides"]), 8)
+        self.assertEqual(len(self.save(("🍚", "Reis und Bohnen", ""))["sides"]), 1)
         long = self.save(("🍚" * 9, "n" * 50, "1" + "g" * 30))["sides"][0]
         self.assertEqual([len(long[k]) for k in ("emoji", "name", "amount")], [8, 40, 20])
 
@@ -107,10 +109,22 @@ class Sides(unittest.TestCase):
             self.side(text)
         self.assertEqual(warned("gluten"), ["Nudeln", "Brot"])
         self.assertEqual(warned("milk"), ["Kartoffelpüree"])
-        db.run("DELETE FROM courses")
-        for text in ("Püree", "Mash", "Tomatenpüree"):       # alone it is made of potatoes
+        mash = ["Püree", "Mash", "Püree, selbstgemacht", "Purée maison", "Puré casero", "Hausgemachtes Püree"]
+        for text in (*mash, "Tomatenpüree", "Purée de carottes"):       # alone it is made of potatoes
+            db.run("DELETE FROM courses")
             self.side(text)
-        self.assertEqual(warned("milk"), ["Püree", "Mash"])
+            self.assertEqual(warned("milk"), [text] if text in mash else [])
+
+    def test_a_dish_chosen_later_takes_nobodys_rice(self):
+        """The first day is computed again, now for four: what the other day needs stays on the list."""
+        self.side("Reis")
+        other = (dt.date.fromisoformat(self.d) + dt.timedelta(days=2)).isoformat()
+        plan.course_add(other, "side", B, text="Reis")
+        with mock.patch("plan.voters", return_value=["A", B]), mock.patch("plan.read_only", return_value=[]):
+            self.assertEqual(shopping.compute([], start=self.d, days=3)["items"], ["Reis: 300 g"])
+            self.dish(4)
+            again = shopping.new_compute(["Reis: 300 g"], start=self.d, days=1)["items"]
+        self.assertIn("Reis: 450 g", again)
 
     def test_mash_in_the_plan_warns_about_milk(self):
         """With and without the word for potatoes – but not what is mashed of something else."""
@@ -133,8 +147,16 @@ class Sides(unittest.TestCase):
     def test_mashed_potatoes_hold_milk_in_every_language(self):
         mash = [names for emoji, _amount, names in sides.DEFAULT if emoji == "🥣"][0]
         for name in (*mash, "Kartoffelbrei", "Kartoffelstampf", "Puré de papas", "Stamppot", "Erdapfelpüree",
-                     "Écrasé de pommes de terre", "Aardappel puree"):
+                     "Écrasé de pommes de terre", "Aardappel puree", "Kartoffel-Püree", "Kartoffel Stampf",
+                     "Süßkartoffel-Püree", "Mash potatoes", "Mashed sweet potatoes", "Puree di patate"):
             self.assertTrue(allergens.GROUPS["milk"].hits(name), name)
+
+    def test_noodles_in_every_language(self):
+        gluten = allergens.GROUPS["gluten"]
+        for name in ("Nudeln", "Noodles", "Nouilles", "Fideos", "Espaguetis", "Noedels", "Eiernoedels"):
+            self.assertTrue(gluten.hits(name), name)
+        for name in ("Reisnudeln", "Nouilles de riz", "Rijstnoedels", "Glasnoedels"):
+            self.assertFalse(gluten.hits(name), name)
 
 
 class Interface(Base):

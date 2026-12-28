@@ -1518,6 +1518,7 @@
 "For recipes without a photo": "Voor recepten zonder foto",
 "e.g. http://imageserver.local:7860": "bijv. http://imageserver.local:7860",
 "e.g. rice": "bijv. rijst",
+"“%s” names several foods: leave out the amount, or make one side dish of each.": "‘%s’ noemt meerdere producten: laat de hoeveelheid leeg of maak voor elk een eigen bijgerecht.",
 "Every side dish needs a name.": "Elk bijgerecht heeft een naam nodig.",
 "Reminders & timers": "Herinneringen & timers",
 "did not get through: {0}": "niet aangekomen: {0}",

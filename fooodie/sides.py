@@ -15,6 +15,7 @@ from typing import Any
 import allergens
 import db
 import i18n
+import ingredients
 import recipe_print
 from i18n import _
 
@@ -86,6 +87,8 @@ def _checked(entries: Any) -> list[dict[str, str]]:
             raise ValueError(_("“%s” appears twice.") % name)
         if amount and recipe_print.scale(amount, 2) == amount:      # nothing to multiply by the number of people
             raise ValueError(_("The amount of “%s” must start with a number, e.g. 75 g.") % name)
+        if amount and len(ingredients.split(name)) > 1:             # the list would drop the amount
+            raise ValueError(_("“%s” names several foods: leave out the amount, or make one side dish of each.") % name)
         clean.append({"emoji": _text(e, "emoji", EMOJI_MAX), "name": name, "amount": amount})
     return clean
 
@@ -98,11 +101,16 @@ def find(name: str) -> dict[str, str] | None:
     return next((x for x in items if x["name"].casefold() == name.casefold()), None)
 
 
+# mash that does not say of what, also with a word for homemade
+_MASH = re.compile(r"(?:(?:selbstgemachte[rs]?|hausgemachte[rs]?|homemade) )?(?:puree|pure|purea|mash|mashed|stampf)"
+                   r"(?: (?:selbstgemacht|selbst gemacht|hausgemacht|homemade|maison|caser[oa]|fatt[oa] in casa"
+                   r"|zelfgemaakt))?")
+
+
 def in_full(name: str) -> str:
     """The name of a course for the allergy check: “Püree” alone is mashed potatoes, with milk
     (“Tomatenpüree” is not)."""
-    alone = allergens.fold(name) in ("puree", "pure", "purea", "mash", "stampf")
-    return "%s (%s)" % (name, "Kartoffelpüree") if alone else name
+    return "%s (%s)" % (name, "Kartoffelpüree") if _MASH.fullmatch(allergens.fold(name)) else name
 
 
 def to_buy(name: str, persons: int) -> str:

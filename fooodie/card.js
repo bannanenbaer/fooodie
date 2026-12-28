@@ -2654,7 +2654,7 @@ class AppleFooodieCard extends HTMLElement {
 
   // the courses of a day in one line: “🥗 Salat · 🍰 Pudding”
   _courseLine(t) {
-    return t.courses.map((x) => x.emoji + " " + x.title).join(" · ");
+    return t.courses.map((x) => (x.emoji || "🍽️") + " " + x.title).join(" · ");
   }
   _day(t, active) {
     const box = this._el("div", "day");
