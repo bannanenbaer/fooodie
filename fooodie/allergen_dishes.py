@@ -263,7 +263,8 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
         "cannellonirohrchen"),
         "lard and cocoa butter": ("manteca de cerdo", "manteca de cacao"),
         "Dutch plant milk with less fat": (
-            "halfvolle kokosmelk", "halfvolle sojamelk", "halfvolle havermelk", "halfvolle amandelmelk", "halfvolle rijstmelk"),
+            "halfvolle kokosmelk", "halfvolle sojamelk", "halfvolle havermelk",
+            "halfvolle amandelmelk", "halfvolle rijstmelk"),
         "a masher, browned onions, a baking dish": (
             "*kartoffelstampfer*", "*karamellisier*", "plat a gratin", "plats a gratin", "gratin dish")},
     "celery": {**_NO_SAUSAGE, "a sauce of herbs, no sausage (it does hold mustard)": (
