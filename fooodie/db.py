@@ -360,8 +360,9 @@ _plain = kept.Kept(8_000_000)
 def _without_brands(ingredients_, steps):
     """The stored ingredients and steps (JSON) without brand names, in the recipe's own language."""
     import brands
+    import ingredients as _z
     # as save_recipe keeps them: a line stored longer before (headings fetched later, F8) costs no more when read
-    lines = [str(x)[:300] for x in json.loads(ingredients_ or "[]")][:200]
+    lines = [str(x)[:_z.LINE_MAX] for x in json.loads(ingredients_ or "[]")][:_z.LINES_MAX]
     language = brands.language_of(lines)        # unsure: product brands stay (shop names still go)
     lines = [brands.plain(x, language) for x in lines]
     keep = brands.kept(lines)
@@ -438,14 +439,11 @@ def text_list(x, count, length):
     return [str(t)[:length] for t in x if t is not None and str(t).strip()][:count]
 
 
-INGREDIENTS_MAX, STEPS_MAX = 200, 150          # what a recipe keeps
-
-
 def too_long(lines: list[Any], steps: list[Any]) -> bool:
     """Would save_recipe leave out a part of these ingredients or steps?"""
     import ingredients as _z
-    return (len(lines) > INGREDIENTS_MAX or len(steps) > STEPS_MAX or any(len(str(z)) > _z.LINE_MAX for z in lines)
-            or any(len(str(z)) > _z.STEP_MAX for z in steps))
+    return (len(lines) > _z.LINES_MAX or len(steps) > _z.STEPS_MAX
+            or any(_z.kept_length(z) > _z.LINE_MAX for z in lines) or any(len(str(z)) > _z.STEP_MAX for z in steps))
 
 
 def _number(x):
@@ -477,7 +475,7 @@ def source_web(text):
 def _ingredients_json(lines: Any) -> str:
     """Ingredients as they are stored: headings in one form (“Für die Soße:” -> “## Für die Soße”)."""
     import ingredients as _z
-    return json.dumps(_z.groups_normal(text_list(lines, INGREDIENTS_MAX, _z.LINE_MAX)), ensure_ascii=False)
+    return json.dumps(_z.groups_normal(text_list(lines, _z.LINES_MAX, _z.LINE_MAX)), ensure_ascii=False)
 
 
 def ingredients_saved(lines: Any) -> list[str]:
@@ -487,7 +485,7 @@ def ingredients_saved(lines: Any) -> list[str]:
 
 def save_recipe(d, rid=None):
     import ingredients as _z
-    steps = text_list(d.get("steps"), STEPS_MAX, _z.STEP_MAX)
+    steps = text_list(d.get("steps"), _z.STEPS_MAX, _z.STEP_MAX)
     fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": source_stored(d.get("source")),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
                   "ingredients": _ingredients_json(d.get("ingredients")),

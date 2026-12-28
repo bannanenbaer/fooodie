@@ -114,13 +114,13 @@ class NasFolder(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(recipe_import, "write_folder", return_value=d), \
                 mock.patch.object(recipe_import, "target_folder", return_value=11), \
                 mock.patch.object(recipe_import, "write_safely") as write, mock.patch("os.close") as close:
-            recipe_import._save(Image.new("RGB", (10, 10)), "1.jpg")
+            recipe_import._store("1.jpg", recipe_import._jpeg(Image.new("RGB", (10, 10))))
             self.assertEqual(write.call_args[1]["folder"], 11)
             close.assert_called_with(11)
         with tempfile.TemporaryDirectory() as d, mock.patch.object(recipe_import, "write_folder", return_value=d), \
                 mock.patch.object(recipe_import, "target_folder", return_value=None), \
                 mock.patch.object(recipe_import, "write_safely") as write, mock.patch("os.close") as close:
-            recipe_import._save(Image.new("RGB", (10, 10)), "2.jpg")             # no folder handle (Windows): by path
+            recipe_import._store("2.jpg", recipe_import._jpeg(Image.new("RGB", (10, 10))))  # no folder handle
             self.assertIsNone(write.call_args[1]["folder"])
             close.assert_not_called()
         with tempfile.TemporaryDirectory() as d:

@@ -385,11 +385,6 @@ def _read_picture(path):
             os.close(folder)
 
 
-def _save(in_, name, **kw):
-    """Store a picture and remove an older version at the other place (otherwise the old one would be found first)."""
-    _store(name, _jpeg(in_, **kw))
-
-
 def _jpeg(in_, **kw):
     import io
     b = io.BytesIO()
@@ -400,6 +395,7 @@ def _jpeg(in_, **kw):
 
 
 def _store(name, data):
+    """Store a picture and remove an older version at the other place (otherwise the old one would be found first)."""
     store_together([(name, data)])
 
 
@@ -1055,6 +1051,7 @@ def _large_url(u):
 
 
 IMPORT_TIME = 300                 # seconds a whole import may spend fetching (page, pictures, step pictures)
+STEP_IMAGES_TIME = 100            # … and its step pictures alone, so that the main picture still gets its turn
 
 
 def _referer(url):
@@ -1066,9 +1063,12 @@ def _referer(url):
 
 def _step_images_load(ctx, urls, referer, until=None):
     """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together and none after
-    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11)."""
+    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours). As many
+    as a recipe keeps steps."""
     res, total = [], 0
-    for u in urls[:20]:
+    end = time.monotonic() + STEP_IMAGES_TIME
+    until = end if until is None else min(until, end)
+    for u in urls[:ingredients.STEPS_MAX]:
         b = None
         for candidate in (_large_url(u) if u else []):
             if total > 30 * 1024 * 1024:
@@ -1086,21 +1086,31 @@ def _step_images_load(ctx, urls, referer, until=None):
     return res + [None] * (len(urls) - len(res))
 
 
-def step_images_save(rid, images):
-    """List (bytes|None) per step -> files <rid>_s<i>.jpg; returns a list with the picture version or None (for the DB)."""
+def step_images_small(images: list[bytes | None]) -> list[bytes | None]:
+    """The step pictures as the JPEGs they are kept as; a broken or tiny one: None, the step just goes without."""
+    res: list[bytes | None] = []
+    for data in images:
+        small = None
+        with runtime.keep_going():
+            if data:
+                with _IMAGE_LOCK:
+                    in_ = image_small(data, 1600, min_side=120)     # judged by its size as sent, not as made smaller
+                if in_ is not None:
+                    in_.thumbnail((1200, 1200))
+                    small = _jpeg(in_, quality=84)
+        res.append(small)
+    return res
+
+
+def step_images_save(rid: int, images: list[bytes | None]) -> list[int | None]:
+    """The pictures of step_images_small -> files <rid>_s<i>.jpg; the picture version of each or None (for the DB)."""
     v = int(time.time()) % 100000 or 1               # (0 would be no picture)
     res: list[int | None] = []
-    for i, data in enumerate(images or []):
-        if not data:
-            res.append(None)
-            continue
-        version = None                          # broken picture: the step just goes without
-        with runtime.keep_going():
-            with _IMAGE_LOCK:
-                in_ = image_small(data, 1600, min_side=120)     # judged by its size as sent, not as made smaller
-            if in_ is not None:
-                in_.thumbnail((1200, 1200))
-                _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
+    for i, data in enumerate(images):
+        version = None
+        with runtime.keep_going():              # not to be written: the step goes without
+            if data:
+                _store("%d_s%d.jpg" % (rid, i), data)
                 version = v
         res.append(version)
     return res

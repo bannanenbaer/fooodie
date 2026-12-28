@@ -1102,6 +1102,33 @@ def _stored_source(rid):
     return row["source"] if row else None
 
 
+def _typed(kind: str, lines: list[Any] | None) -> list[str]:
+    """The ingredients or steps (kind) entered by hand. What a recipe cannot keep is refused: cut off without a word, it
+    could be the allergen."""
+    if kind == "ingredients":
+        most, longest = ingredients.LINES_MAX, ingredients.LINE_MAX
+        many = _("A recipe can have at most %d ingredients.")
+        long = _("This ingredient is too long, at most %d characters fit: %s")
+    else:
+        most, longest = ingredients.STEPS_MAX, ingredients.STEP_MAX
+        many = _("A recipe can have at most %d steps.")
+        long = _("This step is too long, at most %d characters fit: %s")
+    typed = [str(z).strip() for z in lines or [] if str(z).strip()]
+    if len(typed) > most:
+        raise plan.Error(many % most)
+    for line in typed:
+        if (ingredients.kept_length(line) if kind == "ingredients" else len(line)) > longest:
+            raise plan.Error(long % (longest, line[:60] + " …"))
+    return typed
+
+
+def _lists_stored(rid: int, sent: dict[str, Any]) -> dict[str, list[Any]]:
+    """The ingredients and steps of a recipe that were not sent along: as stored, not as shown (the plain word for a
+    brand name can make a line too long to keep)."""
+    stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
+    return {k: json.loads(stored.get(k) or "[]") for k in ("ingredients", "steps") if k not in sent}
+
+
 def _recipe_to_save(rid: int, d: dict[str, Any]) -> dict[str, Any]:
     """Inside the transaction that saves d: the recipe as it is stored now. ingredients_seen: the list the person began
     with – if another one is stored by now, theirs does not replace it unseen (the same one, sent twice, may)."""
@@ -1134,14 +1161,11 @@ def recipe_new(d):
             numbers[k] = int(d[k]) if d.get(k) not in (None, "") else None
         except (TypeError, ValueError):
             raise plan.Error(_('%s must be a number.') % k.capitalize()) from None
-    def lines(x):
-        return [str(z).strip() for z in (x or []) if str(z).strip()]
-
-    ingredients, steps = lines(d.get("ingredients")), lines(d.get("steps"))
-    if not ingredients:
+    lines, steps = _typed("ingredients", d.get("ingredients")), _typed("steps", d.get("steps"))
+    if not lines:
         raise plan.Error(_('Please enter at least one ingredient.'))
     source = db.source_stored(d.get("source"))
-    rid = db.save_recipe(dict(title=title, ingredients=ingredients, steps=steps, source=source, status="ok",
+    rid = db.save_recipe(dict(title=title, ingredients=lines, steps=steps, source=source, status="ok",
                                    origin="self", image=0, **numbers))
     return db.recipe(rid)
 
@@ -1324,6 +1348,7 @@ def step_images_once(wait=True):
             images = recipe_import.step_images_by_page(r["source"], steps)
         except RuntimeError as e:       # page gone/blocked: remember as done
             print(_('Step pictures for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
+    images = recipe_import.step_images_small(images)
     with recipe_import.PICTURES:            # deleted or merged while the page loaded: no files for nobody
         still = db.one("SELECT steps FROM recipes WHERE id=?", r["id"])
         if still and still["steps"] != r["steps"]:       # edited meanwhile: these pictures belong to other steps – once more
@@ -1454,7 +1479,7 @@ def groups_catch_up():
                 done = True
                 continue
             new = [str(z)[:ingredients.LINE_MAX] for z in new]     # a heading of the page as long as a line may be (F8)
-            if len(new) > 200:                  # more than 200 lines with the headings: no line of the recipe may go
+            if len(new) > ingredients.LINES_MAX:      # too many with the headings: no line of the recipe may go
                 new = plain
             if any(ingredients.is_heading(z) for z in new):
                 # only if nothing changed since reading (e.g. being edited right now); the old list is kept with it
@@ -1642,7 +1667,10 @@ def _import_job(jid, j):
     else:
         r = recipe_import.import_recipe(j["url"])
     _state[jid] = (95, _('Saving …'))
-    target = preliminary()
+    step_images = r.get("step_images")
+    if step_images is not None:          # made small before the lock: nobody else waits for it when saving
+        step_images = recipe_import.step_images_small(step_images)
+    target = preliminary()               # (only now: one accepted by hand meanwhile is not replaced)
     # pasted text, a photo or a PDF: its address (if any) is what the text or the bookmarklet says, not a page Fooodie
     # loaded itself – the AI never asks about it together with other recipes (F20)
     data = dict(r, status="ok" if j["auto"] else "preview", origin="pasted" if t else "import")
@@ -1654,13 +1682,13 @@ def _import_job(jid, j):
         steps = [z for z in data.get("steps") or [] if z is not None and str(z).strip()]
         longest = max((len(str(z).strip()) for z in data["ingredients"]), default=0)          # (cut in lines already)
         shortened = db.too_long(lines, steps) or longest > ingredients.LINE_MAX
-        lines = lines[:db.INGREDIENTS_MAX]
+        lines = lines[:ingredients.LINES_MAX]
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
         language = brands.language_of(lines)                          # unsure: product brands stay as they are
         lines = [brands.plain(z, language) for z in lines]
         keep = brands.kept(lines)
         steps = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
-                 for z in steps[:db.STEPS_MAX]]
+                 for z in steps[:ingredients.STEPS_MAX]]
         data.update(ingredients=lines, steps=steps)
         if shortened or db.too_long(lines, steps):          # (other words can make a line longer)
             data["not_read"] = [*(data.get("not_read") or []), "length"]
@@ -1677,9 +1705,9 @@ def _import_job(jid, j):
             with runtime.keep_going():       # (else an earlier picture is still there)
                 recipe_import.image_save(rid, r["image"])
                 db.run("UPDATE recipes SET image=? WHERE id=?", now + 1, rid)
-        if r.get("step_images") is not None:     # step pictures (also remember “none”, then they are not fetched later)
+        if step_images is not None:              # step pictures (also remember “none”, then they are not fetched later)
             db.run("UPDATE recipes SET step_images=? WHERE id=?",
-                  json.dumps(recipe_import.step_images_save(rid, r["step_images"])), rid)
+                  json.dumps(recipe_import.step_images_save(rid, step_images)), rid)
     if not (db.one("SELECT classification FROM recipes WHERE id=?", rid) or {}).get("classification"):
         classify.save(rid, classify.estimate(db.recipe(rid)), "rule")     # the AI refines it later
         classify.trigger()
@@ -2191,7 +2219,9 @@ def route(c, method, p, q, d, own=None):
             with db.transaction():             # read and saved as one: nothing saved elsewhere meanwhile is lost
                 r = _recipe_to_save(rid, d)
                 before = r["ingredients"]
-                r.update({k: d[k] for k in ("title", "ingredients", "steps", "servings") if k in d})
+                r.update({k: _typed(k, d[k]) if k in ("ingredients", "steps") else d[k]
+                          for k in ("title", "ingredients", "steps", "servings") if k in d})
+                r.update(_lists_stored(rid, d))
                 r.update(status="ok", hint=None, source=_stored_source(rid))      # the source stays exactly as it is
                 r.pop("image", None)           # nor is the picture saved back
                 db.save_recipe(r, rid)
@@ -2247,7 +2277,7 @@ def route(c, method, p, q, d, own=None):
                         raise plan.Error(_('%s must be a number.') % k.capitalize()) from None
             for k in ("ingredients", "steps"):
                 if k in d:
-                    r[k] = [str(x).strip() for x in (d[k] or []) if str(x).strip()]
+                    r[k] = _typed(k, d[k])
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
             with recipe_import.PICTURES:
                 before = db.recipe(rid) or r       # (read again: edited by someone else meanwhile, its pictures moved)
@@ -2255,15 +2285,13 @@ def route(c, method, p, q, d, own=None):
                 versions, files, here = images, [], False
                 if "steps" in d and any(images):
                     versions, files, here = _step_images_follow(
-                        rid, before["steps"], db.text_list(r["steps"], 150, ingredients.STEP_MAX), images)
+                        rid, before["steps"],
+                        db.text_list(r["steps"], ingredients.STEPS_MAX, ingredients.STEP_MAX), images)
                 # as one: an undo in between would take the headings just written away; not saved, whatever it was: the
                 # pictures as before, too
                 with recipe_import.stored_with(files, here) if files else contextlib.nullcontext(), db.transaction():
                     replaced = _recipe_to_save(rid, d)["ingredients"]
-                    stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid)
-                    for k in ("ingredients", "steps"):
-                        if k not in d:       # not edited: as stored, not as shown (without its brand names)
-                            r[k] = json.loads(stored[k] or "[]")
+                    r.update(_lists_stored(rid, d))
                     db.save_recipe(r, rid)
                     _comparison_check(rid, d, replaced)
                     if versions != images:
