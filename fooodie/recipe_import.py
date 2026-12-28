@@ -1063,7 +1063,7 @@ def _referer(url):
 
 def _step_images_load(ctx, urls, referer, until=None):
     """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together and none after
-    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11). As many
+    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours). As many
     as a recipe keeps steps."""
     res, total = [], 0
     end = time.monotonic() + STEP_IMAGES_TIME

@@ -360,8 +360,9 @@ _plain = kept.Kept(8_000_000)
 def _without_brands(ingredients_, steps):
     """The stored ingredients and steps (JSON) without brand names, in the recipe's own language."""
     import brands
+    import ingredients as _z
     # as save_recipe keeps them: a line stored longer before (headings fetched later, F8) costs no more when read
-    lines = [str(x)[:300] for x in json.loads(ingredients_ or "[]")][:200]
+    lines = [str(x)[:_z.LINE_MAX] for x in json.loads(ingredients_ or "[]")][:_z.LINES_MAX]
     language = brands.language_of(lines)        # unsure: product brands stay (shop names still go)
     lines = [brands.plain(x, language) for x in lines]
     keep = brands.kept(lines)

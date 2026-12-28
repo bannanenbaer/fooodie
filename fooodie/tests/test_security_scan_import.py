@@ -147,7 +147,7 @@ class Deadlines(unittest.TestCase):
                 mock.patch.object(recipe_import, "report"):
             recipe_import.page_load_plain("https://a.example/dal")
         self.assertGreaterEqual(len(ends), 3)                                  # page, step picture, picture
-        self.assertEqual(ends[0], max(ends))                                   # none after the end of the import (F11)
+        self.assertEqual(ends[0], max(ends))                                   # none after the end of the import
         self.assertLessEqual(ends[0] - time.monotonic(), recipe_import.IMPORT_TIME)
         ends.clear()
         text = ('{"@type": "Recipe", "name": "Dal", "image": "https://a.example/p.jpg", "recipeIngredient": ["200 g Linsen", '
@@ -155,7 +155,7 @@ class Deadlines(unittest.TestCase):
         with mock.patch("net.fetch", side_effect=fetch), mock.patch.object(recipe_import, "report"):
             recipe_import.off_pasted(text, "https://a.example/dal")
         self.assertEqual(len(ends), 2)
-        self.assertLessEqual(max(ends) - time.monotonic(), recipe_import.IMPORT_TIME)     # the bookmarklet's, too (F12)
+        self.assertLessEqual(max(ends) - time.monotonic(), recipe_import.IMPORT_TIME)     # the bookmarklet's, too
 
 
 class Uploads(unittest.TestCase):

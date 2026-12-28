@@ -1123,8 +1123,8 @@ def _typed(kind: str, lines: list[Any] | None) -> list[str]:
 
 
 def _lists_stored(rid: int, sent: dict[str, Any]) -> dict[str, list[Any]]:
-    """The ingredients and steps of a recipe that were not sent along: as stored, not as shown (without its brand names,
-    which can make a line too long to keep)."""
+    """The ingredients and steps of a recipe that were not sent along: as stored, not as shown (the plain word for a
+    brand name can make a line too long to keep)."""
     stored = db.one("SELECT ingredients, steps FROM recipes WHERE id=?", rid) or {}
     return {k: json.loads(stored.get(k) or "[]") for k in ("ingredients", "steps") if k not in sent}
 
@@ -1670,7 +1670,7 @@ def _import_job(jid, j):
     step_images = r.get("step_images")
     if step_images is not None:          # made small before the lock: nobody else waits for it when saving
         step_images = recipe_import.step_images_small(step_images)
-    target = preliminary()               # (after that: accepted by hand meanwhile, an entry is no longer replaced)
+    target = preliminary()               # (only now: one accepted by hand meanwhile is not replaced)
     # pasted text, a photo or a PDF: its address (if any) is what the text or the bookmarklet says, not a page Fooodie
     # loaded itself – the AI never asks about it together with other recipes (F20)
     data = dict(r, status="ok" if j["auto"] else "preview", origin="pasted" if t else "import")
