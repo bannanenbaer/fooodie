@@ -74,7 +74,7 @@ def _prompt(r, target, retry):
 
 
 def _count_one():
-    """One more question today -> the day – Error when the day's are used up (F24)."""
+    """One more question today -> the day – Error when the day's are used up."""
     today = time.strftime("%Y-%m-%d")
     with _lock:
         if _count["day"] != today:

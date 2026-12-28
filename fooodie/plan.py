@@ -96,7 +96,7 @@ def check_admin(who):
 
 
 SIDES_MAX = 5           # side dishes per day
-SUGGESTIONS_MAX = 20    # suggestions per day: every plan view reads and checks them all (F49)
+SUGGESTIONS_MAX = 20    # suggestions per day: every plan view reads and checks them all
 
 
 def days_limit(days, default=7):
@@ -224,7 +224,7 @@ def move(author, after, who):
     if not admin and (_date(after) < today() or _date(author) < today()):
         raise Error(_("Past days cannot be moved."))
     # as one: the fresh-things job in between would see a dish without its held rows – and an admin's fix in between is
-    # seen (F71); the language first, never looked up under the lock
+    # seen; the language first, never looked up under the lock
     with i18n.temporarily(i18n.language()), db.transaction():
         if not admin and db.one("SELECT 1 FROM suggestions WHERE date IN (?,?) AND fixed IS NOT NULL AND fixed<>''", author, after):
             raise Error(_("A day fixed by an admin can only be moved by an admin."))
@@ -298,7 +298,7 @@ def day_empty(date, who):
 def for_all_approve(pid, who):
     """Admin: a plan made by hand counts as approved by everyone; its dishes are fixed (also against other suggestions)."""
     check_admin(who)
-    # read and fixed as one: days swapped by someone else in between would lose a mark set a moment before (F71)
+    # read and fixed as one: days swapped by someone else in between would lose a mark set a moment before
     with i18n.temporarily(i18n.language()), db.transaction():
         p = plan_info(pid)
         if not p:
@@ -908,7 +908,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
 
     def class_of(rid):
         """Looked up once per plan: a planned side dish or activity is not among the recipes to choose from, and the
-        search asks for it at every step (F16)."""
+        search asks for it at every step."""
         if rid not in eo:
             eo[rid] = classification(db.recipe(rid))
         return eo[rid]

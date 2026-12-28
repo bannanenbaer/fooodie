@@ -34,8 +34,8 @@ AUTOMATION = "fooodie_voice_assistant"
 HOUSEHOLD = plan.HOUSEHOLD
 COOK_APPLIES = 6 * 3600
 OWN_SESSIONS = 50              # voice sessions one person, or the household, can have at a time
-# open cooking pages by _ui_key, voice sessions by (device, who started it: None for the household). The client names
-# its device itself, so the device alone never decides whose session it is
+# open cooking pages by _ui_key, voice sessions by (device, who started it: None for the household). Several
+# people can speak to the same device, so the device alone does not say whose session it is
 _cook: dict[str | tuple[str, str | None], dict[str, Any]] = {}
 _lock = threading.Lock()
 # what was said about an open cooking page, for cards that ask (heard): Home Assistant lets only administrators follow
@@ -424,7 +424,7 @@ def _page_of(person: str | None, now: float) -> dict[str, Any] | None:
 
 
 def _pages(recipe_id: int, who: str | None, now: float) -> list[dict[str, Any]]:
-    """The open pages of a recipe that turn when “who” is told of (_cooking_event): one's own, for the household all."""
+    """The open pages of a recipe that turn with a step of “who”: their own, for the household all."""
     return [v for v in _cook.values() if v.get("ui") and v["recipe_id"] == recipe_id and now - v["ts"] <= COOK_APPLIES
             and who in (None, v["who"])]
 
@@ -485,7 +485,7 @@ def step(device, how, person=None, only_own=False):
         who = k["who"] or person
         along = _voice_sessions(r["id"], who, not only_own)
 
-        def close():
+        def close() -> None:
             pages = _pages(r["id"], who, now)
             for key in [key for key, value in _cook.items() if value is k or value is voice or value in pages]:
                 _cook.pop(key)
@@ -621,7 +621,7 @@ def _said_in(run, d):
 def who_speaks(d):
     """-> ("household", None) speaker | ("person", name) may plan | ("read", name) query only | ("no", None) no access
     or no real run of the voice automation (e.g. rest_command called by hand). The speaker (device) is the one of the
-    run, whatever the request says: a run is never used on another one's cooking session (F92)."""
+    run, whatever the request says: a run is never used on another one's cooking session."""
     run = None
     with runtime.keep_going():
         import ha_users

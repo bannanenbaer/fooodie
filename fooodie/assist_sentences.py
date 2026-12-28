@@ -163,7 +163,7 @@ def plain(sentence):
 def check_sentence(sentence, template=None):
     """Defects of a sentence in the HA format (empty = good): brackets balanced, only known slots (as in the template),
     never two slots directly after each other, nothing else of Home Assistant's template syntax (“;” all orders, <rule>,
-    {list:slot}), and at least one fixed word: a sentence that is only a slot would take every command (F90, F91)."""
+    {list:slot}), and at least one fixed word: a sentence that is only a slot would take every command."""
     if not isinstance(sentence, str) or not sentence.strip() or len(sentence) > 200:
         return ["empty"]
     m = []
