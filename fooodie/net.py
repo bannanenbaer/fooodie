@@ -11,6 +11,7 @@ import email.message
 import http.client
 import io
 import ipaddress
+import queue
 import re
 import socket
 import ssl
@@ -215,10 +216,10 @@ def internal(url):
 TRY_ADDRESSES = 4               # a name with IPv6 and IPv4: one family may be unreachable here – the next is tried
 
 
-def _open(ips, port, timeout, end=None):
-    """A connection to the first checked address that answers (at most TRY_ADDRESSES, none after end)."""
+def _open(ips, port, timeout, end=None, most: int | None = TRY_ADDRESSES):
+    """A connection to the first checked address that answers (at most `most` of them, none after end)."""
     error: OSError = OSError("no address")
-    for ip in ([ips] if isinstance(ips, str) else list(ips))[:TRY_ADDRESSES]:
+    for ip in ([ips] if isinstance(ips, str) else list(ips))[:most]:
         if end is not None and time.monotonic() >= end:
             raise TimeoutError("request took too long")
         try:
@@ -361,6 +362,11 @@ class _OnlySameHost(urllib.request.HTTPRedirectHandler):
             raise urllib.error.HTTPError(newurl, code, "redirect to another host refused", headers, fp)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
+    def http_error_302(self, req, fp, code, msg, headers):
+        fp.close()                      # Python would read the body of the redirect whole, however large it is
+        return super().http_error_302(req, fp, code, msg, headers)
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
 
 def opener_same_host():
     """For services in the local network entered by an admin (Mealie): redirects only to the same server."""
@@ -370,6 +376,26 @@ def opener_same_host():
 SERVICE_MAX = 32 * 1024 * 1024      # bytes of one answer of an AI or image server (a large picture as base64 fits)
 SERVICE_DEADLINE = 4                # the whole request may take this many times its timeout: a model that thinks for minutes
                                     # sends nothing meanwhile (timeout), but a server that drips bytes must end some time
+
+
+def _look_up(host, port, end):
+    """The addresses of a service's name. The system's lookup knows no time limit: it runs on a thread of its own, and
+    nobody waits for it longer than until end."""
+    found: queue.SimpleQueue = queue.SimpleQueue()
+
+    def look():
+        try:
+            found.put(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
+        except (OSError, UnicodeError) as e:
+            found.put(e)
+    threading.Thread(target=look, name="service-address", daemon=True).start()
+    try:
+        answer = found.get(timeout=max(0.0, end - time.monotonic()))
+    except queue.Empty:
+        raise TimeoutError("request took too long") from None
+    if isinstance(answer, Exception):
+        raise answer
+    return list(dict.fromkeys(str(a[4][0]) for a in answer))
 
 
 def service(req, timeout, max_bytes=SERVICE_MAX):
@@ -387,14 +413,22 @@ def service(req, timeout, max_bytes=SERVICE_MAX):
             except OSError:                 # closed already
                 pass
 
+    def reach(address, wait, _source=None):
+        """In place of socket.create_connection: the watchdog knows the socket before a proxy is asked for anything."""
+        host, port = address
+        sock = _open(_look_up(host, port, end), port, wait, end, most=None)
+        socks.append(sock)
+        _in_time(end)
+        return sock
+
     class Plain(http.client.HTTPConnection):
         def connect(self):
+            self._create_connection = reach
             super().connect()
-            socks.append(self.sock)
-            _in_time(end)
 
     class Secure(http.client.HTTPSConnection):
         def connect(self):
+            self._create_connection = reach
             http.client.HTTPConnection.connect(self)
             # as in _FixedHTTPS: the watchdog can also break off a handshake that stalls
             self.sock = self._context.wrap_socket(self.sock, server_hostname=self._tunnel_host or self.host,  # type: ignore[attr-defined]
@@ -420,12 +454,18 @@ def service(req, timeout, max_bytes=SERVICE_MAX):
                 if len(body) <= max_bytes and getattr(r, "length", None):       # cut off before the length it had announced
                     raise http.client.IncompleteRead(body, r.length)
         except urllib.error.HTTPError as e:
-            raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, io.BytesIO(e.read(2000))) from None
+            try:
+                start = io.BytesIO(e.read(2000))
+            finally:
+                e.close()
+            raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, start) from None
     except (OSError, http.client.HTTPException):
         _in_time(end)                       # broken off by the watchdog: say so
         raise
     finally:
         watch.cancel()
+        for s in socks:
+            s.close()
     _in_time(end)
     if len(body) > max_bytes:
         raise ValueError("response too large")
