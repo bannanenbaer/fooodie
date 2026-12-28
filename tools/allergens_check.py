@@ -105,9 +105,10 @@ def eu_version(page):
     return found[-1]
 
 
-def newest_version(get: Callable[[str], str]) -> str:
+def newest_version(get: Callable[[str], str], say: Callable[[str], object]) -> str:
     """eu_version() of several answers: some servers behind this address know only older versions (in December 2026
-    about four answers of ten). An answer that cannot be read does not count, unless there is no other."""
+    about four answers of ten). An answer that cannot be read does not count, unless there is no other;
+    say() tells how many there were."""
     versions: list[str] = []
     failed: list[Exception] = []
     for _ask in range(EU_ASKED):
@@ -115,8 +116,11 @@ def newest_version(get: Callable[[str], str]) -> str:
             versions.append(eu_version(get(EU_VERSIONS)))
         except (Unreachable, Layout) as e:
             failed.append(e)
-    if not versions:
-        raise failed[-1]
+    if not versions:       # a page that looks different needs somebody to look, whatever the last answer was
+        raise next((e for e in failed if isinstance(e, Layout)), failed[-1])
+    if failed:
+        say("Note: %d of %d answers about the newest EU version could not be read, last: %s"
+            % (len(failed), EU_ASKED, failed[-1]))
     return max(versions)
 
 
@@ -165,9 +169,9 @@ def canada(page):
     return [re.sub(r"\s*\(\s*list\s*\)$", "", item) for item in items]         # “Tree nuts (list)”
 
 
-def current(get=fetch, known=""):
+def current(get=fetch, known="", say=print):
     """-> (state, problems): what the pages say now; problems = [(class of the error, message)] for pages that failed.
-    known: the version of the EU regulation in the snapshot."""
+    known: the version of the EU regulation in the snapshot. say: prints a note that is no problem."""
     state, problems = {}, []
 
     def part(name, work):
@@ -177,7 +181,7 @@ def current(get=fetch, known=""):
             problems.append((type(e), str(e)))
 
     def eu():
-        version = newest_version(get)
+        version = newest_version(get, say)
         if version < known:
             raise Outdated("EU Publications Office: up to %s, the snapshot has %s" % (version, known))
         return {"version": version, "annex_ii": {lang: annex_ii(get(EU_TEXT % (version, code)), lang)
@@ -217,7 +221,7 @@ def main(argv=None, get=fetch, snapshot=SNAPSHOT, out=print):
     args = ap.parse_args(argv)
     with open(snapshot, encoding="utf-8") as f:
         old = json.load(f)
-    new, problems = current(get, old.get("eu", {}).get("version", ""))
+    new, problems = current(get, old.get("eu", {}).get("version", ""), out)
     if args.update:
         if problems:
             for _kind, msg in problems:

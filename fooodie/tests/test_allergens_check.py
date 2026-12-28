@@ -196,11 +196,19 @@ class Comparing(unittest.TestCase):
         # an answer that cannot be read is no alarm
         for others in (old, "robot check", '{"results": {"bindings": []}}'):
             answers = [others] * (ac.EU_ASKED - 1) + [VERSIONS]
-            state, problems = ac.current(self.answering(answers))
+            notes = []
+            state, problems = ac.current(self.answering(answers), say=notes.append)
             self.assertEqual((state["eu"]["version"], problems), ("02011R1169-20250401", []))
+            self.assertEqual([n[:16] for n in notes], [] if others == old else ["Note: 9 of 10 an"])
         state, problems = ac.current(pages({ac.EU_VERSIONS: old}), known="02011R1169-20250401")
         self.assertNotIn("eu", state)
         self.assertEqual([kind for kind, _msg in problems], [ac.Outdated])
+
+    def test_no_answer_can_be_read(self):
+        no_list, robot = '{"results": {"bindings": []}}', "robot check"
+        for answers, kind in (([no_list] * 9 + [robot], ac.Layout), ([robot] * 9 + [no_list], ac.Layout),
+                              ([robot] * 10, ac.Unreachable)):          # the order says nothing
+            self.assertEqual([k for k, _msg in ac.current(self.answering(answers))[1]], [kind])
 
     def test_another_order_is_no_change_but_a_new_name_is(self):
         old = snapshot(canada=[*CANADA_LIST, "tree nuts"])
@@ -240,6 +248,14 @@ class Main(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("SERVICE GIVES AN OUTDATED STATE: EU Publications Office: up to 02011R1169-20180101", out)
         self.assertNotIn("CHANGED", out)
+
+    def test_update_refuses_an_older_state(self):
+        before = snapshot()
+        code, out = self.run_main(before, pages({ac.EU_VERSIONS: VERSIONS.replace("20250401", "20110101")}), "--update")
+        self.assertEqual(code, 2)
+        self.assertIn("Not updated – EU Publications Office: up to 02011R1169-20180101", out)
+        with open(self.snap, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), before)
 
     def test_unchanged_is_0(self):
         code, out = self.run_main(snapshot(), pages())
