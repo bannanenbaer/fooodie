@@ -102,6 +102,11 @@ class StyleOfNewCode(unittest.TestCase):
              "new.py:81: long has 81 lines, at most 80", "other.js:2: long has 81 lines, at most 80",
              "same.py:1: old has 81 lines, at most 80"])
 
+    def test_a_method_inside_a_wrapped_file(self):
+        inner = "      const inner = (b) => {\n%s      };\n" % ("        b();\n" * 79)
+        script = "(function () {\n  class Deep {\n    long(a) {\n%s    }\n    fits() {\n    }\n  }\n})();\n" % inner
+        self.assertEqual(self.check({"deep.js": script}), ["deep.js:3: long has 83 lines, at most 80"])
+
     def test_a_piece_of_a_long_function_is_new(self):
         steps = ["    step(%d)\n" % n for n in range(200)]
         self.base = self.commit({"long.py": "def long() -> None:\n" + "".join(steps)})
