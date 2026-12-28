@@ -47,8 +47,40 @@ _TAG = re.compile(r"</?(?:"
                   r"|<[a-z][\w-]*[\s/][^<>]*=[^<>]*>?", re.I)      # any element with attributes (onclick=…) counts as markup too
 
 
+# Markdown links and pictures and web addresses: these texts also go into Home Assistant's notifications
+_LINK = re.compile(r"\]\s*[(\[:]|!\[|://|www\.|javascript:", re.I)
+
+
 def _same_markup(en, tr):
-    return _TAG.findall(en) == _TAG.findall(str(tr or ""))
+    tr = str(tr or "")
+    return _TAG.findall(en) == _TAG.findall(tr) and not set(_links(tr)) - set(_links(en))
+
+
+def _links(text):
+    return [re.sub(r"\s", "", x.lower()) for x in _LINK.findall(text)]
+
+
+# every conversion the % operator knows, with flags, width and precision
+_CONVERSION = re.compile(r"%(?:\(\w+\))?[#0\- +]*(?:\*|\d+)?(?:\.(?:\*|\d+)?)?[hlL]?[a-zA-Z%]")
+
+
+def _same_placeholders(en, tr):
+    """The same placeholders – and in a text that is filled in with %, the same conversions: unnamed ones in the same
+    order (each gets its value by its place), named ones in any."""
+    if sorted(_SPACE.findall(en)) != sorted(_SPACE.findall(tr)):
+        return False
+    a, b = _CONVERSION.findall(en), _CONVERSION.findall(tr)
+    if not any(x in ("%s", "%d") or x.startswith("%(") or "." in x for x in a):     # “3.5 %”: a percent sign, never filled in
+        return True
+    if tr.count("%") != sum(2 if x == "%%" else 1 for x in b):          # a stray % would break the formatting
+        return False
+    named = "%(" in en
+    return (sorted(a) == sorted(b)) if named else a == b
+
+
+def _usable(en, tr):
+    """May this text stand in for the English one? Checked when it comes from the AI or by hand, and again when read."""
+    return _same_markup(en, tr) and _same_placeholders(en, str(tr or ""))
 
 
 _lock = threading.Lock()
@@ -141,7 +173,7 @@ def texts(code):
     d = _read(_path(code))
     d.update(bundled(code))          # the shipped (checked) translation comes before an AI run
     d.update({k: v for k, v in _read(_path(code, ".hand")).items() if v})
-    d = {k: edge(k, v) for k, v in d.items() if v and _same_markup(k, v)}
+    d = {k: edge(k, v) for k, v in d.items() if v and _usable(k, v)}
     _cache[code] = (stamp, d)
     return d
 
@@ -195,7 +227,7 @@ def edge(en, t):
 
 
 def _fits(en, tr):
-    return isinstance(tr, str) and tr.strip() and sorted(_SPACE.findall(en)) == sorted(_SPACE.findall(tr)) and _same_markup(en, tr)
+    return isinstance(tr, str) and tr.strip() and _usable(en, tr)
 
 
 # ---------------------------------------------------------------- check: does the translation fit?
@@ -233,7 +265,7 @@ def verify(code, en, text):
     if not t.strip():
         return ["empty"]
     g = []
-    if sorted(_SPACE.findall(en)) != sorted(_SPACE.findall(t)):
+    if not _same_placeholders(en, t):
         g.append("placeholder")
     if code in FONT and re.search(r"[A-Za-z]{3}", en) and not re.search(FONT[code], t):
         g.append("font")
@@ -351,7 +383,7 @@ def _run(code, texts, question, retry=False, anew=False):
             return question(p)
     try:
         d = _load(_path(code))
-        pending = [t for t in texts if anew or not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again
+        pending = [t for t in texts if anew or not (d.get(t) and _usable(t, d[t]))]   # rejected: translate again
         left: dict[str, str] = {}
         if anew and not retry:                    # “everything again” broke off last time: first what it did not reach
             left = _read(_path(code, ".left"))
@@ -434,7 +466,8 @@ def edit(code, changes):
             elif _fits(en, new):
                 manual[en] = new
             else:
-                raise ValueError("Placeholders such as {0} or %s must stay in the text: " + en[:80])
+                raise ValueError("Placeholders such as {0} or %s must stay in the text, and nothing like a link, HTML or "
+                                 "another percent sign may be added: " + en[:80])
         _write(_path(code, ".hand"), manual)
         if not os.path.exists(_path(code)):
             _write(_path(code), {})

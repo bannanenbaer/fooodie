@@ -78,7 +78,7 @@ ingebouwde editor verbeteren.
   wens, en beschrijft het gerecht. De gekozen beeldservice krijgt die beschrijving, of anders de titel, hoofdingrediënten en
   je wens. Telefoonnummers en mailadressen worden weggelaten voor zover Fooodie ze herkent.
 - **Voorraad** (optioneel) – barcodes scannen (Open Food Facts), houdbaarheidsdatums, minimumvoorraad.
-- **Beoordelingen, allergieën en voorkeuren** – voorkeuren worden versleuteld opgeslagen en alleen aan de eigenaar getoond. Veelvoorkomende allergenen (de 14 EU-allergenen, in alle zes talen) herkennen ook hun typische ingrediënten, bijv. „schaal- en weekdieren” → garnalen, mosselen.
+- **Beoordelingen, allergieën en voorkeuren** – voorkeuren worden versleuteld opgeslagen en alleen aan de eigenaar getoond. Recept, kookmodus, tv en het geprinte recept markeren zonder namen wat iemand in het gezin niet mag eten; de spraakassistent zegt het ook. Veelvoorkomende allergenen (de 14 EU-allergenen, in alle zes talen) herkennen ook hun typische ingrediënten, bijv. „schaal- en weekdieren” → garnalen, mosselen.
   > **Let op:** Fooodie herkent allergenen alleen aan de woorden in de ingrediëntenlijst en de stappen en kan er een paar missen – bijv. in kant-en-klare producten, onder ongebruikelijke namen, bij typefouten of als sporen. Controleer de ingrediënten en de verpakking altijd zelf. Wij aanvaarden geen enkele verantwoordelijkheid.
 - **Herinneringen** via de Home Assistant-app (stemmen, ontdooien, ontbrekende boodschappen).
 - **Spraakassistent** – „Wat eten we vandaag?”, stap voor stap koken met je stem, boodschappenlijst, plannen en stemmen via
@@ -190,6 +190,13 @@ rest_command:
 ```
 
 De sleutel hoort alleen in de header `X-Api-Key` – nooit in het adres (`?key=…`) of in `data`.
+
+> **Wie zo'n sleutel kan gebruiken:** elke gebruiker van Home Assistant kan een `rest_command` met elk pad en alle gegevens
+> aanroepen, ook wie in Fooodie alleen mag kijken of er niet in staat. Een sleutel daarin geeft iedereen de rechten ervan. Zet
+> dus nooit een sleutel **„Volledig”** in een `rest_command`. Met **„Alleen boodschappen”** kunnen ze de lijst vullen en
+> barcodes scannen; wil je minder toestaan, schrijf dan het adres voluit (`…/api/shopping/fill`) in plaats van `{{ path }}`.
+> Een sleutel **„Alleen lezen”** in `fooodie_get` toont hun het plan, de recepten en de voorraad van het gezin, ook als
+> „Alleen de vermelde personen” aan staat: laat hem weg als je die instelling gebruikt.
 
 ### Apparaatsleutels (afgeschaft)
 Tot 0.9.2.8 bevestigden dashboardkaarten hun apparaat en kregen ze een apparaatsleutel („Apparaat: iPad (App)” onder ⚙

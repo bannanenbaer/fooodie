@@ -108,8 +108,9 @@ async def test_bodies_and_errors(hass: HomeAssistant, setup_fooodie: MockConfigE
         r = await c.get("/api/fooodie/plan")
     assert r.status == 500
     # a larger body is parsed outside the event loop
-    r = await c.post("/api/fooodie/import", json={"text": "Rezept " + "x" * 300000})
+    r = await c.post("/api/fooodie/import", json={"text": "Rezept " + "x" * 190000, "rest": "x" * 110000})
     assert r.status == 200
+    assert (await c.post("/api/fooodie/import", json={"text": "Rezept " + "x" * 300000})).status == 400
 
 
 async def test_pictures(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:

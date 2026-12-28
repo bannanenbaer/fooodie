@@ -19,6 +19,7 @@ from homeassistant.core import Context, HomeAssistant, SupportsResponse
 from homeassistant.setup import async_setup_component
 import homeassistant.util.dt as dt_util
 
+from custom_components.fooodie import voice as voice_module
 from custom_components.fooodie.bridge import Bridge, BridgeError
 from custom_components.fooodie.const import DOMAIN, WORKERS
 
@@ -177,6 +178,61 @@ async def test_voice_answers_in_its_own_pool(hass: HomeAssistant, setup_fooodie:
         go.set()
     assert answer == "Pasta."
     assert all(f.result(10) for f in busy)
+
+
+async def test_voice_limits_the_sentences_waiting(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    """A script saying one sentence after the other fills no endless queue."""
+    fooodie = hass.data[DOMAIN]
+    voice = fooodie.voice
+    work: list[asyncio.Future] = []
+
+    def job(*_a, **_kw):
+        work.append(hass.loop.create_future())
+        return work[-1]
+
+    def ask(user_id=None, device=None):
+        ui = MagicMock(language="en", satellite_id=None, device_id=device, context=MagicMock(user_id=user_id))
+        return hass.async_create_task(voice._callback("meal")(ui, MagicMock(entities={})))
+
+    with patch.object(fooodie, "job", side_effect=job):
+        first = [ask("u1") for _n in range(voice_module.PER_SPEAKER)]
+        await asyncio.sleep(0)
+        assert await ask("u1") == voice_module.BUSY
+        other = ask(device="kitchen")                       # another speaker still gets an answer
+        await asyncio.sleep(0)
+        first[0].cancel()                                   # whoever asked went away: the work still counts
+        await asyncio.sleep(0)
+        assert await ask("u1") == voice_module.BUSY
+        with patch.object(voice_module, "WAITING", 4):
+            assert await ask("u2") == voice_module.BUSY     # too many of all together
+        for f in work:
+            f.set_result("Pasta.")
+        assert await other == "Pasta."
+        assert [await f for f in first[1:]] == ["Pasta."] * 2
+        assert not voice._open
+        again = ask("u1")
+        await asyncio.sleep(0)
+        work[-1].set_result(None)
+        assert await again == voice_module.NO_ANSWER
+
+
+async def test_voice_answers_the_next_sentence_while_a_cancelled_one_works(
+        hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    """The work outlives the sentence it is for: its name must not be free for the next one (id() is given out again)."""
+    names: list[str] = []
+
+    def job(name, *_a, **_kw):
+        names.append(name)
+        fut = hass.loop.create_future()
+        fut.set_result("Pasta.")
+        return fut
+
+    fooodie = hass.data[DOMAIN]
+    ui = MagicMock(language="en", satellite_id=None, device_id="kitchen", context=None)
+    with patch.object(fooodie, "job", side_effect=job):
+        for _n in range(2):
+            assert await fooodie.voice._callback("meal")(ui, MagicMock(entities={})) == "Pasta."
+    assert len(set(names)) == 2
 
 
 async def test_voice_without_conversation(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:

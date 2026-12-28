@@ -9,6 +9,7 @@ holen(): every hop (each redirect too) is checked, and the connection goes to ex
 name (DNS rebinding) between check and fetch does not help an attacker."""
 import email.message
 import http.client
+import io
 import ipaddress
 import re
 import socket
@@ -25,6 +26,10 @@ _END = (".local", ".internal", ".hass.io", ".lan", ".home", ".localhost", ".home
 _CACHE_S = 60                                   # short: a name can point to another address later
 _cache: dict[str, tuple[float, list[str]]] = {}
 _lock = threading.Lock()
+
+
+class TooLarge(ValueError):
+    """The answer is larger than max_bytes."""
 
 
 class Internal(ValueError):
@@ -307,7 +312,7 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
                 break
             content += b
             if len(content) > max_bytes:
-                raise ValueError("response too large")
+                raise TooLarge("response too large")
             if announced and len(content) >= announced:               # all there: do not wait for the server to hang up
                 break
         if time.monotonic() > end:
@@ -360,6 +365,71 @@ class _OnlySameHost(urllib.request.HTTPRedirectHandler):
 def opener_same_host():
     """For services in the local network entered by an admin (Mealie): redirects only to the same server."""
     return urllib.request.build_opener(_OnlySameHost())
+
+
+SERVICE_MAX = 32 * 1024 * 1024      # bytes of one answer of an AI or image server (a large picture as base64 fits)
+SERVICE_DEADLINE = 4                # the whole request may take this many times its timeout: a model that thinks for minutes
+                                    # sends nothing meanwhile (timeout), but a server that drips bytes must end some time
+
+
+def service(req, timeout, max_bytes=SERVICE_MAX):
+    """The answer of a service an administrator entered (AI provider, own image server, Home Assistant) -> bytes.
+    It may stand in the home network, so its address is not checked – but redirects only lead to the same server (they
+    would take the key along), and the answer is limited in size and in time (timeout: each single wait). An HTTP error
+    keeps the start of its body."""
+    end = time.monotonic() + SERVICE_DEADLINE * timeout
+    socks: list[socket.socket] = []
+
+    def cut():
+        for s in socks:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:                 # closed already
+                pass
+
+    class Plain(http.client.HTTPConnection):
+        def connect(self):
+            super().connect()
+            socks.append(self.sock)
+            _in_time(end)
+
+    class Secure(http.client.HTTPSConnection):
+        def connect(self):
+            http.client.HTTPConnection.connect(self)
+            # as in _FixedHTTPS: the watchdog can also break off a handshake that stalls
+            self.sock = self._context.wrap_socket(self.sock, server_hostname=self._tunnel_host or self.host,  # type: ignore[attr-defined]
+                                                  do_handshake_on_connect=False)
+            socks.append(self.sock)
+            _in_time(end)
+            self.sock.do_handshake()
+
+    class OpenPlain(urllib.request.HTTPHandler):
+        def http_open(self, req):
+            return self.do_open(Plain, req)
+
+    class OpenSecure(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            return self.do_open(Secure, req)
+    watch = threading.Timer(end - time.monotonic(), cut)
+    watch.daemon = True
+    watch.start()
+    try:
+        try:
+            with urllib.request.build_opener(_OnlySameHost(), OpenPlain(), OpenSecure()).open(req, timeout=timeout) as r:
+                body = r.read(max_bytes + 1)
+                if len(body) <= max_bytes and getattr(r, "length", None):       # cut off before the length it had announced
+                    raise http.client.IncompleteRead(body, r.length)
+        except urllib.error.HTTPError as e:
+            raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, io.BytesIO(e.read(2000))) from None
+    except (OSError, http.client.HTTPException):
+        _in_time(end)                       # broken off by the watchdog: say so
+        raise
+    finally:
+        watch.cancel()
+    _in_time(end)
+    if len(body) > max_bytes:
+        raise ValueError("response too large")
+    return body
 
 
 _LOCAL_END = (".local", ".lan", ".home", ".home.arpa", ".internal", ".fritz.box", ".localhost", ".intranet")

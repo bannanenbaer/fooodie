@@ -77,7 +77,7 @@ en un editor integrado.
   deseo, y describe el plato. El servicio de imágenes elegido recibe esa descripción o, si no la hay, el título, los
   ingredientes principales y tu deseo. Los números de teléfono y las direcciones de correo se omiten si Fooodie los reconoce.
 - **Despensa** (opcional) – escanear códigos de barras (Open Food Facts), fechas de caducidad, existencias mínimas.
-- **Valoraciones, alergias y preferencias** – las preferencias se guardan cifradas y solo se muestran a su dueño. Los alérgenos frecuentes (los 14 alérgenos de la UE, en los seis idiomas) también detectan sus ingredientes típicos, p. ej. «marisco» → gambas, mejillones.
+- **Valoraciones, alergias y preferencias** – las preferencias se guardan cifradas y solo se muestran a su dueño. La receta, el modo cocina, la tele y la receta impresa señalan, sin nombres, lo que alguien de la familia no puede comer; el asistente de voz también lo dice. Los alérgenos frecuentes (los 14 alérgenos de la UE, en los seis idiomas) también detectan sus ingredientes típicos, p. ej. «marisco» → gambas, mejillones.
   > **Aviso:** Fooodie solo reconoce los alérgenos por las palabras de la lista de ingredientes y de los pasos, y puede pasar alguno por alto – p. ej. en productos preparados, con nombres poco habituales, con errores de escritura o como trazas. Comprueba siempre tú mismo los ingredientes y el envase. No asumimos ninguna responsabilidad.
 - **Recordatorios** mediante la app de Home Assistant (votar, descongelar, alimentos que faltan).
 - **Asistente de voz** – «¿Qué hay de cenar hoy?», cocinar paso a paso por voz, lista de la compra, planificar y votar con
@@ -188,6 +188,13 @@ rest_command:
 ```
 
 La clave va solo en la cabecera `X-Api-Key`, nunca en la dirección (`?key=…`) ni en `data`.
+
+> **Quién puede usar esa clave:** cualquier usuario de Home Assistant puede llamar a un `rest_command` con cualquier ruta y
+> datos, también quien en Fooodie solo puede ver o no figura en él. Una clave ahí da a todos sus permisos. Por eso, nunca
+> pongas una clave **«Completo»** en un `rest_command`. Con **«Solo compra»** pueden llenar la lista y escanear códigos; para
+> permitir menos, escribe la dirección completa (`…/api/shopping/fill`) en lugar de `{{ path }}`. Una clave **«Solo lectura»**
+> en `fooodie_get` les muestra el plan, las recetas y la despensa de la familia, aunque esté activado «Solo las personas
+> indicadas»: no la pongas si usas ese ajuste.
 
 ### Claves de dispositivo (retiradas)
 Hasta 0.9.2.8 las tarjetas del panel confirmaban su dispositivo y recibían una clave de dispositivo («Dispositivo: iPad

@@ -11,6 +11,8 @@ who speaks comes from the conversation itself (the logged-in user, or nobody for
 
 from __future__ import annotations
 
+import asyncio
+import itertools
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -21,6 +23,11 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 NO_ANSWER = "Fooodie is not answering right now."
+BUSY = "Fooodie is busy – try again in a moment."
+PER_SPEAKER = 3                  # sentences of one user or voice satellite answered or waiting at once
+WAITING = 20                     # … of all together: a script never puts an endless queue before the others
+
+_NUMBER = itertools.count()
 
 
 class Voice:
@@ -30,6 +37,7 @@ class Voice:
         self.hass = hass
         self.fooodie = fooodie
         self._unsubs: list[CALLBACK_TYPE] = []
+        self._open: dict[str, int] = {}          # speaker -> sentences not done yet (counted in the event loop only)
 
     @callback
     def set(self, triggers: dict[str, list[str]] | None) -> None:
@@ -54,8 +62,22 @@ class Voice:
                  "ingredient": slots.get("ingredient") or "", "language": user_input.language or "",
                  "device": user_input.satellite_id or user_input.device_id or ""}
             user_id = user_input.context.user_id if user_input.context else None
-            fut = self.fooodie.job("voice:%s" % id(user_input), self.fooodie.assist_answer, d, user_id,
+            speaker = "user:%s" % user_id if user_id else "device:%s" % d["device"]
+            if self._open.get(speaker, 0) >= PER_SPEAKER or sum(self._open.values()) >= WAITING:
+                return BUSY
+            # a number of its own: the work can outlive what was asked, whose id() Python then gives to the next one
+            fut = self.fooodie.job("voice:%d" % next(_NUMBER), self.fooodie.assist_answer, d, user_id,
                                    pool=self.fooodie.voice_pool)
-            text = await fut if fut is not None else None
-            return text or NO_ANSWER
+            if fut is None:
+                return NO_ANSWER
+            self._open[speaker] = self._open.get(speaker, 0) + 1
+            fut.add_done_callback(lambda _f: self._done(speaker))
+            # shielded: the place is free when the work is done, not when the one who asked goes away
+            return await asyncio.shield(fut) or NO_ANSWER
         return answer
+
+    @callback
+    def _done(self, speaker: str) -> None:
+        self._open[speaker] -= 1
+        if not self._open[speaker]:
+            del self._open[speaker]

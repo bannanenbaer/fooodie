@@ -10,6 +10,7 @@ without it (HACS integration, browser busy or failing) the pages are drawn with 
 Page pictures (Pillow) also feed printers that only take raster formats (printer.py: PWG raster, Apple URF).
 """
 import base64
+import datetime
 import io
 import json
 import os
@@ -17,6 +18,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from typing import Any
 
 from i18n import _
 import db
@@ -29,6 +31,8 @@ MAX_PAGES = 30                      # drawn pages at most – a real sheet has a
 # bytes of the drawn pages of one sheet (Pillow keeps an RGB pixel in 4 bytes): 11 A4 pages in colour at 300 dpi (35 MB
 # each), 30 at 150 dpi, never fewer than 4 (600 dpi: 0.56 GB). api._RENDER draws two sheets at once: 0.8 GB, at 600 dpi 1.1 GB
 PAGE_MEMORY = 400_000_000
+NEED_TEXT = 4000                    # characters of the ingredients above one step, and NEEDS_TEXT above all steps together: a
+NEEDS_TEXT = 300_000                # long step has many parts, and each would name all of them again
 LIST_TEXT = 300                     # characters of one shopping-list entry or note that are drawn, wrapped to the column (F38)
 
 
@@ -89,9 +93,55 @@ def scale(line, f):
     return fresh + line[m.end():]
 
 
+def _needed(mapping: list[list[int]], scaled: list[Any], marks: list[str]) -> list[list[str]]:
+    """The ingredients each step needs, as text lines; what is too much for a sheet ends with “…” (the full list stands
+    beside the steps). marks: the allergy mark of each ingredient, or "" – “…” has it for one that is left out."""
+    needs: list[list[str]] = []
+    left = NEEDS_TEXT
+    for m in mapping:
+        lines: list[str] = []
+        room = min(NEED_TEXT, left)
+        named = [i for i in m if i < len(scaled) and scaled[i]]
+        for k, i in enumerate(named):
+            text = str(scaled[i]) + marks[i]
+            if len(text) > room:
+                lines.append("…" + next((marks[j] for j in named[k:] if marks[j]), ""))
+                break
+            lines.append(text)
+            room -= len(text)
+            left -= len(text)
+        needs.append(lines)
+    return needs
+
+
+def _allergy_mark(marked: dict[str, Any], part: str, i: int) -> str:
+    """“ ⚠ allergy” behind a line somebody in the family must not eat, else nothing. The sign stays with its word."""
+    return _(" ⚠ allergy").replace("⚠ ", "⚠\u00a0") if i in marked[part] else ""
+
+
+def _allergy_notes(marks: dict[str, Any]) -> list[tuple[str, bool]]:
+    """The lines under the title about allergies, and whether they are warnings (bold). Always with the date: a sheet
+    without a mark is not safe for ever."""
+    notes = []
+    if marks.get("read_partly"):
+        notes.append((_("⚠ The ingredients were not read completely – please compare them with the original."), True))
+    if marks.get("more"):
+        notes.append((_("⚠ not suitable for everyone (allergy)"), True))
+    if marks.get("unknown"):
+        unchecked = _("⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.")
+        notes.append((unchecked, True))
+    today = datetime.date.today().strftime("%d.%m.%Y")
+    # each one key of the language files, so in one piece
+    named = any(marks.get(part) for part in ingredients.MARKED_PARTS)
+    explained = ("⚠ allergy: someone in the family must not eat this. As of %s – allergies can change, "
+                 "always check the ingredients yourself.") if named else \
+        "Allergies as of %s – they can change, always check the ingredients yourself."
+    return [*notes, (_(explained) % today, False)]
+
+
 def sheet(r, servings=None, image=None, step_images=None):
     """Recipe (db.recipe) + chosen servings -> what is printed. image: JPEG bytes or None; step_images: per stored step
-    JPEG bytes or None (the pictures of the steps are printed below their step)."""
+    JPEG bytes or None (the pictures of the steps are printed below their step). r["allergy"]: preferences.marks."""
     base = r.get("servings") or 4
     try:
         n = max(1, min(40, int(servings))) if servings not in (None, "") else base
@@ -112,12 +162,14 @@ def sheet(r, servings=None, image=None, step_images=None):
     # a step with a picture stays a step (also a “Tipp:” one) – by the stored flags, as card and voice, even if reading
     # the picture failed now; pictures handed over directly count too
     keep = db.step_keep(r) | {i for i, v in enumerate(step_images or []) if v}
-    view = ingredients.view_steps([str(x) for x in r.get("steps") or []], keep)
-    texts = [t for t, _o in view]
-    origin = [o for _t, o in view]
-    mapped = ingredients.mapped_view([str(x) for x in r.get("steps") or []], keep)
+    stored = [str(x) for x in r.get("steps") or []]
+    view = ingredients.view_fields(stored, keep)
+    texts, origin = view["view_steps"], view["view_origin"]
+    mapped = ingredients.mapped_view(stored, keep)
     mapping = ingredients.step_mapping(r.get("ingredients") or [], mapped, r.get("title") or "") if texts else []
-    needs = [[scaled[i] for i in m if i < len(scaled) and scaled[i]] for m in mapping]
+    marks = r.get("allergy") or {"unknown": True}
+    marked = {part: marks.get(part) or [] for part in ingredients.MARKED_PARTS}
+    needs = _needed(mapping, scaled, [_allergy_mark(marked, "ingredients", i) for i in range(len(scaled))])
     pictures = step_images or []
     step_pics = [pictures[o] if o < len(pictures) and (k + 1 == len(origin) or origin[k + 1] != o) else None
                  for k, o in enumerate(origin)]
@@ -125,13 +177,26 @@ def sheet(r, servings=None, image=None, step_images=None):
     if r.get("minutes"):
         meta.append(_("%d min") % int(r["minutes"]))
     return {"title": str(r.get("title") or ""), "meta": " · ".join(meta), "servings": n, "ingredients": items,
-            "steps": texts, "step_needs": needs, "source": str(r.get("source") or ""), "image": image, "step_images": step_pics,
-            "info": ingredients.view_info([str(x) for x in r.get("steps") or []], keep),
-            "tips": ingredients.view_tips([str(x) for x in r.get("steps") or []], keep)}
+            # the printed footer is escaped text, never a link, so it shows the source as typed (a web address or plain words)
+            "steps": texts, "step_needs": needs, "source": str(r.get("source_text") or r.get("source") or ""), "image": image, "step_images": step_pics,
+            "info": view["view_info"], "tips": view["view_tips"],
+            "marked": marked, "allergy_notes": _allergy_notes(marks)}
 
 
 def _esc(t):
     return str(t or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+# drawn, not written: a font without the sign prints an empty box, and the warning must not depend on the fonts
+_SIGN = ('<svg viewBox="0 0 20 18"><path d="M10 1.5 19 17H1zM10 7v5m0 1.5v1.5" fill="none" '
+         'stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>')
+
+
+def _with_sign(text: str) -> str:
+    """Escaped, with the sign drawn. It keeps its word on the line: a line may end at a picture, whatever follows it."""
+    parts = re.split(r"⚠(\s?\S{0,20})", text)               # every second one stands behind a sign
+    return "".join('<span class="sign">%s%s</span>' % (_SIGN, _esc(part)) if i % 2 else _esc(part)
+                   for i, part in enumerate(parts))
 
 
 def html(s, language="de"):
@@ -139,19 +204,25 @@ def html(s, language="de"):
     image = ""
     if s.get("image"):
         image = '<img class="photo" src="data:image/jpeg;base64,%s">' % base64.b64encode(s["image"]).decode()
-    items = "".join('<li class="g">%s</li>' % _esc(t) if kind == "heading" else "<li>%s</li>" % _esc(t)
-                    for kind, t in s["ingredients"])
+
+    def mark(part: str, i: int) -> str:
+        return "<b>%s</b>" % _with_sign(_allergy_mark(s["marked"], part, i)) if i in s["marked"][part] else ""
+    items = "".join('<li%s>%s%s</li>' % (' class="g"' if kind == "heading" else "", _esc(t), mark("ingredients", i))
+                    for i, (kind, t) in enumerate(s["ingredients"]))
     n = len(s["steps"])
 
-    def step(t, b, need, tips):
-        above = '<div class="need">%s</div>' % _esc(_("For this: ") + " · ".join(need)) if need else ""
-        below = '<img class="step" src="data:image/jpeg;base64,%s">' % base64.b64encode(b).decode() if b else ""
+    def step(i: int, text: str, image: bytes | None, need: list[str], tips: list[str]) -> str:
+        above = '<div class="need">%s</div>' % _with_sign(_("For this: ") + " · ".join(need)) if need else ""
+        below = '<img class="step" src="data:image/jpeg;base64,%s">' % base64.b64encode(image).decode() if image else ""
         hints = "".join('<div class="need">%s</div>' % _esc(_("Tip: ") + x) for x in tips)     # the tip under its step
-        return '<li>%s<span class="txt">%s</span>%s%s</li>' % (above, _esc(t), hints, below)
-    steps = "".join(step(t, b, need, tips) for t, b, need, tips in zip(s["steps"], s.get("step_images") or [None] * n,
-                                                                       s.get("step_needs") or [[]] * n,
-                                                                       s.get("tips") or [[]] * n, strict=False))
-    info = "".join('<p class="info">%s</p>' % _esc(t) for t in s.get("info") or [])     # trivia below the steps
+        return '<li>%s<span class="txt">%s%s</span>%s%s</li>' % (above, _esc(text), mark("steps", i), hints, below)
+    parts = zip(s["steps"], s.get("step_images") or [None] * n, s.get("step_needs") or [[]] * n,
+                s.get("tips") or [[]] * n, strict=False)
+    steps = "".join(step(i, *part) for i, part in enumerate(parts))
+    info = "".join('<p class="info">%s%s</p>' % (_esc(line), mark("info", i))      # trivia below the steps
+                   for i, line in enumerate(s.get("info") or []))
+    notes = "".join('<div class="meta">%s</div>' % ("<b>%s</b>" if warns else "%s") % _with_sign(note)
+                    for note, warns in s["allergy_notes"])
     footer = (_esc(_("Source: ")) + _esc(s["source"]) + " · " if s["source"] else "") + "Fooodie"
     return """<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>
   @page { size: A4; margin: 16mm 15mm; }
@@ -168,12 +239,14 @@ def html(s, language="de"):
   .need { color:#555; font-size: 8.5pt; margin-bottom: 1pt; }
   .step { display: block; max-width: 100%%; max-height: 60mm; border-radius: 4pt; margin: 4pt 0 2pt; break-inside: avoid; }
   .info { color:#555; font-size: 9.5pt; margin: 6pt 0 0; }
+  .sign { white-space: nowrap; } .sign svg { height: .8em; vertical-align: -.05em; }
   .footer { margin-top: 14pt; font-size: 8.5pt; color:#777; }
 </style></head><body>
-  <h1>%s</h1><div class="meta">%s</div>%s
+  <h1>%s</h1><div class="meta">%s</div>%s%s
   <div class="columns"><div><h2>%s</h2><ul>%s</ul></div><div><h2>%s</h2><ol>%s</ol>%s</div></div>
   <div class="footer">%s</div>
-</body></html>""" % (_esc(language), _esc(s["title"]), _esc(s["title"]), _esc(s["meta"]), image, _esc(_("Ingredients")), items,
+</body></html>""" % (_esc(language), _esc(s["title"]), _esc(s["title"]), _esc(s["meta"]), notes, image,
+                     _esc(_("Ingredients")), items,
                      _esc(_("Method")), steps, info, footer)
 
 
@@ -400,6 +473,24 @@ class _Pages:
 _Block = tuple[str | bytes, float, bool, str | None, float, float, float, str | None]
 
 
+def _write(draw: Any, x: float, y: float, text: str, font: Any, color: str | None) -> None:
+    """One line of text; the warning sign is drawn, as the fonts of a system often lack it (an empty box in print)."""
+    for i, part in enumerate(text.split("⚠")):
+        if i:
+            wide = font.getlength("⚠")               # as wide as the line was measured with it
+            middle, top, foot = x + wide / 2, y + font.size * 0.25, y + font.size * 0.95
+            stroke = max(1, round(font.size / 14))
+            # a line, no polygon: for the outline of one Pillow makes a mask of the whole page, for each sign
+            corners = ((x + wide * 0.92, foot), (middle, top), (x + wide * 0.08, foot))
+            draw.line(((middle, foot), *corners, (middle, foot)), fill=color, width=stroke, joint="curve")
+            for start, end in ((0.25, 0.48), (0.55, 0.6)):          # the stroke and the dot of the “!”
+                draw.line((middle, top + font.size * start, middle, top + font.size * end), fill=color, width=stroke)
+            x += wide
+        part = part.replace("\u00a0", " ")            # not in every font either; the line is already wrapped
+        draw.text((x, y), part, font=font, fill=color)
+        x += font.getlength(part)
+
+
 def _column(p, pos, x, width, blocks):
     """Place blocks [(text, size_pt, bold, color, indent_pt, before_pt, after_pt, marker)] from pos=(page, y) on;
     past the page limit the column ends there (the rest is not drawn)."""
@@ -443,7 +534,7 @@ def _place(p, pos, x, width, blocks):
                 d.rectangle((x, y + p.px(size * 0.3), x + b, y + p.px(size * 0.3) + b), outline=color, width=max(1, p.px(0.6)))
             elif i == 0 and marker:
                 d.text((x, y), marker, font=font, fill=color)
-            d.text((x + p.px(indent), y), line, font=font, fill=color)
+            _write(d, x + p.px(indent), y, line, font, color)
             y += step
         y += p.px(after)
     return page, y
@@ -454,7 +545,10 @@ def pages(s, dpi=150):
     p = _Pages(dpi)
     width = p.right - p.left
     page, y = _column(p, (0, p.top), p.left, width, [(s["title"], 20, True, "#111111", 0, 0, 4, None),
-                                                      (s["meta"], 9.5, False, "#555555", 0, 0, 10, None)])
+                                                      (s["meta"], 9.5, False, "#555555", 0, 0, 4, None),
+                                                      *((note, 9.5, warns, "#555555", 0, 0, 4, None)
+                                                        for note, warns in s["allergy_notes"])])
+    y += p.px(6)
     if s.get("image"):
         with runtime.keep_going():               # a broken picture: the sheet without it
             from PIL import ImageOps
@@ -476,21 +570,26 @@ def pages(s, dpi=150):
     def head(t):
         return [(t, 12, True, "#111111", 0, 0, 6, None)]
 
-    items: list[_Block] = [(t, 11, True, "#111111", 0, 7 if i else 0, 2, None) if kind == "heading" else (t, 11, False, "#111111", 14, 0, 3, "•")
-             for i, (kind, t) in enumerate(s["ingredients"])]
+    marked = s["marked"]
+    items: list[_Block] = []
+    for i, (kind, line) in enumerate(s["ingredients"]):
+        allergy = _allergy_mark(marked, "ingredients", i)
+        items.append((line + allergy, 11, True, "#111111", 0, 7 if i else 0, 2, None) if kind == "heading" else
+                     (line + allergy, 11, bool(allergy), "#111111", 14, 0, 3, "•"))
     steps: list[_Block] = []
     n = len(s["steps"])
     for i, (t, b, need, tips) in enumerate(zip(s["steps"], s.get("step_images") or [None] * n, s.get("step_needs") or [[]] * n,
                                                s.get("tips") or [[]] * n, strict=False)):
         if need:                                 # what this step needs, small above it (as in the cooking mode)
             steps.append((_("For this: ") + " · ".join(need), 8.5, False, "#555555", 16, 0, 1, None))
-        steps.append((t, 11, False, "#111111", 16, 0, 2 if b or tips else 6, "%d." % (i + 1)))
+        text = t + _allergy_mark(marked, "steps", i)
+        steps.append((text, 11, False, "#111111", 16, 0, 2 if b or tips else 6, "%d." % (i + 1)))
         for k, x in enumerate(tips):             # the tip small under its step
             steps.append((_("Tip: ") + x, 9.5, False, "#555555", 16, 0, 2 if b or k + 1 < len(tips) else 6, None))
         if b:
             steps.append((b, 0, False, None, 16, 2, 8, "image"))
-    for t in s.get("info") or []:               # trivia below the steps
-        steps.append((t, 9.5, False, "#555555", 16, 4, 4, None))
+    for i, t in enumerate(s.get("info") or []):  # trivia below the steps
+        steps.append((t + _allergy_mark(marked, "info", i), 9.5, False, "#555555", 16, 4, 4, None))
     end_left = _column(p, (page, y), p.left, left_w, head(_("Ingredients")) + items)
     end_right = _column(p, (page, y), right_x, right_w, head(_("Method")) + steps)
     for x, w in ((p.left, left_w), (right_x, right_w)):        # the line under both headings

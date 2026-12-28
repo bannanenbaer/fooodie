@@ -50,14 +50,14 @@ class HaCoreBodies(Base):
             body = self.announced("/api/import", BIG, {"X-Fooodie-Key": new_key(A, "shopping")})[1]   # no device key
             self.assertEqual(body["failed"], 413)
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(keys, "lookup", side_effect=keys.Throttled()):
-            self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Fooodie-Key": "fp_" + "z" * 40})[1]["failed"], 429)
+            self.assertEqual(self.announced("/api/import", 2, {"X-Fooodie-Key": "fp_" + "z" * 40})[1]["failed"], 429)
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(keys, "lookup", side_effect=OSError()):
-            self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Fooodie-Key": "fp_" + "z" * 40})[1]["failed"], 503)
+            self.assertEqual(self.announced("/api/import", 2, {"X-Fooodie-Key": "fp_" + "z" * 40})[1]["failed"], 503)
 
     def test_without_a_key_it_waits_in_the_anonymous_gate(self):
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(self.server, "_ANONYMOUS") as gate:
             gate.acquire.return_value = False
-            self.assertEqual(self.call("/api/vote", {"x": 1})[0], 503)
+            self.assertEqual(self.announced("/api/vote", 8)[0], 503)
 
 
 class SlowBody(Base):

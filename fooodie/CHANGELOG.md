@@ -2,6 +2,10 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.3.7 – recipe source addresses are now checked
+
+- **A recipe's source becomes a link only when it is a web address** (http:// or https://). Anything else is kept and shown as plain text.
+
 ## 0.9.3.6 – cooking mode stays open when the Wi-Fi drops
 
 ### Cooking mode

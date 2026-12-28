@@ -76,7 +76,7 @@ corretto in un editor integrato.
   il tuo desiderio, e descrive il piatto. Il servizio di immagini scelto riceve questa descrizione o, se manca, titolo,
   ingredienti principali e il tuo desiderio. Numeri di telefono e indirizzi e-mail vengono omessi se Fooodie li riconosce.
 - **Dispensa** (opzionale) – scansione dei codici a barre (Open Food Facts), date di scadenza, scorta minima.
-- **Valutazioni, allergie e preferenze** – le preferenze sono salvate cifrate e mostrate solo a chi le ha inserite. Gli allergeni comuni (i 14 allergeni UE, in tutte e sei le lingue) riconoscono anche i loro ingredienti tipici, ad es. «crostacei e molluschi» → gamberi, cozze.
+- **Valutazioni, allergie e preferenze** – le preferenze sono salvate cifrate e mostrate solo a chi le ha inserite. Ricetta, modalità cucina, TV e ricetta stampata segnalano, senza nomi, ciò che qualcuno in famiglia non può mangiare; lo dice anche l'assistente vocale. Gli allergeni comuni (i 14 allergeni UE, in tutte e sei le lingue) riconoscono anche i loro ingredienti tipici, ad es. «crostacei e molluschi» → gamberi, cozze.
   > **Nota:** Fooodie riconosce gli allergeni solo dalle parole dell'elenco degli ingredienti e dei passaggi e può non vederne alcuni – ad es. nei prodotti pronti, con nomi insoliti, con errori di battitura o come tracce. Controlla sempre tu stesso ingredienti e confezione. Non ci assumiamo alcuna responsabilità.
 - **Promemoria** tramite l'app di Home Assistant (votare, scongelare, alimenti mancanti).
 - **Assistente vocale** – «Cosa si mangia oggi?», cucinare passo dopo passo a voce, lista della spesa, pianificare e votare
@@ -188,6 +188,13 @@ rest_command:
 ```
 
 La chiave va solo nell'intestazione `X-Api-Key`, mai nell'indirizzo (`?key=…`) né in `data`.
+
+> **Chi può usare una chiave del genere:** ogni utente di Home Assistant può chiamare un `rest_command` con qualsiasi percorso
+> e dati, anche chi in Fooodie può solo guardare o non è elencato. Una chiave al suo interno dà a tutti i suoi diritti. Quindi
+> non mettere mai una chiave **«Completo»** in un `rest_command`. Con **«Solo spesa»** possono riempire la lista e scansionare
+> codici a barre; per permettere meno, scrivi l'indirizzo per intero (`…/api/shopping/fill`) invece di `{{ path }}`. Una chiave
+> **«Sola lettura»** in `fooodie_get` mostra loro il piano, le ricette e la dispensa della famiglia, anche con «Solo le persone
+> indicate» attivo: non metterla se usi questa impostazione.
 
 ### Chiavi del dispositivo (eliminate)
 Fino alla 0.9.2.8 le schede della dashboard confermavano il proprio dispositivo e ricevevano una chiave del dispositivo

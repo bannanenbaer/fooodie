@@ -381,16 +381,13 @@ class ReadOnlyCook(Base):
         self.addCleanup(A_._cook.clear)
 
     def test_cook(self):
-        A_._cook["phone"] = {"recipe_id": self.dal, "step": 3, "ts": time.time(), "who": A}
+        A_._cook["phone", A] = {"recipe_id": self.dal, "step": 3, "ts": time.time(), "who": A}
         with mock.patch.object(A_, "_cooking_event"):
-            with self.assertRaises(A_.Error):
-                A_.cook("phone", "Curry", "", "de", "Guest", only_own=True)
-            self.assertEqual((A_._cook["phone"]["recipe_id"], A_._cook["phone"]["step"]), (self.dal, 3))
-            A_.cook("kitchen", "Curry", "", "de", "Guest", only_own=True)              # a free speaker: as before
-            A_.cook("kitchen", "Dal", "", "de", "Guest", only_own=True)                # one's own session: replaced
-            self.assertEqual(A_._cook["kitchen"]["recipe_id"], self.dal)
-            A_.cook("phone", "Curry", "", "de", B)                                    # who may plan: as before
-        self.assertEqual(A_._cook["phone"]["who"], B)
+            for who in ("Guest", B):                                                  # who may plan neither
+                A_.cook("phone", "Curry", "", "de", who)
+            self.assertEqual((A_._cook["phone", A]["recipe_id"], A_._cook["phone", A]["step"]), (self.dal, 3))
+            A_.cook("phone", "Dal", "", "de", "Guest")                                # one's own session: replaced
+        self.assertEqual(A_._cook["phone", "Guest"]["recipe_id"], self.dal)
 
 
 class NoAiNoNoise(unittest.TestCase):

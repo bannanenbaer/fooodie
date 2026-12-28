@@ -12,8 +12,10 @@ import functools
 import os
 import math
 import re
+from collections.abc import Collection
 from typing import Any
 
+import allergens
 import brands
 import ingredients_en as _en
 import ingredients_world as _world
@@ -396,25 +398,54 @@ def is_heading(line):
     return str(line or "").lstrip().startswith(ABOUT.strip())
 
 
+_ARTICLE = r"(?:(?:den|die|das|the|la|le|les|el|los|las|il|lo|gli|het|de) |l['’])"
+_FOR = re.compile(r"[#\s]*(?:für|for|pour|para|per|voor) %s\w+\s*" % _ARTICLE, re.I)
+
+
+def named_parts(lines):
+    """For each line: is it a heading that says what is made of the ingredients below it (“## Kuchen”)? One with nothing
+    below it may be an ingredient itself. “Für den Kuchen” is none, also with another heading in between – but only
+    just that: “For serving burgers” may be one."""
+    parts, direct, any_below = [], False, False
+    for z in reversed(lines):
+        heading = is_heading(z)
+        parts.append(heading and (direct or any_below and bool(_FOR.fullmatch(z))))
+        if z.strip():
+            direct = not heading
+            any_below = any_below or direct
+    return parts[::-1]
+
+
+_PART = re.compile(r"(?:zutaten|ingr[eé]d\w*)(?: (?:für|for|pour|para|per|voor) .*)?|"
+                   r"(?:für|zum|zur|for|pour|para|per|voor) %s?\w+" % _ARTICLE, re.I)
+
+
+def _nothing_said(heading):
+    """Only the name of a part (“Für die Soße”, but not “Zum Garnieren Kapern”)?"""
+    name = heading[len(ABOUT):]
+    return bool(_PART.fullmatch(name)) and not catalog_hits(name.lower()) \
+        and not any(g.hits(name) for g in allergens.GROUPS.values())
+
+
 def groups_normal(items):
     """Lines like “Für die Soße:” / “Rösti:” (no number, colon at the end) and “## …” uniformly as a heading.
-    Headings without a following ingredient are dropped."""
+    A heading without a following ingredient is dropped only if it names nothing but a part: “Erdnüsse:” stays, and the
+    allergy check reads headings, too."""
     off: list[str] = []
     for z in items or []:
         t = re.sub(r"\s+", " ", str(z or "")).strip()
         if not t:
             continue
         if t.startswith("#"):
-            t = ABOUT + t.lstrip("# ").rstrip(":").strip()
+            t = ABOUT + t.lstrip("# ").rstrip(": ")
         elif re.match(r"^[^\d½¼¾⅓⅔⅛]{2,50}:$", t) and len(t.split()) <= 6:
-            t = ABOUT + t[:-1].strip()
+            t = ABOUT + t.rstrip(": ")
         if t.strip() == ABOUT.strip():         # a bare “#” line: no empty heading
             continue
-        if is_heading(t) and off and is_heading(off[-1]):
-            off[-1] = t
-            continue
+        while is_heading(t) and off and is_heading(off[-1]) and (off[-1] == t or _nothing_said(off[-1])):
+            off.pop()
         off.append(t)
-    while off and is_heading(off[-1]):
+    if off and is_heading(off[-1]) and _nothing_said(off[-1]):
         off.pop()
     return off
 
@@ -1250,6 +1281,18 @@ def view_info(steps, keep=()):
     """The trivia cut from the last step and the closing wishes. Nothing is lost: the recipe and the print show it below
     the steps, the cooking mode on its last step, the voice reads it with the last step."""
     return _view(steps, keep)[2]
+
+
+# where a recipe as shown can carry an allergy mark (preferences.marks, print, voice)
+MARKED_PARTS = ("ingredients", "steps", "info")
+
+
+def view_fields(steps: list[str], keep: Collection[int] = ()) -> dict[str, Any]:
+    """A recipe's steps as shown, the way the card gets them: view_origin is the index of the stored step (pictures and
+    notes belong to it), view_info the trivia below the steps, view_tips the tips per shown step."""
+    shown, tips, info = _view(steps, keep)
+    return {"view_steps": [text for text, _stored in shown], "view_origin": [stored for _text, stored in shown],
+            "view_info": info, "view_tips": tips}
 
 
 # words that end the name of the dish in a title: “Chicken Tikka Masala | mit Basmati-Reis und Koriander”
