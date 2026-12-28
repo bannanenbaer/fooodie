@@ -527,7 +527,8 @@ class Voice(unittest.TestCase):
         assist._cook["sam", SECOND] = self.session(SECOND)
         assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 0})
         self.assertIn("Step 2 of 3", self.say("next"))
-        self.assertEqual({k: v["step"] for k, v in assist._cook.items()}, {("kitchen", None): 1, ("bath", None): 1, ("sam", SECOND): 0, "ui:Guest": 1})
+        self.assertEqual({k: v["step"] for k, v in assist._cook.items()},
+                         {("kitchen", None): 1, ("bath", None): 1, ("sam", SECOND): 0, "ui:Guest": 1})
         assist.ui_cooking("Guest", {"action": "close", "recipe_id": self.rid, "step": 1})
         self.assertIn("Step 3 of 3", self.say("next"))
         assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 0})
