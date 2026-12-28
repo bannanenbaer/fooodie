@@ -382,6 +382,18 @@ class PdfWithoutTools(unittest.TestCase):
             with self.subTest(type(held)), Integration(), mock.patch.dict(sys.modules, fake):
                 self.assertIs(read.pdf_photo_left("r.pdf"), photo)
 
+    def test_broken_pictures_are_tried_only_a_few_times(self):
+        asked = []
+
+        class Broken(dict):
+            def __getitem__(self, name):
+                asked.append(name)
+                raise ValueError("limit reached")
+        page = {"/Resources": {"/XObject": Broken.fromkeys(range(5000))}}
+        with Integration(), mock.patch.dict(sys.modules, {"pypdf": fake_pypdf([{"/Resources": 7}, page, page])}):
+            self.assertIs(read.pdf_photo_left("r.pdf"), False)
+        self.assertEqual(len(asked), read.PHOTO_FAILS - 1)         # the broken page counts, too
+
     def test_error_cleans_up(self):
         class Reader:                                   # text first, then the pictures of the same reader fail
             looked = 0

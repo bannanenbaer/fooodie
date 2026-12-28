@@ -332,6 +332,7 @@ def pdf_image(path):
 
 
 PHOTO_LOOKS = 5000          # so many pictures (and forms) of a PDF are looked at for one the size of a photo
+PHOTO_FAILS = 20            # and so many of them (or pages) may be broken
 
 
 def pdf_photo_left(path: str) -> bool:
@@ -452,24 +453,30 @@ def _one_bit(x: typing.Any) -> bool:
 def _photo_stated(path: str) -> bool:
     """As _photo_listed, without poppler: the pictures of each page and of the forms on it, by the size they state."""
     from pypdf import PdfReader
-    left = PHOTO_LOOKS                           # (a form may hold itself)
+    left, failed = PHOTO_LOOKS, 0                # (a form may hold itself)
     todo: list[typing.Any] = list(PdfReader(path).pages[:MAX_PAGES])
-    # broken or not there: the next one
-    broken = contextlib.suppress(KeyError, TypeError, ValueError, AttributeError, *_pypdf_errors())
-    while todo:
+    # broken or not there: the next one – but only a few times, a picture that fails may cost as much as a whole page
+    errors = (KeyError, TypeError, ValueError, AttributeError, *_pypdf_errors())
+    while todo and failed < PHOTO_FAILS:
         held: typing.Any = None
-        with broken:
+        try:
             held = todo.pop(0)["/Resources"]["/XObject"]
+        except KeyError:
+            continue                             # a page or form without pictures
+        except errors:
+            failed += 1
         for name in held if isinstance(held, dict) else ():
             left -= 1
-            if left < 0:
+            if left < 0 or failed >= PHOTO_FAILS:
                 return False
-            with broken:
+            try:
                 x = held[name]
                 if x["/Subtype"] == "/Form":
                     todo.append(x)
                 elif not _one_bit(x) and _photo_sized(int(x["/Width"]), int(x["/Height"])):
                     return True
+            except errors:
+                failed += 1
     return False
 
 
