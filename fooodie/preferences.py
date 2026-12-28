@@ -8,16 +8,20 @@ Health data (allergies) are stored encrypted with AES-256-GCM, which every syste
 and the person and the kind of entry as associated data, so an entry cannot be moved to another person unnoticed. The
 key is only on the VM (preferences.key2 in /data; in the integration in the fooodie folder of the Home Assistant
 configuration directory), not in the database – so the NAS backup only
-contains unreadable data. Everyone sees only their own entries; the others only notice the effect (the AI plan leaves
-out matching dishes, hint “does not suit everyone” without names). The entries never go to an AI.
+contains unreadable data. Everyone sees only their own entries; the others notice the effect: the AI plan leaves out
+matching dishes, and a recipe marks the ingredients and steps somebody must not eat (marks) – without names, and never
+the list itself. The entries never go to an AI.
 """
 import base64
+import collections
 import contextlib
 import difflib
 import errno
+import hashlib
 import os
 import pathlib
 import re
+import sqlite3
 import threading
 import time
 import unicodedata
@@ -27,6 +31,7 @@ import allergens
 import brands
 import db as db
 import ingredients
+import kept
 from i18n import _
 import runtime
 
@@ -531,11 +536,20 @@ def my_at(who, date):
 
 # ---------------------------------------------------------------- preferences (encrypted)
 def _norm(t):
-    """Small letters without accents (“Açaí” is “acai”), digits and single spaces; the same in card.js (_myNorm)."""
-    t = unicodedata.normalize("NFD", unicodedata.normalize("NFC", t or "").lower())
+    """Small letters without accents (“plátano” is “platano”, F62), digits and single spaces; the same in card.js (_myNorm)."""
+    return _norm_lines((t or "").replace("\n", "")).strip()
+
+
+_ACCENTS = re.compile("[\u00a8\u00af\u00b4\u00b8\u02d8-\u02dd]")
+
+
+def _norm_lines(t):
+    """_norm for several lines at once."""
+    # (“ﬁ” as one character, from a PDF, is “fi”; an accent of its own, “M&M´s”, goes: NFKD would make a space of it)
+    t = unicodedata.normalize("NFKD", _ACCENTS.sub("", unicodedata.normalize("NFC", t).lower()))
     for a, b in (("ß", "ss"), ("œ", "oe"), ("æ", "ae")):
         t = t.replace(a, b)
-    return re.sub(r" {2,}", " ", re.sub(r"[^a-z0-9 ]", "", t)).strip()        # (“Creme - fraiche” is “Creme fraiche”)
+    return re.sub(r" {2,}", " ", re.sub(r"[^a-z0-9 \n]", "", t))              # (“Creme - fraiche” is “Creme fraiche”)
 
 
 def _stem(t):
@@ -569,13 +583,40 @@ def _matchers(value):
     return res
 
 
-def _step_texts(step):
-    """A step in its parts (allergens.step_parts), and as a whole for an entry of several words, to look for one's own words in:
-    other characters as a space, and left out as in _norm (“E-120” is “e120” there).
+_own_food = kept.Kept(4_000_000)      # steps made ready for own words: the plan asks for the same ones for every day
+
+
+def _step_text(step):
+    """A step in its parts (allergens.step_parts), and as a whole for an entry of several words, to look for one's own words in, one
+    per line: other characters as a space, and left out as in _norm (“E-120” is “e120” there; “|” keeps the two apart).
     Pots (“Töpfen”) are written out: without the dots they would read like Topfen, the curd cheese."""
-    whole = unicodedata.normalize("NFC", step)
-    texts = [allergens.POTS.sub("toepfen", s) for s in (*allergens.step_parts(whole), whole)]
-    return [_norm(re.sub(r"[^\w]|_", " ", s)) + " | " + _norm(s) for s in texts]
+    def make():
+        whole = allergens.POTS.sub("toepfen", unicodedata.normalize("NFC", step))
+        parts = "\n".join(allergens.step_parts(whole)) + "\n"
+        spaced = _norm_lines(re.sub(r"[^\w\n]|_", " ", parts + whole.replace("\n", " ")))
+        left_out = _norm_lines(parts + whole.replace("\n", ""))
+        return allergens.own_food(spaced.replace("\n", " |\n") + " |\n| " + left_out.replace("\n", "\n| "))
+    return _own_food.get(step, len(step), make)
+
+
+_hung_words = kept.Kept(4_000_000)
+
+
+def _hung(text):
+    """The hanging words of a line or step (allergens.hung) -> {the word: {the last words whose end it shares}}, as _norm writes them."""
+    def make():
+        res: dict[str, set[str]] = {}
+        for word, last in allergens.hung(text):
+            res.setdefault(_norm(word), set()).add(_norm(last))
+        return res
+    return _hung_words.get(text, lambda res: len(text) + 400 * sum(map(len, res.values())), make)
+
+
+def _in_hung(own, words):
+    """Whether an own word is meant by a hanging one: “Himbeeren” in “Him- und Brombeeren” – it starts with “him”, and the last word
+    has the rest of it (its stem, at least four letters: “Rote” is not in “Rot- oder Weißkohl”). words: _hung() of the text. Same: card.js, _myHung."""
+    full = getattr(own, "full", "")
+    return any(full[i:max(len(own), i + 4)] in last for i in range(2, len(full) - 3) for last in words.get(full[:i], ()))
 
 
 def enter(who, kind, value):
@@ -585,9 +626,14 @@ def enter(who, kind, value):
     value = str(value or "").strip()[:60]
     if len(_norm(value)) < 3:
         raise ValueError(_('Please at least 3 letters (e.g. “nuts”, “coriander”).'))
-    with _moved:                       # the rows and whether an old key is unreadable right now: one state
-        c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
-        waiting = not _state["moved"] and _state.get("waiting")
+    with _moved:                       # looked up, counted and added as one: many at once cannot pass the limit (F70)
+        return _enter(who, kind, value)
+
+
+def _enter(who, kind, value):
+    # the rows and whether an old key is unreadable right now: one state
+    c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
+    waiting = not _state["moved"] and _state.get("waiting")
     if _NOT_ON_DISK in c:              # key not readable right now: never checked against a list missing entries
         raise c[_NOT_ON_DISK]
     mine = _entries(c, rows, who)
@@ -742,24 +788,187 @@ def _recipe_texts(recipe):
     return parts
 
 
+_groups_found = kept.Kept(4_000_000)      # recipe text -> {(kind, allergen group): found?}; own words are quick, and nobody's business
+CHECK_MAX = 200_000         # characters of all steps the check reads (a real recipe: some 10,000)
+
+
 def hits(recipe, entries=None):
     """-> {"allergy": {who…}, "dislike": {who…}} for a recipe
 
     Allergen groups look at the whole ingredient lines, like the card – the parsed names drop words that matter
     (“Buchweizenmehl” -> “weizenmehl”, “Kokosmilch” stays but “Sojamilch” -> “milch”).
-    An allergy looks at the steps, too: “50 g Erdnüsse zerstoßen” may be written only there."""
+    An allergy looks at the steps, too: “50 g Erdnüsse zerstoßen” may be written only there. Steps longer than CHECK_MAX are
+    not read (F18): then the dish suits nobody with an allergy – never “nothing found”."""
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
-    lines = recipe.get("ingredients") or []
+    lines = list(map(str, recipe.get("ingredients") or []))
     steps = [str(s) for s in recipe.get("steps") or []]
-    texts, step_texts = _recipe_texts(recipe), [t for s in steps for t in _step_texts(s)]
-    for who, kind, m in (entries if entries is not None else planning_entries()):
-        # (a heading names what is made, like a step: “Für den Kuchen”)
-        if any(m.in_step(z) if ingredients.is_heading(z) else m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
-            res[kind].add(who)
-        elif kind == "allergy" and (any(m.in_step(s) for s in steps) if isinstance(m, allergens.Group) else
-                                    any(allergens.word_in_step(m, t, getattr(m, "full", "")) for t in step_texts)):
+    unread = sum(map(len, steps)) > CHECK_MAX
+    entries = entries if entries is not None else planning_entries()
+    own = any(not isinstance(m, allergens.Group) for _who, _kind, m in entries)
+    texts = _recipe_texts(recipe) if own else set()
+    # looked up once and not for every entry: those of a crafted recipe are too many to be remembered
+    hung_lines = [z for z in map(_hung, map(str, lines)) if z] if own else []
+    hung_steps = [z for z in map(_hung, steps) if z] if own and not unread else []
+
+    # a heading names what is made, like a step (“Für den Kuchen”); with nothing below it, it counts as an ingredient
+    parts = ingredients.named_parts(lines)
+    made = [z for z, part in zip(lines, parts, strict=True) if part]
+    eaten = [z for z, part in zip(lines, parts, strict=True) if not part]
+
+    def found(kind, m, group):
+        if any(map(m.in_step, made)) or any(map(m.hits, eaten)) if group else any(m in t for t in texts):
+            return True
+        if not group and any(_in_hung(m, z) for z in hung_lines):
+            return True
+        if kind != "allergy" or unread:
+            return kind == "allergy"
+        if group:
+            return any(m.in_step(s) for s in steps)
+        return any(_in_hung(m, z) for z in hung_steps) or any(allergens.word_in_food(m, _step_text(s), getattr(m, "full", "")) for s in steps)
+
+    # the plan asks for the same recipe on every day and in every open card (F34)
+    known = _groups_found.get((tuple(map(str, lines)), tuple(steps)), sum(map(len, steps)) + sum(len(str(z)) for z in lines), dict)
+    for who, kind, m in entries:
+        if not isinstance(m, allergens.Group):
+            yes = found(kind, m, False)
+        elif (kind, m) in known:
+            yes = known[kind, m]
+        else:
+            yes = known[kind, m] = found(kind, m, True)
+        if yes:
             res[kind].add(who)
     return res
+
+
+_ENTRIES = "SELECT id, who, kind, value FROM preferences ORDER BY id"
+
+
+def _state_of(rows: list[Any]) -> str:
+    return hashlib.sha256(repr([(row["id"], row["kind"], row["value"]) for row in rows]).encode()).hexdigest()[:16]
+
+
+def _with_partly(entries: str) -> str:
+    """The state of the entries, and of the recipes that were read only in part: which, compared by now or not, and their
+    text (imported again with the same gaps, or completed: an open view must show the list the notice is about)."""
+    rows = db.rows("SELECT id, read_partly, compared_at, ingredients, steps FROM recipes "
+                   "WHERE read_partly IS NOT NULL ORDER BY id")
+    return hashlib.sha256(repr([entries, rows]).encode()).hexdigest()[:16]
+
+
+def state() -> str:
+    """Changes with every entry added or removed, and when a recipe was read in part or compared with its original. Says
+    nothing else about them: whoever keeps a recipe with its marks (the card) sees by it that they are old. "" if the
+    store cannot be read."""
+    try:
+        _tables()
+        return _with_partly(_state_of(db.rows(_ENTRIES)))
+    except sqlite3.Error:
+        return ""
+
+
+def _allergies() -> tuple[list[Any], bool, str]:
+    """-> (what somebody in the family must not eat, all of it readable?, the state of just these entries). Unlike
+    planning_entries the readable ones count even when others cannot be read: a mark more helps, and the view says that
+    something is missing."""
+    try:
+        _tables()
+        cipher, found = None, db.rows(_ENTRIES)
+        if any(row["kind"] != "dislike" for row in found):       # without an allergy no key is needed
+            cipher, found = _snapshot(_ENTRIES)
+    except (ImportError, OSError, ValueError, sqlite3.Error):
+        return [], False, ""
+    entries: list[Any] = []
+    whole = True
+    for row in found:
+        if row["kind"] == "dislike":           # one whose kind is missing (damaged) counts, as in plan.allergy_entries
+            continue
+        try:
+            entries += _matchers(_decrypt(cipher, row["who"], row["kind"], row["value"]))
+        except ValueError:
+            whole = False
+    return entries, whole, _state_of(found)
+
+
+# (state, language, recipe) -> places: a long recipe takes seconds, and is opened again and again
+_marks_found = kept.Kept(400_000)
+
+
+def marks(recipe: dict[str, Any]) -> dict[str, Any]:
+    """Where a recipe as shown (api._recipe_shown) names what somebody in the family must not eat, for every view and
+    every device: only the places, never who or what. -> {ingredients, steps, info: the lines, shown steps and lines
+    below them; more: it does not suit everyone, but no place can be named; unknown: not everything could be checked –
+    to be said, not to look as if all were well; checked: there are allergies at all; state}"""
+    entries, whole, now = _allergies()
+    # before the places are looked for, which can take seconds: compared meanwhile, the card asks again
+    shown_state = _with_partly(now) if now else state()
+    steps = [str(step) for step in recipe["steps"]]
+    unread = bool(entries) and sum(map(len, steps)) > CHECK_MAX
+    shown_fields = ("ingredients", "steps", "view_steps", "view_origin", "view_tips", "view_info")
+    text = repr([recipe[field] for field in shown_fields] + [unread])
+
+    def look() -> dict[str, Any]:
+        return _places(recipe, steps, entries, unread)
+    # kept only if every entry could be read: what was found without some is not the answer once others are there
+    # the language of the device: some words for an ingredient are only known in one
+    key = (now, ingredients.list_language(), hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest())
+    places = _marks_found.get(key, _held, look) if whole else look()
+    return {**places, "unknown": unread or not whole, "checked": bool(entries) or not whole, "state": shown_state}
+
+
+def _held(places: dict[str, Any]) -> int:
+    """What kept places weigh, in characters: some ten for each number."""
+    return 10 * sum(len(places[part]) for part in ingredients.MARKED_PARTS)
+
+
+def _line_names(line: str, part: bool, entries: list[Any]) -> bool:
+    """An ingredient line or heading names one of the entries. part: a heading with ingredients below it."""
+    texts, hung = _recipe_texts({"ingredients": [line]}), _hung(line)
+    return any((entry.in_step(line) if part else entry.hits(line)) if isinstance(entry, allergens.Group)
+               else any(entry in text for text in texts) or _in_hung(entry, hung) for entry in entries)
+
+
+def _step_names(step: str, entries: list[Any]) -> bool:
+    """A step, tip or info line names one of the entries."""
+    return any(entry.in_step(step) if isinstance(entry, allergens.Group)
+               else _in_hung(entry, _hung(step))
+               or allergens.word_in_food(entry, _step_text(step), getattr(entry, "full", "")) for entry in entries)
+
+
+def marks_or_unknown(recipe: dict[str, Any]) -> dict[str, Any]:
+    """marks() for a recipe from the database, shown by the card, printed or read out: a check that fails is no reason
+    to show nothing, and not to be passed over either."""
+    # an import that read only a part of it: the allergen may be in the rest, whoever is allergic to what
+    partly = {"read_partly": recipe["read_partly"]} if recipe.get("read_partly") else {}
+    with runtime.keep_going():
+        found = {**marks({**ingredients.view_fields(recipe["steps"], db.step_keep(recipe)), **recipe}), **partly}
+        now = db.recipe(recipe["id"]) or {}
+        # changed or compared since this recipe was read: its state is not the one of now, the card asks again
+        same = all(now.get(field) == recipe.get(field) for field in ("ingredients", "steps", "read_partly"))
+        return found if same else {**found, "state": ""}
+    return {"unknown": True, **partly}
+
+
+def _places(recipe: dict[str, Any], steps: list[str], entries: list[Any], unread: bool) -> dict[str, Any]:
+    """The places for marks(): entries are what somebody must not eat, unread: the steps are too long to be looked at."""
+    places: dict[str, Any] = {part: [] for part in ingredients.MARKED_PARTS}
+    if entries:
+        lines = list(map(str, recipe["ingredients"]))
+        parts = ingredients.named_parts(lines)
+        places["ingredients"] = [i for i, line in enumerate(lines) if _line_names(line, parts[i], entries)]
+    if entries and not unread:
+        origin = recipe["view_origin"]
+        places["info"] = [i for i, line in enumerate(recipe["view_info"]) if _step_names(line, entries)]
+        shown = {i for i, (step, tips) in enumerate(zip(recipe["view_steps"], recipe["view_tips"], strict=True))
+                 if any(_step_names(text, entries) for text in (step, *tips))}
+        for stored, step in enumerate(steps):   # a long step is shown in parts: found only in the whole, all count
+            if places["info"] and stored == origin[-1]:     # (cut from the last step: the line below it has the mark)
+                continue
+            if _step_names(step, entries) and not any(origin[i] == stored for i in shown):
+                shown |= {i for i, belongs in enumerate(origin) if belongs == stored}
+        places["steps"] = sorted(shown)
+    # the plan's own check has the last word: what it finds and no place shows is said for the whole dish
+    found = not unread and bool(hits(recipe, [("", "allergy", entry) for entry in entries])["allergy"])
+    return {**places, "more": found and not any(places.values())}
 
 
 # ---------------------------------------------------------------- duplicate recipes
@@ -769,30 +978,54 @@ def _title_norm(t):
     return re.sub(r"\s+", " ", t).strip()
 
 
+DUPLICATES_SECONDS = 20         # one search for duplicates; 1,000 ordinary recipes take about a second
+
+
 def duplicates():
-    """Find similar recipes: same source or a very similar title (or the same ingredients)."""
+    return duplicate_search()[0]
+
+
+def _with_source_text(pairs):
+    for p in pairs:
+        for side in ("a", "b"):
+            p[side]["source_text"] = db.source_stored(p[side]["source"])   # a text source still shows, not “no source”
+            p[side]["source"] = db.source_web(p[side]["source"])           # the link value only (None for a text source)
+    return pairs
+
+
+def duplicate_search():
+    """Find similar recipes: same source or a very similar title (or the same ingredients) -> (pairs, all compared?). It ends after
+    DUPLICATES_SECONDS: some thousand crafted titles would take hours (F48)."""
+    end = time.monotonic() + DUPLICATES_SECONDS
     rz = db.rows("SELECT id, title, source, image, ingredients FROM recipes WHERE status='ok' ORDER BY id")
-    pairs, seen = [], set()
+    pairs: list[dict[str, Any]] = []
+    bits: dict[tuple[str, int], int] = {}            # “the second a” -> its bit: the letters two titles share are counted at once
+    for r in rz:
+        r["name"], r["letters"], count = _title_norm(r["title"]), 0, collections.Counter[str]()
+        for x in r["name"]:
+            count[x] += 1
+            r["letters"] |= 1 << bits.setdefault((x, count[x]), len(bits))
     for i, a in enumerate(rz):
         for b in rz[i + 1:]:
+            if time.monotonic() > end:
+                return _with_source_text(pairs), False
             reason = None
             if a["source"] and a["source"] == b["source"]:
                 reason = _('same source')
             else:
-                q = difflib.SequenceMatcher(None, _title_norm(a["title"]), _title_norm(b["title"])).ratio()
+                least = 0.7 if a["ingredients"] == b["ingredients"] else 0.88
+                both = len(a["name"]) + len(b["name"])
+                if both and 2.0 * (a["letters"] & b["letters"]).bit_count() / both < least:
+                    continue                          # too few letters in common for any order of them
+                q = difflib.SequenceMatcher(None, a["name"], b["name"]).ratio()
                 if q >= 0.88:
                     reason = _('almost the same title')
-                elif q >= 0.7 and a["ingredients"] == b["ingredients"]:
+                elif q >= least:
                     reason = _('same ingredients')
-            if reason and (a["id"], b["id"]) not in seen:
-                seen.add((a["id"], b["id"]))
+            if reason:
                 pairs.append({"a": {"id": a["id"], "title": a["title"], "source": a["source"], "image": a["image"]},
                               "b": {"id": b["id"], "title": b["title"], "source": b["source"], "image": b["image"]}, "reason": reason})
-    for p in pairs:
-        for side in ("a", "b"):
-            p[side]["source_text"] = db.source_stored(p[side]["source"])   # a text source still shows, not “no source”
-            p[side]["source"] = db.source_web(p[side]["source"])
-    return pairs
+    return _with_source_text(pairs), True
 
 
 def merge(keep, away):

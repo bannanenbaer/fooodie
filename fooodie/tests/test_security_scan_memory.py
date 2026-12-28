@@ -43,7 +43,8 @@ class PrintPages(unittest.TestCase):
 
     def sheet(self, steps, ingredients=None, title="T"):
         return {"title": title, "meta": "4 servings", "ingredients": ingredients or [("item", "1 Ei")], "steps": steps,
-                "source": "", "image": None}
+                "source": "", "image": None,
+                "marked": {"ingredients": [], "steps": [], "info": []}, "allergy_notes": []}
 
     def test_a_recipe_of_line_breaks_stops_at_the_page_limit(self):
         steps = ["a" + "\n x" * 20000 + "b"] * 3
@@ -95,7 +96,8 @@ class StoredPictures(unittest.TestCase):
 
     def test_print_pictures_go_through_the_import_limits(self):
         s = {"title": "T", "meta": "", "ingredients": [("item", "1 Ei")], "steps": ["Kochen."], "source": "",
-             "image": _png((600, 600)), "step_images": [_png((600, 600))]}
+             "image": _png((600, 600)), "step_images": [_png((600, 600))],
+             "marked": {"ingredients": [], "steps": [], "info": []}, "allergy_notes": []}
         with mock.patch.object(read, "FULL_DECODE_PIXELS", 100_000):            # 360000 pixels: too many now
             pages = recipe_print.pages(s, 50)
         self.assertEqual(len(pages), 1)                                        # the sheet without its pictures
@@ -203,7 +205,7 @@ class PypdfLimits(unittest.TestCase):
 
         def reader(path):
             seen.append("read")
-            return types.SimpleNamespace(pages=[types.SimpleNamespace(extract_text=lambda: "Zutaten " * 30)])
+            return types.SimpleNamespace(pages=[types.SimpleNamespace(extract_text=lambda **_kw: "Zutaten " * 30)])
         pypdf = types.ModuleType("pypdf")
         pypdf.PdfReader = reader
         pypdf.apply_configuration = Apply
@@ -223,12 +225,12 @@ class PypdfPages(unittest.TestCase):
         class LimitReachedError(Exception):
             pass
 
-        def heavy():
+        def heavy(**_kw):
             raise LimitReachedError("stream_parsing_work_maximum_count")
 
-        pages = [types.SimpleNamespace(extract_text=lambda: "Zutaten " * 30),
+        pages = [types.SimpleNamespace(extract_text=lambda **_kw: "Zutaten " * 30),
                  types.SimpleNamespace(extract_text=heavy),
-                 types.SimpleNamespace(extract_text=lambda: None)]
+                 types.SimpleNamespace(extract_text=lambda **_kw: None, get_contents=lambda: None)]
         pypdf = types.ModuleType("pypdf")
         pypdf.__path__ = []                                                    # a package: pypdf.errors can be imported
         pypdf.PdfReader = lambda path: types.SimpleNamespace(pages=pages)
@@ -239,7 +241,7 @@ class PypdfPages(unittest.TestCase):
             text, images = read._pdf_text_pure("x.pdf")
         self.assertEqual((text.strip(), images), (("Zutaten " * 30).strip(), []))
         printed.assert_not_called()
-        other = types.SimpleNamespace(extract_text=lambda: (_ for _ in ()).throw(KeyError("broken")))
+        other = types.SimpleNamespace(extract_text=lambda **_kw: (_ for _ in ()).throw(KeyError("broken")))
         with mock.patch.dict(sys.modules, {"pypdf": pypdf, "pypdf.errors": errors}):
             self.assertRaises(KeyError, read._page_text, other)               # other errors: as before
 

@@ -58,6 +58,7 @@ let list = [{ id: 3, recipe_id: 7, step: 0, label: "Dal", rest: 600, seconds: 60
 const api = async (p, b) => {
   if (b && p.startsWith("assist")) posts.push([b.action, b.step, offline ? "lost" : "there"]);
   if (offline) throw new Error("no network");
+  if (p.startsWith("assist/cooking?")) return { on: false };           // no voice assistant
   if (refuse && p.startsWith("recipe/")) throw Object.assign(new Error("no"), { status: refuse });
   return p === "timers" ? { timers: list.map((t) => ({ ...t, rest: t.rest - (now - listAt) / 1000 })) } : p.startsWith("recipe/") ? recipe : {};
 };
@@ -365,12 +366,12 @@ out.b = [see(a), see(b)[0], said.at(-1)]; await tap(b, "✕");
 await a._cookFromPlan(8, ""); await settle(); out.a = [see(a)[0], said.at(-1), page().loading.size]; await tap(a, "✕");
 // nothing comes of it: no mark stays
 out.told = [];
-const none = plan({ _message: (x) => out.told.push(x), _rcache: { 9: { id: 9, steps: [] } }, _run: async () => undefined });
+const none = plan({ _message: (x) => out.told.push(x), _rcache: { 9: { id: 9, steps: [], allergy: {} } }, _run: async () => undefined });
 await none._cookFromPlan(9, ""); await none._cookFromPlan(5, ""); out.none = page().loading.size;
 const off = plan({ _api: () => slow }), taken = off._cookFromPlan(8, ""); off._cookEnd(); await taken; out.taken = [see(off), page().loading.size];
 // nor does it stop one still loading, here or on another card
 for (const [n, id] of [[0, 9], [1, 5]]) {
-  let on; const wait = new Promise((ok) => { on = ok; }), x = plan({ _message() {}, _rcache: { 9: { id: 9, steps: [] } },
+  let on; const wait = new Promise((ok) => { on = ok; }), x = plan({ _message() {}, _rcache: { 9: { id: 9, steps: [], allergy: {} } },
     _api: (p) => (p === "recipe/8" ? wait : api(p)) });
   const tapped = x._cookFromPlan(8, ""); await (n ? none : x)._cookFromPlan(id, ""); on({ ...recipe, id: 8 }); await tapped; await settle();
   out["other" + n] = see(x)[0]; await tap(x, "✕");
@@ -664,7 +665,17 @@ out.twice = [see(c)[0], c.parentNode === body, on["location-changed"].size];
 await tap(c, "✕"); await pass(10); out.end = [on["location-changed"].size, body.kids.length];
 fire("pagehide", { persisted: true }); out.kept = ready.size; fire("pagehide", { persisted: false }); out.off = ready.size;
 """)
-        self.assertEqual(r, {"on": 1, "twice": ["Step 1 of 3", True, 1], "end": [0, 0], "kept": 1, "off": 0})
+        self.assertEqual(r, {"on": 2, "twice": ["Step 1 of 3", True, 1], "end": [0, 0], "kept": 2, "off": 0})       # (and the login's)
+
+    def test_nothing_is_saved_once_the_login_has_ended(self):
+        """The login's end takes what the browser kept: cooking mode, still open, does not write it again."""
+        r = go(r"""
+const kept = () => Object.keys(store).filter((k) => k.startsWith("fooodie_snapshot:")).length;
+const c = await start(); out.before = kept(); for (const f of ready) f(connection, 2); out.over = kept();
+await tap(c, "Next"); await pass(60e3); fire("pagehide", { persisted: false }); out.after = [kept(), see(c)[0]];
+c._snapshot("fooodie_snapshot:Kiosk:x", { days: [] }); offline = true; await tap(c, "✕"); await pass(1e3); out.end = [kept(), c._cookEnds().length];
+""")
+        self.assertEqual(r, {"before": 1, "over": 0, "after": [0, "Step 2 of 3"], "end": [0, 1]})
 
     def test_a_refusal_ends_it_for_good(self):
         """No access any more: neither kept nor opened again, whenever the answer comes."""

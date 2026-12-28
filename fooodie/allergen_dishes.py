@@ -144,8 +144,10 @@ DISHES = (
                   "|chocolate mousse|chocolademousse|mousse de chocolate|mousse di cioccolato|mousse al cioccolato|schokomousse|=ice cream"
                   "|=ice creams|eiscreme|speiseeis|vanilleeis|schokoeis|schokoladeneis|glace a la vanille|glace vanille|=helado|=helados|=gelato"
                   "|roomijs|vanille ijs|vanilleijs|semifreddo|pavlova|bavarois|bayerische creme"),
-    ("milk soy", "schokolad|chocolat|chocolad|cioccolat|nutella|nuss nougat creme"),
-    ("nuts", "nutella|nuss nougat creme"),
+    # (the names Fooodie itself writes instead of the brand, too: brands.PRODUCT, scan 2026-12-23 F7)
+    ("milk soy", "schokolad|chocolat|chocolad|cioccolat|nutella|nuss nougat creme|hazelnut spread|crema de avellanas|pate a tartiner"
+                 "|crema di nocciole|hazelnootpasta"),
+    ("nuts", "nutella|nuss nougat creme|hazelnut spread|crema de avellanas|pate a tartiner|crema di nocciole|hazelnootpasta"),
     ("gluten milk", "griessbrei"),
     ("milk", "=vla|budino|hagelslag|kartoffelgratin|gratin dauphinois|tartiflette|toffee|karamellsauce|karamellsosse|raclette"),
     # fish and sea food made into something

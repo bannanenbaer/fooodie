@@ -67,13 +67,12 @@ class FakePage:
     def title(self):
         return self._title
 
-    def inner_text(self, _selector):
-        return self.text
-
     def eval_on_selector_all(self, selector, _js):
         return [self.url, self.blocks] if "ld+json" in selector else ["https://img.example/og.jpg"]
 
     def evaluate(self, js, arg=None):
+        if js == recipe_import.PAGE_TEXT_JS:
+            return self.text
         if js.startswith("window.scrollTo"):
             return None
         if arg is not None:                          # STEP_IMAGE_JS
@@ -503,7 +502,8 @@ class StepPictures(Base):
         self.assertEqual(res[-1], None)
 
     def test_save_skips_tiny_and_broken(self):
-        res = recipe_import.step_images_save(7, [jpeg(), None, jpeg(50, 50), b"broken"])
+        small = recipe_import.step_images_small([jpeg(), None, jpeg(50, 50), b"broken"])
+        res = recipe_import.step_images_save(7, small)
         self.assertEqual([bool(x) for x in res], [True, False, False, False])
         self.assertTrue(os.path.exists(os.path.join(recipe_import.IMAGES, "7_s0.jpg")))
 
@@ -534,7 +534,8 @@ class SeparateProcess(Base):
                     raise AssertionError("the progress lines were not read")
                 return super().read(*a)
         p.stdout = Out(stdout)
-        p.stderr = errors()
+        lines = errors()
+        p.stderr = mock.Mock(readline=lambda _most: next(lines, ""))
         if hang:
             p.wait.side_effect = subprocess.TimeoutExpired("x", 300)
         return mock.patch("subprocess.Popen", return_value=p), p

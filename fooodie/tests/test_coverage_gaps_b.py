@@ -183,7 +183,7 @@ class BusyFile(unittest.TestCase):
         def urlopen(req, timeout=None):
             seen.append(req)
             return Answer(json.dumps({"response": '{"dishes": ["Dal"]}'}).encode())
-        with mock.patch.dict(os.environ, {"OLLAMA_URL": "http://ollama.example:11434"}), mock.patch("urllib.request.urlopen", urlopen):
+        with mock.patch.dict(os.environ, {"OLLAMA_URL": "http://ollama.example:11434"}), mock.patch("urllib.request.OpenerDirector.open", side_effect=urlopen):
             self.assertEqual(ai.ollama_json("frage"), {"dishes": ["Dal"]})
         self.assertNotIn("images", json.loads(seen[0].data))
 
@@ -258,9 +258,9 @@ class NetDeadline(unittest.TestCase):
             with self.subTest(name):
                 sock = mock.Mock()
                 sock.shutdown.side_effect = shutdown
-                net._cut(types.SimpleNamespace(sock=sock))          # an error while cutting is swallowed
+                net._cut(types.SimpleNamespace(cut_sock=sock))          # an error while cutting is swallowed
                 sock.shutdown.assert_called_once_with(net.socket.SHUT_RDWR)
-        net._cut(types.SimpleNamespace(sock=None))           # not connected yet: nothing to do
+        net._cut(types.SimpleNamespace(cut_sock=None))           # not connected yet: nothing to do
 
     def test_deadline_reached_after_the_last_read(self):
         clock = [0.0]
@@ -362,7 +362,7 @@ class ReadHelpers(unittest.TestCase):
             best = read._pdf_images_pure("x.pdf", self.tmp, Image, best_only=True)
         self.assertEqual([os.path.basename(p) for p in res], ["p00_00.png", "p01_00.png"])
         self.assertEqual(os.path.basename(best), "p00_00.png")
-        self.assertTrue(os.path.exists(os.path.join(self.tmp, "p00_01.png")))     # second photo saved, not chosen
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "p00_01.png")))     # the second one is no larger: not decoded
 
 
 # ---------------------------------------------------------------- recipe_print
@@ -382,7 +382,8 @@ class PrintPicture(unittest.TestCase):
                 return 0, p.bottom - p.px(20)
             return real(p, pos, *a)
         s = {"title": "Dal", "meta": "4 Portionen", "ingredients": [("200 g Linsen", "")], "steps": [],
-             "source": "", "image": png((400, 300), (255, 0, 0))}
+             "source": "", "image": png((400, 300), (255, 0, 0)),
+             "marked": {"ingredients": [], "steps": [], "info": []}, "allergy_notes": []}
         with mock.patch.object(recipe_print, "_column", side_effect=full_first_page):
             out = recipe_print.pages(s, 40)
         p = recipe_print._Pages(40)

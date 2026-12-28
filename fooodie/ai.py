@@ -12,6 +12,7 @@ import time
 import urllib.request
 from typing import Any, Callable, TypedDict
 from i18n import _
+import net
 import runtime
 
 def _env(name, default=""):
@@ -23,6 +24,8 @@ CLAUDE_MODEL = "claude-haiku-5-5"
 BUSY = runtime.get("OLLAMA_BUSY_FILE", "")
 GEMINI_MODEL = runtime.get("GEMINI_MODEL", "gemini-2.5-flash")
 _lock = threading.Lock()
+LOCK_WAIT = 1800         # seconds a question waits for the one before: its own wait for the busy file (600) and the longest
+                         # answer (net.SERVICE_DEADLINE × 300) – slow models keep all the time they have
 def idle():
     """Nothing to show while waiting for the AI (the default of on__wait)."""
 
@@ -44,7 +47,8 @@ class BusyLock:
     """Waits while another program holds the shared Ollama busy file (optional), then sets it itself."""
 
     def __enter__(self):
-        _lock.acquire()
+        if not _lock.acquire(timeout=LOCK_WAIT):        # the next AI is asked instead
+            raise RuntimeError(_("Too many requests at once – please try again in a moment."))
         self.own = False
         try:
             return self._wait()
@@ -89,8 +93,7 @@ class BusyLock:
 
 def _post(url, data, header=None, timeout=300):
     req = urllib.request.Request(url, json.dumps(data).encode(), {"Content-Type": "application/json", **(header or {})})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode())
+    return json.loads(net.service(req, timeout).decode())
 
 
 def ollama_json(prompt, timeout=300, images=None):
@@ -211,6 +214,10 @@ def ha_gemini_json(prompt):
     return data if isinstance(data, dict) else _json_off(data)
 
 
+class NoAnswer(RuntimeError):
+    """No AI answered: none is set up, or none was reachable."""
+
+
 class Unusable(RuntimeError):
     """An AI answered, but nothing can be done with it: the next one is asked."""
 
@@ -259,7 +266,7 @@ def question_json(prompt, images=None, urgent=False, check=None, change=None):
     """Ollama (local) first, then Gemini via HA, then Gemini with our own key. -> (answer, source).
     check(answer): raises Unusable or ValueError if nothing can be done with the answer – then the next AI gets the same
     prompt, each at most once. change(name): called before another AI tries it. Unusable if at least one answered, but none
-    of use; RuntimeError if none answered.
+    of use; NoAnswer if none answered.
     urgent: someone is waiting for the result (e.g. shopping list) – then Gemini via HA first while the quota lasts,
     because Ollama on the NAS CPU can take minutes. Images only go to Ollama or our own key."""
     import providers
@@ -273,9 +280,9 @@ def question_json(prompt, images=None, urgent=False, check=None, change=None):
         ways = [("ha", ha_gemini_json)] + [w for w in ways if w[0] != "ha"]
     if not ways:          # nothing that can answer this: say why and where, not an empty “not reachable – ”
         if images and _ha_ai():          # only the AI from Home Assistant, which gets no pictures
-            raise RuntimeError(_('Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant '
-                                 'cannot. Add one in the settings under “Planning & AI”.'))
-        raise RuntimeError(_('No AI set up – choose one in the settings under “Planning & AI”.'))
+            raise NoAnswer(_('Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant '
+                             'cannot. Add one in the settings under “Planning & AI”.'))
+        raise NoAnswer(_('No AI set up – choose one in the settings under “Planning & AI”.'))
     error: list[str] = []
     unusable = False
     for i, (name, f) in enumerate(ways):
@@ -299,7 +306,7 @@ def question_json(prompt, images=None, urgent=False, check=None, change=None):
                     error.append("%s: %s" % (name, e2))
     if unusable:
         raise Unusable(" | ".join(error))
-    raise RuntimeError(_('AI not reachable – ') + " | ".join(error))
+    raise NoAnswer(_('AI not reachable – ') + " | ".join(error))
 
 
 def gemini_key():

@@ -207,7 +207,7 @@ def run(item_id, run_id):
     within RUN_AGE seconds, so another HA user cannot replay someone else's run (F8).
     Only a conversation trigger counts, and the run also tells what was said (its intent and slots), so a request
     cannot borrow a run for another command.
-    -> None (no such run) or {"user_id": HA user who spoke – None for speakers, "intent", "slots"}."""
+    -> None (no such run) or {"user_id": HA user who spoke – None for speakers, "intent", "slots", "device"}."""
     run_id = str(run_id or "").strip()
     if not run_id or not item_id or not ha.available():
         return None
@@ -247,7 +247,8 @@ def run(item_id, run_id):
                         return None        # started by hand (automation.trigger) or otherwise: nobody spoke (F4, F23)
                     ui = trig.get("user_input") or {}
                     return {"user_id": ((ui.get("context") or {}).get("user_id")) or None,
-                            "intent": str(trig.get("id") or ""), "slots": dict(trig.get("slots") or {})}
+                            "intent": str(trig.get("id") or ""), "slots": dict(trig.get("slots") or {}),
+                            "device": str(trig.get("satellite_id") or trig.get("device_id") or "")}
             return None                    # no trigger step: no sentence was recognised in this run
         return None
     except ha.ERRORS as e:

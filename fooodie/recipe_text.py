@@ -4,6 +4,7 @@
 
 """Recipes as text: a clearly structured pasted text is read without an AI, and the answer of an AI is brought into one
 form (ingredient lines, steps) or refused – never stored half-understood (a text taken apart into letters, lost amounts)."""
+import collections
 import re
 from decimal import Decimal
 
@@ -44,11 +45,19 @@ _LISTED = re.compile(r"^[ \t]*(?:ca\.?[ \t]*)?(?:\d|[½¼¾⅓⅔⅛])[\d½¼¾�
 _WITH_UNIT = re.compile(r"\d[ \t]?(?:" + _UNITS + r")(?!\w)", re.I)
 _SERVINGS = re.compile(r"(\d{1,2})(?:[ \t]*[-–][ \t]*\d{1,2})?[ \t]*(?:portion|person|serving|people|ración|racion|porcion|porzion|portie)|"
                        r"\bserves[ \t]+(\d{1,2})", re.I)
+_ONLY_SERVINGS = re.compile(r"^\W*(?:(?:für|for|pour|para|per|voor|ergibt|serves|makes)\s+)?"
+                            r"\d{1,2}(?:\s*[-–]\s*\d{1,2})?"
+                            r"(?:\s*(?:portion|person|serving|people|ración|racion|porcion|porzion|portie)\w{0,3})?"
+                            r"\W*$", re.I)
+_TITLE = re.compile(r"^(?:rezept|recipe|titel|title)\s*:\s*", re.I)
 _DISH_DE = re.compile(r"\b[Ff]ür (ein|eine|einen|die|das|den)[ \t]+((?:[a-zäöüß-]{2,20}[ \t]+){0,4})([A-ZÄÖÜ][\wäöüß-]{2,40})")
 _DISH_EN = re.compile(r"\brecipe for (?:an?[ \t]+|the[ \t]+)?([A-Za-z][\w' -]{2,50}?)(?=[,.:(]|[ \t]+(?:that|which|with)\b|$)")
 _NO_DISH = re.compile(r"^(?:Portion|Person|Tag|Woche|Familie|Topf|Pfanne|Abend|Rezept)", re.I)
+ABOVE_MAX = 10                   # lines above the ingredients: more is the menu of a copied page, kept behind the steps
 PARTS_MAX = 40                   # ingredients in one line; more is no list (each part is looked up)
 TEXT_MAX = 60000                 # characters looked at (a recipe has a few thousand)
+TEXT_LIMIT = 200_000             # characters of a text taken in at all: a whole page with its comments, copied, fits
+DATA_LIMIT = 2_000_000           # the same for recipe data (JSON, with all the ratings of a page)
 _WORDS = {k: re.compile(r"(?<![\w-])(?:" + v + r")(?![\w-])", re.I) for k, v in {
     "de": "und|der|das|mit|ein|eine|den|dem|dann|nicht|lassen|geben|auf|bis|zum|für",
     "en": "and|the|with|then|until|for|into|add|of|over|from|your|it|to|heat",
@@ -168,7 +177,11 @@ def _ingredients(lines):
         if len(got) == 1 and (g := _group(got[0])) and len(_parts(g[1]) or ["", ""]) > 1:       # a group – of what?
             return None
         out += got
-    return ingredients.groups_normal(out)
+    items = ingredients.groups_normal(out)
+    # a heading with nothing below it: a part, or an ingredient (“Erdnüsse:”)?
+    empty = any(ingredients.is_heading(z) and not part
+                for z, part in zip(items, ingredients.named_parts(items), strict=True))
+    return None if empty or len(items) < len(out) else items
 
 
 # every way to write an amount: “1 1/2”, “2x50”, “2 – 3”, “1½”, “30 bis 40” – read as one number before the patterns below look
@@ -282,7 +295,7 @@ def title_of(before):
     lines = [_bare(z) for z in before if z.strip()]
     short = []
     for z in lines[:30]:
-        t = re.sub(r"^(?:rezept|recipe|titel|title)\s*:\s*", "", z, flags=re.I)
+        t = _TITLE.sub("", z)
         if 3 <= len(t) <= 80 and len(t.split()) <= 10 and not re.search(r"[.!?:,]$|https?://", t) and not _SERVINGS.search(t):
             if t != z:
                 return t
@@ -304,6 +317,12 @@ def servings_in(lines):
     return int(m.group(1) or m.group(2)) if m else None
 
 
+def _servings(head, before):
+    """How many it is for, as the lines before the ingredients or their heading (“Zutaten für 4:”) say it."""
+    m = re.search(r"\b(?:für|for|pour|para|per|voor)[ \t]+(\d{1,2})(?:[ \t]*[-–][ \t]*\d{1,2})?\W*$", head, re.I)
+    return servings_in([head, *before]) or (int(m.group(1)) if m else None)
+
+
 def read(text):
     """A text with an ingredient list and a preparation under headings of their own -> {"title", "ingredients", "steps",
     "servings"}; None if anything is unclear (then an AI reads it). The title may be empty."""
@@ -323,7 +342,7 @@ def read(text):
         return None
     if _unlisted(steps, real):
         return None
-    return {"title": title_of(before), "ingredients": items, "steps": steps, "servings": servings_in([head, *before])}
+    return {"title": title_of(before), "ingredients": items, "steps": steps, "servings": _servings(head, before)}
 
 
 def is_data(text):
@@ -332,17 +351,41 @@ def is_data(text):
 
 
 def draft(text):
-    """What the form for own recipes starts with when no AI could read the text: nothing of it is lost."""
-    r = read(text)
-    if r:
-        return r
+    """What the form for own recipes starts with when no AI could read the text: nothing of it is lost – what comes after
+    TEXT_MAX is not looked at any closer, its lines follow as steps, and what a recipe does not store as it is
+    (db.save_recipe: LINES_MAX ingredients, STEPS_MAX steps) goes into fewer, longer steps."""
+    end = len(text) if len(text) <= TEXT_MAX else text.rfind("\n", 0, TEXT_MAX) + 1 or TEXT_MAX
+    d = _draft(text[:end])
+    d["steps"] += [_bare(z) for z in without_refs(text[end:]).replace("\r", "").split("\n") if z.strip()]
+    fits = [z for z in d["ingredients"] if len(z) <= ingredients.LINE_MAX][:ingredients.LINES_MAX]
+    left = collections.Counter(d["ingredients"]) - collections.Counter(fits)
+    steps: list[str] = []
+    for z in [*left.elements(), *d["steps"]]:
+        for part in _PARTS.findall(z):
+            if len(steps) > 100 and len(steps[-1]) + len(part) + 3 <= ingredients.STEP_MAX:
+                steps[-1] += " / " + part         # (not a new line: the form makes a step of each)
+            else:
+                steps.append(part)
+    d.update(ingredients=fits, steps=steps)
+    return d
+
+
+_PARTS = re.compile(r".{1,%d}(?=\s|$)|.{1,%d}" % (ingredients.STEP_MAX, ingredients.STEP_MAX))      # a line in parts, between two words
+
+
+def _draft(text):
     s = _sections(text)
     if s:
         before, head, listed, rest = s
+        title, servings = title_of(before), _servings(head, before)
+        # what stands above the ingredients (“contains peanuts”) goes in front of the steps
+        above = [z for z in map(_bare, before)
+                 if z.strip() and _TITLE.sub("", z) != title
+                 and not (servings and _ONLY_SERVINGS.match(z) and servings_in([z]) == servings)]      # not “Für 4”
         steps = [_NUMBERED.sub("", _bare(z)) for z in rest if z.strip()]
-        return {"title": title_of(before), "ingredients": [_bare(z) for z in listed if z.strip()], "steps": steps,
-                "servings": servings_in([head, *before])}
-    lines = [_bare(z) for z in without_refs(text[:TEXT_MAX]).replace("\r", "").split("\n") if z.strip()]
+        return {"title": title, "ingredients": _ingredients(listed) or [_bare(z) for z in listed if z.strip()],
+                "steps": above + steps if len(above) <= ABOVE_MAX else steps + above, "servings": servings}
+    lines = [_bare(z) for z in without_refs(text).replace("\r", "").split("\n") if z.strip()]
     return {"title": "", "ingredients": [], "steps": lines, "servings": None}
 
 

@@ -20,9 +20,17 @@ Everyone enters their own allergies (welcome dialog, menu “🥜 My allergies &
 never go to an AI. The common allergens – the 14 EU allergens (Regulation (EU) No 1169/2011, Annex II) plus the US and
 Canadian lists – also match their typical ingredients in all six languages, e.g. “shellfish” → shrimp, Garnelen, moules.
 The automatic (AI) plan never picks a dish with an allergy. Anyone can still suggest such a dish by hand – it then shows
-an allergy warning in the plan, and the ingredients (or the step naming it) are highlighted in the recipe. If stored allergies cannot be read
+an allergy warning in the plan. The recipe, cooking mode and the TV view mark the ingredients – recipe and cooking mode the steps, too – that anyone
+in the family must not eat: “⚠ allergy” without a name, on every device; your own as “⚠ your allergy” in your sidebar. So others can see what is
+avoided, but not by whom; nobody sees another person's list.
+A printed recipe and the PDF have the same marks and the date they were made – allergies entered later are not on the
+paper. The voice assistant names the ingredients when cooking starts and again at their step; a voice service in the cloud
+gets these sentences like everything else it reads out. If the allergies cannot be checked, views, paper and voice say so. If stored allergies cannot be read
 (e.g. the key was lost with a restore), the AI plans nothing and the plan shows a hint – put the key file (`preferences.key2`) back,
 or remove the entries shown as “not readable” under “🥜 My allergies & preferences” and enter them again.
+Fooodie knows people by their Home Assistant display name: give every user a name of their own. Two users with the same name share one
+list of allergies, and a new user given the name of a removed one sees that person's list – have the old entries removed first.
+A recipe whose steps are longer than 200,000 characters (about 100 pages) is not checked; it counts as unsuitable for everyone with an allergy.
 
 > **Note:** Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made
 > products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept
@@ -42,6 +50,7 @@ Assistant with sentences in all its languages (built in: English, German, Spanis
 get AI-written sentences). Ask for example “What's for dinner today?”, “What do I need for lasagne?”, “Start the cooking mode” /
 “next step”, “Add the ingredients for tomorrow to the shopping list”, “Plan lasagne for Saturday”, “I vote for lasagne”.
 When a recipe's cooking mode is open, “next step”, “step back”, “repeat the step” and “stop cooking” also update that visible page.
+Nobody has to be a Home Assistant administrator for it.
 It needs `rest_command.fooodie_post` (see “Dashboard card” below). Voice satellites count as the household: they may suggest,
 swap and fill the shopping list but never vote; voting works where Home Assistant knows the person (Assist in the app).
 This also holds with “Only listed users” on: that setting is about people, a satellite keeps the household's rights.
@@ -56,7 +65,8 @@ repeats ends as a whole then. When it rings, one tap ends just this ringing, and
 A due timer rings on every open Fooodie page (red bar) until someone taps it; one nobody answers goes quiet after 12 hours.
 Browsers play sound only after a tap: tap the page once (any button) on each device that should ring.
 Settings → Reminders → “Announce kitchen timers through Home Assistant” (off by default) also announces them on speakers (each at
-its own volume, set back afterwards) and as a critical push. On iPhone/iPad allow critical alerts once for the Home Assistant app.
+its own volume, set back afterwards) and as a critical push (for a timer set by someone
+who may only view, such as a kitchen tablet, it names the dish of the recipe step or just “Kitchen timer”). On iPhone/iPad allow critical alerts once for the Home Assistant app.
 A daily timer repeats every 24 hours: across a change to or from summer time it rings one hour early or late.
 
 ## Recipes in another language
@@ -71,6 +81,10 @@ Shopping, AI, Import (bookmarklet, Mealie), Language, Storage & security, Tools.
 Fooodie fetches recipe pages, pictures and the free picture service itself, directly from the address it has checked
 (public addresses only, never the home network or the machine itself). An HTTP proxy in the app's environment
 (`HTTPS_PROXY`) is not used for these requests – the check needs the real destination.
+
+Fooodie cannot know the public address of your home: an imported page that names it is treated like any other page on the
+internet. Keep the administration page of your router (and other devices) from answering on the public address, or
+protect it with a password – as is advisable anyway.
 
 ### Direct port 8098 (off by default)
 Everything works through Home Assistant: the sidebar and the dashboard card use Ingress (you are logged in to Home
@@ -87,6 +101,11 @@ the program the smallest right it needs (“Read only” where it only reads) an
 ## API keys
 Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 stop working and are marked “invalid since
 0.8.0, please create again”: create new ones under ⚙ Settings → Tools → API keys and delete the old entries.
+
+**A key in a `rest_command` is shared with everyone:** every user of Home Assistant can call a `rest_command` with any path
+and data, also people who may only view in Fooodie or are not listed there, and then has the rights of the key. Never put a
+“Full” key there. A “Read only” key in `fooodie_get` shows the family's plan, recipes and pantry to all of them, even with
+“Only the people listed” switched on; “Shopping only” lets them fill the list and scan barcodes.
 
 ## Dashboard card
 The same component works as a dashboard card (`type: custom:fooodie-card`). It talks to the app through Home Assistant's

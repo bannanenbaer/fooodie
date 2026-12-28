@@ -109,6 +109,15 @@ class Switch(unittest.TestCase):
         self.assertEqual((mealie.state["new"], mealie.state["already"]), (0, 2))
         self.assertEqual(db.one("SELECT COUNT(*) n FROM recipes")["n"], 2)
 
+    def test_more_than_a_recipe_keeps(self):
+        """The end of a very long ingredient is not stored: the recipe says that something is missing."""
+        long = {**RECIPES["pfannkuchen"], "recipeIngredient": [{"display": "250 g Mehl, " * 30 + "50 g Erdnüsse"}]}
+        with mock.patch.dict(RECIPES, pfannkuchen=long):
+            mealie.launch(self.url, TOKEN, "Alex Example")
+            self._wait()
+        self.assertEqual({r["mealie_slug"]: r["read_partly"] for r in db.rows("SELECT * FROM recipes")},
+                         {"linsen-dal": None, "pfannkuchen": "length"})
+
     def test_wrong_key(self):
         mealie.launch(self.url, "wrong", "Alex Example")
         self._wait()

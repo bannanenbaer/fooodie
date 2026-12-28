@@ -237,9 +237,9 @@ class Notify(Base):
 
     def test_resort_and_barcode_name_errors(self):
         server.api._resort()            # no HA: the error is only printed
-        with mock.patch("scanner.set_name", return_value={"old": "1", "new": "Milch"}), mock.patch("ha.available", return_value=True), \
+        with mock.patch("scanner.set_name", return_value="Milch"), mock.patch("ha.available", return_value=True), \
                 mock.patch.object(server.api, "open_shopping_list", side_effect=RuntimeError()), mock.patch("scanner.unknown", return_value=[]):
-            self.assertEqual(server.api.barcode_name("1", "Milch")["text"], "Milch")
+            self.assertEqual(server.api.barcode_name("4000000000001", "Milch")["text"], "Milch")
 
     def test_uploads_size(self):
         os.makedirs(os.path.join(server.api.UPLOADS, "a"))

@@ -581,18 +581,22 @@ class Steps(unittest.TestCase):
         """“Info: …” is taken out of the last step for display; the plan reads the step as it is stored, so the mark must not be missing."""
         card = card_source()
         code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
-        methods = card[card.index("  _stepMark(node, texts) {"):card.index("  _myHits(ingredient) {")]
-        self.assertIn("this._stepMark(li, [s, ...(shown.tips[i] || [])]);", card)
-        self.assertIn("this._stepMark(info, [x]);", card)
+        methods = card[card.index("  _stepMark(node, texts, family) {"):card.index("  _myHits(ingredient) {")] \
+            + card[card.index("  _allergyMark(mine) {"):card.index("  _zMark(li, z, family) {")]
+        self.assertIn('lines.push([li, [step, ...(shown.tips[i] || [])], "steps", i]);', card)
+        self.assertIn('this._stepMark(info, [x], this._allergyAt(r, "info", j));', card)
         texts = ["Info: Mit gehackten Erdnüssen bestreuen schmeckt es noch besser.", "Info: Eine britische Erfindung."]
         js = "const T = (t) => t;" + code + "class C {" + methods + "}\nconst c = new C();" \
             + "c._myPreferences = async () => { c._vl = [{ kind: 'allergy', value: 'peanuts', match: %s }]; };" % json.dumps(
                 allergens.GROUPS["peanuts"].spec()) \
-            + "c._el = (tag, cls, text) => text; const mark = async (t) => { const n = []; n.append = (x) => n.push(x); await c._stepMark(n, t); return n; };" \
+            + "c._el = (tag, cls, text) => ({ className: cls, textContent: text });" \
+            + "const mark = async (t) => { const n = []; n.append = (x) => n.push(x.textContent);" \
+            + " n.querySelector = () => null; n.querySelectorAll = () => [];" \
+            + " await c._stepMark(n, t); return n; };" \
             + "(async () => console.log(JSON.stringify([await mark([%s]), await mark([%s])])))();" % tuple(map(json.dumps, texts))
         r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout), [[" ⚠ your allergy"], []])
+        self.assertEqual(json.loads(r.stdout), [[" ⚠\u00a0your allergy"], []])
 
 
 class Disclaimer(unittest.TestCase):
@@ -602,7 +606,7 @@ class Disclaimer(unittest.TestCase):
         card = card_source()
         self.assertIn('const FOOODIE_ALLERGY_NOTE = "%s' % self.NOTE, card)
         for start, end in (("prototype._f_welcome = ", "\n};"), ("prototype._f_preferences = ", "\n};"),
-                           ("const fill = (f) => {", "target.append(zkopf, ul, note);")):
+                           ("const fill = (f) => {", "target.append(zkopf, notices, ul, note,")):
             i = card.index(start)
             self.assertIn("T(FOOODIE_ALLERGY_NOTE)", card[i:card.index(end, i) + len(end)], start)
 
