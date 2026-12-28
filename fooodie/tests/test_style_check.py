@@ -102,6 +102,15 @@ class StyleOfNewCode(unittest.TestCase):
              "new.py:81: long has 81 lines, at most 80", "other.js:2: long has 81 lines, at most 80",
              "same.py:1: old has 81 lines, at most 80"])
 
+    def test_blocks_calls_and_assigned_functions(self):
+        body = "      a();\n" * 80
+        blocks = "".join("    %s {\n%s    }\n" % (start, body) for start in (
+            "if(a)", "for(a)", "while(a)", "switch(a)", "register({ a: 1 }, ", "ifNew(a)",
+            "root.api.fetch = async function (a)", "let late = (a) =>"))
+        self.assertEqual(self.check({"wrapped.js": "(function () {\n  {\n%s  }\n})();\n" % blocks}),
+                         ["wrapped.js:%d: %s has 82 lines, at most 80" % found
+                          for found in ((413, "ifNew"), (495, "fetch"), (577, "late"))])
+
     def test_a_method_inside_a_wrapped_file(self):
         inner = "      const inner = (b) => {\n%s      };\n" % ("        b();\n" * 79)
         script = "(function () {\n  class Deep {\n    long(a) {\n%s    }\n    fits() {\n    }\n  }\n})();\n" % inner

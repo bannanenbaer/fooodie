@@ -24,9 +24,11 @@ ANNOTATIONS = "ANN001,ANN002,ANN003,ANN201,ANN202,ANN205,ANN206"   # not ANN204:
 LINK = re.compile(r"https?://\S+")
 # card.js: entries of the German texts, “"English": "German",”, one or several on a line
 TRANSLATION = re.compile(r'\s*(?:Object\.assign\(FOOODIE_DE, \{)?\s*"(?:[^"\\]|\\.)*":(?:\s*".*"[,\s]*(?:\}\);)?|\s*)')
-# a method (also “Card.prototype.x = function”), a function of the file, at any depth
-JS_FUNCTION = re.compile(r"( *)(?:[\w$]+\.prototype\.|static |async |function |const |[gs]et )*([\w$]+)"
-                         r"(?: = (?:async )?(?:function )?)?\(.*\{(?:\s*//.*)?")
+# a method, a function of the file or one assigned to a name (“Card.prototype.x = function”), at any depth; a block
+# (“if(a) {”) and a call that is given an object (“register({”) are none
+JS_FUNCTION = re.compile(r"( *)(?:[\w$]+\.(?=[\w$.]+ = )|static |async |function |const |let |[gs]et )*"
+                         r"(?!(?:if|for|while|switch|catch|with)\()([\w$]+)"
+                         r"(?: = (?:async )?(?:function )?)?\(.*(?:\)|=>) ?\{(?:\s*//.*)?")
 Function = tuple[str, int, int]        # name, first and last line
 
 
