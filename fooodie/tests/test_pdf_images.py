@@ -124,8 +124,8 @@ class PdfImagesPure(unittest.TestCase):
             places.append(len(out))
             out += b"%d 0 obj\n%s\nendobj\n" % (n, body)
         rows = b"".join(b"%010d 00000 n \n" % p for p in places)
-        return self._write(out + b"xref\n0 %d\n0000000000 65535 f \n%strailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n"
-                           b"%%%%EOF\n" % (len(objs) + 1, rows, len(objs) + 1, len(out)))
+        return self._write(out + b"xref\n0 %d\n0000000000 65535 f \n%strailer\n<< /Size %d /Root 1 0 R >>\n"
+                           b"startxref\n%d\n%%%%EOF\n" % (len(objs) + 1, rows, len(objs) + 1, len(out)))
 
     def test_what_a_pdf_unpacks_to_is_limited_as_a_whole(self):
         from pypdf import PdfReader
@@ -143,9 +143,11 @@ class PdfImagesPure(unittest.TestCase):
                 self.assertEqual(unpacked(pdf), parts * 1_000_012)
 
     def test_a_large_picture_is_taken_although_it_unpacks_to_more_than_the_limit_for_the_rest(self):
-        picture = b"<< /Type /XObject /Subtype /Image /Width 1200 /Height 900 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+        picture = (b"<< /Type /XObject /Subtype /Image /Width 1200 /Height 900 "
+                   b"/ColorSpace /DeviceRGB /BitsPerComponent 8 ")
         pdf = self._packed_pdf(picture, b"\x40\x80\xc0" * 1200 * 900, b"/XObject")
-        with mock.patch.object(read, "PDF_UNPACKED", 1_000_000), mock.patch.object(read, "ocr_available", return_value=False):
+        with mock.patch.object(read, "PDF_UNPACKED", 1_000_000), \
+                mock.patch.object(read, "ocr_available", return_value=False):
             best = read.pdf_image(pdf)
         self.addCleanup(os.remove, best)
         self.assertEqual(self._size(best), (1200, 900))
