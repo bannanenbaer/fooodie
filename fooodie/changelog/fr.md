@@ -2,6 +2,16 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## Unreleased
+
+### Avant la mise à jour
+- **Personne n'est ajouté dans Fooodie alors qu'il contient déjà des recettes ou d'autres données ? Il reste alors verrouillé après la mise à jour** – pour tout le monde, aussi sur les cartes du tableau de bord et pour l'assistant vocal – jusqu'à ce qu'un administrateur de Home Assistant ait ajouté les personnes : ouvre « Fooodie » dans la barre latérale et appuie sur « Ajouter les personnes ». **Rien n'est perdu :** les recettes, le plan et les allergies sont toujours là.
+- **Coche toutes les personnes qui planifient et votent.** Cela active « Seulement les personnes indiquées » : les autres voient alors « Pas d'accès ». Si tu ne le veux pas, désactive-le dans la même étape. Les personnes qui peuvent seulement regarder s'ajoutent dans Réglages → Personnes.
+- Si des personnes sont déjà ajoutées ou si Fooodie vient d'être installé, rien ne change pour toi.
+
+### Réglages
+- **Un fichier de réglages endommagé n'est plus remplacé par un fichier vide.** Fooodie continue avec le dernier bon état, et un administrateur peut le récupérer dans les réglages. S'il n'y a pas de copie non plus, Fooodie reste verrouillé jusqu'à ce qu'un administrateur configure de nouveau les réglages.
+
 ## 0.9.3.7 – les adresses source des recettes sont maintenant vérifiées
 
 - **La source d'une recette ne devient un lien que si c'est une adresse web** (http:// ou https://). Le reste est conservé et affiché comme du texte.

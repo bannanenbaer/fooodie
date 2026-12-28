@@ -71,7 +71,7 @@ def locked() -> str | None:
                  "itself as soon as the file is repaired or a backup is restored.")
     if settings.nobody():
         return _("Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a "
-                 "Home Assistant administrator has entered the people again, in “Fooodie” in the sidebar.")
+                 "Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.")
     return None
 
 

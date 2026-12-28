@@ -2,6 +2,16 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## Unreleased
+
+### Before you update
+- **Is nobody entered in Fooodie although it already holds recipes or other data? Then it stays closed after the update** – for everyone, also on dashboard cards and for the voice assistant – until a Home Assistant administrator has entered the people: open “Fooodie” in the sidebar and press “Enter the people”. **Nothing is lost:** recipes, plan and allergies are still there.
+- **Tick everyone who plans and votes.** “Only the people listed” is switched on with it: everyone else then sees “No access”. If you do not want that, switch it off in the same step. People who may only view are entered under Settings → People.
+- If people are entered already, or Fooodie is newly installed, nothing changes for you.
+
+### Settings
+- **A damaged settings file is no longer replaced by an empty one.** Fooodie goes on with the last good state, and an administrator can bring it back in the settings. If there is no copy either, Fooodie stays closed until an administrator sets up the settings anew.
+
 ## 0.9.3.7 – recipe source addresses are now checked
 
 - **A recipe's source becomes a link only when it is a web address** (http:// or https://). Anything else is kept and shown as plain text.

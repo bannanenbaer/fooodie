@@ -8703,7 +8703,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .s-image.small { margin:6px 0 4px; border-radius:10px; }
 .s-image.small img { max-height:140px; }
 .empty.closed { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center;
-  width:auto; height:auto; padding:20px; border-radius:16px; }
+  width:auto; height:auto; padding:20px; border-radius:16px; color: var(--ef-text); }
 .i-symbol { font-size:46px; }
 .key-new { display:flex; flex-direction:column; gap:10px; }
 .key-field { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
@@ -8956,7 +8956,7 @@ li .brand { font-size:12px; font-weight:500; }
 .hero .status-chip.grey, .hero .number-chip { color: rgba(255,255,255,.85); background: rgba(255,255,255,.18); }
 .hero .status-chip:not(.grey) { background: rgba(0,0,0,.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .hero .status-chip.green { color:#5BE584; } .hero .status-chip.blue { color:#7AB8FF; } .hero .status-chip.purple { color:#D69BFF; } .hero .status-chip.orange { color:#FFC25C; } .hero .status-chip.red { color:#FF7A70; }
-.dialog.wide-dialog { width:min(880px, 96vw); max-width:96vw; }
+.dialog.wide-dialog { width:min(880px, 100%); }
 .sett-window .sett-row { gap:12px; } .sett-window .sett-row > .sett-text { flex:1; min-width:0; }
 .person-choice { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-start; align-content:flex-start; }
 .person-choice .seg { min-height:34px; }

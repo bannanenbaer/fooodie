@@ -2,6 +2,16 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## Unreleased
+
+### Antes de actualizar
+- **¿No hay ninguna persona añadida en Fooodie, aunque ya contiene recetas u otros datos? Entonces queda bloqueado tras la actualización** –para todos, también en las tarjetas del panel y para el asistente de voz– hasta que un administrador de Home Assistant añada a las personas: abre «Fooodie» en la barra lateral y pulsa «Añadir a las personas». **No se pierde nada:** las recetas, el plan y las alergias siguen ahí.
+- **Marca a todos los que planifican y votan.** Al hacerlo se activa «Solo las personas indicadas»: los demás ven entonces «Sin acceso». Si no lo quieres, desactívalo en el mismo paso. Quien solo puede ver se añade en Ajustes → Personas.
+- Si ya hay personas añadidas o Fooodie es una instalación nueva, no cambia nada para ti.
+
+### Ajustes
+- **Un archivo de ajustes dañado ya no se sustituye por uno vacío.** Fooodie sigue con el último estado correcto y un administrador puede recuperarlo en los ajustes. Si tampoco hay copia, Fooodie queda bloqueado hasta que un administrador configure de nuevo los ajustes.
+
 ## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
 
 - **El origen de una receta solo se convierte en enlace si es una dirección web** (http:// o https://). Lo demás se conserva y se muestra como texto.

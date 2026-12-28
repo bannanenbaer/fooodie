@@ -2,6 +2,16 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## Unreleased
+
+### Voor het bijwerken
+- **Is er niemand toegevoegd in Fooodie, terwijl er al recepten of andere gegevens in staan? Dan blijft het na de update vergrendeld** – voor iedereen, ook op dashboardkaarten en voor de spraakassistent – tot een beheerder van Home Assistant de personen heeft toegevoegd: open „Fooodie” in de zijbalk en tik op „Personen toevoegen”. **Er gaat niets verloren:** recepten, plan en allergieën zijn er nog.
+- **Vink iedereen aan die plant en stemt.** Daarbij wordt „Alleen de vermelde personen” ingeschakeld: alle anderen zien dan „Geen toegang”. Wil je dat niet, zet het dan in dezelfde stap uit. Wie alleen mag kijken, voeg je toe onder Instellingen → Personen.
+- Zijn er al personen toegevoegd of is Fooodie nieuw geïnstalleerd, dan verandert er voor jou niets.
+
+### Instellingen
+- **Een beschadigd instellingenbestand wordt niet meer vervangen door een leeg bestand.** Fooodie gaat verder met de laatste goede stand, en een beheerder kan die in de instellingen terughalen. Is er ook geen kopie, dan blijft Fooodie vergrendeld tot een beheerder de instellingen opnieuw instelt.
+
 ## 0.9.3.7 – bronadressen van recepten worden nu gecontroleerd
 
 - **De bron van een recept wordt alleen een link als het een webadres is** (http:// of https://). Al het andere blijft behouden en wordt als tekst getoond.

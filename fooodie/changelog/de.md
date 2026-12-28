@@ -2,6 +2,16 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## Unreleased
+
+### Vor dem Update
+- **Ist in Fooodie niemand eingetragen, obwohl schon Rezepte oder andere Daten da sind? Dann bleibt es nach dem Update gesperrt** – für alle, auch auf Dashboard-Karten und für den Sprachassistenten –, bis ein Home-Assistant-Admin die Personen eingetragen hat: „Fooodie“ in der Seitenleiste öffnen und auf „Personen eintragen“ tippen. **Es geht nichts verloren:** Rezepte, Plan und Allergien sind noch da.
+- **Setze bei allen einen Haken, die planen und abstimmen.** Dabei wird „Nur die eingetragenen Personen“ eingeschaltet: Alle anderen sehen dann „Kein Zugriff“. Möchtest du das nicht, schalte es im selben Schritt aus. Wer nur zusehen darf, wird unter Einstellungen → Personen eingetragen.
+- Sind schon Personen eingetragen oder ist Fooodie neu installiert, ändert sich für dich nichts.
+
+### Einstellungen
+- **Eine beschädigte Einstellungsdatei wird nicht mehr durch eine leere ersetzt.** Fooodie arbeitet mit dem letzten guten Stand weiter, und ein Admin kann ihn in den Einstellungen zurückholen. Gibt es auch keine Kopie, bleibt Fooodie gesperrt, bis ein Admin die Einstellungen neu einrichtet.
+
 ## 0.9.3.7 – Quelladressen von Rezepten werden jetzt geprüft
 
 - **Die Quelle eines Rezepts wird nur dann ein Link, wenn sie eine Webadresse ist** (http:// oder https://). Alles andere bleibt als reiner Text erhalten und wird so angezeigt.
