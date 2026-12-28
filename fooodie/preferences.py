@@ -775,7 +775,7 @@ def planning_entries():
             unreadable += 1
     if unreadable:
         print("%d preference entries cannot be read here – the plan does not consider them; "
-              "please enter them again" % unreadable, flush=True)
+              "put the key file back, or remove the entries shown as not readable and enter them again" % unreadable, flush=True)
     return res
 
 
