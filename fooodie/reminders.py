@@ -10,6 +10,8 @@ Runs as its own thread and looks at the clock every minute. What was already sen
 """
 import datetime as dt
 import time
+from collections.abc import Callable, Iterator
+from typing import Any
 
 import settings
 import plan
@@ -24,18 +26,21 @@ import shopping
 
 _DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 PREP_RETRY_HOURS = 3      # preparing ahead: looked at every quarter of an hour this long after the thaw time
-_quarter = None           # the quarter of an hour last looked at (date, hour, minute // 15): none is skipped
+# send(names, title, text, target) -> whom it reached
+Send = Callable[[list[str], str, str, str], list[str] | None]
+Texts = Callable[[], list[str]]
+_quarter: tuple[dt.date, int, int] | None = None           # the quarter of an hour last looked at (date, hour, minute // 15): none is skipped
 
 
-def _already(kind, date):
-    return db.one("SELECT 1 FROM reminded WHERE kind=? AND date=?", kind, date)
+def _already(kind: str, date: str) -> bool:
+    return bool(db.one("SELECT 1 FROM reminded WHERE kind=? AND date=?", kind, date))
 
 
-def _made(kind, date):
+def _made(kind: str, date: str) -> None:
     db.run("INSERT OR IGNORE INTO reminded VALUES (?,?)", kind, date)
 
 
-def _time_reached(kind, now):
+def _time_reached(kind: str, now: dt.datetime) -> bool:
     """The reminder is on and its time today has come."""
     if not settings.value(kind + ("_remind" if kind != "shopping" else "_check")):
         return False
@@ -43,7 +48,7 @@ def _time_reached(kind, now):
     return (now.hour, now.minute) >= (h, m)
 
 
-def _prep_round(now):
+def _prep_round(now: dt.datetime) -> bool:
     """From the thaw time until PREP_RETRY_HOURS after it (not every quarter of an hour until midnight when nobody
     can be reached) – and never past midnight: what is due is counted from today, after midnight it would be the next
     day's preparations, before their own thaw time (and a phone at night)."""
@@ -53,13 +58,13 @@ def _prep_round(now):
     return now.hour * 60 + now.minute < h * 60 + m + PREP_RETRY_HOURS * 60
 
 
-def _due(kind, now):
+def _due(kind: str, now: dt.datetime) -> bool:
     """True exactly once a day, as soon as the set time is reached (and the reminder is on)."""
     return _time_reached(kind, now) and not _already(kind, now.date().isoformat())
 
 
 # ---------------------------------------------------------------- the three checks (without sending – easy to test)
-def open_poll():
+def open_poll() -> dict[str, int]:
     """{name: number of open cards}"""
     res = {}
     for w in plan.voters():
@@ -69,13 +74,13 @@ def open_poll():
     return res
 
 
-def thaw(tomorrow):
+def thaw(tomorrow: dt.date) -> dict[str, Any] | None:
     """Is meat or fish due tomorrow? -> {title, ingredients:[…]} or None"""
     rid = plan.winner_recipe(tomorrow.isoformat())
     if not rid:
         return None
     r = db.recipe(rid)
-    parts = []
+    parts: list[str] = []
     for z in r["ingredients"]:
         for t in ingredients.split(z):
             if ingredients.kind_by(t["name"]) in ("meat", "fish") and t["display"] not in parts:
@@ -83,7 +88,7 @@ def thaw(tomorrow):
     return {"title": r["title"], "ingredients": parts} if parts else None
 
 
-def to_to_check_days(today):
+def to_to_check_days(today: dt.date) -> list[dt.date]:
     """Tomorrow – and as long as tomorrow is a day without shopping, also the day after (Sat: Sun and Mon)."""
     none = settings.value("no_shopping_days") or []
     days, d = [], today + dt.timedelta(days=1)
@@ -96,9 +101,9 @@ def to_to_check_days(today):
     return days
 
 
-def _meals(today, days):
-    """(date, recipe, key in “shopped”) of the planned meals from tomorrow on, `days` days – leftovers, eating out …:
-    none. With the recipes of the menu (a dessert that rests overnight; key: minus the course id, as in
+def _meals(today: dt.date, days: int) -> Iterator[tuple[dt.date, dict[str, Any], int]]:
+    """(date, recipe, key in “shopped”) of the planned meals from tomorrow on, `days` days – leftovers, eating
+    out …: none. With the recipes of the menu (a dessert that rests overnight; key: minus the course id, as in
     shopping.compute)."""
     for i in range(1, days + 1):
         d = today + dt.timedelta(days=i)
@@ -107,13 +112,14 @@ def _meals(today, days):
         for rid, key in found:
             r = db.recipe(rid) if rid else None
             if not r or r["status"] == "activity":
-                continue                 # nothing to buy or prepare (as in shopping.compute); deleted: nothing (F24)
+                continue                 # nothing to buy or prepare (as in shopping.compute); deleted: nothing
             yield d, r, rid if key is None else key
 
 
-def missing_shopping(today, open_entries):
+def missing_shopping(today: dt.date, open_entries: list[str]) -> list[dict[str, Any]]:
     """-> list {date, title, kind: 'not_on_list'|'pending', ingredients:[…], prep: start date or None} for the days to
-    check – and for a meal with a lead time (marinating 3 to 5 days) already when its preparation begins on one of them."""
+    check – and for a meal with a lead time (marinating 3 to 5 days) already when its preparation begins on one of
+    them."""
     pantry = {r["name"]: r["staple"] for r in db.rows("SELECT name, staple FROM pantry")}
     open_names = {}
     for e in open_entries:
@@ -154,7 +160,7 @@ def missing_shopping(today, open_entries):
     return res
 
 
-def prepare(today):
+def prepare(today: dt.date) -> list[dict[str, Any]]:
     """Meals whose lead time begins or ends today -> list {date, title, what, min, max, kind: 'start'|'latest', key}.
     'start': the first day of it (or a later one, if it was planned late); 'latest': the last day it can still begin.
     Each comes once (key in the table “reminded”)."""
@@ -177,13 +183,13 @@ def prepare(today):
     return res
 
 
-def _day_text(iso):
+def _day_text(iso: str) -> str:
     d = dt.date.fromisoformat(iso)
     return "%s %d.%d." % (_(_DAYS[d.weekday()]), d.day, d.month)
 
 
 # ---------------------------------------------------------------- sending
-def check(now, send, open_list, ticked=None):
+def check(now: dt.datetime, send: Send, open_list: Texts, ticked: Texts | None = None) -> None:
     """One round: send everything due. send(names, title, text, target); open_list() -> open texts of the shopping list,
     ticked() -> texts ticked off on it (lines ticked off since the last look count as bought)."""
     global _quarter
@@ -194,31 +200,31 @@ def check(now, send, open_list, ticked=None):
         with runtime.keep_going():
             bought.watch(now, ticked, open_list)
     # each reminder on its own: one that fails (a broken recipe) neither stops the others nor is sent again every
-    # minute – it counts as done for the day all the same, the error is in the log (scan 2026-12-19 F14, F24)
+    # minute – it counts as done for the day all the same, the error is in the log
     if _due("vote", now):
         with runtime.keep_going():
             for w, n in open_poll().items():
-                send([w], _('🍽 Still to vote'), (_('Your vote is still missing for 1 dish – tap and swipe.') if n == 1 else
-                                                     _('Your vote is still missing for %d dishes – tap and swipe.') % n), "vote")
+                text = (_('Your vote is still missing for 1 dish – tap and swipe.') if n == 1 else
+                        _('Your vote is still missing for %d dishes – tap and swipe.') % n)
+                send([w], _('🍽 Still to vote'), text, "vote")
         _made("vote", today.isoformat())
     thaw_due = _due("thaw", now)
     if thaw_due:
         with runtime.keep_going():
             a = thaw(today + dt.timedelta(days=1))
             if a:
-                send(plan.voters(), _("🧊 Remember to thaw"), _("Tomorrow it's %s – take %s out of the freezer if frozen.")
-                       % (a["title"], ", ".join(a["ingredients"])), "plan")
+                text = _("Tomorrow it's %s – take %s out of the freezer if frozen.")
+                send(plan.voters(), _("🧊 Remember to thaw"), text % (a["title"], ", ".join(a["ingredients"])), "plan")
         _made("thaw", today.isoformat())
     # preparing ahead: at the thaw time and every quarter of an hour for three hours after it – a meal planned later
     # that evening whose preparation must begin today is still told; each meal only once (its own marker in prepare())
     if thaw_due or (new_quarter and _prep_round(now)):
         with runtime.keep_going():
             _prepare_send(today, send)
-    if new_quarter:                      # what an earlier write of the shopping list could not take off
-        with runtime.keep_going():
+    if new_quarter:
+        with runtime.keep_going():       # what an earlier write of the shopping list could not take off
             shopping.tidy()
-    if new_quarter:                      # fresh things shortly before: onto the list when their day is near (off by default)
-        with runtime.keep_going():
+        with runtime.keep_going():       # fresh things: onto the list when their day is near (off by default)
             shopping.fresh_send()
     if _due("shopping", now):
         entries = open_list()            # Home Assistant not reachable: tried again in a minute (nothing sent yet)
@@ -227,7 +233,7 @@ def check(now, send, open_list, ticked=None):
         _made("shopping", today.isoformat())
 
 
-def _prepare_send(today, send):
+def _prepare_send(today: dt.date, send: Send) -> None:
     what = {"marinate": _("marinate"), "soak": _("soak"), "rest": _("prepare")}
     for p in prepare(today):
         days = str(p["max"]) if p["min"] == p["max"] else "%d–%d" % (p["min"], p["max"])
@@ -239,11 +245,11 @@ def _prepare_send(today, send):
             text = _("%s on %s: %s today (%s days ahead).") % (p["title"], _day_text(p["date"]), what[p["what"]], days)
         # a notification of its own per meal (one tag would replace the thawing and each other)
         reached = send(plan.voters(), _("⏳ Prepare ahead"), text, "prep-%s-%d" % (p["date"], p["id"]))
-        if reached != []:            # nobody reached (no phone answered): told again a quarter of an hour later, for 3 hours
+        if reached != []:            # nobody reached (no phone answered): told again every quarter of an hour, for 3 hours
             _made(p["key"], today.isoformat())
 
 
-def _shopping_send(today, send, open_entries):
+def _shopping_send(today: dt.date, send: Send, open_entries: list[str]) -> None:
     missing = missing_shopping(today, open_entries)
     if missing:
         none = settings.value("no_shopping_days") or []
@@ -257,10 +263,11 @@ def _shopping_send(today, send, open_entries):
                 lines.append(_('%s (%s): not on the shopping list yet') % (f["title"], day))
             else:
                 lines.append(_('%s (%s): still open – %s') % (f["title"], day, ", ".join(f["ingredients"][:8])))
-        send(plan.voters(), _("🛒 Still to buy") + (_(' – no shopping possible tomorrow!') if tomorrow_to else ""), "\n".join(lines), "shopping")
+        title = _("🛒 Still to buy") + (_(' – no shopping possible tomorrow!') if tomorrow_to else "")
+        send(plan.voters(), title, "\n".join(lines), "shopping")
 
 
-def run(send, open_list, ticked=None):
+def run(send: Send, open_list: Texts, ticked: Texts | None = None) -> None:
     while True:
         with runtime.keep_going():
             check(dt.datetime.now(), send, open_list, ticked)
