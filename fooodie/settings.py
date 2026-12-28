@@ -268,6 +268,26 @@ def restore() -> None:
         _open_again()
 
 
+def anew() -> None:
+    """An admin starts with empty settings: neither the file nor its copy can be read."""
+    import options
+    with _apply_lock:
+        options.anew()
+        _open_again()
+
+
+def nobody() -> bool:
+    """Nobody is entered although Fooodie is in use: its settings are lost. A new installation is not meant."""
+    import db
+    import options
+    return not any(_in_force(key) for key in options.PEOPLE) and options.in_use(db.PATH)
+
+
+def close_again() -> bool:
+    """Whether only the people entered may see Fooodie is lost, too: as soon as there are some, rather yes."""
+    return "only_listed_users" not in current and nobody()
+
+
 def value(key):
     if key in current and current[key] not in (None, ""):
         return current[key]
@@ -538,14 +558,20 @@ def apply(new):
             # both are stored together, as checked: one held in memory only after a failed save must not meet the
             # other's old value in the file
             checked = {**checked, **pair}
+        if any(key in checked for key in options.PEOPLE) and "only_listed_users" not in checked and close_again():
+            checked["only_listed_users"] = True              # what applied before is not known: rather closed
+        waited = options.updating()
         saved = options.save({**_unsaved, **checked})
         if saved:
             _unsaved.clear()
         else:                            # not stored either: the waiting migration values take the admin's choice
             _unsaved.update({k: v for k, v in checked.items() if k in _unsaved})
         current.update(checked)
-        for k, v in checked.items():
+        # only_listed_users first: nobody else gets in between it and the people
+        for k, v in sorted(checked.items(), key=lambda item: item[0] != "only_listed_users"):
             _set_env(k, v)
+        if waited and saved:                 # with this save the old settings came, too
+            export()
         if "nas_folder" in checked:          # the admin saved it (perhaps the same path, after moving the share)
             import recipe_import
             recipe_import.trust_nas(again=True)

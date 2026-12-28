@@ -559,7 +559,19 @@ const FOOODIE_DE = {
     + "geänderte Einstellungen werden nicht gespeichert.",
   "Bring back the last good state": "Letzten guten Stand wiederherstellen",
   "The damaged file is kept beside it, unchanged, with any keys in it.": "Die beschädigte Datei bleibt unverändert daneben liegen, auch mit Schlüsseln darin.",
-  "The settings are back.": "Die Einstellungen sind wieder da."
+  "The settings are back.": "Die Einstellungen sind wieder da.",
+  "Set up the settings anew": "Einstellungen neu einrichten",
+  "Set up the settings anew?": "Einstellungen neu einrichten?",
+  "Yes, set up anew": "Ja, neu einrichten",
+  "Enter the people": "Personen eintragen",
+  "If you have a backup of Home Assistant, restore that instead: all settings are in it.":
+    "Gibt es ein Backup von Home Assistant, spiel lieber das ein: Darin sind alle Einstellungen.",
+  "All settings start empty: people and rights, AI keys, shopping list, reminders. Recipes, plan and allergies stay. Fooodie opens again as soon as people are entered.":
+    "Alle Einstellungen fangen leer an: Personen und Rechte, KI-Schlüssel, Einkaufsliste, Erinnerungen. "
+    + "Rezepte, Plan und Allergien bleiben. Fooodie öffnet wieder, sobald Personen eingetragen sind.",
+  "⚠ Allergies are stored for names that are not entered here: {0}. They still count. Whoever has a new name has to enter their allergies again under it.":
+    "⚠ Es gibt gespeicherte Allergien zu Namen, die hier nicht eingetragen sind: {0}. Sie zählen weiter. "
+    + "Wer jetzt anders heißt, muss seine Allergien unter dem neuen Namen noch einmal eintragen."
 };
 Object.assign(FOOODIE_DE, {"Every user of Home Assistant can call a rest_command with any path and data, also people who may only view: a key in it gives all of them its rights. So never put a “full” key there; a “read only” key also shows the family data to people who are not listed in Fooodie.": "Jeder Benutzer von Home Assistant kann einen rest_command mit beliebigem Pfad und beliebigen Daten aufrufen, auch wer nur ansehen darf: Ein Schlüssel darin gibt allen seine Rechte. Deshalb dort nie einen Schlüssel „voll“ verwenden; ein Schlüssel „nur lesen“ zeigt die Familiendaten auch Leuten, die in Fooodie nicht eingetragen sind.", "“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.": "„Nur Einkauf“ darf nur die Einkaufsliste füllen und Strichcodes scannen – der richtige für Automationen. Einen Schlüssel nie in eine Adresse oder in die Daten schreiben.", "full, as {0}": "voll, als {0}", "shopping only, as {0}": "nur Einkauf, als {0}", "device of {0}": "Gerät von {0}", "Shopping only": "Nur Einkauf"});
 Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really clear {0}?": "Wirklich {0} leeren?", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
@@ -1786,10 +1798,12 @@ class AppleFooodieCard extends HTMLElement {
       this._refused = Number(e && e.status) === 403;
       this._noAccess = !!e && e.code === "no_access";
       this._locked = !!e && e.code === "locked";
+      if (!this._locked) this._next = null;
       if (this._locked) {                        // nobody's rights are known: no plan on screen and none saved here
         this._plan = null;
         // a saved period's key goes on with its number of days; how far somebody cooked (“cooking:”, “cookend”) stays
         for (let digit = 1; digit < 10; digit++) this._snapshot(snapSource + digit, null);
+        if (this._c.direct) { this._render(); this._next = await this._wayOut(); }
       }
       refusal(e);                                // also when it came from elsewhere (the device check)
     }
@@ -2277,6 +2291,9 @@ class AppleFooodieCard extends HTMLElement {
     if (this._error && !this._plan && this._locked) {
       const b = this._el("div", "empty closed");
       b.append(this._el("div", "i-symbol", "🔒"), this._el("div", null, this._error));
+      const next = { anew: [T("Set up the settings anew"), "anew"],
+        people: [T("Enter the people"), "setup"] }[this._next];
+      if (next) b.append(this._button(next[0], () => this._show(next[1]), "button"));
       k.append(b); return;
     }
     if (this._error && !this._plan) { k.append(this._el("div", "empty", T("Fooodie not reachable: ") + this._error)); return; }
@@ -7211,6 +7228,25 @@ AppleFooodieCard.prototype._damagedSettings = function (f) {
     this._el("div", "small", T("The damaged file is kept beside it, unchanged, with any keys in it.")), back);
 };
 
+// locked: what this person can do about it (only a Home Assistant administrator can)
+AppleFooodieCard.prototype._wayOut = async function () {
+  try { return (await this._api("settings/anew")).next; } catch (e) { return null; }
+};
+
+// neither the settings file nor its copy can be read: an administrator starts with empty settings
+AppleFooodieCard.prototype._f_anew = async function () {
+  const f = this._window(T("Set up the settings anew?"));
+  const go = this._button(T("Yes, set up anew"), async () => {
+    if (!await this._run(() => this._api("settings/anew", {}), false)) return;
+    this._ts = 0; this._load(); this._show("setup");
+  }, "button red");
+  f.append(this._el("p", null, T("If you have a backup of Home Assistant, restore that instead: all settings are in it.")),
+    this._el("p", null, T("All settings start empty: people and rights, AI keys, shopping list, reminders. Recipes, plan and allergies stay. Fooodie opens again as soon as people are entered.")),
+    this._el("div", "small", T("The damaged file is kept beside it, unchanged, with any keys in it.")),
+    this._el("div", "row bottom"));
+  f.lastChild.append(this._button(T("Cancel"), () => this._to(), "button"), go);
+};
+
 AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   const f = this._window(T("Settings"));
   this._settNotifyEdited = false;                // phones changed in this dialog (see the push list)
@@ -7287,6 +7323,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       }, "button"), res);
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
+    if (k === "People") content.append(...this._allergiesUnlisted(e.allergies_unlisted || []));
     if (k === "Planning") { const b = this._el("div"); content.append(b); this._activitiesConfigure(b); }
     if (k === "Reminders") {
       const preview = this._el("div", "small");
@@ -7806,11 +7843,57 @@ AppleFooodieCard.prototype._printerBox = function (z, values, mem) {
   z.append(input, row, found, res);
 };
 
+// first step of the setup: who plans and votes, who decides
+AppleFooodieCard.prototype._setupPeople = function (z, values, info, mem) {
+  z.append(this._el("p", null, T("Fooodie plans meals together: everyone votes, the AI suggests, the shopping list fills itself. A few questions and you're ready – everything can be changed later in ⚙ Settings.")));
+  z.append(this._el("h4", null, T("Who plans and votes?")));
+  const folks = [...new Set([...(info.people || []), ...(values.voters || [])])];
+  // the settings are gone: who may do what is never guessed
+  const lost = info.nobody && !(values.voters || []).length;
+  const wt = new Set((values.voters || []).length ? values.voters : lost ? [] : folks);
+  const admins = new Set((values.admins || []).length ? values.admins
+    : (info.admins_ha || []).filter((n) => folks.includes(n)));
+  const items = this._el("div", "people-list");
+  const hint = this._el("div");
+  const write = () => {
+    hint.replaceChildren(...this._allergiesUnlisted((info.allergies_unlisted || []).filter((n) => !wt.has(n))));
+    const w = folks.filter((n) => wt.has(n)), a = w.filter((n) => admins.has(n));
+    if (w.length) mem("voters", w, true);
+    if (a.length) mem("admins", a, true);
+    // it opens with the first person: the card behind this dialog shows it at once
+    if (w.length && this._locked) mem.now().then(() => { this._ts = 0; this._load(); });
+  };
+  for (const n of folks) {
+    const line = this._el("div", "person-row");
+    const c1 = this._el("input", "switch"); c1.type = "checkbox"; c1.checked = wt.has(n);
+    c1.setAttribute("aria-label", T`${n} plans and votes`);
+    c1.addEventListener("change", () => { c1.checked ? wt.add(n) : wt.delete(n); write(); });
+    const c2 = this._el("input"); c2.type = "checkbox"; c2.checked = admins.has(n);
+    c2.title = T("May fix dishes without a vote and clear days");
+    c2.addEventListener("change", () => { c2.checked ? admins.add(n) : admins.delete(n); write(); });
+    const l2 = this._el("label", "small"); l2.append(c2, document.createTextNode(" " + T("📌 decides")));
+    line.append(c1, this._el("span", "p-name", n), l2);
+    items.append(line);
+  }
+  if (!folks.length) items.append(this._el("div", "small", T("No people found in Home Assistant.")));
+  z.append(items, this._el("div", "small editor-help", T("“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.")), hint);
+  write();
+};
+
+// for the admin: allergies stored under names nobody in Fooodie has (any more) – never what they are
+AppleFooodieCard.prototype._allergiesUnlisted = function (names) {
+  if (!names.length) return [];
+  return [this._el("div", "warning", T`⚠ Allergies are stored for names that are not entered here: ${names.join(", ")}. They still count. Whoever has a new name has to enter their allergies again under it.`)];
+};
+
 AppleFooodieCard.prototype._f_setup = async function () {
   const f = this._window(T("Welcome to Fooodie"));
   f.classList.add("setup"); (f.closest(".dialog") || f).classList.add("wide-dialog");
   let e, info;
   try { [e, info] = await Promise.all([this._api("settings"), this._api("setup")]); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+  if (e.damaged) { this._damagedSettings(f); return; }
+  // as the server will with the first people (settings.apply)
+  if (info.close_again) e.values.only_listed_users = true;
   const field = (k) => e.fields.find((fd) => fd.key === k);
   const points = this._el("div", "step-dots");
   const content = this._el("div", "setup-content");
@@ -7821,26 +7904,9 @@ AppleFooodieCard.prototype._f_setup = async function () {
   const fields = (target, keys) => { const box = this._el("div", "sett-group"); for (const k of keys) if (field(k)) box.append(this._settField(field(k), e.values[k], e.values, mem)); target.append(box, status); };
   const steps = [
     [T("👥 People"), (z) => {
-      z.append(this._el("p", null, T("Fooodie plans meals together: everyone votes, the AI suggests, the shopping list fills itself. A few questions and you're ready – everything can be changed later in ⚙ Settings.")));
-      z.append(this._el("h4", null, T("Who plans and votes?")));
-      const folks = [...new Set([...(info.people || []), ...(e.values.voters || [])])];
-      const wt = new Set((e.values.voters || []).length ? e.values.voters : folks);
-      const admins = new Set((e.values.admins || []).length ? e.values.admins : (info.admins_ha || []).filter((n) => folks.includes(n)));
-      const items = this._el("div", "people-list");
-      const write = () => { const w = folks.filter((n) => wt.has(n)), a = w.filter((n) => admins.has(n)); if (w.length) mem("voters", w, true); if (a.length) mem("admins", a, true); };
-      for (const n of folks) {
-        const line = this._el("div", "person-row");
-        const c1 = this._el("input"); c1.type = "checkbox"; c1.className = "switch"; c1.checked = wt.has(n); c1.setAttribute("aria-label", T`${n} plans and votes`);
-        c1.addEventListener("change", () => { c1.checked ? wt.add(n) : wt.delete(n); write(); });
-        const c2 = this._el("input"); c2.type = "checkbox"; c2.checked = admins.has(n); c2.title = T("May fix dishes without a vote and clear days");
-        c2.addEventListener("change", () => { c2.checked ? admins.add(n) : admins.delete(n); write(); });
-        const l2 = this._el("label", "small"); l2.append(c2, document.createTextNode(" " + T("📌 decides")));
-        line.append(c1, this._el("span", "p-name", n), l2);
-        items.append(line);
-      }
-      if (!folks.length) items.append(this._el("div", "small", T("No people found in Home Assistant.")));
-      z.append(items, this._el("div", "small editor-help", T("“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.")), status);
-      write();
+      this._setupPeople(z, e.values, info, mem);
+      if (info.nobody) fields(z, ["only_listed_users"]);
+      z.append(status);
     }],
     [T("✨ AI"), (z) => {
       z.append(this._el("p", null, T("The AI reads recipes from text and photos, plans varied weeks, sorts the shopping list and can translate Fooodie. Pick one – an AI already set up in Home Assistant is easiest (Fooodie never sees its key).")));
@@ -8584,7 +8650,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .s-image.small { margin:6px 0 4px; border-radius:10px; }
 .s-image.small img { max-height:140px; }
 .empty.closed { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center;
-  width:auto; height:auto; }
+  width:auto; height:auto; padding:20px; border-radius:16px; }
 .i-symbol { font-size:46px; }
 .key-new { display:flex; flex-direction:column; gap:10px; }
 .key-field { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; }

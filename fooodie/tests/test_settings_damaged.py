@@ -8,6 +8,8 @@ import contextlib
 import json
 import os
 import pathlib
+import shutil
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -15,10 +17,12 @@ from unittest import mock
 
 import api
 import assist
+import db
 import ha_users
 import migrate
 import options
 import plan
+import preferences
 import runtime
 import settings
 from tests.test_card_startup import NODE
@@ -32,7 +36,7 @@ BROKEN = ("", "{", "[]", '{"admins": "Quill"}', "[" * 100_000, "\udcff", "{}", '
 ADMIN = api.Caller(sidebar_who="Quill", sidebar_id="q", admin=True)
 
 
-class Damaged(unittest.TestCase):
+class Files(unittest.TestCase):
     def setUp(self):
         self.path = pathlib.Path(tempfile.mkdtemp(), "settings.json")
         self.last = pathlib.Path(str(self.path) + ".last")
@@ -65,6 +69,8 @@ class Damaged(unittest.TestCase):
     def call(self, path, d=None, who=ADMIN):
         return api.handle(who, "GET" if d is None else "POST", "/api" + path, {}, d or {})
 
+
+class Damaged(Files):
     def test_the_last_good_state_applies_and_the_file_stays(self):
         for text in BROKEN:
             with self.subTest(text[:20]):
@@ -235,6 +241,240 @@ class Damaged(unittest.TestCase):
         self.assertNotIn("printer", settings.current)
 
 
+class Lost(Files):
+    """Fooodie is in use, but nobody is entered any more, or no settings can be read: only an administrator of Home
+    Assistant gets in."""
+    MOG = api.Caller(sidebar_who="Mog", sidebar_id="m", admin=False)
+    PEOPLE = {"voters": ["Quill"], "admins": ["Quill"]}
+
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.mkdtemp()
+        self.db, before = os.path.join(folder, "fooodie.db"), db.PATH
+        key = mock.patch.multiple(preferences, KEY_OLD=os.path.join(folder, "k"), KEY=os.path.join(folder, "k2"))
+        key.start()
+        db.reconnect(self.db)
+        db.con()
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.addCleanup(db.reconnect, before)
+        self.addCleanup(key.stop)
+        for patch in (mock.patch.dict(os.environ, {"FOOODIE_DB": self.db}),
+                      mock.patch.object(ha_users, "people", return_value=["Mog", "Quill"]),
+                      mock.patch.object(ha_users, "admins", return_value=["Quill"])):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def in_use(self):
+        db.run("INSERT INTO recipes(title, status) VALUES('Stew', 'active')")
+
+    def next_way(self, who):
+        return self.call("/settings/anew", None, who)[1]["next"]
+
+    def test_a_new_installation_stays_as_it_was(self):
+        settings.export()
+        db.run("INSERT INTO recipes(title, status) VALUES('Eating out', 'activity')")
+        db.run("INSERT INTO remembered(who, name, value) VALUES('_system', 'setup', 'false')")
+        self.assertEqual((settings.nobody(), plan.locked(), self.next_way(ADMIN)), (False, None, None))
+        self.assertTrue(self.call("/settings", {"values": self.PEOPLE})[1]["saved"])
+        self.assertNotIn("only_listed_users", settings.current)
+        self.assertEqual(plan.access("Mog"), "read")
+
+    def test_both_files_gone(self):
+        self.in_use()
+        settings.export()
+        self.assertEqual([plan.access(w) for w in ("Quill", "Mog", None)], ["none"] * 3)
+        for path, d in (("/plan", None), ("/status", None), ("/preferences", None), ("/settings/anew", {})):
+            self.assertEqual(self.call(path, d)[1]["code"], "locked", path)
+        said = api.assist_answer({"intent": "week", "language": "en"}, ("household", None))["answer"]
+        self.assertEqual(said, plan.locked())
+        self.assertEqual((self.next_way(ADMIN), self.next_way(self.MOG)), ("people", None))
+        for path, d in (("/settings", None), ("/settings", {"values": {"admins": ["Mog"]}}), ("/setup", None)):
+            self.assertEqual(self.call(path, d, self.MOG)[0], 503)
+        self.assertEqual(self.call("/setup")[1]["close_again"], True)
+        seen, put = [], settings._set_env
+
+        def one(key, value):
+            put(key, value)
+            seen.append(plan.access("Mog"))
+        with mock.patch.object(settings, "_set_env", side_effect=one):
+            self.assertTrue(self.call("/settings", {"values": self.PEOPLE})[1]["saved"])
+        self.assertEqual((plan.access("Quill"), set(seen)), ("full", {"none"}))      # nobody else, not for a moment
+        self.assertEqual((self.call("/plan")[0], self.next_way(ADMIN)), (200, None))
+
+    def test_whether_only_listed_people_may_see_it_is_the_admins_choice(self):
+        self.in_use()
+        settings.export()
+        self.call("/settings", {"values": {"only_listed_users": False}})
+        self.assertFalse(self.call("/setup")[1]["close_again"])
+        self.call("/settings", {"values": self.PEOPLE})
+        self.assertEqual(plan.access("Mog"), "read")
+
+    def test_only_who_is_an_administrator_for_sure(self):
+        self.in_use()
+        settings.export()
+        unknown = api.Caller(sidebar_who="Quill", sidebar_id="q")
+        for says, way in ((True, "people"), (False, None), (None, None)):
+            with mock.patch.object(ha_users, "is_ha_admin", return_value=says):
+                self.assertEqual(self.next_way(unknown), way)
+                self.assertEqual(self.call("/settings", None, unknown)[0], 200 if says else 503)
+        for nameless in (api.Caller(), api.Caller(sidebar_who="Quill", admin=True),
+                         api.Caller(sidebar_id="q", admin=True)):
+            self.assertIsNone(self.next_way(nameless))
+            self.assertEqual(self.call("/settings", None, nameless)[0], 503)
+        self.broken(copy=False)
+        os.environ["ADMINS"] = "Quill"                                        # its own list proves nothing
+        with mock.patch.object(ha_users, "is_ha_admin", return_value=None):
+            self.assertEqual(self.call("/settings/anew", {}, unknown)[0], 503)
+
+    def test_set_up_anew(self):
+        self.in_use()
+        self.path.with_name("settings.json.damaged-20250101-000000").write_text("old key", encoding="utf-8")
+        self.broken('{"voters": ["Quill"', copy=False)
+        self.assertEqual((self.next_way(ADMIN), self.next_way(self.MOG)), ("anew", None))
+        self.assertEqual(self.call("/settings/anew", {}, self.MOG)[0], 503)
+        with mock.patch.object(options, "_write", side_effect=OSError("full")):
+            self.assertEqual(self.call("/settings/anew", {})[0], 400)
+        self.assertEqual(self.path.read_text(encoding="utf-8"), '{"voters": ["Quill"')            # nothing moved yet
+        self.assertEqual(self.call("/settings/anew", {}), (200, {"next": "people"}))
+        aside = list(self.path.parent.glob("*.damaged-*"))
+        self.assertEqual([p.read_text(encoding="utf-8") for p in aside], ['{"voters": ["Quill"'])
+        self.assertEqual((plan.access("Quill"), db.one("SELECT title FROM recipes")["title"]), ("none", "Stew"))
+        self.call("/settings", {"values": self.PEOPLE})
+        self.assertEqual((plan.access("Quill"), plan.access("Mog")), ("full", "none"))
+
+    def test_only_the_copy_is_left_and_damaged(self):
+        self.last.write_text("{", encoding="utf-8")
+        settings.export()
+        settings.anew()
+        self.assertEqual((options.problem(), len(list(self.path.parent.glob("*.damaged-*")))), (None, 1))
+
+    def test_not_anew_while_there_is_a_good_state(self):
+        self.broken()
+        self.assertEqual(self.call("/settings/anew", {})[0], 400)
+        self.assertEqual(self.call("/settings/anew", {}, self.MOG)[0], 403)
+        with mock.patch.object(ha_users, "is_ha_admin", return_value=None), \
+                mock.patch.object(options, "anew") as done:                    # an admin only in the app's own list
+            self.assertEqual(self.call("/settings/anew", {}, api.Caller(sidebar_who="Quill", sidebar_id="q"))[0], 400)
+        done.assert_not_called()
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "{")
+        self.path.write_text(json.dumps(GOOD), encoding="utf-8")
+        options.anew()                                                         # repaired meanwhile: nothing to do
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), GOOD)
+
+    def test_an_older_file_that_cannot_be_removed(self):
+        self.broken()
+        self.path.with_name("settings.json.damaged-1").write_text("", encoding="utf-8")
+        with mock.patch.object(os, "remove", side_effect=PermissionError("in use")):
+            settings.restore()
+        self.assertIsNone(options.problem())
+
+    def test_old_people_do_not_come_back(self):
+        old = {"voters": ["Mog"], "admins": ["Mog"]}
+        pathlib.Path(settings.OPTIONS).write_text(json.dumps(old), encoding="utf-8")
+        self.path.with_name("einstellungen.json").write_text(json.dumps(old), encoding="utf-8")
+        self.path.with_name("fooodie.db").write_bytes(b"")
+        self.in_use()
+        with mock.patch.object(options, "_from_supervisor", return_value=old) as asked:
+            migrate.files(str(self.path.parent))
+            settings.export()
+        asked.assert_not_called()
+        self.assertEqual((settings.current.get("voters"), plan.admins(), settings.nobody()), (None, [], True))
+
+    def test_the_update_from_a_very_old_version(self):
+        """0.7.0 and older: essen.db and, if anything was changed in Fooodie itself, einstellungen.json."""
+        for name in ("options", "einstellungen.json"):
+            with self.subTest(name):
+                folder = pathlib.Path(tempfile.mkdtemp())
+                with contextlib.closing(sqlite3.connect(self.db)) as c:
+                    c.execute("DELETE FROM recipes")
+                    c.execute("INSERT INTO recipes(title, status) VALUES('Stew', 'active')")
+                    c.commit()
+                    with contextlib.closing(sqlite3.connect(folder / "essen.db")) as old:
+                        c.backup(old)
+                people = {"waehler": ["Quill"], "admins": ["Quill"]}
+                if name != "options":
+                    (folder / name).write_text(json.dumps(people), encoding="utf-8")
+                path, marker = folder / "settings.json", folder / "settings.json.updating"
+                with mock.patch.object(options, "PATH", str(path)), \
+                        mock.patch.dict(os.environ, {"FOOODIE_DB": str(folder / "fooodie.db")}):
+                    migrate.files(str(folder))
+                    if name == "options":                 # the Supervisor does not answer: the next start tries again
+                        with mock.patch.object(options, "_from_supervisor", return_value=None):
+                            self.assertEqual(options.read("missing"), {})
+                        self.assertTrue(marker.exists())
+                        migrate.files(str(folder))
+                    with mock.patch.object(options, "_from_supervisor", return_value=people):
+                        self.assertEqual(options.read("missing")["voters"], ["Quill"])
+                    self.assertTrue(path.exists())
+                    self.assertFalse(marker.exists())
+
+    def test_the_update_goes_on_after_it_was_cut_off(self):
+        folder = self.path.parent
+        (folder / "essen.db").write_bytes(b"")
+        (folder / "einstellungen.json").write_text(json.dumps(GOOD), encoding="utf-8")
+
+        def half(_from, to):
+            pathlib.Path(to).write_text("{", encoding="utf-8")
+            raise OSError("full")
+        with mock.patch.object(shutil, "copy2", side_effect=half), self.assertRaises(OSError):
+            migrate.files(str(folder))
+        migrate.files(str(folder))
+        self.assertEqual(options.read()["voters"], ["Quill"])
+
+    def test_saving_before_the_supervisor_answered_loses_nothing(self):
+        self.in_use()
+        self.path.with_name("settings.json.updating").write_text("", encoding="utf-8")
+        for says, saved in ((None, False), ({"voters": ["Quill"], "days": 5}, True)):
+            with mock.patch.object(options, "_from_supervisor", return_value=says):
+                self.assertEqual((options.save({"days": 3}), self.path.exists()), (saved, saved))
+        self.assertEqual(options.read(), {"voters": ["Quill"], "days": 3})
+
+    def test_an_allergy_and_a_suggestion_are_data_too(self):
+        for row in ("preferences(who, kind, value) VALUES('Quill', 'allergy', 'x')",
+                    "suggestions(date, recipe_id, author) VALUES('2026-01-01', 1, 'Quill')"):
+            with self.subTest(row):
+                self.assertFalse(options.in_use(self.db))
+                db.run("INSERT INTO " + row)
+                self.assertTrue(options.in_use(self.db))
+                db.run("DELETE FROM preferences")
+
+    def test_what_comes_with_the_first_save_applies_at_once(self):
+        self.in_use()
+        self.path.with_name("settings.json.updating").write_text("", encoding="utf-8")
+        with mock.patch.object(options, "_from_supervisor", return_value=None):
+            settings.export()
+        with mock.patch.object(options, "_from_supervisor", return_value={"admins": ["Quill"], "days": 5}):
+            self.assertTrue(settings.apply({"voters": ["Quill"]})["saved"])
+        self.assertEqual((settings.current["days"], plan.admins(), plan.voters()), (5, ["Quill"], ["Quill"]))
+
+    def test_a_database_that_cannot_be_read_counts_as_in_use(self):
+        broken = self.path.with_name("broken.db")
+        broken.write_text("no database at all, but something is there " * 40, encoding="utf-8")
+        self.assertTrue(options.in_use(str(broken)))
+        self.assertFalse(options.in_use(str(broken) + ".missing"))
+        self.assertFalse(options.in_use(self.db))
+        db.run("INSERT INTO remembered(who, name, value) VALUES('_system', 'setup', 'true')")
+        self.assertTrue(options.in_use(self.db))
+
+    def test_allergies_apply_again_for_the_same_person(self):
+        self.in_use()
+        settings.export()
+        self.call("/settings", {"values": {"voters": ["Quill", "Mog"], "admins": ["Quill"]}})
+        preferences.enter("Quill", "allergy", "peanuts")
+        preferences.enter("Mog", "allergy", "milk")
+        preferences.enter("Someone", "dislike", "olives")
+        before = preferences.planning_entries()
+        self.broken(copy=False)
+        self.call("/settings/anew", {})
+        self.assertEqual(self.call("/setup")[1]["allergies_unlisted"], ["Mog", "Quill"])
+        self.call("/settings", {"values": self.PEOPLE})
+        self.assertEqual(plan.allergy_entries(), before)
+        self.assertEqual([e["value"] for e in preferences.owned("Quill")], ["peanuts"])
+        warned = preferences.hits({"ingredients": ["100 g peanuts"], "steps": []}, plan.allergy_entries())
+        self.assertIn("Quill", warned["allergy"])
+        self.assertEqual(self.call("/settings")[1]["allergies_unlisted"], ["Mog"])     # the name, not what it is
+
+
 class Http(Base):
     def test_the_sidebar_says_what_is_wrong(self):
         with mock.patch.dict(options._state, {"problem": "nothing"}), \
@@ -287,11 +527,18 @@ for (const code of ["locked", undefined]) {
     keys.filter((x) => localStorage.getItem("fooodie_snapshot:Ann:" + x))]);
   answer = { days: [] }; c._render = () => {}; c._trLoad = async () => { throw new Error("far enough"); };
   await c._load(); out.push([c._locked, !!c._plan]);
+  if (out.length > 2) continue;
+  // the sidebar: the plan is gone before the answer, the button there after it and while it is asked again
+  const seen = []; c._c.direct = true; c._plan = {}; c._trLoad = async () => {};
+  c._render = () => seen.push([!!c._plan, c._next]);
+  c._api = async (path) => { if (path === "settings/anew") return { next: "people" };
+    throw Object.assign(new Error("It is locked."), { status: 503, code }); };
+  c._next = null; await c._load(); await c._load(); out.push(seen);
 }
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(r, [["🔒It is locked.", ["scooking:1", "scookend", "other7:x"]], [False, True],
-          "the plan is drawn"])
+          [[False, None], [False, "people"], [False, "people"], [False, "people"]], "the plan is drawn"])
 
     def test_locked_is_no_restart_of_the_app(self):
         r = go(r"""
@@ -320,6 +567,67 @@ for (const _locked of [true, false]) {
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(r, ["It is locked.", "raw"])
+
+    def test_the_way_out_for_an_admin(self):
+        r = go(r"""
+const out = [];
+for (const next of ["anew", "people", null]) {
+  const k = el("div", "card"); top.replaceChildren(k); k.style = {}; const shown = [];
+  const c = timers({ _c: { size: "large", direct: true }, _error: "It is locked.", _locked: true,
+    _header: () => el("div"), _show(x) { shown.push(x); }, _api: async () => ({ next }) });
+  c.shadowRoot.querySelector = () => k;
+  c._next = await c._wayOut(); c._render();
+  for (const b of k.querySelectorAll("button")) { out.push(b.textContent); b.act(); }
+  out.push(shown);
+}
+const c = timers({ _api: async () => { throw new Error("no"); } });
+out.push(await c._wayOut());
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, ["Set up the settings anew", ["anew"], "Enter the people", ["setup"], [], None])
+
+    def test_set_up_anew_only_after_the_question(self):
+        r = go(r"""
+const out = [];
+for (const works of [true, false]) {
+  const f = el("div"), did = []; top.replaceChildren(f);
+  const c = timers({ _window: () => f, _to() { did.push("closed"); }, _load() { did.push("loaded"); },
+    _show(x) { did.push(x); }, _run: async (g) => { const r = await g(); return works ? r : null; },
+    _api: async (path, d) => { did.push([path, !!d]); return {}; } });
+  await c._f_anew(); out.push([...did]);
+  const [cancel, go_on] = f.querySelectorAll("button"); await go_on.act(); out.push([...did]);
+  did.length = 0; await cancel.act(); out.push(did);
+}
+console.log(JSON.stringify(out));
+""")
+        asked = ["settings/anew", True]
+        self.assertEqual(r, [[], [asked, "loaded", "setup"], ["closed"], [], [asked], ["closed"]])
+
+    def test_the_people_step(self):
+        r = go(r"""
+globalThis.document = { createTextNode: (x) => el("span", "", x) };
+const out = [];
+const info = { people: ["Ann", "Bo"], admins_ha: ["Ann"], allergies_unlisted: ["Ann", "Old"] };
+for (const nobody of [true, false]) {
+  const z = el("div"), saved = []; top.replaceChildren(z);
+  timers({})._setupPeople(z, {}, { ...info, nobody }, (k, v) => saved.push([k, v]));
+  const hint = () => (z.querySelector(".warning") || {}).textContent || "";
+  out.push([[...saved], hint().includes("Ann, Old")]);
+  const ann = z.querySelectorAll("input")[0]; saved.length = 0;
+  ann.checked = true; ann.on.change();
+  out.push([saved, hint().includes("Ann"), hint().includes("Old")]);
+}
+for (const _locked of [true, false]) {
+  const did = [], mem = Object.assign((k) => did.push(k), { now: async () => did.push("saved") });
+  timers({ _locked, _load() { did.push("loaded"); } })._setupPeople(el("div"), { voters: ["Ann"] }, info, mem);
+  await null; await null; out.push(did);
+}
+console.log(JSON.stringify(out));
+""")
+        both, ann, admin = ["voters", ["Ann", "Bo"]], ["voters", ["Ann"]], ["admins", ["Ann"]]
+        self.assertEqual(r, [[[], True], [[ann, admin], False, True],          # lost: nobody is ticked beforehand
+                             [[both, admin], False], [[both, admin], False, True],
+                             ["voters", "admins", "saved", "loaded"], ["voters", "admins"]])
 
     def test_the_notice_on_the_card(self):
         r = go(r"""

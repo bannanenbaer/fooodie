@@ -9,9 +9,12 @@ On the first start with this file the previous values are taken over once: from 
 options even when the schema in config.yaml is empty – including keys) and from /data/options.json.
 """
 import contextlib
+import glob
 import http.client
 import json
 import os
+import pathlib
+import sqlite3
 import threading
 import time
 import urllib.request
@@ -23,6 +26,7 @@ from i18n import _
 
 PATH = runtime.get("FOOODIE_SETTINGS", "/data/settings.json")
 PEOPLE = ("voters", "read_only", "admins")
+OLD = "/data/options.json"             # the app configuration as Home Assistant writes it
 _lock = threading.Lock()
 _state: dict[str, str | None] = {"problem": None}
 
@@ -116,6 +120,39 @@ def _planners(d: dict[str, Any]) -> list[str]:
     return (d.get("voters") or []) + (d.get("admins") or [])
 
 
+def in_use(path: str) -> bool:
+    """This database holds something of the household, or Fooodie was set up with it: no new installation. In doubt it
+    is in use."""
+    if not os.path.exists(path):
+        return False
+    try:
+        with contextlib.closing(sqlite3.connect(pathlib.Path(path).absolute().as_uri() + "?mode=ro", uri=True)) as c:
+            tables = {name for name, in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            return any(table in tables and c.execute(sql).fetchone() for table, sql in (
+                ("recipes", "SELECT 1 FROM recipes WHERE status IS NOT 'activity' LIMIT 1"),
+                ("preferences", "SELECT 1 FROM preferences LIMIT 1"),
+                ("suggestions", "SELECT 1 FROM suggestions LIMIT 1"),
+                ("remembered", "SELECT 1 FROM remembered WHERE who='_system' AND name='setup' AND value='true'")))
+    except sqlite3.Error:
+        return True
+
+
+def _updating_path() -> str:
+    """This file is there while an update from 0.7.0 or older still has to take its settings over (migrate.files)."""
+    return PATH + ".updating"
+
+
+def updating() -> bool:
+    """The old settings of an update still wait for the Supervisor."""
+    return os.path.exists(_updating_path())
+
+
+def _updated() -> None:
+    """The settings are stored: from now on nothing old is taken over any more."""
+    with contextlib.suppress(OSError):
+        os.remove(_updating_path())
+
+
 def _look() -> dict[str, Any] | None:
     """The stored settings, or None: there are none yet (new install). Damaged: they are there, but cannot be read – or
     the file is gone, or nobody is in it any more, although its copy shows that there was somebody."""
@@ -141,7 +178,10 @@ def problem() -> str | None:
 
 
 def _take_over(old: str) -> dict[str, Any]:
-    """The first start: the settings from the Supervisor and options.json, stored as our own."""
+    """The first start: the settings from the Supervisor and options.json, stored as our own. Not where Fooodie is in
+    use already and its settings are lost: people and rights in there are from long ago."""
+    if in_use(runtime.get("FOOODIE_DB", "/data/fooodie.db")) and not updating():
+        return {}
     d = _from_supervisor()
     answer = d is not None
     d = d or {}
@@ -155,13 +195,14 @@ def _take_over(old: str) -> dict[str, Any]:
     if _may_write() and answer:
         try:
             _write(d, PATH)
+            _updated()
             print("Settings moved into the app (%d values)" % len(d), flush=True)
         except OSError as e:
             print("Settings not saved: %s" % e, flush=True)
     return d
 
 
-def read(old="/data/options.json"):
+def read(old=OLD):
     """All stored settings (dict). The first time: take them over from Supervisor/options.json and store them.
     A damaged file is left as it is: the last good state applies, see problem()."""
     with _lock:
@@ -174,6 +215,7 @@ def read(old="/data/options.json"):
         _state["problem"] = None
         if d is None:
             return _take_over(old)
+        _updated()
         _keep(d)
         return d
 
@@ -186,17 +228,35 @@ def save(new):
         if _state["problem"]:
             raise Damaged()
         try:
-            d = _look() or {}
+            d = _look()
         except Damaged:
             _state["problem"] = "nothing" if _last() is None else "copy"
             raise
+        if d is None and updating():   # the Supervisor did not answer when this update began
+            _take_over(OLD)
+            d = _look()
+            if d is None:              # nor now: not stored, or the next start would no longer ask it
+                return False
+        d = d or {}
         d.update(new)
         try:
             _write(d, PATH)
         except OSError:
             return False
+        _updated()
         _keep(d)
         return True
+
+
+def _set_aside(path: str) -> None:
+    """Keep a damaged file under another name, unchanged. Older ones go: there may be keys in them."""
+    aside = "%s.damaged-%s" % (PATH, time.strftime("%Y%m%d-%H%M%S"))
+    os.replace(path, aside)
+    os.chmod(aside, 0o600)
+    for old in glob.glob(glob.escape(PATH) + ".damaged-*"):
+        if os.path.basename(old) != os.path.basename(aside):
+            with contextlib.suppress(OSError):
+                os.remove(old)
 
 
 def restore() -> None:
@@ -209,8 +269,21 @@ def restore() -> None:
             last = _last()
         if last is None:
             raise Damaged()
-        aside = "%s.damaged-%s" % (PATH, time.strftime("%Y%m%d-%H%M%S"))
         if os.path.lexists(PATH):
-            os.rename(PATH, aside)
-            os.chmod(aside, 0o600)     # there may be keys in it
+            _set_aside(PATH)
         _write(last, PATH)
+
+
+def anew() -> None:
+    """An admin starts with empty settings, as neither the file nor its copy can be read. What is damaged is kept."""
+    with _lock:
+        try:
+            _look()
+            return                     # it can be read again
+        except Damaged:
+            if _last() is not None:    # nothing is given up that can be brought back
+                raise
+        new = PATH + ".new"
+        _write({}, new)                # first: without room for it nothing is moved
+        _set_aside(PATH if os.path.lexists(PATH) else _last_path())
+        os.replace(new, PATH)

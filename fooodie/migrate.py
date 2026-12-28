@@ -313,14 +313,23 @@ def files(data=None):
     def j(*p):
         return os.path.join(data, *p)
 
+    updating = j("settings.json.updating")         # until options.read has stored the settings
     if os.path.exists(j("essen.db")) and not os.path.exists(j("fooodie.db")):
+        with open(updating, "w", encoding="utf-8"):
+            pass
         for e in ("-wal", "-shm"):
             _move(j("essen.db" + e), j("fooodie.db" + e))
         _move(j("essen.db"), j("fooodie.db"))
-    if os.path.exists(j("einstellungen.json")) and not any(map(os.path.lexists, (j("settings.json"),
-                                                                                       j("settings.json.last")))):
-        shutil.copy2(j("einstellungen.json"), j("settings.json"))
-        os.chmod(j("settings.json"), 0o600)
+    # (only with this update: later the people and rights in there are from long ago)
+    if os.path.exists(j("einstellungen.json")) and (os.path.exists(updating) or not os.path.exists(j("fooodie.db"))) \
+            and not any(map(os.path.lexists, (j("settings.json"), j("settings.json.last")))):
+        # in full before it has its name: cut off half way, the next start does it again
+        new = j("settings.json.new")
+        shutil.copy2(j("einstellungen.json"), new)
+        os.chmod(new, 0o600)
+        with open(new, "rb+") as f:
+            os.fsync(f.fileno())
+        _replace(new, j("settings.json"))
         _log("einstellungen.json copied to settings.json")
         _rewrite_json(j("settings.json"), settings_dict)
     _move(j("vorlieben.key"), j("preferences.key"))

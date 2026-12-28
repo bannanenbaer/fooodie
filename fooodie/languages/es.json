@@ -1587,5 +1587,13 @@
 "The damaged file is kept beside it, unchanged, with any keys in it.": "El archivo dañado se conserva al lado, sin cambios, con las claves que contenga.",
 "The settings are back.": "Los ajustes están de vuelta.",
 "The settings file cannot be read, so nothing is saved. An admin can bring back the last good state in the settings.": "No se puede leer el archivo de ajustes, así que no se guarda nada. Un administrador puede recuperar el último estado correcto en los ajustes.",
-"Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It opens by itself as soon as the file is repaired or a backup is restored.": "Fooodie está bloqueado: no se puede leer su archivo de ajustes. Las recetas y las alergias se conservan. Se abre solo en cuanto se repare el archivo o se restaure una copia de seguridad."
+"Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It opens by itself as soon as the file is repaired or a backup is restored.": "Fooodie está bloqueado: no se puede leer su archivo de ajustes. Las recetas y las alergias se conservan. Se abre solo en cuanto se repare el archivo o se restaure una copia de seguridad.",
+"Set up the settings anew": "Configurar los ajustes de nuevo",
+"Set up the settings anew?": "¿Configurar los ajustes de nuevo?",
+"Yes, set up anew": "Sí, configurar de nuevo",
+"Enter the people": "Añadir a las personas",
+"If you have a backup of Home Assistant, restore that instead: all settings are in it.": "Si tienes una copia de seguridad de Home Assistant, restáurala mejor: contiene todos los ajustes.",
+"All settings start empty: people and rights, AI keys, shopping list, reminders. Recipes, plan and allergies stay. Fooodie opens again as soon as people are entered.": "Todos los ajustes empiezan vacíos: personas y permisos, claves de IA, lista de la compra, recordatorios. Las recetas, el plan y las alergias se conservan. Fooodie se abre de nuevo en cuanto haya personas añadidas.",
+"⚠ Allergies are stored for names that are not entered here: {0}. They still count. Whoever has a new name has to enter their allergies again under it.": "⚠ Hay alergias guardadas de nombres que no están añadidos aquí: {0}. Siguen contando. Quien tenga un nombre nuevo debe volver a introducir sus alergias con ese nombre.",
+"Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a Home Assistant administrator has entered the people again, in “Fooodie” in the sidebar.": "Fooodie está bloqueado: no hay ninguna persona añadida. Las recetas y las alergias se conservan. Se abre en cuanto un administrador de Home Assistant vuelva a añadir a las personas, en «Fooodie» en la barra lateral."
 }
