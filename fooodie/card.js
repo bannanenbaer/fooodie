@@ -6683,7 +6683,7 @@ const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in 
 const fooodieFold = (t) => fooodieLetters(t).replace(/[^a-z0-9]+/g, " ").trim();
 // lower case without accents, punctuation stays – allergens._letters
 const fooodieLetters = (t) => String(t || "").replace(FOOODIE_INVISIBLE, "").toLowerCase().normalize("NFKD")
-  .replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[̀-ͯ]/g, "");
+  .replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[̀-ͯ]/g, "").replace(/[\u1680\u2028\u2029]/g, " ");
 const FOOODIE_INVISIBLE = /[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g;      // allergens.INVISIBLE
 // a text as it is meant: without invisible characters, hanging words completed as parts of their own (“Erd- und Walnüsse”) – allergens._written_out
 const FOOODIE_WHOLE = ["Erdnuss", "Kuhmilch", "Schlagsahne", "Vollkornmehl"];        // allergens._WHOLE
@@ -6698,7 +6698,7 @@ const FOOODIE_HANGING = (() => {
 })();
 // meant: patterns of the server and the food each stands for (allergen_words.MEANT)
 const fooodieWritten = (text, meant, umlaut) => {
-  let t = String(text || "").normalize("NFC");
+  let t = String(text || "").normalize("NFC").replace(/[\x1c-\x1f\x85]/g, " ");      // blanks for Python only
   const seen = t.replace(FOOODIE_INVISIBLE, "");
   if (seen !== t) t = seen + "\n" + t.replace(FOOODIE_INVISIBLE, " ");
   const plain = fooodieLetters(t);

@@ -264,7 +264,9 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
         "lard and cocoa butter": ("manteca de cerdo", "manteca de cacao"),
         "a masher, browned onions, a baking dish": (
             "*kartoffelstampfer*", "*karamellisier*", "plat a gratin", "plats a gratin", "gratin dish")},
-    "celery": {**_NO_SAUSAGE, "a pot, and what is at hand": (
+    "celery": {**_NO_SAUSAGE, "a sauce of herbs, no sausage (it does hold mustard)": (
+        "frankfurter grune sosse", "frankfurter gruner sosse", "frankfurter grunen sosse", "frankfurter grune sauce"),
+               "a pot, and what is at hand": (
         "the stock pot", "a stock pot", "your stock pot", "large stock pot", "big stock pot", "heavy stock pot",
         "deep stock pot", "fill stock pot", "stock up on", "keep in stock", "some in stock", "have in stock", "always in stock",
         "out of stock", "rolling stock", "stock brokkoli"),

@@ -47,7 +47,7 @@ INVISIBLE = re.compile("[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u20
 def _letters(t):
     t = unicodedata.normalize("NFKD", INVISIBLE.sub("", str(t or "")).lower())
     t = t.replace("ß", "ss").replace("œ", "oe").replace("æ", "ae")
-    return re.sub("[\u0300-\u036f]", "", t)
+    return re.sub("[\u1680\u2028\u2029]", " ", re.sub("[\u0300-\u036f]", "", t))      # blanks that NFKD keeps
 
 
 def fold(t):
@@ -80,7 +80,8 @@ _NO_UMLAUT = re.compile(allergen_words.NO_UMLAUT, re.ASCII)
 def _written_out(text):
     """A text as it is meant, before it is split (the same in card.js, fooodieWritten). What is made of it is added as parts of its
     own, nothing is put into the text: whatever the words said before is still found."""
-    t = unicodedata.normalize("NFC", str(text or ""))
+    # (blanks for Python only: the card would not end a sentence there)
+    t = re.sub("[\x1c-\x1f\x85]", " ", unicodedata.normalize("NFC", str(text or "")))
     if INVISIBLE.search(t):        # it may stand in a word or between two: both are looked at
         t = INVISIBLE.sub("", t) + "\n" + INVISIBLE.sub(" ", t)
     whole = [name for m in _HANGING.finditer(t) for name, found in zip(_WHOLE, m.groups(), strict=True) if found]

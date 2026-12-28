@@ -24,6 +24,7 @@ SILENT = {
         "250 ml sojamelk", "50 g cocoa butter", "chevreuil", "manteca de cerdo", "manteca de cacao",
         "Toma la masa y amasa", "100 ml Wassereis", "with belegen",
         "400 ml full-fat or light coconut milk", "400 ml regular or light coconut milk",
+        "400 ml full-fat or regular coconut milk", "400 ml low-fat or plain oat milk",
         "1 cup plain or vanilla soy milk",
         "100 g salted or unsalted peanut butter", "50 g sucre glace au jus de citron",
         "200 g karamellisierte Zwiebeln"),
@@ -39,7 +40,8 @@ SILENT = {
         "gli spigoli",
         "Pimiento triangular"),
     "celery": (
-        "À consommer bientôt", "She is fond of garlic", "Mettre au réfrigérateur"),
+        "À consommer bientôt", "She is fond of garlic", "200 g Frankfurter Grüne Soße",
+        "Mettre au réfrigérateur"),
     "eggs": (
         "500 g preimengsel", "aardbeimengsel", "preisalade", "3 poivrons rouges et 2 jaunes",
         "50 g sucre glace au jus de citron"),
@@ -79,10 +81,18 @@ SILENT_STEPS = {
         "Versez dans les moules et enfournez.",
         "Laisser refroidir 10 minutes dans les moules avant de démouler.", "Verser le caramel dans les moules.",
         "Disposer les framboises dans les moules.", "Remplissez les moules de chocolat fondu.",
-        "Remplir vos moules avec de la pâte.", "Verser la crème dans les moules puis cuire au four."),
+        "Remplir vos moules avec de la pâte.", "Verser la crème dans les moules puis cuire au four.",
+        "Verser dans les moules la préparation au beurre."),
+    "eggs": (
+        "Form 12 egg-sized balls.", "Set 1 egg timer."),
     "sulphites": (
         "Mit einem Weinglas Kreise ausstechen.",),
 }
+
+
+# blanks that JavaScript and Python do not both take for one
+BLANKS = tuple(text % blank for blank in "\u2028\u2029\u1680\u00a0\u2003\u3000\u205f\x85\x1c\x1f"
+               for text in ("whole or%soat milk", "For the rice:%smilk"))
 
 
 def wordings():
@@ -116,6 +126,7 @@ class Wordings(unittest.TestCase):
         missing = [(key, how, text) for keys, hows, text in found for key in keys for how in hows
                    if not warns(key, how, text)]
         self.assertEqual(missing, [])
+        self.assertEqual([t for t in BLANKS if not warns("milk", "l", t) or not warns("milk", "s", t)], [])
 
     def test_what_only_looks_alike_stays_silent(self):
         false = [(key, how, text) for key, hows, text in silent() for how in hows if warns(key, how, text)]
@@ -125,7 +136,7 @@ class Wordings(unittest.TestCase):
     def test_the_card_decides_like_the_server(self):
         card = card_source()
         code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
-        texts = sorted({text for *_, text in wordings() + silent()})
+        texts = sorted({text for *_, text in wordings() + silent()} | set(BLANKS))
         specs = {k: g.spec() for k, g in allergens.GROUPS.items()}
         js = code + "const specs = %s, texts = %s, out = {};" % (json.dumps(specs), json.dumps(texts)) \
             + "for (const k in specs) { const v = { match: specs[k] };" \

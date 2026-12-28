@@ -360,7 +360,7 @@ Mettez une cuillère de farce dans les moules. ;; Glisser la farce dans des moul
 Il reste du sable dans les moules. ;; S'il reste de l'eau dans les moules, jetez-les.
 Mélanger les légumes dans les moules chaudes. ;; Beurrer les moules farcies. ;; Beurrer les moules et les gratiner.
 Verser le vin blanc et les échalotes dans les moules. ;; Détacher le moule de sa coquille.
-Tremper le pain dans les moules. ;; Incorporer le curry dans les moules. ;; Pulire i totani ;; Pulire le cappesante
+Tremper le pain dans les moules. ;; Verser dans les moules le mélange ail et persil. ;; Verser l'eau dans les moules, puis le mélange d'épices. ;; Incorporer le curry dans les moules. ;; Pulire i totani ;; Pulire le cappesante
 
 [mustard | l]
 1 tbsp pickling spice ;; 2 tbsp sweet relish ;; 2 tbsp Branston ;; 4 saure Gürkchen ;; 4 kleine Gürkchen

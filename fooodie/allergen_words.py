@@ -219,14 +219,18 @@ NO_UMLAUT = r"\b(?=[a-z0-9]{5})(?!boekweit|butternut)[a-z0-9]*[aou]e[a-z]+"
 _PLAIN = (r"(?:whole|regular|normal[a-z]*|plain|skim(?:med)?|semi[ -]skimmed|full[ -]fat|low[ -]fat"
           r"|dairy|cow(?:['’]?s)?|kuh|fettarme|haltbare")
 _OR = r"(?:[ -]+(?:or|oder|ou|o|of|und|and)\s+|\s*/\s*)(?:[a-z'’]+[ -]+){0,3}?[a-z]*"
-# both are the same plant product: “light or full-fat coconut milk” is no cow's milk
-_SAME_PLANT = (r"\b(?!(?:(?:light|regular|plain|full[ -]fat|low[ -]fat)\s+or\s+(?:light|full|low|reduced)(?:[ -]fat)?"
+# both are the same plant product, in either order: “light or full-fat coconut milk” is no cow's milk
+_KIND = r"(?:light|regular|normal|plain|(?:full|low|reduced)(?:[ -]fat)?)"
+_SAME_PLANT = (r"\b(?!(?:" + _KIND + r"\s+or\s+" + _KIND +
                r"|plain\s+or\s+vanilla|(?:un)?salted\s+or\s+(?:un)?salted)"
                r"\s+(?:coconut|soya?|oat|almond|rice|cashew|peanut|cocoa)\b)")
 _BEHIND = r"\b[^.,;:!?()\n]{0,40}?(?:\s(?:ou|o|of|e|et|y)\s+|\s*/\s*)(?:de\s+|di\s+|d['’])?"
 _FOOD_BEFORE_WRAP = (r"\b(?:an?|the|each|every|your|roll|fold|place|lay|put|warm|heat|serve|fry|on|de|een|elke|iedere)"
                      r"(?:\s+(?!(?:plastic|cling|saran|foil|film|paper|and|then|or|to|wrap)\b)[a-z]+){0,2}\s+wrap\b")
 _BAKED = r"(?:pate|appareil|preparation|melange|chocolat|caramel|mousse|ganache|biscuit|compote)\b"
+_CLAUSE = r"[^.;:!?\n]"                    # … of a French step
+_IN_THE_MOULES = (r"(?:(?!\b" + _BAKED + r")" + _CLAUSE + r"){0,300}?\bdans\s+(?:les|vos)\s+moules\b"
+                  r"(?!\s+(?:beurre|graisse|chemise|farine|individuel|a\s|en\s|aux\s))")
 MEANT = (
     (_SAME_PLANT + _PLAIN + ")" + _OR + r"(?:milk|milch|melk)\b", "Kuhmilch"),
     (_SAME_PLANT + _PLAIN + r"|double|single|sour|heavy|whipping|salted|unsalted)" + _OR
@@ -254,7 +258,7 @@ MEANT = (
     (r"\bbutterschwenk", "Butter"),
     (r"\b(?:salar|sazonar|limpiar|lavar)\s+bien\s+(?:la\s+|las\s+)?doradas?\b", "Dorade"),
     (r"\((?:or|oder)\s+(?:cow|kuh)|\bor\s+cow['’]?s\b", "Kuhmilch"),
-    (r"\b[0-9]+\s*(?:eier|eggs?|ei)\b", "Eier"),
+    (r"\b[0-9]+\s*(?:eier|eggs?|ei)\b(?![ -]+(?:sized?|timers?)\b)", "Eier"),
     (r"(?:^|\n)[ \t]*[0-9]+\s+"
      r"(?:tostadas?|roti|(?:(?:harde|zachte|witte|bruine)\s+)?bolletjes)[ \t]*(?:$|[\n,(])", "Brot"),
     (r"\b(?:la|fogli[oa]?\s+di|pasta)\s+filo\b", "Yufkateig"),
@@ -275,10 +279,9 @@ MEANT = (
      r"(?!\s*(?:de\s+)?(?:la\s+|l['’]|cette\s+|votre\s+)?" + _BAKED + r")", "Miesmuscheln"),
     (r"\b(?:beurr|graiss)[a-z]+\s+(?:les|des|vos)\s+moules\s+"
      r"(?:farcies|marinieres|cuites|ouvertes|gratinees|et\s+les\s+gratiner)\b", "Miesmuscheln"),
-    (r"(?:^|[.;:!?\n])(?=[^.;:!?\n]{0,300}\b(?:farce|ail|persil|vin|beurre|echalotes?|oignons?|legumes"
-     r"|curry|pain|eau|sable"
-     r"|moules\s+et\s+melange[rz])\b)"
-     r"(?:(?!\b" + _BAKED + r")[^.;:!?\n]){0,300}?"
-     r"\bdans\s+(?:les|vos)\s+moules\b(?!\s+(?:beurre|graisse|chemise|farine|individuel|a\s|en\s|aux\s))",
-     "Miesmuscheln"),
+    (r"(?:^|[.;:!?\n])(?=" + _CLAUSE + r"{0,300}\b(?:farce|ail|persil|vin|echalotes?|oignons?|curry"
+     r"|moules\s+et\s+melange[rz])\b)" + _IN_THE_MOULES, "Miesmuscheln"),
+    # (these go with both: what follows tells, “dans les moules la préparation au beurre”)
+    (r"(?:^|[.;:!?\n])(?=" + _CLAUSE + r"{0,300}\b(?:beurre|legumes|pain|eau|sable)\b)" + _IN_THE_MOULES
+     + r"(?!\s+(?:la\s+|le\s+|l['’]|cette\s+|votre\s+)?" + _BAKED + r")", "Miesmuscheln"),
 )
