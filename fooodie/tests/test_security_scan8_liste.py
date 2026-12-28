@@ -245,7 +245,8 @@ class Pantry(Data):
     def test_a_package_stored_under_a_longer_code_is_still_found(self):
         code = "4" * 21                                                          # stored before codes were cut
         db.run("INSERT INTO stock (ingredient, ean, name, amount, unit) VALUES ('reis',?,'Reis',1,'stk')", code)
-        self.assertEqual(pantry.use_up(A, ean=code), "reis")
+        pantry.check_in({"ingredient": "milch", "ean": code + "1", "expiry": "2020-01-01"}, A)      # the cut one
+        self.assertEqual([pantry.use_up(A, ean=code) for _ in range(2)], ["reis", "milch"])           # the same code first
         self.assertEqual(db.rows("SELECT * FROM stock"), [])
 
     def test_a_name_of_any_length(self):
@@ -793,10 +794,11 @@ class HomeAssistantCore(Base):
         half = b"POST /api/vote HTTP/1.1\r\nHost: 127.0.0.1\r\n"                   # cut here, it must not run
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(self.server, "PER_ADDRESS", 3), \
                 mock.patch.object(self.server.Handler, "_go", autospec=True, side_effect=self.server.Handler._go) as go:
-            idle = [self.connect(srv, half) for _ in range(3)]
-            end = time.monotonic() + 20
-            while len(srv._waiting) < 3 and time.monotonic() < end:
-                time.sleep(0.01)
+            idle, end = [], time.monotonic() + 20
+            for n in range(3):                                                   # one after the other: the first is the oldest
+                idle.append(self.connect(srv, half))
+                while len(srv._waiting) <= n and time.monotonic() < end:
+                    time.sleep(0.01)
             for k in range(3):
                 s = self.connect(srv, b"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
                 self.assertIn(b"200", s.recv(100))
@@ -851,13 +853,12 @@ class HomeAssistantCore(Base):
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(handler, "do_OPTIONS", cut), \
                 mock.patch.object(self.server.api, "handle", return_value=(200, {})) as handle:
             s = self.connect(srv, both)
+            answers = b"".join(iter(lambda: s.recv(1000), b""))                   # until the server closes it
             end = time.monotonic() + 20
-            while (not srv._closed_early and srv._per_address) and time.monotonic() < end:
-                time.sleep(0.01)
             while (srv._per_address or srv._closed_early) and time.monotonic() < end:
                 time.sleep(0.01)
             handle.assert_not_called()
-            s.close()
+        self.assertEqual(answers.count(b"HTTP/1.1 "), 1)
         self.assertEqual((srv._per_address, srv._waiting, srv._closed_early), ({}, {}, set()))
 
     def test_closed_before_it_waited(self):
