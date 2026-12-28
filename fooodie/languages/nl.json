@@ -689,7 +689,7 @@
 "Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few minutes": "Niets passends voor %s – ik zoek op het web naar goed beoordeelde recepten en voeg ze over een paar minuten toe",
 "Nothing to show.": "Niets om te tonen.",
 "Off": "Uit",
-"Offered as buttons when a side is added. With an amount per person, the shopping list multiplies it by the servings of the day's dish.": "Verschijnen als knoppen als je een bijgerecht toevoegt. Met een hoeveelheid per persoon rekent de boodschappenlijst die maal de porties van het gerecht van die dag.",
+"Offered as buttons for a side. The shopping list multiplies the amount per person by the day's servings.": "Verschijnen als knoppen als je een bijgerecht toevoegt. Met een hoeveelheid per persoon rekent de boodschappenlijst die maal de porties van het gerecht van die dag.",
 "Offload storage": "Opslag uitbesteden",
 "Offload storage: not set up": "Opslag uitbesteden: niet ingesteld",
 "Offload storage: {0}": "Opslag uitbesteden: {0}",

@@ -689,7 +689,7 @@
 "Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few minutes": "Nada adecuado para %s – estoy buscando en internet recetas bien valoradas y las añadiré en unos minutos",
 "Nothing to show.": "Nada que mostrar.",
 "Off": "Desactivado",
-"Offered as buttons when a side is added. With an amount per person, the shopping list multiplies it by the servings of the day's dish.": "Aparecen como botones al añadir una guarnición. Con una cantidad por persona, la lista de la compra la multiplica por las raciones del plato del día.",
+"Offered as buttons for a side. The shopping list multiplies the amount per person by the day's servings.": "Aparecen como botones al añadir una guarnición. Con una cantidad por persona, la lista de la compra la multiplica por las raciones del plato del día.",
 "Offload storage": "Almacenamiento externo",
 "Offload storage: not set up": "Almacenamiento externo: no configurado",
 "Offload storage: {0}": "Almacenamiento externo: {0}",

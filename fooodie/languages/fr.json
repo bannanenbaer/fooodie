@@ -689,7 +689,7 @@
 "Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few minutes": "Rien d'adapté pour %s – je cherche sur le web des recettes bien notées et je les ajoute dans quelques minutes",
 "Nothing to show.": "Rien à afficher.",
 "Off": "Désactivé",
-"Offered as buttons when a side is added. With an amount per person, the shopping list multiplies it by the servings of the day's dish.": "Proposés sous forme de boutons quand on ajoute un accompagnement. Avec une quantité par personne, la liste de courses la multiplie par les portions du plat du jour.",
+"Offered as buttons for a side. The shopping list multiplies the amount per person by the day's servings.": "Proposés sous forme de boutons quand on ajoute un accompagnement. Avec une quantité par personne, la liste de courses la multiplie par les portions du plat du jour.",
 "Offload storage": "Délester le stockage",
 "Offload storage: not set up": "Délester le stockage : non configuré",
 "Offload storage: {0}": "Délester le stockage : {0}",
