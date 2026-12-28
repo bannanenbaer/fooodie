@@ -219,11 +219,15 @@ NO_UMLAUT = r"\b(?=[a-z0-9]{5})(?!boekweit|butternut)[a-z0-9]*[aou]e[a-z]+"
 _PLAIN = (r"(?:whole|regular|normal[a-z]*|plain|skim(?:med)?|semi[ -]skimmed|full[ -]fat|low[ -]fat"
           r"|dairy|cow(?:['’]?s)?|kuh|fettarme|haltbare")
 _OR = r"(?:[ -]+(?:or|oder|ou|o|of|und|and)\s+|\s*/\s*)(?:[a-z'’]+[ -]+){0,3}?[a-z]*"
-# both are the same plant product, in either order: “light or full-fat coconut milk” is no cow's milk
-_KIND = r"(?:light|regular|normal|plain|(?:full|low|reduced)(?:[ -]fat)?)"
-_SAME_PLANT = (r"\b(?!(?:" + _KIND + r"\s+or\s+" + _KIND +
-               r"|plain\s+or\s+vanilla|(?:un)?salted\s+or\s+(?:un)?salted)"
-               r"\s+(?:coconut|soya?|oat|almond|rice|cashew|peanut|cocoa)\b)")
+# both the same plant product, however joined: “light or full-fat coconut milk”, “light/plain soy milk”. Only two of a
+# kind: “regular or unsweetened almond milk” may well be cow's milk or almond milk
+_FAT = (r"(?:light|regular|normal(?:e[nrs]?)?|plain|(?:full|low|reduced)(?:[ -]fat)?|fettarme|haltbare|(?:half)?volle"
+        r"|magere)")
+_TASTE = r"(?:plain|vanilla|(?:un)?salted|(?:un)?sweetened|(?:un)?gesusste|(?:on)?gezoete)"
+_JOINED = r"(?:\s+(?:and\s*/\s*or|and|or|und|oder|en|of)\s+|\s*/\s*)"
+_SAME_PLANT = (r"\b(?!(?:" + _FAT + _JOINED + _FAT + "|" + _TASTE + _JOINED + _TASTE + ")"
+               r"\s+(?:(?:coconut|soya?|oat|almond|rice|cashew|peanut|cocoa)\b"
+               r"|(?:kokos(?:nuss|noot)?|soja|hafer|haver|a?mandel|reis|rijst|cashew)[ -]?(?:milch|melk|drink)\b))")
 _BEHIND = r"\b[^.,;:!?()\n]{0,40}?(?:\s(?:ou|o|of|e|et|y)\s+|\s*/\s*)(?:de\s+|di\s+|d['’])?"
 _FOOD_BEFORE_WRAP = (r"\b(?:an?|the|each|every|your|roll|fold|place|lay|put|warm|heat|serve|fry|on|de|een|elke|iedere)"
                      r"(?:\s+(?!(?:plastic|cling|saran|foil|film|paper|and|then|or|to|wrap)\b)[a-z]+){0,2}\s+wrap\b")
@@ -233,6 +237,7 @@ _IN_THE_MOULES = (r"(?:(?!\b" + _BAKED + r")" + _CLAUSE + r"){0,300}?\bdans\s+(?
                   r"(?!\s+(?:beurre|graisse|chemise|farine|individuel|a\s|en\s|aux\s))")
 MEANT = (
     (_SAME_PLANT + _PLAIN + ")" + _OR + r"(?:milk|milch|melk)\b", "Kuhmilch"),
+    (_SAME_PLANT + r"(?:(?:half)?volle|magere)(?:\s+of\s+|\s*/\s*)[a-z]*melk\b", "Kuhmilch"),
     (_SAME_PLANT + _PLAIN + r"|double|single|sour|heavy|whipping|salted|unsalted)" + _OR
      + r"(?:cream|sahne|butter|boter|room)\b", "Butter"),
     (r"\b(?:lait|leche|latte|[a-z]*melk|creme|crema|mantequilla|beurre|burro)" + _BEHIND

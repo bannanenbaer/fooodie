@@ -282,7 +282,7 @@ sillao
 4 krentenbollen
 
 [milk | l]
-250 ml whole or oat milk ;; 1 cup regular or almond milk ;; 250ml semi-skimmed or oat milk ;; 1 cup cow or oat milk
+250 ml whole or oat milk ;; 250 ml whole/oat milk ;; 250 ml volle of havermelk ;; 250 ml volle/havermelk ;; 1 cup regular or unsweetened almond milk ;; 250 ml normale oder ungesüßte Hafermilch ;; 1 cup low-fat or vanilla soy milk ;; 250 ml halfvolle ;; 1 cup regular or almond milk ;; 250ml semi-skimmed or oat milk ;; 1 cup cow or oat milk
 300 ml cow's or oat milk ;; 300 ml skimmed/almond milk ;; 1 cup almond milk (or cow's)
 250 ml normale oder Hafermilch ;; 250 ml fettarme oder Mandelmilch ;; 250 ml Kuh oder Hafermilch
 250 ml Kuh - oder Hafermilch ;; 200 ml sour or coconut cream ;; 200 ml double or coconut cream
