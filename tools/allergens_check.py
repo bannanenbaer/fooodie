@@ -100,6 +100,20 @@ def eu_version(page):
     return found[-1]
 
 
+def newest_version(get):
+    """eu_version() of several answers: some servers behind this address know only older versions (in December 2026 about
+    four answers of ten). An answer that cannot be read does not count, unless there is no other."""
+    versions, failed = [], []
+    for _ask in range(EU_ASKED):
+        try:
+            versions.append(eu_version(get(EU_VERSIONS)))
+        except (Unreachable, Layout) as e:
+            failed.append(e)
+    if not versions:
+        raise failed[-1]
+    return max(versions)
+
+
 def annex_ii(page, lang):
     """The 14 entries of Annex II, as plain text."""
     expect(page, "1169/2011", "EU %s" % lang)
@@ -157,8 +171,7 @@ def current(get=fetch, known=""):
             problems.append(("unreachable" if isinstance(e, Unreachable) else "layout", str(e)))
 
     def eu():
-        # some of the servers behind this address know only older versions (in December 2026 about four answers of ten)
-        version = max(eu_version(get(EU_VERSIONS)) for _ask in range(EU_ASKED))
+        version = newest_version(get)
         if version < known:
             raise Unreachable("EU Publications Office: only older versions listed, up to %s" % version)
         return {"version": version, "annex_ii": {lang: annex_ii(get(EU_TEXT % (version, code)), lang)

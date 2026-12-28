@@ -184,13 +184,20 @@ class Comparing(unittest.TestCase):
     def test_unchanged(self):
         self.assertEqual(ac.compare(snapshot(), ac.current(pages())[0]), [])
 
+    @staticmethod
+    def answering(answers):
+        site = pages()
+        return lambda url: answers.pop(0) if url == ac.EU_VERSIONS else site(url)
+
     def test_a_server_that_knows_only_older_versions_does_not_count(self):
         old = VERSIONS.replace("20250401", "20110101")
         self.assertEqual(ac.eu_version(old), "02011R1169-20180101")
-        answers = [old] * (ac.EU_ASKED - 1) + [VERSIONS]
-        site = pages()
-        state, problems = ac.current(lambda url: answers.pop() if url == ac.EU_VERSIONS else site(url))
-        self.assertEqual((state["eu"]["version"], problems), ("02011R1169-20250401", []))
+        self.assertGreaterEqual(ac.EU_ASKED, 10)
+        # an answer that cannot be read is no alarm
+        for others in (old, "robot check", '{"results": {"bindings": []}}'):
+            answers = [others] * (ac.EU_ASKED - 1) + [VERSIONS]
+            state, problems = ac.current(self.answering(answers))
+            self.assertEqual((state["eu"]["version"], problems), ("02011R1169-20250401", []))
         state, problems = ac.current(pages({ac.EU_VERSIONS: old}), known="02011R1169-20250401")
         self.assertNotIn("eu", state)
         self.assertEqual([kind for kind, _msg in problems], ["unreachable"])
@@ -227,6 +234,12 @@ class Main(unittest.TestCase):
         out = io.StringIO()
         code = ac.main(list(argv), get=get, snapshot=self.snap, out=lambda s: print(s, file=out))
         return code, out.getvalue()
+
+    def test_only_older_versions_is_2(self):
+        code, out = self.run_main(snapshot(), pages({ac.EU_VERSIONS: VERSIONS.replace("20250401", "20110101")}))
+        self.assertEqual(code, 2)
+        self.assertIn("NOT REACHABLE: EU Publications Office: only older versions", out)
+        self.assertNotIn("CHANGED", out)
 
     def test_unchanged_is_0(self):
         code, out = self.run_main(snapshot(), pages())
