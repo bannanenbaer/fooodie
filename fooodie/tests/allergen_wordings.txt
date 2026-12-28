@@ -1,0 +1,508 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Wordings that gave no warning before 2026-12-28, read by test_allergen_words.py.
+# [allergens | l: as an ingredient line, s: as a step], then the texts, separated by " ;; ".
+
+[celery | l]
+1 Suppenbund ;; 1 Bund Wurzelwerk ;; 500 ml Rindsuppe ;; 500 ml Gemüsesuppe ;; 500 ml klare Suppe
+500 ml Rindsbrühe ;; 500 ml Rindsbouillon ;; 500 ml Rindsfond ;; 500 ml Delikatessbrühe ;; 1 cup mirepoix
+1 tbsp Old Bay ;; 1 Oxo cube ;; 500 ml consommé ;; 1 packet onion soup mix ;; 1 TL Brühpaste ;; 1 TL Suppenwürze
+500 ml Gemuesebruehe ;; 1 Bund Suppengruen
+
+[celery | ls]
+1 petit bouillon de volaille ;; 1 petit bouillon cube ;; 2 bouillons cubes ;; 2 bouillons de poule
+2 bouillons de légumes ;; Kub Or ;; Caldo ;; caldo ;; 1 taza caldo ;; 1 vaso caldo ;; verduras para caldo
+1 paquete de verduras para caldo ;; bouquet garni ;; 1 mirepoix ;; mirepoix ;; consommé ;; consomé ;; Avecrem
+caldo (1 l) ;; 1 pastilla de Avecrem ;; caldo concentrado ;; 1 pastilla caldo ;; légumes à pot-au-feu ;; knacks
+diots ;; crépinettes ;; soupe en sachet ;; sopa de sobre ;; sopa juliana ;; glace de viande ;; jugo de carne
+juliana de verduras ;; 1 gros bouillon cube ;; bouillons ;; caldo dashi ;; caldo, 500 ml ;; ragú ;; sofrito
+1 légumes du pot ;; macédoine ;; 1 petit bouillon KUB ;; jus de volaille ;; jus de boeuf corsé ;; potée ;; puchero
+sopa de verduras ;; chistorra ;; txistorra ;; 2 gambi di sedani ;; 100 g di misto per soffritto
+soffritto surgelato ;; 1 dado ;; 2 dadi vegetali ;; 1 dado di carne ;; dado granulare ;; ragù pronto ;; kipbouillon
+vleesbouillon ;; groentenbouillon ;; kruidenbouillon ;; paddenstoelenbouillon ;; 1 bouillontablet ;; bouillonpoeder
+1 maggiblokje ;; 1 vleesblokje ;; kruidenmix voor soep ;; 250 ml fond of water ;; 200 ml fond of witte wijn
+runder- of vleesbouillon ;; kippebouillon ;; tuinkruidenbouillon ;; 1 vegetarisch bouillontablet
+
+[celery | s]
+Stir in the stock pot and 200ml boiling water. ;; Add the stock pot and simmer.
+Dissolve the stock pot in 500 ml hot water. ;; Mit Rindsuppe aufgießen. ;; Crumble in a stock pot and add the water.
+Add a stock pot, the wine and 300ml water. ;; Porter les bouillons à ébullition. ;; Añadir caldo si hace falta.
+Añade caldo poco a poco. ;; Verter caldo hasta cubrir. ;; Agregar más caldo. ;; Hervir caldo y añadir arroz.
+Calentar caldo. ;; Verter este caldo. ;; Verter nuestro caldo. ;; Colar caldo y verduras.
+Dans une casserole, un petit bouillon de légumes. ;; Délayer dans un petit bouillon chaud.
+Verser un premier bouillon de légumes ;; Voeg de kipbouillon toe ;; Blus af met de fond of wat water
+Schenk er een scheut fond of jus bij ;; Stufare il soffritto
+
+[celery gluten | l]
+1 can cream of mushroom soup
+
+[celery gluten | ls]
+juspoeder
+
+[celery mustard | l]
+300 g Kalbsbrät ;; 300 g Mett ;; 4 brats
+
+[celery mustard | ls]
+ras el hanout ;; frankfurt ;; frankfurts ;; salumi misti
+
+[crustaceans | l]
+200 g crawfish tails ;; 200 g Krevetten ;; 1 TL Trassi ;; 1 tsp belacan
+
+[crustaceans | ls]
+1 tourteau ;; chair de tourteau ;; araignée de mer ;; étrilles ;; carabineros ;; 8 carabineros ;; quisquillas
+nécoras ;; 1 centollo ;; buey de mar ;; percebes ;; jaiba ;; txangurro ;; galeras ;; bouquets roses ;; sauce Nantua
+arroz a banda ;; centolla ;; salsa americana ;; 12 mazzancolle ;; canocchie ;; 2 astici ;; granseola ;; 1 tl trassi
+1 tl trasi ;; 400 g schaal- en schelpdieren ;; scampo ;; sambal trassi ;; sambal badjak ;; nasi goreng kruidenpasta
+
+[crustaceans | s]
+Fruit de trassi mee ;; Sgusciare le mazzancolle
+
+[crustaceans fish | ls]
+suquet
+
+[crustaceans fish gluten molluscs | ls]
+fideuá
+
+[crustaceans molluscs | ls]
+misto mare ;; misto scoglio
+
+[eggs | l]
+3 Dotter ;; 1 Bioei ;; 1Ei ;; 3 tbsp lemon curd ;; 100 ml sabayon ;; 1 portion shakshuka ;; 1 cup marshmallow fluff
+royal icing ;; 250 g frische Pasta ;; 4 Semmelknoedel ;; 4 Zimtschnecken ;; 4 Schokoladen-Eis
+
+[eggs | ls]
+2 jaunes ;; 3 blancs en neige ;; 2 cda de allioli ;; sabayon ;; lemon curd ;; rouille ;; dacquoise ;; pâtes fraîches
+ravioles ;; sablés ;; tocino de cielo ;; huevina ;; ovoproducto ;; dorure ;; ajoaceite ;; sauce mousseline
+revuelto de setas ;; poisson pané ;; pouding ;; budín ;; crème renversée ;; canelés ;; far breton ;; pasta fresca
+ponche ;; crema quemada ;; tartare de bœuf avec jaune ;; 3 albumi ;; 8 meringhe ;; 200 g di meringhette ;; 2 chiare
+ovetti di quaglia ;; crema inglese ;; crema chantilly ;; 2 dooiers ;; 4 gekookte eitjes ;; 12 kwarteleitjes
+2 scharreleitjes ;; 1 scharrelei ;; 1 kippenei ;; 1 kwartelei ;; roerei ;; schuimpjes ;; eisalade ;; eipoeder
+eimelange ;; 1 frittatina ;; 150 g di albumi a temperatura ambiente
+
+[eggs | s]
+Die Eimasse über das Gemüse gießen. ;; Die Eimischung in die Pfanne geben. ;; Beat the whites until stiff.
+Die Dotter schaumig rühren. ;; Mit Dotter bestreichen. ;; Monter les blancs en neige.
+Battre les blancs en neige ferme. ;; Ajouter les jaunes un à un. ;; Fouetter les jaunes avec le sucre.
+Séparer les blancs des jaunes. ;; Incorporer les blancs montés délicatement. ;; Badigeonner de jaune.
+Paner les escalopes ;; Montare gli albumi a neve ;; Klop de dooiers los ;; Giet het eimengsel over de groenten
+Bestrijk het deeg met eistruif ;; Voeg de eimassa toe ;; Kook de eitjes hard
+Unire gli albumi montati a neve ferma
+
+[eggs fish | ls]
+salade niçoise ;; palitos de cangrejo ;; bâtonnets de crabe
+
+[eggs gluten | l]
+250 g Mie- oder Reisnudeln ;; 200 g sponge fingers ;; 4 battered cod fillets ;; 500 g Königsberger Klopse
+400 g Spaetzle ;; 100 g Backerbsen ;; 250 g Quarkkeulchen ;; 4 chicken tenders
+
+[eggs gluten | ls]
+langues de chat ;; milanesas ;; cannelés ;; 320 g di garganelli ;; 500 g di tortelli di zucca ;; arancine
+1 cakebodem ;; 6 cakejes ;; slagroomtaart
+
+[eggs gluten milk | l]
+1 Tortenboden ;; 500 g Kaesekuchen ;; 4 blondies ;; 1 plumcake
+
+[eggs gluten milk | ls]
+suflé ;; gougères ;; mille-feuille ;; tartaletas ;; paris-brest ;; colomba pasquale
+
+[eggs gluten nuts | ls]
+salame al cioccolato
+
+[eggs milk | l]
+1 pack Mürbteig ;; 1 Kugel Zitroneneis ;; 500 ml Softeis ;; 4 Kugeln Walnusseis ;; 4 Kugeln Nusseis
+
+[eggs milk | ls]
+4 flanes
+
+[eggs milk | s]
+Mit Vanille-Eis servieren.
+
+[eggs mustard | l]
+2 EL Majonäse ;; 2 EL Majonaise ;; 2 EL Mayonäse ;; 2 EL Chilimayo ;; 2 EL Knoblauchmayo ;; 2 tbsp Kewpie
+2 tbsp tartare sauce ;; 2 tbsp Thousand Island dressing ;; 2 EL Miracle Whip ;; 200 g Frankfurter Grüne Soße
+
+[eggs mustard | ls]
+mahonesa ;; ailloli ;; sauce gribiche ;; sandwichspread ;; cocktailsaus ;; whiskysaus ;; ravigottesaus
+150 g filet americain ;; frietsaus
+
+[eggs nuts | ls]
+ricciarelli
+
+[fish | l]
+400 g Steinbeißerfilet ;; 400 g Steinbeißer ;; 400 g Skreifilet ;; 2 Felchen ;; 2 Renken ;; 200 g Eglifilets
+4 Rotbarben ;; 400 g Schlemmerfilet ;; 2 Schillerlocken ;; 200 g Hechtklößchen ;; 400 g Störfilet ;; 400 g Lengfilet
+4 pollack fillets ;; 2 basa fillets ;; 100 g lox ;; 100 g gravlax ;; 100 g gravadlax ;; 2 barramundi fillets
+2 arctic char fillets ;; 200 g whitebait ;; 1 tin pilchards ;; 200 g ahi ;; 1 John Dory ;; 200 g unagi
+10 g katsuobushi ;; 1 tbsp tobiko ;; 1 TL Worchestersauce ;; 1 tsp Worchestershire sauce ;; 1 tsp Worstershire sauce
+2 skate
+
+[fish | ls]
+2 bars ;; 1 bar entier ;; pavés de bar ;; dos de bar ;; filets de lieu ;; dos de lieu ;; 600 g de morue
+dos de morue ;; aiglefin ;; espadon ;; steak d'espadon ;; saint-pierre ;; filets de julienne ;; congre ;; roussette
+panga ;; filets de panga ;; filets de perche ;; omble chevalier ;; esturgeon ;; œufs de lompe ;; mérou ;; rascasse
+grondin ;; éperlans ;; barbue ;; carrelet ;; plie ;; mulet ;; silure ;; copeaux de bonite ;; sauce nuoc-nam
+salsa inglesa ;; salsa Perrins ;; jurel ;; 4 jureles ;; emperador ;; filetes de emperador ;; mero ;; cazón
+congrio ;; gulas ;; angulas ;; mojama ;; huevas ;; ventresca ;; perca ;; filetes de perca ;; abadejo
+panga fileteado ;; platija ;; raya ;; palometa ;; Rape ;; Rape: 500 g ;; 600 gramos rape ;; rape (cola)
+1 cola rape ;; 2 lomos rape ;; bacaladilla ;; bacaladitos ;; marmitako ;; tapenade ;; anchoïade ;; bourride
+2 lottes ;; 2 raies ;; pijota ;; chanquetes ;; thonine ;; albacore ;; germon ;; melva ;; pejerrey ;; bagre ;; robalo
+huachinango ;; mojarra ;; pargo ;; pissaladière ;; loup ;; 1 loup ;; sauce anglaise ;; tacos de cazón ;; pescaíto
+pescaito frito ;; pageot ;; sar ;; sébaste ;; goberge ;; omble ;; vivaneau ;; brème ;; perche du Nil ;; hoki
+colinot ;; cardine ;; bar ;; 2 trote ;; 4 sogliole ;; 2 spigole ;; 4 sgombri ;; 2 branzini ;; 4 platesse
+2 aringhe affumicate ;; 500 g di sarde ;; sarde a beccafico ;; 600 g di rana pescatrice ;; 4 tranci di cernia
+1 dentice ;; 1 rombo ;; filetti di persico ;; ricciola ;; 4 tranci di spada ;; 4 fette di spada affumicato
+1 kg di pesci da zuppa ;; pesciolini fritti ;; 1 cucchiaio di caviale ;; uova di lompo ;; salsa tonnata
+vitel tonné ;; 1 alice ;; 4 naselli ;; palombo a tranci ;; 1 scorfano ;; 1 gallinella ;; 1 cefalo
+filetti di storione ;; salsa Worchester ;; 500 g witvis ;; 400 g scholfilet ;; 4 scholfilets ;; sliptong
+4 sliptongetjes ;; tongrolletjes ;; roodbaarsfilet ;; victoriabaars ;; 4 heekfilets ;; heek ;; tarbot ;; zwaardvis
+botervis ;; pangafilet ;; kaviaar ;; stokvis ;; visbouillon ;; visfond ;; visbouillonblokje ;; visblokjes ;; vismix
+visgehakt ;; viskoekjes ;; viscurry ;; gerookte bokking ;; sprotjes ;; sprot ;; roggevleugel ;; zeewolf ;; karper
+palingfilet ;; worchestersaus ;; griet ;; pladijs ;; zeevis ;; meerval ;; meervalfilet ;; zonnevis ;; steurfilet
+rode mul ;; rode poon ;; krabsticks
+
+[fish | s]
+Take the fish out the oven and rest for 5 minutes. ;; Lift the fish out the pan with a slotted spoon.
+Season the perch the night before. ;; Sazonar bien dorada y calamares. ;; Trocear rape y gambas.
+Dorar rape y gambas. ;; Incorporar rape. ;; Salar bien doradas. ;; Lever les filets du bar. ;; Farcir le bar.
+Farcir les bars. ;; Dessaler la morue. ;; Emietter la morue. ;; Ajoutez les filets de lieu.
+Schenk de visbouillon erbij ;; Pulire le trote ;; Infarinare le sogliole ;; Squamare i branzini
+Sfilettare gli sgombri
+
+[fish gluten | ls]
+lekkerbekjes
+
+[gluten | l]
+200 g plain or rice flour ;; 200 g all-purpose or almond flour ;; 200 g normales oder Reismehl
+200 g self-raising or rice flour ;; 250 g egg or rice noodles ;; 250 g Eier- oder Reisnudeln
+250 g Asia- oder Reisnudeln ;; 250 g griechische Reisnudeln ;; 250 g Reisnudeln (Kritharaki) ;; 250 g Kritharaki
+250 g Risoni ;; 3 EL Soja-Sauce ;; 3 EL Soja Sauce ;; 3 EL Soja-Soße ;; 3 EL Soja Soße ;; 3 tbsp soysauce
+2 tbsp dark soy ;; 2 tbsp light soy ;; 2 tbsp soy (or tamari) sauce ;; 2 tbsp soy or fish sauce
+2 EL Soja- oder Fischsauce ;; 2 tbsp low-sodium soy ;; 2 tbsp shoyu ;; 100 g Cous Cous ;; 100 g Cous-Cous
+100 g bulghur ;; 100 g bulgar ;; 200 g fregola ;; 1 pack phyllo ;; 12 phyllo sheets ;; 10 Yufkablätter
+10 Filoblätter ;; 1 cup corn flakes, crushed ;; 100 g Rice Krispies ;; 50 g bran ;; 50 g bran flakes
+1 cup porridge ;; 200 g Kräcker ;; 200 g Salzstangen ;; 2 Scheiben Pumpernickel ;; 4 Brezen ;; 2 Laugenstangen
+2 Brezn ;; 1 sleeve saltines ;; 4 crumpets ;; 4 chapatis ;; 4 roti ;; 2 parathas ;; 1 lavash ;; 1 cup matzo meal
+4 matzos ;; 1 challah ;; 4 crusty rolls ;; 4 hoagie rolls ;; 4 dinner rolls ;; 1 can crescent rolls
+4 Kaiser rolls ;; 200 g angel hair ;; 200 g cavatappi ;; 200 g ditalini ;; 200 g ziti ;; 200 g rotini
+200 g casarecce ;; 200 g trofie ;; 200 g cavatelli ;; 250 g tortelli ;; 20 jumbo shells ;; 200 g elbows
+200 g soba ;; 200 g somen ;; 200 g lo mein ;; 250 g Hörnli ;; 500 g Spagetti ;; 500 g pierogi ;; 500 g Pelmeni
+500 g Manti ;; 1 pack potstickers ;; 12 egg roll wrappers ;; 1 calzone ;; 330 ml stout ;; 330 ml Guinness
+330 ml lager ;; 330 ml Pils ;; 1 Tarteboden ;; 1 tart shell ;; 12 tartlet shells ;; 6 ice cream cones
+4 vol-au-vents ;; 4 Königinpasteten ;; 8 Toastscheiben ;; 8 Scheiben Buttertoast ;; 8 Scheiben Sandwichtoast
+1 EL Einbrenn ;; 1 Pinsa ;; 2 Langos ;; 1 cup flapjacks ;; 1 Packung Laugengebäck ;; 1 Knäcke
+4 Wiener Kalbsschnitzel ;; 1 tbsp Worcestershire sauce ;; 1 EL Maggi ;; 3 tbsp miso ;; 4 Broetchen
+4 Broetchen vom Vortag ;; 40 Backoblaten ;; 100 g Oblaten ;; 100 g 5-Korn-Flocken ;; 4 Weckerl ;; 4 Schrippen
+4 Wecken ;; 4 bao ;; 1 box stuffing ;; 2 cups Bisquick ;; 1 sheet matzah ;; 4 scotch eggs ;; 4 Toasties
+2 cups self-rising ;; crumble ;; 1 crumble ;; 200 g di farina di riso o 00 ;; farina di mais e 00 in parti uguali
+300 g di farina di grano saraceno e tipo 0
+
+[gluten | ls]
+200 g digestives ;; 200 g de nouilles ;; nouilles chinoises ;; nouilles soba ;; 250 g de soba ;; cheveux d'ange
+ravioles du Dauphiné ;; 4 feuilles de brick ;; 6 feuilles de phyllo ;; 2 bretzels ;; sel et bretzels
+100 g de boulghour ;; 100 g de bulghur ;; burghul ;; 1 cs de sauce soya ;; 2 cda de salsa de soya
+2 cda salsa soja ;; 2 cs de sauce de soja ;; sauce au soja ;; 250 g de espaguetis ;; espagueti
+250 g de tallarines ;; cabello de ángel ;; picatostes ;; 2 tostadas ;; 4 tostas ;; 1 chapata ;; 1 mollete
+4 bollos ;; 4 hamburguesas con queso ;; 16 obleas ;; 200 g de masa madre ;; masa brisa ;; colines ;; 4 bolillos
+2 teleras ;; barquillos ;; 200 g de sablés ;; galettes bretonnes ;; palets bretons ;; 4 tartines ;; 1 fougasse
+4 vol-au-vent ;; bouchées à la reine ;; chapatis ;; 2 nans ;; 4 milanesas de ternera ;; carne apanada
+4 escalopes milanaises ;; san jacobos ;; sobaos ;; rosquillas ;; 2 bocadillos ;; fajitas ;; 8 fajitas ;; gofio
+1 levain ;; levain chef ;; 200 g de crozets ;; medialunas ;; alfajores ;; Ebly ;; 200 g de blés ;; gressins
+engrain ;; espirales ;; pastis breton ;; kritharaki ;; fregola ;; yakisoba ;; tartine ;; pajaritas ;; pistolets
+1 miche ;; 1 barra rústica ;; hogaza ;; 1 hogaza ;; harina de maíz o normal ;; harina de arroz o común
+farine de riz ou T55 ;; farine de maïs ou ordinaire ;; farine de sarrasin et froment ;; froment
+galettes de froment ;; 1 fond précuit ;; 12 tartaletas ;; galletitas de agua ;; panecitos ;; 4 pancitos
+feuilletés ;; feuilletés apéritif ;; friands ;; pennes ;; boulgur ;; orges ;; salvado ;; copos ;; matza
+hojas de brick ;; bricks ;; pastela ;; pastilla marocaine ;; canapés ;; 4 rebanadas de molde ;; céréales ;; cereales
+cereales de desayuno ;; flocons 5 céréales ;; queque ;; cabellín ;; cabellos de ángel ;; cous-cous ;; cous cous
+sfihas ;; roscas ;; rosca de Reyes ;; roscón ;; coca de verduras ;; tigelles ;; lazos ;; caracolas ;; vol au vent
+bollo ;; bollería ;; 8 fogli di filo di 30 cm ;; 6 fogli di fillo ;; 200 g di cous cous ;; 150 g di semolino
+8 fette di pancarrè ;; 100 g di mollica ;; 2 tramezzini ;; 200 g di taralli ;; tarallini ;; 4 friselle
+4 freselle integrali ;; 4 crostoni ;; 1 pagnotta ;; 1 filone integrale ;; 320 g di trofie ;; 320 g di strozzapreti
+320 g di ziti ;; 320 g di casarecce ;; 320 g di mezze maniche ;; 320 g di cavatelli ;; 320 g di pici
+320 g di bigoli ;; 320 g di bavette ;; 320 g di trenette ;; 320 g di mafaldine ;; 320 g di calamarata
+320 g di malloreddus ;; 200 g di fregola sarda ;; 200 g di ditalini ;; 200 g di risoni ;; 200 g di anelletti
+200 g di stelline ;; 200 g di pastina ;; 500 g di pizzoccheri ;; gnocchetti sardi ;; 320 g di capellini
+320 g di sedani ;; 320 g di pipe ;; lievito madre 100 g ;; 50 g di corn flakes ;; 50 g di cereali per la colazione
+crusca 2 cucchiai ;; 200 g di frollini ;; 1 schiacciata ;; panzanella ;; boekweitmeel of volkoren ;; boekweitnoedels
+250 g mie ;; 250 g noedels ;; eiernoedels ;; mienestjes ;; wokmie ;; eiermie ;; 4 boterhammen ;; 4 sneetjes wit
+4 sneetjes casino ;; 12 toastjes ;; 4 pistolets ;; 4 bolletjes ;; moutextract ;; gemout ;; 100 g gort ;; parelgort
+4 knäckebröd ;; 200 g Bastognekoeken ;; 200 g Bastogne koeken ;; 200 g digestive ;; 10 mariakaakjes ;; koekkruimels
+eierkoeken ;; eierkoek ;; roze koeken ;; 1 taartbodem ;; aardbeientaart ;; soepstengels ;; kaasstengels ;; roti's
+4 rotivellen ;; 4 bapao ;; ontbijtgranen ;; cruesli ;; vlammetjes ;; soja saus ;; 4 el soja-saus ;; salsa soia
+salsa di soja ;; zoete soja ;; oester saus ;; 6 taartjes ;; 1 soesje ;; 4 pani ;; gnocco fritto
+cappellacci di zucca ;; farfalline ;; 320 g di tonnarelli ;; 320 g di scialatielli ;; 320 g di caserecce
+320 g di reginette ;; 320 g di pennoni ;; 320 g di chitarra ;; 320 g di fettucce ;; volkoren- of witte boterhammen
+2 volkoren boterhammen ;; 1 rotolo di brisé
+
+[gluten | s]
+Roll wrap up tightly and slice in half. ;; Roll wrap tightly and cut in half.
+Place wrap in a hot pan until golden. ;; Warm wrap in a dry pan for 30 seconds.
+Fry the filled chicken wrap in a little oil. ;; Roll the warm chicken wrap tightly.
+Spread hummus on wrap with a knife. ;; Toast the crumpets and butter them. ;; Fill the rolls and serve.
+Cook the egg or rice noodles. ;; Pour in the stout and simmer. ;; Mit Brezen servieren.
+Mit Pumpernickel servieren. ;; Dazu Cous Cous reichen. ;; Mit Soja-Soße abschmecken.
+Season with dark soy and sesame. ;; Mit einem Schuss Pils ablöschen. ;; Serve with crusty rolls.
+Lay each fried chicken wrap in foil. ;; Serve with toast the next morning. ;; Whisk in the plain or rice flour.
+Servir junto a pan tostado. ;; Servir junto a pan crujiente. ;; Cocer una pasta fina como cabello de ángel.
+Hervir una pasta fina 3 minutos. ;; Servir frente a pan ácimo. ;; Paner les escalopes. ;; Singer la viande.
+Empanar los filetes. ;; Empana las pechugas. ;; Rebozar las berenjenas. ;; Egoutter les nouilles.
+Escurrir los espaguetis. ;; Escurrir los tallarines. ;; Paner les filets ;; Panez les filets
+Griller les tartines. ;; Tostar las rebanadas ;; Spennellare i fogli di filo di burro fuso
+Spennellare ogni foglio di filo d'olio ;; Stendere la filo d'olio unta ;; Farcire con prosciutto in pan bauletto
+Impanare le fettine ;; Panare le cotolette ;; Verpak de wrap in plastic ;; Rol de wrap in plastic folie
+Vouw de wrap up en serveer ;; Leg de wrap in a ;; Paneer de schnitzels ;; Paneer het vlees ;; Kook de mie
+Bak de boterhammen in de pan ;; hamburgerbollen ;; Farcire in pan briosciato ;; Servire in pan tostato
+Servire l'hamburger in pan soffice ;; Verpak elke wrap in plastic en bewaar ;; Serveer met toastjes
+Beleg de boterhammen ;; Leg de taartbodem in de vorm ;; Unire il cous cous ;; Kook de noedels gaar
+
+[gluten milk | l]
+1 Packung Oreos
+
+[gluten milk | ls]
+galletitas ;; 250 g di frolla ;; 4 cornetti ;; 200 g di digestive ;; vlaai ;; Limburgse vlaai ;; monchoutaart
+bitterbal ;; 1 rotolo di brisée
+
+[gluten nuts | l]
+100 g Müslimischung ;; 100 g Schokomüsli
+
+[gluten nuts | ls]
+gevulde koeken
+
+[gluten sesame | ls]
+bollos de hamburguesa
+
+[gluten soy | l]
+2 tbsp oyster-flavoured sauce ;; 2 EL Austern-Sauce
+
+[gluten soy | ls]
+sillao
+
+[gluten sulphites | ls]
+4 krentenbollen
+
+[milk | l]
+250 ml whole or oat milk ;; 250 ml whole/oat milk ;; 250 ml volle of havermelk ;; 250 ml volle/havermelk ;; 1 cup regular or unsweetened almond milk ;; 250 ml normale oder ungesüßte Hafermilch ;; 1 cup low-fat or vanilla soy milk ;; 250 ml halfvolle ;; 1 cup regular or almond milk ;; 250ml semi-skimmed or oat milk ;; 1 cup cow or oat milk
+300 ml cow's or oat milk ;; 300 ml skimmed/almond milk ;; 1 cup almond milk (or cow's)
+250 ml normale oder Hafermilch ;; 250 ml fettarme oder Mandelmilch ;; 250 ml Kuh oder Hafermilch
+250 ml Kuh - oder Hafermilch ;; 200 ml sour or coconut cream ;; 200 ml double or coconut cream
+2 tbsp regular or peanut butter ;; 2 tbsp salted or almond butter ;; normale oder Erdnussbutter ;; 1 pie shell
+200 g Mozarella ;; 200 g Vanille-Eis ;; 2 Kugeln Vanille Eis ;; 2 Kugeln Erdbeereis ;; 2 Kugeln Eis
+1 cup half-and-half ;; 1 cup half and half ;; 200 g Monterey Jack, grated ;; 200 g pepper jack ;; 200 g Colby
+4 slices Swiss ;; 100 g havarti ;; 100 g muenster ;; 100 g cotija ;; 100 g bocconcini ;; 100 g Red Leicester
+100 g Double Gloucester ;; 100 g Wensleydale ;; 100 g Vacherin ;; 100 g Sbrinz ;; 100 g Maasdamer ;; 100 g Cambozola
+100 g Boursin ;; 100 g Babybel ;; 100 g Tête de Moine ;; 100 g fudge ;; 100 g salted caramel ;; 100 g caramel sauce
+100 g Karamell ;; 50 ml Baileys ;; 200 ml eggnog ;; 1 jar Alfredo sauce ;; 1 Becher Schlag ;; 100 g Fetawürfel
+1 Rolle Ziegenrolle ;; 100 g Margarine ;; 200 g mashed potatoes ;; 1 Portion Kartoffelpüree
+200 g geriebener Kaese ;; 200 ml di latte di soia o vaccino ;; 200 ml di latte di mandorla o di mucca
+latte di riso o di capra 200 ml
+
+[milk | ls]
+100 g de chèvre ;; 1 bûche de chèvre ;; chèvre frais ;; 1 crottin de Chavignol ;; 100 g de cantal
+200 g de beaufort ;; saint-nectaire ;; morbier ;; 100 g de bleu ;; bleu d'Auvergne ;; fourme d'Ambert
+saint-marcellin ;; chaource ;; livarot ;; pont-l'évêque ;; ossau-iraty ;; tomme de Savoie ;; mimolette ;; Boursin
+1 boursin ail et fines herbes ;; 4 Vache qui rit ;; 4 portions de Kiri ;; 1 munster ;; maroilles ;; époisses
+cancoillotte ;; brousse ;; faisselle ;; brocciu ;; 100 g d'emmenthal râpé ;; vacherin ;; Saint-Môret
+1 yogourt nature ;; yogourt grec ;; 1 yahourt ;; margarine ;; boule de glace ;; glace au café ;; ganache
+100 g de mozarella ;; mozarela ;; muzzarella ;; 100 g de manteca ;; manteca derretida ;; cabrales ;; idiazábal
+tetilla ;; mahón ;; cajeta ;; manjar blanco ;; arequipe ;; pistou ;; lacteo ;; 25 cl de lait d'avoine ou de vache
+250 ml de lait de soja ou de vache ;; 250 ml de leche de soja o de vaca ;; 200 ml de lait d'amande ou entier
+leche de avena o entera ;; leche de almendras o desnatada ;; crème de coco ou fraîche ;; tomme ;; quesitos
+quesillo ;; roncal ;; cottage ;; mantequilla de cacahuete o normal ;; salers ;; laguiole ;; crottins de chèvre chaud
+stracciatella ;; gratin ;; cabécou ;; rocamadour ;; pélardon ;; suero lácteo ;; Bailey's ;; ghi ;; provola
+250 ml de lait de soja/vache ;; leche de coco o evaporada ;; leche de soja o semidesnatada
+leche de arroz o de vaca ;; mantequilla de maní o de vaca ;; sauce au bleu ;; Nocilla ;; brebis ;; tomme de brebis
+carambars ;; choc noir ;; Reggiano grattugiato ;; pasta brisée ;; 200 g di provola affumicata
+caciocavallo a cubetti ;; 50 g di cacio ;; 200 g di robiola ;; 150 g di caprino fresco ;; 200 g di stracciatella
+150 g di crescenza ;; 200 g di squacquerone ;; 4 sottilette ;; 100 g di groviera ;; 100 g di gruviera
+250 ml di latticello ;; 200 g di caciotta ;; 200 g di primo sale ;; 200 g di toma ;; 100 g di quartirolo
+100 g di montasio ;; 100 g di Castelmagno ;; 200 g di bocconcini di bufala ;; caramelle mou ;; siero ;; scamorze
+250 ml sojamelk of halfvolle ;; vanillevla ;; hangop ;; roomsaus ;; champignonroomsaus ;; koffieroom ;; roomsoep
+aspergeroomsoep ;; 1 pakje Boursin ;; 1 pakje monchou ;; 200 g Mon Chou ;; halvarine ;; fetablokjes ;; briesaus
+4 bolletjes ijs ;; 1 bol ijs ;; softijs ;; schepijs ;; geraspte belegen ;; oude Amsterdammer ;; Goudse, geraspt
+caramelsaus ;; karamelsaus ;; zuivelspread ;; blauwschimmel ;; 2 mozzarelle ;; 200 g di mozzarelline ;; 4 burratine
+2 burrate ;; budini ;; rotolo di sfoglia ;; formaggella ;; 4 mozzarelle di bufala ;; scamorze affumicate
+
+[milk | s]
+Mit der Mandelbutter übergießen. ;; Mit Kaese bestreuen und backen. ;; Mit einer Kugel Eis servieren.
+Top with grated Monterey Jack. ;; Dazu passen Butterschwenkkartoffeln. ;; Serve with a creamy sauce.
+Spoon over the creamy topping. ;; Pour in the whole or oat milk. ;; Normale oder Hafermilch zugießen.
+Torta del Casar ;; Émietter le chèvre. ;; Ajoutez les tranches de chèvre. ;; Verser la ganache.
+Couper la mozarella. ;; Saupoudrer d'emmenthal. ;; Schenk de roomsaus erover ;; Giet het roommengsel erbij
+Tagliare le mozzarelle a fette ;; Scolare le mozzarelline e unirle ;; Aggiungere la provola
+Mantecare con il cacio
+
+[milk nuts soy | ls]
+chocopasta
+
+[milk soy | l]
+100 ml Schokosauce ;; 100 g Schoko ;; 200 g dark choc
+
+[molluscs | l]
+200 g cockles ;; 200 g winkles ;; 200 g periwinkles ;; 200 g conch
+
+[molluscs | ls]
+1 l de coques ;; 500 g de coques ;; praires ;; 12 couteaux de mer ;; 500 g d'encornets ;; blancs d'encornet
+encornets ;; supions ;; pieuvre ;; ormeaux ;; amandes de mer ;; berberechos ;; 1 lata de berberechos ;; navajas
+12 navajas ;; 200 g de chirlas ;; zamburiñas ;; volandeiras ;; 1 kg de pota ;; anillas de pota ;; pulpitos ;; jibia
+chocos ;; chopitos ;; puntillitas ;; coquinas ;; choros ;; cholgas ;; machas ;; ostiones ;; rabas ;; 1 coquille
+clovisses ;; bucardes ;; vernis ;; tellines ;; rejos ;; caldereta ;; locos ;; lapas ;; moscardini ;; totani
+500 g di totanetti ;; 8 cappesante ;; 2 polpi ;; 1 polipo ;; polipetti ;; 500 g di telline ;; 500 g di arselle
+cannolicchi ;; fasolari ;; 1 lumaca ;; 8 jacobsschelpen ;; sint-jacobsschelpen ;; 1 coquille per persoon
+500 g kokkels ;; venusschelpen ;; wulken ;; alikruiken
+
+[molluscs | s]
+Die Kräuterbutter zu Schnecken servieren. ;; Knoblauchbutter zu Schnecken geben. ;; Brot zu Schnecken reichen.
+Vous pouvez remplacer les moules par des crevettes. ;; Remplacez les moules par des coques.
+Remplacer les moules si besoin. ;; Verser la crème dans les moules et mélanger.
+Ajoutez le persil dans les moules. ;; Répartir le beurre persillé dans les moules.
+Mettez une cuillère de farce dans les moules. ;; Glisser la farce dans des moules crues.
+Il reste du sable dans les moules. ;; S'il reste de l'eau dans les moules, jetez-les.
+Mélanger les légumes dans les moules chaudes. ;; Beurrer les moules farcies. ;; Beurrer les moules et les gratiner.
+Verser le vin blanc et les échalotes dans les moules. ;; Détacher le moule de sa coquille.
+Tremper le pain dans les moules. ;; Verser dans les moules le mélange ail et persil. ;; Verser l'eau dans les moules, puis le mélange d'épices. ;; Incorporer le curry dans les moules. ;; Pulire i totani ;; Pulire le cappesante
+
+[mustard | l]
+1 tbsp pickling spice ;; 2 tbsp sweet relish ;; 2 tbsp Branston ;; 4 saure Gürkchen ;; 4 kleine Gürkchen
+1 tbsp garam masala ;; 2 tbsp madras powder ;; 1 EL Einmachgewürz ;; 1 EL Gurkengewürz
+
+[mustard | ls]
+Savora ;; colombo ;; poudre de colombo ;; épices colombo ;; vadouvan ;; encurtidos ;; sauce ravigote ;; allioli
+sauce burger ;; salsa de hamburguesa ;; ensaladilla ;; tartare de boeuf ;; cari ;; poudre de cari ;; pâte de cari
+garam masala ;; banderillas ;; achards ;; steak tartare ;; sauce samouraï ;; sauce andalouse ;; gehaktkruiden
+piccalilly
+
+[mustard | s]
+Slice the pickle the long way. ;; Halve each pickle the long way. ;; Add chopped onion to pickle relish.
+Add the relish to pickle slices. ;; Dice the pickle the same size as the onion.
+
+[mustard sulphites | ls]
+giardiniera
+
+[nuts | l]
+50 g pinenuts ;; 50 g cobnuts ;; 50 g filberts ;; 50 g pignoli ;; 2 tbsp orgeat ;; 4 Bakewell tarts
+4 Dominosteine ;; 10 Rocher ;; 100 g gemahlene Haselnuesse ;; 100 g Walnuesse ;; 100 g de pacanes ;; sirop d'orgeat
+50 g de fruits secs (mélange) ;; mélange de fruits secs grillés ;; 1 poignée de cerneaux ;; 1 touron
+calissons d'Aix ;; 1 dacquoise ;; 4 congolais ;; 50 g de marañones ;; 100 g de cajú ;; panellets ;; guirlache
+Nocilla ;; amandine ;; mendiants ;; avelines ;; tarte amandine
+
+[nuts | ls]
+fruits secs salés ;; Ferrero Rocher ;; crema Nocilla ;; pan de Cádiz ;; calisson ;; crocant ;; fruits à écale
+carquinyolis ;; granillo ;; mélange étudiant ;; 1 pinolo per biscotto ;; Gianduia fondente 100 g ;; 10 gianduiotti
+crema gianduia ;; 100 g di frutta secca mista ;; frutta secca tritata ;; gherigli tritati ;; orzata
+200 g marsepein ;; 300 g spijs ;; banketspijs ;; 100 g bitterkoekjes ;; 100 g noga ;; 100 ml santen
+1/2 blok santen ;; geraspte klapper ;; klapperrasp ;; pinolata ;; granella di frutta secca
+
+[nuts | s]
+Nuesse grob hacken. ;; Coronar con una nuez de la India. ;; Poner una nuez de nogal encima.
+Parsemer de fruits secs concassés. ;; Añadir una nuez de cajú ;; Poser une noix de pacane
+Mettere una noce di Sorrento su ogni crostino ;; Mettere una noce di Grenoble su ogni dolcetto
+Mettere una noce di California in ogni dattero ;; Aggiungere una noce di Sorrento tritata
+Unire una noce di crema gianduia
+
+[nuts peanuts | ls]
+50 g de cacahouètes ;; beurre de cacahouète ;; 50 g de cacahouettes ;; crema de cacahué ;; manises
+2 el seroendeng ;; serundeng
+
+[nuts peanuts sulphites | ls]
+50 g studentenhaver
+
+[peanuts | l]
+50 g monkey nuts ;; 100 g Erdnuesse
+
+[peanuts | ls]
+borrelnootjes ;; apennootjes ;; olienootjes ;; katjang ;; kipsaté ;; 4 kipsatés ;; varkenssaté ;; 8 satéstokjes
+sateh
+
+[sesame | l]
+4 Burgerbrötchen ;; 4 Burgerbuns ;; 1 tbsp everything bagel seasoning ;; 100 g hoummus ;; 1 TL Zatar ;; 1 TL Zahtar
+1 Simit
+
+[sesame | ls]
+houmos ;; hoummous ;; hommos ;; humous ;; zahtar ;; pan de hamburguesa ;; 4 panes de hamburguesa ;; pains buns
+4 buns ;; tehina ;; téhina ;; falafel ;; simit ;; hoemoes
+
+[sesame | s]
+Die Burgerbrötchen toasten. ;; pain burger ;; pains à burger ;; pain à hamburger
+
+[soy | l]
+200 g bean curd ;; 100 g dried beancurd sticks ;; 2 tbsp black bean sauce ;; 2 tbsp fermented black beans
+1 tbsp doubanjiang ;; 1 tbsp chilli bean paste ;; 1 tbsp doenjang ;; 100 g TVP ;; 1 cup textured vegetable protein
+2 tbsp liquid aminos ;; 100 g yuba ;; 2 EL Schwarze-Bohnen-Sauce ;; 1 Handvoll Mungobohnenkeimlinge
+
+[soy | ls]
+protéines végétales texturées ;; lécithine ;; yuba ;; tofou ;; Maggi ;; tempé ;; haricots mungo
+pousses de haricot mungo ;; fèves germées ;; douchi ;; 200 g tahoe ;; tahoeblokjes ;; 200 g tempe
+vegetarisch gehakt
+
+[soy | s]
+Voeg de tahoe toe
+
+[sulphites | l]
+100 g dried or fresh cranberries ;; 100 g getrocknete oder frische Cranberries ;; dried black currants
+100 ml port ;; 100 ml Riesling ;; 100 ml Chardonnay ;; 100 ml Sauvignon Blanc ;; 100 ml Pinot Grigio
+100 ml Chianti ;; 100 ml Noilly Prat ;; 2 tbsp mirin ;; 100 ml Crémant ;; 100 ml trockener Weißer
+100 g sun-dried tomatoes ;; 100 g getrocknete Tomaten ;; 100 g Trockenpflaumen ;; 100 g getrocknete Pflaumen
+100 g dried cherries ;; 100 g dried apples ;; 100 g Orangeat und Zitronat ;; 100 g mixed peel
+100 g glacé cherries ;; 100 g Sauerkraut ;; 100 g dried pears ;; 100 g getrocknete Apfelringe
+1 glass of dry white
+
+[sulphites | ls]
+10 cl de porto ;; porto rouge ;; 50 ml de oporto ;; 1 chorrito de oporto ;; vermut ;; vermut rojo ;; martini blanc
+noilly prat ;; 100 ml de jerez ;; brandy de jerez ;; xérès ;; 5 cl de xérès ;; madère ;; 10 cl de madère
+sauce madère ;; moscatel ;; muscat ;; manzanilla ;; Pedro Ximénez ;; crémant ;; 1 bouteille de sidra
+250 ml de sidra ;; abricots séchés ;; figues sèches ;; figues séchées ;; higos secos ;; canneberges séchées
+arándanos secos ;; arándanos rojos deshidratados ;; fruta deshidratada ;; frutas deshidratadas ;; ciruelas secas
+dátiles ;; albaricoques secos ;; damascos secos ;; crème balsamique ;; 1 cs de balsamique ;; crème de balsamique
+réduction de balsamique ;; Módena ;; sangria ;; pineau des Charentes ;; Bourgogne ;; txakoli ;; albariño ;; rioja
+choucroute ;; coco deshidratado ;; mangue séchée ;; mango deshidratado ;; fruits confits ;; banyuls
+1 calice di spumante ;; 1 bicchiere di spumante ;; 200 ml di sidro ;; 50 ml di vermut ;; 1 bicchierino di porto
+passito ;; 6 fichi secchi ;; frutta disidratata ;; uva secca ;; cren ;; Aggiungere il Chianti ;; 100 ml rode port
+50 ml witte port ;; 50 ml vermout ;; gedroogde pruimen ;; pruimedanten ;; gedroogde vijgen ;; abrikozen, gedroogd
+100 g abrikozen (gedroogd) ;; gedroogd fruit ;; tutti frutti ;; 50 g cranberry's ;; gedroogde dadels ;; zibibbo
+Lambrusco ;; mosto cotto ;; mirtilli rossi secchi ;; mirtilli rossi essiccati ;; prugne denocciolate secche
+datteri ;; glas port ;; abrikozen zonder pit, gedroogd
+
+[sulphites | s]
+Deglaze with the port. ;; Mit Riesling ablöschen. ;; Fold in the dried or fresh cranberries. ;; Añadir las pasas.
+Incorporar las pasas y los piñones. ;; Remojar las pasas en agua. ;; Hidrata pasas y ciruelas. ;; Déglacer au porto.
+Déglacer au madère. ;; Flamear con brandy y jerez. ;; Regar con sidra. ;; Escurrir las pasas
+Sfumare con un bicchiere di bianco
+
+# what the exclusions must leave alone
+[gluten | ls]
+Hacer un corte a pan casero. ;; Hacer un corte a pan blanco. ;; Hacer un corte a pan negro.
+Hacer un corte a pan francés. ;; Hacer un corte a pan fresco. ;; Hacer un corte a pan pita.
+Hacer un corte a pan recién hecho. ;; Hacer un corte a pan brioche. ;; Hacer un corte a pan ácimo.
+3 fogli di filo di marca ;; farina di riso e 0 ;; 1 can lager ;; 1 Knäckebrot
+
+[molluscs | s]
+Remplir les moules de farce. ;; Remplir les moules avec du riz.
+
+[milk | ls]
+1 cup heavy or coconut cream ;; whole or unsweetened almond milk ;; 200 ml regular or oat milk ;; 400 g gratin
+
+[fish | ls]
+2 bars (500 g) ;; Plie en papillote ;; Raya a la mantequilla
+
+[eggs | ls]
+2 œufs et 2 jaunes ;; 200 g de sucre et 2 jaunes
+
+[milk | ls]
+2 bricks de leche (entera) ;; 2 bricks de nata ;; 12 coques de macarons ;; 6 coques en chocolat
+
+[celery | ls]
+2 bricks de caldo de pollo
+
+[eggs | ls]
+12 coques de macarons ;; 12 coques de meringue ;; Casser la coquille d'œuf ;; retirer la coquille des œufs
+
+[nuts | ls]
+12 coques de macarons ;; 50 g copos de coco
+
+[gluten | ls]
+Pour in the lager. ;; 1 bottle of lager
+
+[fish | ls]
+1 bar (800 g), vidé et écaillé ;; 2 bars vidés ;; 1 bar de ligne ;; Cuire la plie les 5 premières minutes
+Cocer la raya el tiempo justo

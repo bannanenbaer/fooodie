@@ -37,6 +37,7 @@ import re
 import unicodedata
 
 import allergen_dishes as dishes
+import allergen_words
 import kept
 
 # characters nobody sees (soft hyphen, zero-width space, joiners, direction marks, variants): “Erd\u00adnüsse” is one word (F35)
@@ -46,7 +47,7 @@ INVISIBLE = re.compile("[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u20
 def _letters(t):
     t = unicodedata.normalize("NFKD", INVISIBLE.sub("", str(t or "")).lower())
     t = t.replace("ß", "ss").replace("œ", "oe").replace("æ", "ae")
-    return re.sub("[\u0300-\u036f]", "", t)
+    return re.sub("[\u1680\u2028\u2029]", " ", re.sub("[\u0300-\u036f]", "", t))      # blanks that NFKD keeps
 
 
 def fold(t):
@@ -72,14 +73,23 @@ _HANGING = re.compile(r"(?:^|[^a-zäöüß])(?:(erd" + _TO + r"(?!muskat|buttern
 _WHOLE = ("Erdnuss", "Kuhmilch", "Schlagsahne", "Vollkornmehl")          # what each of the four is, written out
 
 
+_MEANT = [(re.compile(pattern, re.ASCII), name) for pattern, name in allergen_words.MEANT]
+_NO_UMLAUT = re.compile(allergen_words.NO_UMLAUT, re.ASCII)
+
+
 def _written_out(text):
     """A text as it is meant, before it is split (the same in card.js, fooodieWritten). What is made of it is added as parts of its
     own, nothing is put into the text: whatever the words said before is still found."""
-    t = unicodedata.normalize("NFC", str(text or ""))
+    # (blanks for Python only: the card would not end a sentence there)
+    t = re.sub("[\x1c-\x1f\x85]", " ", unicodedata.normalize("NFC", str(text or "")))
     if INVISIBLE.search(t):        # it may stand in a word or between two: both are looked at
         t = INVISIBLE.sub("", t) + "\n" + INVISIBLE.sub(" ", t)
     whole = [name for m in _HANGING.finditer(t) for name, found in zip(_WHOLE, m.groups(), strict=True) if found]
-    return "\n".join([t, *whole])
+    plain = _letters(t)
+    meant = [name for pattern, name in _MEANT if pattern.search(plain)]
+    # “Kaese”, “Haselnuesse”: written without umlauts. Added as words of their own, “paella” stays as it is
+    umlauts = [re.sub("([aou])e", r"\1", word) for word in _NO_UMLAUT.findall(plain)]
+    return "\n".join([t, *whole, *meant, *umlauts])
 
 
 # any hanging word with the last one, for own words: “Him- und Brombeeren”
@@ -120,24 +130,28 @@ NOT_FOOD = "(?:^ toast (?:lightly|gently|briefly)(?= (?:$|in (?:a|the) |for [0-9
     # (the end of the word is looked for first: else a long “schwenkschwenk…1” costs its length squared, F1)
     "(?=[a-z]* )[a-z]*(?:halbier|probier|schwenk)[a-z]*|(?:zer|ein|ab|auf|aus)?reiss(?:en|t)|(?:um)?kreis(?:e[ns]?|formig[a-z]*)?|preis(?:e[ns]?)?"
     "|zerbrosel[a-z]*|zu schnecken",
-    "creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|cremeu(?:x|ses?)|soyeu(?:x|ses?)",
+    "creamy(?! (?:sauce|topping) )|buttery|nutty|nussig[a-z]*|milchig[a-z]*|cremeu(?:x|ses?)|soyeu(?:x|ses?)",
     "wrap (?:the|it|them|each|tightly|loosely|up|(?:in|with) (?:foil|plastic|cling|parchment|paper|a))|(?:plastic|cling|saran) wrap|filo da cucina",
     "cocottes?|(?:le|un|du|au|votre|ce) moule" + _FOR + "?|(?:de)?moul(?:er|ez|age)|demoul[a-z]*|moules? individuels?",
     "(?:(?:graiss|rempl)[a-z]+ (?:(?:un|le|les|des|vos) )?|dans (?:(?:un|le|les|des|vos|de petits|des petits|[0-9]+) )?)moules?" + _FOR + "?",
     "moules?" + _FOR,
-    "une noix de(?! (?:coco|cajou|pecan|macadamia|grenoble|bresil) )|(?:taille|grosseur) d une (?:noix|noisette|amande)",
-    "una nuez de(?! (?:macadamia|brasil|castilla|california|pecan) )|(?:tamano|medida) de una (?:nuez|avellana|almendra)",
-    "una noce di(?! (?:cocco|pecan|macadamia) )|(?:grand[ei] come|grandezza di|dimension[ei] di) una (?:noce|nocciola|mandorla)",
+    "une noix de(?! (?:coco|cajou|pecan|macadamia|grenoble|bresil) )"
+    "|(?:taille|grosseur) d une (?:noix|noisette|amande)",
+    "una nuez de(?! (?:macadamia|brasil|castilla|california|pecan|la india|caju|nogal) )"
+    "|(?:tamano|medida) de una (?:nuez|avellana|almendra)",
+    "una noce di(?! (?:cocco|pecan|macadamia|sorrento|grenoble|california) )"
+    "|(?:grand[ei] come|grandezza di|dimension[ei] di) una (?:noce|nocciola|mandorla)",
     "de taart(?= (?:afkoelen|rusten|uit de (?:oven|vorm)) )",
     "raspe?n? met (?:een|de) (?:fijne |grove )?kaasrasp",             # (“bestrooi met de kaasrasp” is the grated cheese)
     "grootte van een (?:walnoot|hazelnoot|amandel|ei)",
     "(?:este|esten|quede|queden|vea|vean|bien|ligeramente|superficie|masa|cebollas?|verduras?|patatas?) (?:dorad|cuajad)[ao]s?",
-    "(?:hacer|haz|formar|obtener) una pasta|una pasta (?:homogenea|fina|suave|espesa)|al sole",
+    "(?:hacer|haz|formar|obtener) una pasta|una pasta (?:homogenea|suave|espesa)|al sole",
     "(?:an?|the|your|same|another|separate|large|big|small|medium|wide|deep|shallow|heavy|hot|warm|cold|dry|clean|empty|greased|oiled"
     "|stick|nonstick|bottomed|iron|frying|saute|grill|roasting|baking|cake|loaf|oven|heat|preheat|put|remove|shake|swirl|rotate|grease|return|cover|sheet|muffin|inch|to|into|in|from|each"
     "|een|hete|warme|droge|koude|grote|ruime|kleine|diepe|brede|zware|dezelfde|(?:in|uit|van|naar|op|met|haal|verwarm|verhit|zet|schud|laat"
     "|neem|roer|vet|leg|plaats) de)"
-    " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de|con|dulce|rustico) )",
+    " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de|con|dulce|rustico|tostado|crujiente"
+    "|casero|blanco|negro|frances|fresco|acimo|pita|recien|soffice|bauletto|briosciato|tostato|brioche) )",
     # the bottom of a pan or mould where nothing else is named, and at full power (“à fond”). In doubt it is the stock
     # (“ajouter le fond”, “le fond de poulet”, “le fond chaud”) and stays; “un fond de moules” is one of mussels. A mould is
     # “le moule”, “la moule” a mussel: where it can be either (“de chaque moule”, “des moules”), only the bottom goes
@@ -146,6 +160,8 @@ NOT_FOOD = "(?:^ toast (?:lightly|gently|briefly)(?= (?:$|in (?:a|the) |for [0-9
     "fonds? (?:du|d un|de ce) (?:petit |grand )?moule" + _FOR + "?",
     "fonds? de (?:votre|chaque)(?= moule )|fonds (?:des|de vos)(?= moules )",
     "(?:gratt|racl|chemis|tapiss)(?:er|ez|e|ant) (?:le|les) fonds?(?= (?:$|(?:et|avec|puis) ))",
+    "(?:gratt|racl|chemis|tapiss|garn|napp|(?:re)?couvr|fonc)(?:er|ir|ez|issez|e|ant) (?:le|les) fonds?"
+    "(?= (?:des|de vos|de ces) moules )",
     "(?:re)?(?:couvr|garn|napp|fonc)(?:ir|ez|issez|er) (?:le|les) fonds?(?= (?:$|et (?:les|le|la|ses) (?:bords?|parois?) ))",
     "a fond(?= (?:$|(?:et|avec|puis|pour|pendant|epais|amovible) ))",
     "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
@@ -157,7 +173,9 @@ _A_WRAP = re.compile(" (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?
 
 
 # “beurrer les moules”, “beurrer le fond”: the butter stays, the moulds (no mussels) and their bottom go; the same in card.js
-_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?" + _FOR + "?|fonds?(?= (?:$|(?:et|avec|puis) )))(?= )", re.MULTILINE)
+_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?" + _FOR + "?"
+                       "|fonds?(?= (?:$|(?:et|avec|puis|(?:des|de vos|de ces) moules) )))(?= )",
+                       re.MULTILINE)
 
 _kept = kept.Kept(4_000_000)       # folded lines and steps: every allergen group and every person asks for the same ones
 
@@ -290,7 +308,8 @@ class Group:
     def spec(self):
         """The terms for the card (folded, plain data)."""
         return {"words": self.words, "whole": self.whole, "skip": self.skip, "suffix": self.suffix, "inner": self.inner,
-                "tools": NOT_FOOD, "lines": self.lines}
+                "tools": NOT_FOOD, "lines": self.lines,
+                "meant": allergen_words.MEANT, "umlaut": allergen_words.NO_UMLAUT}
 
 
 GROUPS = {g.key: g for g in (
@@ -335,7 +354,7 @@ GROUPS = {g.key: g for g in (
            "meel", "barley", "gerst", "cebada", "orzo", "rogge", "seigle", "centeno", "segale", "spelt",
            "dinkel", "epeautre", "espelta", "farro", "hafer", "avoine", "avena", "haver", "oatmeal", "emmer",
            "einkorn", "kamut", "khorasan", "triticale", "grunkern", "freekeh", "bulgur", "boulgour", "couscous", "semolina", "semola", "semoule", "gries",
-           "pasta", "nudel", "noodle", "nouille", "noedel", "spaghett", "espagueti",
+           "pasta", "nudel", "noodle", "spaghett",
            "macaroni", "makkaroni", "maccheroni", "lasagn", "tagliatell",
            "fettuccin", "tortellin", "ravioli", "gnocchi", "spatzle", "bread", "brot", "brood", "broodkruim",
            "panko", "panier", "crouton", "cracker", "biscuit", "biscott", "keks", "zwieback", "galleta", "seitan",
@@ -364,14 +383,15 @@ GROUPS = {g.key: g for g in (
                "farina di mais", "rijstebloem", "rijstmeel", "maisbloem", "maismeel", "amandelmeel", "kokosmeel"),
            "rice and glass (mung bean) noodles have no gluten": ("reisnudel", "glasnudel", "rice noodle",
                                                                 "glass noodle", "rice vermicelli",
-                                                                "nouilles de riz", "nouille de riz", "rijstnoedel",
-                                                                "glasnoedel"),
+                                                                "nouilles de riz", "nouille de riz"),
            "pasta sauce and tomato paste are no pasta": ("pastasauce", "pasta sauce", "pastasosse",
                                                          "pasta de tomate"),
            "Schmalz is rendered fat – also at the end of a compound (Butterschmalz)": ("*schmalz",),
            "cauliflower and sunflower (Dutch bloemkool, zonnebloem)": ("bloemkool", "zonnebloem", "zonnebloemolie", "zonnebloempitten"),
            "ginger ale is a soft drink": ("ginger ale",),
-           "un filo d’olio is a drizzle of oil, a filo in a thin stream": ("filo d olio", "filo di", "olio a filo", "versare a filo"),
+           "un filo d’olio is a drizzle of oil, a filo in a thin stream": (
+               "filo d olio", "un filo di", "con filo di", "a filo di", "olio a filo", "versare a filo",
+               "a filo l olio", "a filo l acqua", "a filo il", "a filo lo"),
            "geraspelt, broth, feinkörnig, steigen … only contain the letters": (
                "*raspelt", "*raspeltem", "*broth", "*feinkornig*", "*schlemmer*", "*scorzoner*", "sforzo", "steige", "steigt", "steigend", "steigern",
                "steigert", "gesteigert", "ansteigen", "ansteigt", "aufsteigen", "aufsteigt", "aufsteigend", "impastare",
@@ -402,7 +422,7 @@ GROUPS = {g.key: g for g in (
               "reismilch", "rice milk", "lait de riz", "leche de arroz", "latte di riso", "rijstmelk", "kokoscreme",
               "kokossahne", "coconut cream", "creme de coco", "crema di cocco"),
            "nut and seed butters, cocoa butter and butter beans are no dairy": (
-              "erdnussbutter", "peanut butter", "mandelbutter", "almond butter", "kakaobutter", "cocoa butter",
+              "erdnussbutter", "peanut butter", "almond butter", "kakaobutter", "cocoa butter",
               "cacao butter", "butterbohne", "butter bean", "beurre de cacahuete", "beurre de cacao",
               "mantequilla de cacahuete", "mantequilla de mani", "burro di arachidi", "burro di cacao", "pindakaas"),
            "bean curd is tofu": ("bean curd", "beancurd"),
@@ -461,7 +481,7 @@ GROUPS = {g.key: g for g in (
               "shellfish", "*tintenfisch*", "cuttlefish", "crayfish", "jellyfish"),
            "Lachsschinken is pork": ("lachsschinken",),
            "Italian rape are turnips, rape oil is a plant oil; al sole means in the sun, die Sole is brine": (
-              "in die sole", "in der sole",
+              "in die sole", "in der sole", "sole aufkochen", "sole abkuhlen", "salzsole",
               "cime di rape", "rape rosse", "rape bianche", "di rape", "foglie de rape", "rape oil", "rape seed", "al sole"),
            "browned, not the fish": ("cebolla dorada", "cipolla dorata", "carne dorada"),
            "olives (aceituna), sharing, gathering, flax (Flachs) … only contain the letters": (
@@ -513,7 +533,7 @@ GROUPS = {g.key: g for g in (
           ("humus",)),
     Group("lupin",                # EU Annex II no. 13
           ("lupins", "Lupine", "Lupinen", "lupino", "lupini", "altramuz", "altramuces", "lupinen"),
-          ("lupin", "lupine", "lupino", "lupini", "altramu")),
+          ("lupin", "lupine", "lupino", "lupini", "altramu", "tremoco"), ("chochos", "tarwi")),
     Group("sulphites",            # EU Annex II no. 12
           ("sulphite", "Sulphite", "Schwefeldioxid und Sulphite", "sulphur dioxide and sulphites", "Zwaveldioxide",
            "dióxido de azufre", "anidride solforosa", "sulfiet",
