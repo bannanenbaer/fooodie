@@ -160,7 +160,7 @@ COMPOUNDS = {
 LOOK_ALIKES = {
     "peanuts nuts sesame": "Guacamole; 200 g Guacamole; Kamole; guacamole / molecular / molejas",
     "celery": "Fondue; Fonduefleisch; Rinderfondue; Gemüsefondue; Fleischfondue; Käsefondue; Fondant; Rollfondant; Tortenfondant; Überbrühen; "
-              "Gurkenfond / fond of garlic; "
+              "Gurkenfond / is fond of garlic; "
               "chocolate fondant; stockpot / fond de tarte; fonds d'artichauts; "
               ""
               "fromage fondu / a fuego lento hasta el fondo / nel fondo della padella / bodem",
