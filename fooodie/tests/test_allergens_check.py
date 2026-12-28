@@ -36,7 +36,8 @@ def eu_page(entries=ENTRIES, extra=""):
         e = e.replace("dextrose ;", 'dextrose (<a href="#E0017"><span class="superscript">15</span></a>);')
         body.append('<p class="modref"><a title="32014R0078">▼M2</a></p>\n<div style="margin-left: 30pt">'
                     '<p class="norm">%d.<span style="word-spacing: 21pt"> </span>%s</p></div>' % (n, e))
-    return ('<html><title>Regulation (EU) No 1169/2011</title><script>var x = "1. 2. 3.";</script><div id="anx_I"><p>ANNEX I 1. nothing</p></div>\n'
+    return ('<html><title>Regulation (EU) No 1169/2011</title><script>var x = "1. 2. 3.";</script>'
+            '<div id="anx_I"><p>ANNEX I 1. nothing</p></div>\n'
             '<div id="anx_II"><p class="title-annex-1">ANNEX II</p><p class="title-gr-seq-level-1"><span>SUBSTANCES OR '
             'PRODUCTS CAUSING ALLERGIES OR INTOLERANCES</span></p>\n%s%s\n</div>\n'
             '<div id="anx_III"><p class="title-annex-1">ANNEX III</p><p>1. Foods packaged in certain gases</p></div>'
@@ -46,9 +47,11 @@ def eu_page(entries=ENTRIES, extra=""):
 VERSIONS = ('<h1>Regulation (EU) No 1169/2011</h1><a href="./../../../../legal-content/EN/AUTO/?uri=CELEX:02011R1169-20180101">01/01/2018</a>'
             '<a href="./../../../../legal-content/EN/AUTO/?uri=CELEX:02011R1169-20250401">01/04/2025</a>'
             '<option value="02011R1169-20140219">19/02/2014</option>')
-FDA_PAGE = ('<title>Food Allergies | FDA</title><div class="main"><h2>What\'s New</h2><p>The major food allergens are milk, eggs, fish, Crustacean '
+FDA_PAGE = ('<title>Food Allergies | FDA</title><div class="main"><h2>What\'s New</h2>'
+            '<p>The major food allergens are milk, eggs, fish, Crustacean '
             'shellfish, tree nuts, peanuts, wheat, soybeans, and sesame. FDA guidance …</p></div>')
-CANADA_PAGE = ('<title>Food allergies - Canada.ca</title><p>Health Canada and CFIA have developed a series of pamphlets with information for consumers about '
+CANADA_PAGE = ('<title>Food allergies - Canada.ca</title>'
+               '<p>Health Canada and CFIA have developed a series of pamphlets with information for consumers about '
                'each of the priority allergens:</p>\n<ul class="lst-spcd">\n<li><a href="eggs.html">Eggs</a></li>\n'
                '<li><a href="milk.html">Milk</a></li>\n<li><a href="mustard.html">Mustard</a></li>\n'
                '<li>Crustaceans and molluscs</li>\n<li>Wheat and triticale</li>\n</ul><ul><li>Other</li></ul>')
@@ -112,7 +115,8 @@ class Parsing(unittest.TestCase):
 
     def test_a_robot_page_is_not_reachable_never_a_change(self):
         """HTTP 200 with a robot check or error page instead of the source: exit 2, not a list change."""
-        ac.expect("<title>Food&nbsp;<b>Allergies</b></title>", "food allerg", "FDA")     # the marker as shown, not as written
+        # the marker as shown, not as written
+        ac.expect("<title>Food&nbsp;<b>Allergies</b></title>", "food allerg", "FDA")
         robot = "<p>Please verify you are human</p>"
         for read in (ac.eu_version, ac.fda, ac.canada, lambda p: ac.annex_ii(p, "de")):
             with self.assertRaises(ac.Unreachable):
