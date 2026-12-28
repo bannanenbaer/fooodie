@@ -1759,7 +1759,8 @@ class AppleFooodieCard extends HTMLElement {
       if (fooodieRefusals(snapSource) !== refusals || fooodieRefusedAt(snapSource) >= loadStart) { this._loading = false; this._render(); this._loadAgain = true; this._loadSoon(); return; }
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
-      this._plan = p; this._status = s; this._pantry = v; this._error = null; this._refused = false; this._dataState = state;
+      this._plan = p; this._status = s; this._pantry = v; this._error = null; this._refused = false;
+      this._locked = false; this._dataState = state;
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
       if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
@@ -1785,8 +1786,11 @@ class AppleFooodieCard extends HTMLElement {
       this._refused = Number(e && e.status) === 403;
       this._noAccess = !!e && e.code === "no_access";
       this._locked = !!e && e.code === "locked";
-      // nobody's rights are known: neither the plan on screen nor the one this device saved (the app still has it)
-      if (this._locked) { this._plan = null; this._snapshot(snapSource, null); }
+      if (this._locked) {                        // nobody's rights are known: no plan on screen and none saved here
+        this._plan = null;
+        // a saved period's key goes on with its number of days; how far somebody cooked (“cooking:”, “cookend”) stays
+        for (let digit = 1; digit < 10; digit++) this._snapshot(snapSource + digit, null);
+      }
       refusal(e);                                // also when it came from elsewhere (the device check)
     }
     this._loading = false; this._loadSoon();
