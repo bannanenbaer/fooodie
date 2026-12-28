@@ -179,6 +179,30 @@ class Answer(Reason):
         A._keep_said("step", self.lasagne, 1, P)
         self.assertEqual([e["step"] for e in A.heard(P, str(since))["events"]], [1])
 
+    def test_a_report_told_late_does_not_undo_what_was_said_after_the_tap(self):
+        def tell(ago, action="step"):
+            return A.ui_cooking(P, {"action": action, "recipe_id": self.lasagne, "step": 0, "ago": ago})["last"]
+        for action in ("step", "open"):
+            with self.subTest(action):
+                A._said.clear()                                                        # (what other tests said)
+                tell(0, "open")
+                A._keep_said("step", self.lasagne, 1, P)
+                A._keep_said("step", self.curry, 0, P)                                 # (another dish does not count)
+                since = tell(30, action)
+                self.assertEqual(A._cook["ui:" + P]["step"], 1)
+                self.assertEqual([e["step"] for e in A.heard(P, str(since))["events"]
+                                  if e["recipe_id"] == self.lasagne], [1])
+                since = tell(-5, action)                                               # tapped after it: the tap counts
+                self.assertEqual((A._cook["ui:" + P]["step"], A.heard(P, str(since))["events"]), (0, []))
+        with mock.patch.object(A.time, "time", return_value=time.time() - 3600):       # the clock was set back since
+            tell(0)
+        self.assertEqual(A._cook["ui:" + P]["step"], 0)
+        A.ui_cooking(P, {"action": "close", "recipe_id": self.lasagne, "step": 0})
+        A._keep_said("end", self.lasagne, 3, P)
+        since = tell(30)
+        self.assertNotIn("ui:" + P, A._cook)                                           # ended by voice: stays so
+        self.assertEqual(A.heard(P, str(since))["events"][-1]["action"], "end")
+
     def test_a_page_that_slept_stays_open_when_the_dish_was_started_again(self):
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 1})
         A._keep_said("end", self.lasagne, 3)
