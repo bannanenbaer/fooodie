@@ -164,11 +164,11 @@ older configuration keeps working – but please switch to `path` and `data` whe
 Then switch on **Settings → Language → Voice assistant**. Fooodie creates the automation “Fooodie – voice assistant” itself
 (sentences in all its languages); switching it off removes it again.
 
-**Your own automations** (fill the shopping list, scan a barcode) need an API key since 0.9.2 – the HA address alone is no
-proof, other apps in the host network share it. Create a key with the right **“Shopping only”** under ⚙ Settings → API keys
-(it can fill the shopping list and scan barcodes, nothing else), put it into
-`secrets.yaml` as `fooodie_api_key` and give your automations a REST command of their own (not `fooodie_post`, which the
-cards and the voice assistant use without a key):
+**Your own automations** (fill the shopping list, scan a barcode) need an API key since 0.9.2 – the HA address alone is
+no proof, other apps in the host network share it. Create a key with the right **“Shopping only”** under ⚙ Settings →
+API keys (it can fill the shopping list and scan barcodes, but change nothing else), put it into `secrets.yaml` as
+`fooodie_api_key` and give your automations a REST command of their own (not `fooodie_post`, which the cards and the
+voice assistant use without a key):
 
 ```yaml
 rest_command:
@@ -185,10 +185,13 @@ rest_command:
 The key belongs only in the `X-Api-Key` header – never in the address (`?key=…`) or in `data`.
 
 > **Who can use such a key:** every user of Home Assistant can call a `rest_command` with any path and data, also people
-> who may only view in Fooodie or are not listed there. A key in it gives all of them its rights. So never put a **“Full”**
-> key into a `rest_command`. With a **“Shopping only”** key they can fill the list and scan barcodes; to allow less, write
-> the address out (`…/api/shopping/fill`) instead of `{{ path }}`. A **“Read only”** key in `fooodie_get` shows them the
-> family's plan, recipes and pantry, even with “Only the people listed” switched on: leave it out if you use that setting.
+> who may only view in Fooodie or are not listed there. A key in it gives all of them its rights. So never put a
+> **“Full”** key into a `rest_command`. With a **“Shopping only”** key they can fill the list and scan barcodes, and the
+> answers show them the planned dishes with their days, which of their ingredients are at home, and the names of the
+> people in Fooodie. To allow less, write the address out (`…/api/shopping/fill`) instead of `{{ path }}`: they then no
+> longer see the names, but still the dishes and those ingredients. A **“Read only”** key in `fooodie_get` shows them
+> the family's plan, recipes and pantry, even with “Only the people listed” switched on: leave it out if you use that
+> setting.
 
 ### Device keys (retired)
 Up to 0.9.2.8 dashboard cards confirmed their device and got a device key (“Device: iPad (App)” under ⚙ Settings →
