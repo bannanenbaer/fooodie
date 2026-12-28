@@ -984,6 +984,7 @@
 "To the plan": "Al plan",
 "Today": "Hoy",
 "Tomorrow": "Mañana",
+"Today it's %s – take %s out of the freezer if frozen.": "Hoy toca %s – saca %s del congelador si está congelado.",
 "Tomorrow it's %s – take %s out of the freezer if frozen.": "Mañana toca %s – saca %s del congelador si está congelado.",
 "Too many invalid keys – please wait a few minutes.": "Demasiadas claves no válidas: espera unos minutos.",
 "Keys cannot be checked right now (storage not readable) – please try again in a moment.": "Ahora mismo no se pueden comprobar las claves (almacenamiento no legible): inténtalo de nuevo en un momento.",

@@ -83,6 +83,42 @@ class Reminder(unittest.TestCase):
         reminders.check(now, lambda n, t, x, z: sent.append(t), list)
         self.assertEqual(sent, ["🧊 Ans Auftauen denken"])
 
+    def test_missed_in_the_evening_the_thaw_reminder_comes_once_in_the_morning(self):
+        settings.current.update(thaw_remind=True)
+        day = dt.date.today()
+        plan.suggest(day.isoformat(), recipe("Gulasch", ["800 g Rindfleisch"]), B)
+        said = []
+
+        def at(hour, days=0, reached=(B,)):
+            said.clear()
+            now = dt.datetime.combine(day + dt.timedelta(days=days), dt.time(hour, 5))
+            reminders.check(now, lambda n, t, x, z: said.append(x) or list(reached), list)
+            return list(said)
+        self.assertEqual((at(3), at(6), at(12), at(15)), ([], [], [], []))         # Fooodie was off in the evening
+        self.assertEqual(at(8), ["Heute gibt es Gulasch – Rindfleisch aus dem Tiefkühler holen, falls eingefroren."])
+        self.assertEqual((at(8), at(9)), ([], []))
+        for reached, morning in ((), 1), ((B,), 0):
+            with self.subTest(reached=reached):
+                db.run("DELETE FROM reminded")
+                self.assertIn("Morgen gibt es Gulasch", at(19, -1, reached)[0])
+                self.assertEqual(len(at(8)), morning)
+        db.run("DELETE FROM reminded")
+        with mock.patch.object(reminders, "thaw", side_effect=ValueError):         # it failed in the evening
+            self.assertEqual(at(19, -1), [])
+        self.assertEqual(len(at(8)), 1)
+        settings.current.update(thaw_remind=False)
+        db.run("DELETE FROM reminded")
+        self.assertEqual(at(8), [])
+
+    def test_nothing_to_thaw_in_the_evening_is_not_missed(self):
+        settings.current.update(thaw_remind=True)
+        day, said = dt.date.today(), []
+        for days, hour in ((-1, 19), (0, 8)):
+            now = dt.datetime.combine(day + dt.timedelta(days=days), dt.time(hour, 5))
+            reminders.check(now, lambda n, t, x, z: said.append(x), list)
+            plan.suggest(day.isoformat(), recipe("Gulasch", ["800 g Rindfleisch"]), B)        # planned only later
+        self.assertEqual(said, [])
+
     def test_rule_all_must_agree(self):
         d = (plan.today() + dt.timedelta(days=5)).isoformat()
         v = plan.suggest(d, recipe("Suppe", ["1 Zwiebel"]), B)

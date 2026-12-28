@@ -26,6 +26,7 @@ import shopping
 
 _DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 PREP_RETRY_HOURS = 3      # preparing ahead: looked at every quarter of an hour this long after the thaw time
+MORNING = range(7, 12)     # the hours in which a thaw reminder missed in the evening is made up for
 # send(names, title, text, target) -> whom it reached
 Send = Callable[[list[str], str, str, str], list[str] | None]
 Texts = Callable[[], list[str]]
@@ -210,12 +211,17 @@ def check(now: dt.datetime, send: Send, open_list: Texts, ticked: Texts | None =
         _made("vote", today.isoformat())
     thaw_due = _due("thaw", now)
     if thaw_due:
+        reached: list[str] | None = []
         with runtime.keep_going():
-            a = thaw(today + dt.timedelta(days=1))
-            if a:
-                text = _("Tomorrow it's %s – take %s out of the freezer if frozen.")
-                send(plan.voters(), _("🧊 Remember to thaw"), text % (a["title"], ", ".join(a["ingredients"])), "plan")
+            text = _("Tomorrow it's %s – take %s out of the freezer if frozen.")
+            reached = _thaw_send(today + dt.timedelta(days=1), text, send)
+        if reached == []:            # nobody reached, or it failed: made up for in the morning
+            _made("thaw_missed", today.isoformat())
         _made("thaw", today.isoformat())
+    elif _thaw_missed(now):
+        with runtime.keep_going():
+            _thaw_send(today, _("Today it's %s – take %s out of the freezer if frozen."), send)
+        _made("thaw_morning", today.isoformat())
     # preparing ahead: at the thaw time and every quarter of an hour for three hours after it – a meal planned later
     # that evening whose preparation must begin today is still told; each meal only once (its own marker in prepare())
     if thaw_due or (new_quarter and _prep_round(now)):
@@ -231,6 +237,23 @@ def check(now: dt.datetime, send: Send, open_list: Texts, ticked: Texts | None =
         with runtime.keep_going():
             _shopping_send(today, send, entries)
         _made("shopping", today.isoformat())
+
+
+def _thaw_missed(now: dt.datetime) -> bool:
+    """The reminder of yesterday evening reached nobody (or Fooodie was not running): once, in the morning – not at
+    night, and not when the meal may be over."""
+    if not settings.value("thaw_remind") or now.hour not in MORNING or _already("thaw_morning", now.date().isoformat()):
+        return False
+    yesterday = (now.date() - dt.timedelta(days=1)).isoformat()
+    return not _already("thaw", yesterday) or _already("thaw_missed", yesterday)
+
+
+def _thaw_send(day: dt.date, text: str, send: Send) -> list[str] | None:
+    """Tell what has to thaw for this day -> whom it reached (None: there is nothing to thaw)."""
+    a = thaw(day)
+    if not a:
+        return None
+    return send(plan.voters(), _("🧊 Remember to thaw"), text % (a["title"], ", ".join(a["ingredients"])), "plan")
 
 
 def _prepare_send(today: dt.date, send: Send) -> None:
