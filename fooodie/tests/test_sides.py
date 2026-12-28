@@ -11,6 +11,7 @@ import activities
 import allergens
 import bought
 import db
+import ingredients
 import plan
 import shopping
 import sides
@@ -109,7 +110,8 @@ class Sides(unittest.TestCase):
             self.side(text)
         self.assertEqual(warned("gluten"), ["Nudeln", "Brot"])
         self.assertEqual(warned("milk"), ["Kartoffelpüree"])
-        mash = ["Püree", "Mash", "Püree, selbstgemacht", "Purée maison", "Puré casero", "Hausgemachtes Püree"]
+        mash = ["Püree", "Mash", "Mash potatoes", "Püree, selbstgemacht", "Purée maison", "Puré casero",
+                "Hausgemachtes Püree"]
         for text in (*mash, "Tomatenpüree", "Purée de carottes"):       # alone it is made of potatoes
             db.run("DELETE FROM courses")
             self.side(text)
@@ -136,6 +138,15 @@ class Sides(unittest.TestCase):
                          {"Kartoffelpüree": True, "Kartoffelbrei": True, "Kartoffelstampf": True,
                           "Tomatenpüree": False, "Apfelbrei": False})
 
+    def test_computed_again_under_the_name_of_the_ai(self):
+        """The AI wrote “Arroz” as “Reis” on the list: that entry is computed again, not taken for one added by hand."""
+        self.dish(2)
+        self.side("Arroz")
+        real = ingredients.split
+        with mock.patch("ingredients_ai.split", side_effect=lambda z, _scope="": real(z.replace("Arroz", "Reis"))):
+            again = shopping.new_compute(self.bought(), start=self.d, days=1)["items"]
+        self.assertEqual([t for t in again if "Reis" in t or "Arroz" in t], ["Reis: 150 g"])
+
     def test_used_up_as_it_was_bought(self):
         """What is bought is found again by the line with the amount: an AI may have renamed just that one."""
         self.dish(2)
@@ -148,8 +159,13 @@ class Sides(unittest.TestCase):
         mash = [names for emoji, _amount, names in sides.DEFAULT if emoji == "🥣"][0]
         for name in (*mash, "Kartoffelbrei", "Kartoffelstampf", "Puré de papas", "Stamppot", "Erdapfelpüree",
                      "Écrasé de pommes de terre", "Aardappel puree", "Kartoffel-Püree", "Kartoffel Stampf",
-                     "Süßkartoffel-Püree", "Mash potatoes", "Mashed sweet potatoes", "Puree di patate"):
+                     "Süßkartoffel-Püree", "Püree aus Kartoffeln", "Mashed sweet potatoes", "Puree di patate"):
             self.assertTrue(allergens.GROUPS["milk"].hits(name), name)
+
+    def test_the_potato_masher_holds_no_milk(self):
+        for step in ("Mit dem Kartoffelstampfer zerdrücken.", "Use a potato masher.",
+                     "Mash potatoes with a fork and olive oil."):
+            self.assertFalse(allergens.GROUPS["milk"].hits(step), step)
 
     def test_noodles_in_every_language(self):
         gluten = allergens.GROUPS["gluten"]

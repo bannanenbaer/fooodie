@@ -102,7 +102,8 @@ def find(name: str) -> dict[str, str] | None:
 
 
 # mash that does not say of what, also with a word for homemade
-_MASH = re.compile(r"(?:(?:selbstgemachte[rs]?|hausgemachte[rs]?|homemade) )?(?:puree|pure|purea|mash|mashed|stampf)"
+_MASH = re.compile(r"(?:(?:selbstgemachte[rs]?|hausgemachte[rs]?|homemade) )?(?:puree|pure|purea|mash|mashed|stampf"
+                   r"|mash potato(?:es)?)"
                    r"(?: (?:selbstgemacht|selbst gemacht|hausgemacht|homemade|maison|caser[oa]|fatt[oa] in casa"
                    r"|zelfgemaakt))?")
 

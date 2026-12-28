@@ -757,14 +757,15 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
                 g = db.one("SELECT * FROM courses WHERE id=?", -key)
                 scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g and g["recipe_id"] else ""
                 lines = plan.course_lines(g) if g else []
-                if not scope:
-                    unsure |= {x["name"] for z in lines for x in ingredients.split(z)}
             else:
                 lines = (db.recipe(key) or {}).get("ingredients") or []
             had += _needs(lines, scope, d, key)
             for z in lines:
-                for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
+                for x in (*ingredients.split(z), *ingredients_ai.split(z, scope)):     # as written and as the AI put it
+                    # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
+                    if key < 0 and not scope:
+                        unsure.add(x["name"])
     for d, key in sorted(chosen):
         _write("DELETE FROM shopped WHERE date=? AND recipe_id=?", d, key)
         _write("DELETE FROM left_out WHERE date=? AND recipe_id=?", d, key)

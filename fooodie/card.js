@@ -8692,7 +8692,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .course-hits .mini, .menu .mini { flex:none; }
 .ready-sides { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; margin-top:10px; }
 .ready-sides:empty { display:none; }
-.ready-sides .button { min-height:44px; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.ready-sides .button { min-height:44px; padding:8px 10px; text-align:left; white-space:normal; overflow-wrap:anywhere; }
 .classification select.input { width:auto; padding:4px 8px; }
 .warning { font-size:12.5px; color:#FF9F0A; margin-top:2px; }
 .notices .confirm { margin: 6px 0 10px; } .notices .confirm .button { white-space: normal; }
