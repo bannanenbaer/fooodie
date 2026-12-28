@@ -794,10 +794,11 @@ class HomeAssistantCore(Base):
         half = b"POST /api/vote HTTP/1.1\r\nHost: 127.0.0.1\r\n"                   # cut here, it must not run
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(self.server, "PER_ADDRESS", 3), \
                 mock.patch.object(self.server.Handler, "_go", autospec=True, side_effect=self.server.Handler._go) as go:
-            idle = [self.connect(srv, half) for _ in range(3)]
-            end = time.monotonic() + 20
-            while len(srv._waiting) < 3 and time.monotonic() < end:
-                time.sleep(0.01)
+            idle, end = [], time.monotonic() + 20
+            for n in range(3):                                                   # one after the other: the first is the oldest
+                idle.append(self.connect(srv, half))
+                while len(srv._waiting) <= n and time.monotonic() < end:
+                    time.sleep(0.01)
             for k in range(3):
                 s = self.connect(srv, b"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
                 self.assertIn(b"200", s.recv(100))
