@@ -553,7 +553,13 @@ const FOOODIE_DE = {
 "🤖 AI · {0} of {1} recipes match": "🤖 KI · {0} von {1} Rezepten passen",
 "🤖 AI: suggest a dish": "🤖 KI: Gericht vorschlagen",
 "🤖 Suggestion for {0}: {1}": "🤖 Vorschlag für {0}: {1}",
-"🥜 My allergies & preferences": "🥜 Meine Allergien & Vorlieben"
+"🥜 My allergies & preferences": "🥜 Meine Allergien & Vorlieben",
+  "⚠ The settings file cannot be read. Fooodie goes on with the last good state, changes are not saved.":
+    "⚠ Die Einstellungsdatei lässt sich nicht lesen. Fooodie läuft mit dem letzten guten Stand weiter, Änderungen "
+    + "werden nicht gespeichert.",
+  "Bring back the last good state": "Letzten guten Stand wiederherstellen",
+  "The damaged file is kept beside it, unchanged, with any keys in it.": "Die beschädigte Datei bleibt unverändert daneben liegen, auch mit Schlüsseln darin.",
+  "The settings are back.": "Die Einstellungen sind wieder da."
 };
 Object.assign(FOOODIE_DE, {"Every user of Home Assistant can call a rest_command with any path and data, also people who may only view: a key in it gives all of them its rights. So never put a “full” key there; a “read only” key also shows the family data to people who are not listed in Fooodie.": "Jeder Benutzer von Home Assistant kann einen rest_command mit beliebigem Pfad und beliebigen Daten aufrufen, auch wer nur ansehen darf: Ein Schlüssel darin gibt allen seine Rechte. Deshalb dort nie einen Schlüssel „voll“ verwenden; ein Schlüssel „nur lesen“ zeigt die Familiendaten auch Leuten, die in Fooodie nicht eingetragen sind.", "“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.": "„Nur Einkauf“ darf nur die Einkaufsliste füllen und Strichcodes scannen – der richtige für Automationen. Einen Schlüssel nie in eine Adresse oder in die Daten schreiben.", "full, as {0}": "voll, als {0}", "shopping only, as {0}": "nur Einkauf, als {0}", "device of {0}": "Gerät von {0}", "Shopping only": "Nur Einkauf"});
 Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really clear {0}?": "Wirklich {0} leeren?", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
@@ -2269,6 +2275,11 @@ class AppleFooodieCard extends HTMLElement {
       const z = this._el("div", "row");
       z.append(this._el("span", null, T("📺 Planning on the TV – whatever you tap, everyone sees.")), this._button(T("End"), () => this._roundEnd(), "button"));
       b.append(z); k.append(b);
+    }
+    if (this._status && this._status.settings_damaged) {
+      const b = this._el("div", "banner soon");
+      b.append(this._el("div", null, T(FOOODIE_DAMAGED)), this._button(T("Settings"), () => this._show("settings")));
+      k.append(b);
     }
     if (!compact) k.append(this._tsBar());
     for (const p of this._plan.plans) {
@@ -6651,6 +6662,7 @@ const FOOODIE_NOT_READ = { text: "The AI only read a part of the long text.",
   pages: "Not all pages of the PDF could be read.",
   pictures: "Not all pictures could be read.", length: "The recipe is longer than Fooodie can keep." };
 const FOOODIE_ALLERGY_UNCHECKED = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.";
+const FOOODIE_DAMAGED = "⚠ The settings file cannot be read. Fooodie goes on with the last good state, changes are not saved.";
 // said where allergies are entered: what the others see of them
 const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.";
 // Shown wherever allergies are entered or highlighted: matching only sees the words of the ingredient list
@@ -7140,6 +7152,16 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
   return mem;
 };
 
+// the settings file cannot be read: nothing can be changed until the last good state is back
+AppleFooodieCard.prototype._damagedSettings = function (f) {
+  const back = this._button(T("Bring back the last good state"), async () => {
+    if (!await this._run(() => this._api("settings/restore", {}), false)) return;
+    this._to(); this._ts = 0; this._load(); this._message(T("The settings are back."));
+  }, "button blue");
+  f.append(this._el("div", "warning", T(FOOODIE_DAMAGED)),
+    this._el("div", "small", T("The damaged file is kept beside it, unchanged, with any keys in it.")), back);
+};
+
 AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   const f = this._window(T("Settings"));
   this._settNotifyEdited = false;                // phones changed in this dialog (see the push list)
@@ -7148,6 +7170,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog", "sett-dialog");
   let e;
   try { e = await this._api("settings"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+  if (e.damaged) { this._damagedSettings(f); return; }
   if (this._status && this._status.variant === "integration") {
     const box = this._el("details", "small hint sett-variant");
     box.append(this._el("summary", null, T("Fooodie runs as a Home Assistant integration – what only the app has")),

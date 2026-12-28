@@ -278,9 +278,9 @@ def _rewrite_json(path, convert):
     try:
         with open(path, encoding="utf-8") as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        new = convert(d)
+    except (OSError, ValueError, TypeError, RecursionError):       # whoever reads it says so
         return
-    new = convert(d)
     if new != d:
         tmp = path + ".new"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -317,11 +317,11 @@ def files(data=None):
         for e in ("-wal", "-shm"):
             _move(j("essen.db" + e), j("fooodie.db" + e))
         _move(j("essen.db"), j("fooodie.db"))
-    if os.path.exists(j("einstellungen.json")) and not os.path.exists(j("settings.json")):
+    if os.path.exists(j("einstellungen.json")) and not any(map(os.path.lexists, (j("settings.json"),
+                                                                                       j("settings.json.last")))):
         shutil.copy2(j("einstellungen.json"), j("settings.json"))
         os.chmod(j("settings.json"), 0o600)
         _log("einstellungen.json copied to settings.json")
-    if os.path.exists(j("settings.json")):
         _rewrite_json(j("settings.json"), settings_dict)
     _move(j("vorlieben.key"), j("preferences.key"))
     _move(j("bilder"), j("images"))

@@ -164,6 +164,9 @@ def handle(c, method, path, q, d, own=None):
 def _answer(c, method, path, q, d, own):
     try:
         path = path.rstrip("/")
+        if settings.problem() == "nothing" and path not in PAGES:
+            raise plan.Unavailable(_("Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It "
+                                     "opens by itself as soon as the file is repaired or a backup is restored."))
         # Sidebar “Fooodie”: whoever may neither plan nor read (setting only_listed_users) only gets the page
         # itself (which then shows “No access”) – all data stays closed
         if c.sidebar_who is not None and plan.access(c.sidebar_who) == "none" \
@@ -811,6 +814,8 @@ def message(names, title, text, target="vote"):
 
 
 def _setup_done():
+    if settings.problem():           # a damaged settings file is no new install
+        return True
     r = db.one("SELECT value FROM remembered WHERE who='_system' AND name='setup'")
     if r:
         return json.loads(r["value"])
@@ -928,6 +933,12 @@ def _rendered(make, who=None):
     return _in_turn(_RENDER, make, who)
 
 
+def _printer_keep(address):
+    """Remember this printer. The settings cannot be saved right now (damaged file): it prints all the same."""
+    if not settings.problem():
+        settings.apply({"printer": address})
+
+
 def _printer_for(d, admin=False):
     """Which printer prints (recipe and shopping list alike) -> (address, None) or (None, answer for the card).
     The printer of the settings; none set: an administrator's print searches the home network – exactly one found:
@@ -938,7 +949,7 @@ def _printer_for(d, admin=False):
     if picked and admin:
         if picked not in [x["address"] for x in _FOUND["printers"]]:
             raise plan.Error(_("Please search for printers again."))
-        settings.apply({"printer": picked})
+        _printer_keep(picked)
         return picked, None
     if saved:
         return saved, None
@@ -949,7 +960,7 @@ def _printer_for(d, admin=False):
     found = _find_printers()
     # (one of an earlier search, as this one hangs: shown, but not kept for good unasked)
     if len(found) == 1 and time.time() - _FOUND["ts"] <= FIND_AGAIN:
-        settings.apply({"printer": found[0]["address"]})
+        _printer_keep(found[0]["address"])
         return found[0]["address"], None
     if not found:
         return None, {"failed": True, "no_printer": True, "error": _("No printer found")}
@@ -1969,6 +1980,7 @@ def route(c, method, p, q, d, own=None):
                 "without_source": db.one("SELECT COUNT(*) n FROM recipes WHERE status IN ('without_source','import_error')")["n"],
                 "preview": db.one("SELECT COUNT(*) n FROM recipes WHERE status='preview'")["n"], "ai_images": image_ai.away() != "off",
                 "timers": len(timers.running()), "ai": ai.configured(),
+                "settings_damaged": bool(settings.problem()) and may_configure(c),
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
         return status_bare(res) if res["access"] == "none" else res
@@ -2156,6 +2168,15 @@ def route(c, method, p, q, d, own=None):
                 raise plan.Error(str(e)) from e
             except OSError as e:          # Supervisor not reachable
                 raise plan.Error(_('Could not save the settings: %s') % e) from e
+        return settings.form()
+    if p == "/settings/restore" and method == "POST":
+        configure_check(c)
+        try:
+            settings.restore()
+        except ValueError as e:
+            raise plan.Error(str(e)) from e
+        except OSError as e:
+            raise plan.Error(_('Could not save the settings: %s') % e) from e
         return settings.form()
     if p == "/reminders/test" and method == "POST":
         plan.check_admin(c.sidebar_who or "")

@@ -1581,5 +1581,11 @@
 "no JSON in the answer": "nessun JSON nella risposta",
 "{0} of 5 stars": "{0} stelle su 5",
 "“no recipe”, although the text lists ingredients": "«nessuna ricetta», anche se il testo elenca ingredienti",
-"This recipe has no web address to import from again.": "Questa ricetta non ha un indirizzo web da cui reimportare."
+"This recipe has no web address to import from again.": "Questa ricetta non ha un indirizzo web da cui reimportare.",
+"⚠ The settings file cannot be read. Fooodie goes on with the last good state, changes are not saved.": "⚠ Il file delle impostazioni non è leggibile. Fooodie continua con l'ultimo stato valido; le modifiche non vengono salvate.",
+"Bring back the last good state": "Ripristina l'ultimo stato valido",
+"The damaged file is kept beside it, unchanged, with any keys in it.": "Il file danneggiato resta accanto, invariato, con le eventuali chiavi.",
+"The settings are back.": "Le impostazioni sono di nuovo disponibili.",
+"The settings file cannot be read, so nothing is saved. An admin can bring back the last good state in the settings.": "Il file delle impostazioni non è leggibile, quindi non viene salvato nulla. Un amministratore può ripristinare l'ultimo stato valido nelle impostazioni.",
+"Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It opens by itself as soon as the file is repaired or a backup is restored.": "Fooodie è bloccato: il suo file delle impostazioni non è leggibile. Ricette e allergie sono conservate. Si riapre da solo appena il file viene riparato o si ripristina un backup."
 }

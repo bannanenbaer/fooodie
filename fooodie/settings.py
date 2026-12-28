@@ -10,6 +10,7 @@ them right away (without a restart).
 import json
 import os
 import threading
+import time
 import urllib.request
 from typing import Any
 from i18n import _
@@ -178,7 +179,7 @@ def _defaults_migrate():
     """Once: an install from before (settings stored) gets the old defaults stored; a new one writes nothing at start –
     its mark goes along with the admin's first save (so a start never creates the settings file before the app took
     the old ones over from the Supervisor)."""
-    if max(current.get("defaults_version", 0), _unsaved.get("defaults_version", 0)) >= DEFAULTS_VERSION:
+    if max(current.get("defaults_version") or 0, _unsaved.get("defaults_version") or 0) >= DEFAULTS_VERSION:
         return
     # nothing stored: a new install – an install in use always has its people stored (nobody can plan without them),
     # so this needs no look into the database (which may be locked or busy right at start)
@@ -200,9 +201,12 @@ def _defaults_migrate():
 def load():
     """At start: read the settings of the app (own file; the first time taken over from the HA app configuration)."""
     import options
-    current.clear()
-    current.update(options.read(OPTIONS))
-    _defaults_migrate()
+    stored = options.read(OPTIONS)
+    for key in set(current) - set(stored):       # never empty in between: a request meanwhile would see the defaults
+        del current[key]
+    current.update(stored)
+    if not options.problem():                    # a damaged file is no new install
+        _defaults_migrate()
     current.update({k: v for k, v in _unsaved.items() if k != "defaults_version"})   # what waits to be stored applies
     both = in_both(current.get("voters"), current.get("read_only"))
     if both:
@@ -212,11 +216,55 @@ def load():
 
 def export():
     """Integration: read the stored settings again and hand them to the core (runtime) – the app does this from
-    options.json at start (server._options_load)."""
+    options.json at start (server._options_load). A value that is gone goes back to its default."""
+    before = dict(current)
     load()
     for k, v in current.items():
         if v not in (None, ""):
             _set_env(k, v)
+    for k, v in before.items():
+        if v not in (None, "") and current.get(k) in (None, ""):
+            _set_env(k, next((x[2] for x in LIST if x[0] == k), ""))
+
+
+_looked = {"ts": float("-inf")}
+_opening: dict[str, str | None] = {"problem": None}     # what was wrong, until every setting of the file read again applies
+LOOK_AGAIN = 10          # seconds until a damaged settings file is read once more (somebody may have repaired it)
+
+
+def problem():
+    """None or what is wrong with the settings file (options.problem). As soon as it can be read again, it applies."""
+    if _wrong() and time.monotonic() - _looked["ts"] > LOOK_AGAIN and _apply_lock.acquire(blocking=False):
+        try:                                       # (not while somebody saves or another request looks already)
+            _looked["ts"] = time.monotonic()
+            _open_again()
+        finally:
+            _apply_lock.release()
+    return _wrong()
+
+
+def _wrong():
+    import options
+    return options.problem() or _opening["problem"]          # in this order: the first goes before all values are set
+
+
+def _open_again():
+    """Read the file once more. Nobody gets in before the people and rights in it apply, too."""
+    import options
+    was = _opening["problem"] = _wrong()
+    export()
+    _opening["problem"] = None
+    if was == "nothing" and not options.problem() and value("voice_assistant") == "on":
+        import assist
+        runtime.spawn(assist.setup, True, False)             # it was off, as its switch could not be read
+
+
+def restore():
+    """An admin brings back the last good state of a damaged settings file."""
+    import options
+    with _apply_lock:
+        options.restore()
+        _open_again()
 
 
 def value(key):
@@ -401,7 +449,8 @@ def _form():
             values[k] = value(k)
         fields.append(f)
     used = {f["category"] for f in fields}             # no empty tab (the integration has no storage settings)
-    return {"fields": fields, "values": values, "categories": [[k, _(k)] for k in CATEGORIES if k in used]}
+    return {"fields": fields, "values": values, "categories": [[k, _(k)] for k in CATEGORIES if k in used],
+            "damaged": problem() is not None}
 
 
 def _check(k, v):
@@ -462,6 +511,9 @@ def apply(new):
     """Admin change: check, apply right away and store in the app's settings file. One change at a time: two admins
     saving at once could each pass the check against the other's old lists (Kim in “May plan” here, in “May only view”
     there) and both be stored."""
+    import options
+    if problem():
+        raise options.Damaged()
     checked = {k: _check(k, v) for k, v in (new or {}).items()}
     if "voters" in checked and not checked["voters"]:
         raise ValueError(_('At least one person must be allowed to plan.'))
@@ -485,7 +537,6 @@ def apply(new):
             # both are stored together, as checked: one held in memory only after a failed save must not meet the
             # other's old value in the file
             checked = {**checked, **pair}
-        import options
         saved = options.save({**_unsaved, **checked})
         if saved:
             _unsaved.clear()
@@ -522,4 +573,12 @@ def _supervisor_save(checked):
     return True
 
 
-load()
+def _start():
+    """The app hands its settings over before this (server._options_load). It could not read them then: they are all set
+    again with the first look, even if the file can be read by now."""
+    import options
+    _opening["problem"] = options.problem()
+    load()
+
+
+_start()

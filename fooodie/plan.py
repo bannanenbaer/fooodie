@@ -65,6 +65,8 @@ def read_only():
 
 def access(who):
     """full = plan and vote (voters), read = view only, none = “Fooodie” stays closed (only if only_listed_users is on)."""
+    if settings.problem() == "nothing":           # nobody's rights are known: closed until the settings are back
+        return "none"
     if who in voters():
         return "full"
     if who in read_only() or runtime.get("FOOODIE_ONLY_LISTED_USERS", "false").lower() != "true":

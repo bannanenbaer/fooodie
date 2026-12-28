@@ -1581,5 +1581,11 @@
 "no JSON in the answer": "geen JSON in het antwoord",
 "{0} of 5 stars": "{0} van 5 sterren",
 "“no recipe”, although the text lists ingredients": "‘geen recept’, terwijl de tekst ingrediënten opsomt",
-"This recipe has no web address to import from again.": "Dit recept heeft geen webadres om opnieuw te importeren."
+"This recipe has no web address to import from again.": "Dit recept heeft geen webadres om opnieuw te importeren.",
+"⚠ The settings file cannot be read. Fooodie goes on with the last good state, changes are not saved.": "⚠ Het instellingenbestand is niet leesbaar. Fooodie gaat verder met de laatste goede stand; wijzigingen worden niet opgeslagen.",
+"Bring back the last good state": "Laatste goede stand terugzetten",
+"The damaged file is kept beside it, unchanged, with any keys in it.": "Het beschadigde bestand blijft er ongewijzigd naast staan, met eventuele sleutels erin.",
+"The settings are back.": "De instellingen zijn terug.",
+"The settings file cannot be read, so nothing is saved. An admin can bring back the last good state in the settings.": "Het instellingenbestand is niet leesbaar, dus er wordt niets opgeslagen. Een beheerder kan in de instellingen de laatste goede stand terugzetten.",
+"Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It opens by itself as soon as the file is repaired or a backup is restored.": "Fooodie is vergrendeld: het instellingenbestand is niet leesbaar. Recepten en allergieën blijven bewaard. Het gaat vanzelf open zodra het bestand is hersteld of een back-up is teruggezet."
 }
