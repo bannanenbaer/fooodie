@@ -36,8 +36,10 @@ class El {
 }
 const el = (t, c, x) => new El(t, c, x);
 const top = el("div", "top"); root.top = top;
+const behind = el("div", "card");            // the page behind cooking mode
 const timers = (o) => card(Object.assign({ _c: {},
-  shadowRoot: { get activeElement() { return root.activeElement; }, contains: (x) => top.contains(x) },
+  shadowRoot: { get activeElement() { return root.activeElement; }, contains: (x) => top.contains(x),
+    querySelectorAll: () => [behind] },
   _el: el, _button: (text, act, cls) => Object.assign(el("button", cls, text), { act }),
   _gselect: () => Object.assign(el("div", "gsel"), { value: "once" }),
   _timerSound: () => ({ unlock() {} }), _timersWatch() {}, _message() {}, _load() {}, _timerAnswered(id) { (this.answered = this.answered || []).push(id); },
@@ -64,7 +66,8 @@ const { k, back, step } = cooking();
 const c = timers({ _api: async () => ({ timers: [], people: [] }) });
 await c._f_timers({ within: k });
 const sheet = k.querySelector(".cook-sheet"), box = sheet.children[0];
-const open = { inert: [back.inert, step.inert, sheet.inert], role: box.attrs.role, modal: box.attrs["aria-modal"],
+const open = { inert: [back.inert, step.inert, behind.inert, sheet.inert],
+               role: box.attrs.role, modal: box.attrs["aria-modal"],
                name: box.attrs["aria-label"], focus: root.activeElement === box };
 // Tab from the last field goes round to the first; Shift+Tab from the first to the last
 const fields = box.querySelectorAll("button, input");
@@ -77,16 +80,17 @@ const toLast = shiftTab.prevented && root.activeElement === fields[fields.length
 const esc = key("Escape"); sheet.on.keydown(esc.e);
 clearInterval(c._timerDialogTick);
 console.log(JSON.stringify({ open, boxBack, toFirst, toLast, stopped: esc.stopped, gone: !k.querySelector(".cook-sheet"),
-  cooking: top.contains(k), after: [back.inert, step.inert], focusBack: root.activeElement === back }));
+  cooking: top.contains(k), after: [back.inert, step.inert, behind.inert], focusBack: root.activeElement === back }));
 """)
-        self.assertEqual(r["open"], {"inert": [True, True, False], "role": "dialog", "modal": "true", "name": "⏱ Timers", "focus": True})
+        self.assertEqual(r["open"], {"inert": [True, True, True, False],
+                                     "role": "dialog", "modal": "true", "name": "⏱ Timers", "focus": True})
         self.assertTrue(r["boxBack"])
         self.assertTrue(r["toFirst"])
         self.assertTrue(r["toLast"])
         self.assertTrue(r["stopped"])                                   # Escape does not reach cooking mode
         self.assertTrue(r["gone"])
         self.assertTrue(r["cooking"])                                   # cooking mode stays open
-        self.assertEqual(r["after"], [False, False])
+        self.assertEqual(r["after"], [False, False, False])
         self.assertTrue(r["focusBack"])                                 # the keyboard is back on ⏱
 
     def test_a_start_answered_after_the_sheet_closed_still_reaches_cooking_mode(self):
@@ -162,7 +166,7 @@ let real = 1e12, asked = 0;                                           // the tim
 const recipe = { id: 7, title: "Dal", ingredients: [], steps: ["Rühren.", "Kochen."] };
 const c = timers({ isConnected: true,
   _rcache: {}, _awakeOn() {}, _awakeOff() {}, _cookOpened: () => () => {}, _swipeLater() {}, _factor: () => 1, _remembered: (n, d) => d,
-  _to() {}, _portionsChoice: () => el("span"), _stepTips: () => [], _scaleText: (x) => x, _timersFresh: (l) => l, _sheetInert() {},
+  _to() {}, _portionsChoice: () => el("span"), _stepTips: () => [], _scaleText: (x) => x, _timersFresh: (l) => l,
   _recipeSteps: (x) => ({ steps: x.steps, origin: [0, 1], mapping: [], components: [], tips: [] }),
   _notes: (x, step, after, field) => { const w = el("div", "notes"); w.append(field || el("textarea")); return w; },
   _api: async (p, body) => { if (body && p.startsWith("timers")) posts.push(p); if (p === "timers") asked++;
@@ -200,6 +204,14 @@ console.log(JSON.stringify(out));
         self.assertEqual(r["held"], 1)                                  # only the repeats of a key held down
         self.assertEqual(r["stopped"], [[[3, True], [3, False]], 1])    # the whole of it, and the list is asked for at once
         self.assertEqual(r["rung"], [3, False])
+
+    def test_cooking_mode_that_ends_with_the_sheet_open_leaves_the_page_in_reach(self):
+        r = go(self.CLOCK + self.COOKING + r"""
+await c._cooking_mode({ id: 7 }, "", null); await settle();
+await c._f_timers({ within: top.querySelector(".cook-timer").parent.parent }); const during = behind.inert;
+c._cookCleanup(); console.log(JSON.stringify([during, behind.inert]));
+""")
+        self.assertEqual(r, [True, False])
 
     def test_a_timer_that_is_due_ends_alone_and_a_series_with_what_still_rings(self):
         r = go(self.CLOCK + self.COOKING + r"""

@@ -30,7 +30,8 @@ MORNING = range(7, 12)     # the hours in which a thaw reminder missed in the ev
 # send(names, title, text, target) -> whom it reached
 Send = Callable[[list[str], str, str, str], list[str] | None]
 Texts = Callable[[], list[str]]
-_quarter: tuple[dt.date, int, int] | None = None           # the quarter of an hour last looked at (date, hour, minute // 15): none is skipped
+# the quarter of an hour last looked at (date, hour, minute // 15): none is skipped
+_quarter: tuple[dt.date, int, int] | None = None
 
 
 def _already(kind: str, date: str) -> bool:
@@ -268,7 +269,7 @@ def _prepare_send(today: dt.date, send: Send) -> None:
             text = _("%s on %s: %s today (%s days ahead).") % (p["title"], _day_text(p["date"]), what[p["what"]], days)
         # a notification of its own per meal (one tag would replace the thawing and each other)
         reached = send(plan.voters(), _("⏳ Prepare ahead"), text, "prep-%s-%d" % (p["date"], p["id"]))
-        if reached != []:            # nobody reached (no phone answered): told again every quarter of an hour, for 3 hours
+        if reached != []:            # nobody reached (no phone answered): again every quarter of an hour, for 3 hours
             _made(p["key"], today.isoformat())
 
 

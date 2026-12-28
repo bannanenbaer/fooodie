@@ -4084,6 +4084,7 @@ class AppleFooodieCard extends HTMLElement {
       }
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
+      this._sheetInert(k, false);                      // ended with the timer sheet open: the page is in reach again
       if (this._cookCleanup === end_date) this._cookCleanup = null;
       const keys = k.contains(this.shadowRoot.activeElement);
       k.remove();
@@ -4989,8 +4990,11 @@ class AppleFooodieCard extends HTMLElement {
 
   // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
   // the timer window: opened from cooking mode (its ⏱ button), as a sheet on top of it – closing it keeps cooking mode
-  // everything in cooking mode but the timer sheet: out of reach (inert) while the sheet is open
-  _sheetInert(k, on) { for (const c of k.children) if (!c.classList.contains("cook-sheet")) c.inert = on; }
+  // everything but the timer sheet, in cooking mode and on the page behind it: out of reach (inert) while it is open
+  _sheetInert(k, on) {
+    for (const c of k.children) if (!c.classList.contains("cook-sheet")) c.inert = on;
+    for (const c of this.shadowRoot.querySelectorAll(".card, .back")) c.inert = on;
+  }
   async _f_timers(o = {}) {
     let f, close;
     if (o.within) {
