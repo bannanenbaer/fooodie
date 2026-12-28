@@ -735,6 +735,19 @@ def resort(pending, merge=True):
     return dict(res, items=items + rest, days=[], left_out=[])
 
 
+def _name_sides(days_list: list[str]) -> None:
+    """Let the AI name the sides already taken over with the amount they have now, before their entries are looked for on
+    the list: another dish may have changed the servings, and a rewrite is remembered for the exact line."""
+    taken = {(r["date"], -r["recipe_id"]) for r in db.rows("SELECT date, recipe_id FROM shopped WHERE recipe_id<0")}
+    lines = [z for d in days_list for g in plan.courses(d) if not g["recipe_id"] and (d, g["id"]) in taken
+             for z in plan.course_lines(g)]
+    try:
+        if lines:
+            ingredients_ai.prepare(lines)
+    except (RuntimeError, sqlite3.Error) as e:
+        print(_("Ingredient lines via AI failed: %s") % e, flush=True)
+
+
 def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     """Rebuild the list: entries that come from the chosen meals of the period (no choice: all of them) are computed again
     (with “for …”), entries added by hand (matching no ingredient of these recipes) stay. Meals taken over that are not
@@ -746,6 +759,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     chosen: set[tuple[str, int]] = set()
     had: list[dict[str, Any]] = []       # what the meals computed again had on the list
     unsure: set[str] = set()             # … but nobody knows how much: a side is multiplied by the servings of today
+    _name_sides(days_list)
     for d in days_list:
         for v in db.rows("SELECT recipe_id FROM shopped WHERE date=?", d):
             key = v["recipe_id"]

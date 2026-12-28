@@ -4,6 +4,7 @@
 
 """Ready side dishes: the list of the settings, their sign in the plan, the amount on the shopping list, allergies."""
 import datetime as dt
+import json
 import unittest
 from unittest import mock
 
@@ -146,6 +147,28 @@ class Sides(unittest.TestCase):
         with mock.patch("ingredients_ai.split", side_effect=lambda z, _scope="": real(z.replace("Arroz", "Reis"))):
             again = shopping.new_compute(self.bought(), start=self.d, days=1)["items"]
         self.assertEqual([t for t in again if "Reis" in t or "Arroz" in t], ["Reis: 150 g"])
+
+    def test_computed_again_for_other_servings(self):
+        """The line with the new amount is asked for before the old entry is looked for."""
+        def answer(prompt, **_options):
+            lines = json.loads(prompt.rsplit("Lines (JSON):\n", 1)[1])
+            return {i: z.replace("Arroz", "Reis") for i, z in lines.items()}, "test"
+        self.dish(2)
+        self.side("Arroz")
+        with mock.patch("ai.question_json", side_effect=answer):
+            had = self.bought()
+            self.assertEqual([t for t in had if "Reis" in t], ["Reis: 150 g"])
+            db.run("UPDATE recipes SET servings='4'")
+            again = shopping.new_compute(had, start=self.d, days=1)["items"]
+        self.assertEqual([t for t in again if "Reis" in t or "Arroz" in t], ["Reis: 300 g"])
+
+    def test_computed_again_while_the_ai_is_away(self):
+        self.dish(2)
+        self.side("Reis")
+        with mock.patch("ingredients_ai.prepare", side_effect=RuntimeError("away")) as prepare:
+            shopping.new_compute([], start=self.d, days=1)
+            self.assertEqual(prepare.call_count, 1)          # nothing of it is on the list: not asked for beforehand
+            self.assertIn("Reis: 150 g", shopping.new_compute(["Reis: 150 g"], start=self.d, days=1)["items"])
 
     def test_used_up_as_it_was_bought(self):
         """What is bought is found again by the line with the amount: an AI may have renamed just that one."""
