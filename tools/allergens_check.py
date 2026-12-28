@@ -7,8 +7,9 @@
   python tools/allergens_check.py            compare the official pages with fooodie/allergens_sources.json
   python tools/allergens_check.py --update   write the snapshot from the current pages (after updating allergens.py)
 
-Sources: EU Regulation (EU) No 1169/2011 Annex II (the newest consolidated version on EUR-Lex, in DE/EN/FR/ES/IT/NL),
-the FDA list of major food allergens and Health Canada's priority food allergens.
+Sources: EU Regulation (EU) No 1169/2011 Annex II (the newest consolidated version, in DE/EN/FR/ES/IT/NL, from the open
+data service of the EU Publications Office, which is made for programs: EUR-Lex answers them with a robot check), the
+FDA list of major food allergens and Health Canada's priority food allergens.
 Exit codes: 0 unchanged, 1 changed (or a page no longer has the expected layout), 2 a page could not be fetched
 (also: an answer that is not the expected page at all, e.g. a robot check).
 Run weekly by .github/workflows/allergens.yml – never in the normal checks, so they do not depend on outside sites.
@@ -21,13 +22,25 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
+from typing import IO
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SNAPSHOT = os.path.join(ROOT, "fooodie", "allergens_sources.json")
-EU_VERSIONS = "https://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX:32011R1169"
-EU_TEXT = "https://eur-lex.europa.eu/legal-content/%s/TXT/HTML/?uri=CELEX:%s"
-EU_LANGUAGES = ("de", "en", "fr", "es", "it", "nl")
+EU_VERSIONS = "https://publications.europa.eu/webapi/rdf/sparql?" + urllib.parse.urlencode({
+    "format": "application/sparql-results+json",
+    "query": "PREFIX owl: <http://www.w3.org/2002/07/owl#> "
+             "PREFIX cdm: <http://publications.europa.eu/ontology/cdm#> "
+             "SELECT DISTINCT ?celex WHERE { "
+             "?law owl:sameAs <http://publications.europa.eu/resource/celex/32011R1169> . "
+             "?version cdm:act_consolidated_based_on_resource_legal ?law ; owl:sameAs ?celex . "
+             'FILTER(CONTAINS(STR(?celex), "/celex/02011R1169-")) }'})
+# asked for by name: for “anything” the EU service may send a short description instead of the law
+VERSIONS_AS, PAGES_AS = "application/sparql-results+json", "application/xhtml+xml, text/html;q=0.9"
+EU_ASKED = 10
+EU_TEXT = "https://publications.europa.eu/resource/celex/%s.%s"
+EU_LANGUAGES = {"de": "DEU", "en": "ENG", "fr": "FRA", "es": "SPA", "it": "ITA", "nl": "NLD"}
 FDA = "https://www.fda.gov/food/nutrition-food-labeling-and-critical-foods/food-allergies"
 CANADA = "https://www.canada.ca/en/health-canada/services/food-allergies-intolerances/food-allergies.html"
 
@@ -40,11 +53,23 @@ class Layout(Exception):
     """A page no longer looks as expected – someone has to look at it."""
 
 
+class OnlyHttps(urllib.request.HTTPRedirectHandler):
+    """The EU service sends on to http addresses; the pages are there over https, too, where nobody can change them."""
+
+    def redirect_request(self, req: urllib.request.Request, fp: IO[bytes], code: int, msg: str,
+                         headers: http.client.HTTPMessage, newurl: str) -> urllib.request.Request | None:
+        newurl = re.sub("^http:", "https:", newurl)
+        if not newurl.startswith("https:"):
+            return None                  # not followed: an HTTPError
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (fooodie allergen list check)",
-                                               "Accept": "text/html", "Accept-Language": "en"})
+                                               "Accept": VERSIONS_AS if url == EU_VERSIONS else PAGES_AS,
+                                               "Accept-Language": "en"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:  # nosec B310 – fixed https addresses
+        with urllib.request.build_opener(OnlyHttps).open(req, timeout=60) as r:
             return r.read().decode("utf-8", "replace")
     except (OSError, ValueError, http.client.HTTPException) as e:   # URLError/HTTPError/timeouts: OSError; cut off: IncompleteRead
         raise Unreachable("%s: %s" % (url, e)) from e
@@ -68,32 +93,32 @@ def expect(page, marker, source):
 
 def eu_version(page):
     """The newest consolidated version, e.g. "02011R1169-20250401"."""
-    expect(page, "1169/2011", "EUR-Lex")
+    expect(page, '"bindings"', "EU Publications Office")
     found = sorted(set(re.findall(r"02011R1169-\d{8}", page)))
-    if not found:      # the regulation's page, but its version links look different now
-        raise Layout("EUR-Lex: no consolidated version of Regulation 1169/2011 listed")
+    if not found:      # an answer to the question, but without the versions
+        raise Layout("EU Publications Office: no consolidated version of Regulation 1169/2011 listed")
     return found[-1]
 
 
 def annex_ii(page, lang):
     """The 14 entries of Annex II, as plain text."""
-    expect(page, "1169/2011", "EUR-Lex %s" % lang)
+    expect(page, "1169/2011", "EU %s" % lang)
     m = re.search(r'(?s)id="anx_II".*?(?=<[^<>]*id="anx_III")', page)
     if not m:
-        raise Layout("EUR-Lex %s: Annex II not found" % lang)
+        raise Layout("EU %s: Annex II not found" % lang)
     t, entries, pos = " " + text(m.group(0)) + " ", [], 0
     starts = []
     for n in range(1, 15):
         i = t.find(" %d. " % n, pos)
         if i < 0:
-            raise Layout("EUR-Lex %s: Annex II entry %d not found" % (lang, n))
+            raise Layout("EU %s: Annex II entry %d not found" % (lang, n))
         starts.append(i)
         pos = i + 1
     for n, i in enumerate(starts):
         end = starts[n + 1] if n + 1 < len(starts) else len(t)
         entries.append(re.sub(r"^\d+\. ", "", t[i:end].strip()))
     if re.search(r" 15\. ", t[starts[-1]:]):
-        raise Layout("EUR-Lex %s: Annex II has more than 14 entries" % lang)
+        raise Layout("EU %s: Annex II has more than 14 entries" % lang)
     return entries
 
 
@@ -109,14 +134,20 @@ def fda(page):
 def canada(page):
     """Health Canada: the list after “… priority allergens:” -> its items, lower case."""
     expect(page, "food allerg", "Health Canada")    # the page title: Food allergies
-    m = re.search(r"(?is)priority (?:food )?allergens\s*:?\s*</[^>]+>.*?<ul[^>]*>(.*?)</ul>", page)
-    if not m:
+    # the lists right behind the sentence, up to “Learn more:” (about something else); anything new between: look
+    m = re.search(r"(?is)priority\s+(?:food\s+)?allergens\s*:?\s*</[^>]+>\s*"
+                  r"((?:<([uo]l)\b[^>]*>(?:(?!</?[uo]l\b).)*</\2>\s*)+)<p[^>]*>\s*Learn\s+more\s*:?\s*</p>",
+                  re.sub(r"(?s)<!--.*?-->", " ", page))
+    # each word between the lists' tags counts, also one outside an item or in an item nobody closed
+    items = [text(li).lower() for li in re.split(r"(?i)</?(?:li|[uo]l)\b[^>]*>", m.group(1)) if text(li)] if m else []
+    if not items:
         raise Layout("Health Canada: the list of priority allergens was not found")
-    return [text(li).lower() for li in re.findall(r"(?is)<li[^>]*>(.*?)</li>", m.group(1))]
+    return [re.sub(r"\s*\(\s*list\s*\)$", "", item) for item in items]         # “Tree nuts (list)”
 
 
-def current(get=fetch):
-    """-> (state, problems): what the pages say now; problems = [(kind, message)] for pages that failed."""
+def current(get=fetch, known=""):
+    """-> (state, problems): what the pages say now; problems = [(kind, message)] for pages that failed.
+    known: the version of the EU regulation in the snapshot."""
     state, problems = {}, []
 
     def part(name, work):
@@ -126,9 +157,12 @@ def current(get=fetch):
             problems.append(("unreachable" if isinstance(e, Unreachable) else "layout", str(e)))
 
     def eu():
-        version = eu_version(get(EU_VERSIONS))
-        return {"version": version, "annex_ii": {lang: annex_ii(get(EU_TEXT % (lang.upper(), version)), lang)
-                                                 for lang in EU_LANGUAGES}}
+        # some of the servers behind this address know only older versions (in December 2026 about four answers of ten)
+        version = max(eu_version(get(EU_VERSIONS)) for _ask in range(EU_ASKED))
+        if version < known:
+            raise Unreachable("EU Publications Office: only older versions listed, up to %s" % version)
+        return {"version": version, "annex_ii": {lang: annex_ii(get(EU_TEXT % (version, code)), lang)
+                                                 for lang, code in EU_LANGUAGES.items()}}
 
     part("eu", eu)
     part("fda", lambda: fda(get(FDA)))
@@ -145,15 +179,15 @@ def compare(old, new):
             changes.append("%s: not in the snapshot yet – check it and run with --update" % name)
         elif name == "eu":
             if before["version"] != now["version"]:
-                changes.append("EUR-Lex: new consolidated version %s (snapshot: %s)" % (now["version"], before["version"]))
+                changes.append("EU: new consolidated version %s (snapshot: %s)" % (now["version"], before["version"]))
             for lang, entries in now["annex_ii"].items():
                 for n, (a, b) in enumerate(zip(before["annex_ii"].get(lang, []), entries, strict=False), 1):
                     if a != b:
-                        changes.append("EUR-Lex %s Annex II no. %d changed:\n  was: %s\n  now: %s" % (lang, n, a, b))
+                        changes.append("EU %s Annex II no. %d changed:\n  was: %s\n  now: %s" % (lang, n, a, b))
                 if len(before["annex_ii"].get(lang, [])) != len(entries):
-                    changes.append("EUR-Lex %s: Annex II has %d entries (snapshot: %d)"
+                    changes.append("EU %s: Annex II has %d entries (snapshot: %d)"
                                    % (lang, len(entries), len(before["annex_ii"].get(lang, []))))
-        elif before != now:
+        elif sorted(before) != sorted(now):       # only in another order: the same list
             changes.append("%s list changed:\n  was: %s\n  now: %s" % (name, ", ".join(before), ", ".join(now)))
     return changes
 
@@ -164,7 +198,7 @@ def main(argv=None, get=fetch, snapshot=SNAPSHOT, out=print):
     args = ap.parse_args(argv)
     with open(snapshot, encoding="utf-8") as f:
         old = json.load(f)
-    new, problems = current(get)
+    new, problems = current(get, old.get("eu", {}).get("version", ""))
     if args.update:
         if problems:
             for _kind, msg in problems:
@@ -176,15 +210,18 @@ def main(argv=None, get=fetch, snapshot=SNAPSHOT, out=print):
             f.write("\n")
         out("Snapshot written: %s" % snapshot)
         return 0
-    changes = compare(old, new) + [msg for kind, msg in problems if kind == "layout"]
+    changes = compare(old, new)
     for c in changes:
         out("CHANGED: " + c)
     for kind, msg in problems:
-        if kind == "unreachable":
-            out("NOT REACHABLE: " + msg)
+        out(("NOT REACHABLE: " if kind == "unreachable" else "PAGE LOOKS DIFFERENT: ") + msg)
+    if any(kind == "layout" for kind, _msg in problems):
+        out("Compare the list on the page itself with fooodie/allergens_sources.json, then make this script read "
+            "the page again.")
     if changes:
         out("The official allergen lists changed: update fooodie/allergens.py (groups, names), then run "
             "python tools/allergens_check.py --update.")
+    if changes or any(kind == "layout" for kind, _msg in problems):
         return 1
     if problems:
         out("Not every source could be fetched – nothing can be said about those (see above).")
