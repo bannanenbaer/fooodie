@@ -33,6 +33,9 @@ const stage = (o = {}) => {
     _filterLoad: async () => [{ id: "light", name: "Light" }],
     _searchLeft: (_terms, off) => Object.assign(el("div", "nothing"), { off }),
   }, o));
+  Object.assign(c.shadowRoot, { querySelector: (s) => top.querySelector(s),
+    querySelectorAll: (s) => top.querySelectorAll(s) });
+  c._levelOpen = () => true;
   return c;
 };
 const tiles = (c, box) => c.dialog.querySelector(box).children;
@@ -64,9 +67,14 @@ for (const [name, open, box] of [["choose", "_f_choose", ".choice-grid"],
                                  ["manual", "_f_manual_choice", ".small-grid"]]) {
   const c = stage({ _rsort: "new" }); await c[open]({ date: "d" });
   res[name] = [titles(c, box).slice(0, 2)]; res.on = c.dialog.querySelector(".on").dataset.w;
-  // the remembered order arrives late: bar and list stay as they are
-  c._rsort = "often"; field(c).on.input(); await wait(200);
-  res.late = titles(c, box)[0];
+  // the remembered order arrives late: the open bar and its list follow, the search stays
+  field(c).value = "dish 10"; window.__fooodieRemembered = { sorting: "often", language: "en" };
+  tiles(c, box)[5].focus(); c._rememberApply();
+  res.focus = root.activeElement && root.activeElement.dataset.w;
+  res.late = [c.kept.length, titles(c, box)[0], tiles(c, box).length,
+    c.dialog.querySelector(".on").dataset.w, field(c).value];
+  field(c).focus(); c._rsort = "az"; c._rememberApply(); res.typing = root.activeElement === field(c);
+  field(c).value = ""; seg(c, "new"); c.kept.length = 0;
   for (const w of ["often", "long", "az"]) { seg(c, w); res[name].push(titles(c, box).slice(0, 2)); }
   res.kept = c.kept;
 }
@@ -77,7 +85,8 @@ console.log(JSON.stringify(res));
                   ["Dish 000", "Dish 001"]]
         self.assertEqual(r["choose"], orders)
         self.assertEqual(r["manual"], orders)
-        self.assertEqual([r["on"], r["late"], r["untouched"]], ["new", "Dish 090", True])
+        self.assertEqual([r["focus"], r["typing"]], ["often", True])       # the tile is gone, the field is not
+        self.assertEqual([r["on"], r["late"], r["untouched"]], ["new", [0, "Dish 100", 12, "often", "dish 10"], True])
         self.assertEqual(r["kept"], [["sorting", "often"], ["sorting", "long"], ["sorting", "az"]])
 
     def test_search_filter_and_order_together(self):
@@ -102,10 +111,14 @@ const o = { _filterLoad: async () => [{ id: "light", name: "Light", preselected:
 const c = stage(o), open = c._f_choose({ date: "d" }); await wait(5);
 const before = c.dialog.querySelector(".choice-grid").children.length;
 arrive(recipes); await open;
+// Home Assistant takes the card out for a moment: the dialog is still open in it
+const away = stage({ ...o, _filterLoad: async () => [] }), drawn = away._f_choose({ date: "d" });
+Object.defineProperty(away.dialog, "isConnected", { value: false }); await drawn;
 const closed = stage(o), late = closed._f_choose({ date: "d" }); top.replaceChildren(); await late;
-console.log(JSON.stringify([before, tiles(c, ".choice-grid").length, tiles(closed, ".choice-grid").length]));
+console.log(JSON.stringify([before, tiles(c, ".choice-grid").length, tiles(away, ".choice-grid").length,
+  tiles(closed, ".choice-grid").length]));
 """)
-        self.assertEqual(r, [0, 31, 0])         # nothing said before they are there, nothing drawn once it is closed
+        self.assertEqual(r, [0, 31, 124, 0])       # nothing said before they are there, nothing drawn once it is closed
 
     def test_the_recipes_page_sorts_as_well(self):
         r = go(STAGE + r"""
