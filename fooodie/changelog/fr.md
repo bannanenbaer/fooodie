@@ -6,7 +6,7 @@
 
 ### Avant la mise à jour
 - **Personne n'est ajouté dans Fooodie alors qu'il contient déjà des recettes ou d'autres données ? Il reste alors verrouillé après la mise à jour** – pour tout le monde, aussi sur les cartes du tableau de bord et pour l'assistant vocal – jusqu'à ce qu'un administrateur de Home Assistant ait ajouté les personnes : ouvre « Fooodie » dans la barre latérale et appuie sur « Ajouter les personnes ». **Rien n'est perdu :** les recettes, le plan et les allergies sont toujours là.
-- **Coche toutes les personnes qui planifient et votent.** Cela active « Seulement les personnes indiquées » : les autres voient alors « Pas d'accès ». Si tu ne le veux pas, désactive-le dans la même étape. Les personnes qui peuvent seulement regarder s'ajoutent dans Réglages → Personnes.
+- **Coche toutes les personnes qui planifient et votent.** Cela active « Seulement les personnes indiquées », sauf si tu l'as déjà réglé toi-même : les autres voient alors « Pas d'accès ». Si tu ne le veux pas, désactive-le dans la même étape. Les personnes qui peuvent seulement regarder s'ajoutent dans Réglages → Personnes.
 - Si des personnes sont déjà ajoutées ou si Fooodie vient d'être installé, rien ne change pour toi.
 
 ### Réglages

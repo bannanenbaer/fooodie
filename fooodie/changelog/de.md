@@ -6,7 +6,7 @@
 
 ### Vor dem Update
 - **Ist in Fooodie niemand eingetragen, obwohl schon Rezepte oder andere Daten da sind? Dann bleibt es nach dem Update gesperrt** – für alle, auch auf Dashboard-Karten und für den Sprachassistenten –, bis ein Home-Assistant-Admin die Personen eingetragen hat: „Fooodie“ in der Seitenleiste öffnen und auf „Personen eintragen“ tippen. **Es geht nichts verloren:** Rezepte, Plan und Allergien sind noch da.
-- **Setze bei allen einen Haken, die planen und abstimmen.** Dabei wird „Nur die eingetragenen Personen“ eingeschaltet: Alle anderen sehen dann „Kein Zugriff“. Möchtest du das nicht, schalte es im selben Schritt aus. Wer nur zusehen darf, wird unter Einstellungen → Personen eingetragen.
+- **Setze bei allen einen Haken, die planen und abstimmen.** Dabei wird „Nur die eingetragenen Personen“ eingeschaltet, falls du den Schalter nicht schon selbst gestellt hast: Alle anderen sehen dann „Kein Zugriff“. Möchtest du das nicht, schalte es im selben Schritt aus. Wer nur zusehen darf, wird unter Einstellungen → Personen eingetragen.
 - Sind schon Personen eingetragen oder ist Fooodie neu installiert, ändert sich für dich nichts.
 
 ### Einstellungen

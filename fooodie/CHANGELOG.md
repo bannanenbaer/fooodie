@@ -6,7 +6,7 @@
 
 ### Before you update
 - **Is nobody entered in Fooodie although it already holds recipes or other data? Then it stays closed after the update** – for everyone, also on dashboard cards and for the voice assistant – until a Home Assistant administrator has entered the people: open “Fooodie” in the sidebar and press “Enter the people”. **Nothing is lost:** recipes, plan and allergies are still there.
-- **Tick everyone who plans and votes.** “Only the people listed” is switched on with it: everyone else then sees “No access”. If you do not want that, switch it off in the same step. People who may only view are entered under Settings → People.
+- **Tick everyone who plans and votes.** “Only the people listed” is switched on with it, unless you have set it yourself before: everyone else then sees “No access”. If you do not want that, switch it off in the same step. People who may only view are entered under Settings → People.
 - If people are entered already, or Fooodie is newly installed, nothing changes for you.
 
 ### Settings

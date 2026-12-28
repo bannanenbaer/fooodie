@@ -6,7 +6,7 @@
 
 ### Voor het bijwerken
 - **Is er niemand toegevoegd in Fooodie, terwijl er al recepten of andere gegevens in staan? Dan blijft het na de update vergrendeld** – voor iedereen, ook op dashboardkaarten en voor de spraakassistent – tot een beheerder van Home Assistant de personen heeft toegevoegd: open „Fooodie” in de zijbalk en tik op „Personen toevoegen”. **Er gaat niets verloren:** recepten, plan en allergieën zijn er nog.
-- **Vink iedereen aan die plant en stemt.** Daarbij wordt „Alleen de vermelde personen” ingeschakeld: alle anderen zien dan „Geen toegang”. Wil je dat niet, zet het dan in dezelfde stap uit. Wie alleen mag kijken, voeg je toe onder Instellingen → Personen.
+- **Vink iedereen aan die plant en stemt.** Daarbij wordt „Alleen de vermelde personen” ingeschakeld, tenzij je dit eerder zelf hebt ingesteld: alle anderen zien dan „Geen toegang”. Wil je dat niet, zet het dan in dezelfde stap uit. Wie alleen mag kijken, voeg je toe onder Instellingen → Personen.
 - Zijn er al personen toegevoegd of is Fooodie nieuw geïnstalleerd, dan verandert er voor jou niets.
 
 ### Instellingen
