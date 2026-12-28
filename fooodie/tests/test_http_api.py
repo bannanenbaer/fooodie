@@ -24,6 +24,7 @@ import urllib.parse
 import urllib.request
 from unittest import mock
 
+import api
 import db
 import keys
 import pantry
@@ -98,9 +99,13 @@ class Base(unittest.TestCase):
 
     # ---- helpers
     def call(self, path, data=None, headers=None, method=None, raw=None, content_type="application/json"):
+        """A body whose Content-Length is given is only announced: the server closes the connection when it refuses one
+        unread, and the answer could be lost with it while the body is still being sent."""
         body = raw if raw is not None else (json.dumps(data).encode() if data is not None else None)
         h = {"Content-Type": content_type} if body is not None else {}
         h.update(headers or {})
+        if "Content-Length" in h:
+            body, method = None, "POST"
         req = urllib.request.Request(self.url + path, body, h, method=method)
         try:
             with urllib.request.urlopen(req) as r:
@@ -849,7 +854,9 @@ class Recipes(Base):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/discard" % racing, {})[0], 400)
         self.assertIsNotNone(db.recipe(racing))                         # the accepted recipe stays
         gone = self.recipe("Weg2", status="preview")
-        with mock.patch("db.save_recipe", side_effect=lambda r, rid: db.run("DELETE FROM recipes WHERE id=?", rid)):
+        opened = db.recipe(gone)
+        db.run("DELETE FROM recipes WHERE id=?", gone)
+        with mock.patch("db.recipe", side_effect=[opened, None]):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/accept" % gone, {})[0], 400)   # discarded meanwhile
         self.assertIsNone(db.recipe(gone))                              # not brought back
         self.assertEqual(self.as_device(B, "/api/recipe/%d/delete" % rid, {})[0], 400)    # admins only
@@ -1219,12 +1226,16 @@ class Scanner(Base):
         self.assertIn("unknown", self.call("/api/products/unknown")[1])
         with mock.patch("scanner.set_name", side_effect=ValueError("no")):
             self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "1", "name": "x"})[0], 400)
-        with mock.patch("scanner.set_name", return_value={"old": "4006", "new": "Hafermilch"}), \
+        unnamed = "Unknown item (EAN 4006381333948)"
+        with mock.patch("scanner.set_name", return_value="Hafermilch"), \
+                mock.patch("scanner.text_of", return_value="Hafermilch"), \
                 mock.patch("ha.available", return_value=True), mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), \
-                mock.patch.object(self.server.api, "open_shopping_list", return_value=["4006"]), mock.patch("ha.shopping_list_new") as new:
-            self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "4006", "name": "Hafermilch"})[1]["text"], "Hafermilch")
+                mock.patch.object(self.server.api, "open_shopping_list", return_value=[unnamed]), \
+                mock.patch("ha.shopping_list_new") as new:
+            named = self.as_device(A, "/api/products/unknown", {"ean": "4006381333948", "name": "Hafermilch"})[1]
+            self.assertEqual(named["text"], "Hafermilch")
         new.assert_called_once()
-        self.assertIn("Brot", new.call_args[0][1](["4006", "Brot"])["items"])
+        self.assertIn("Brot", new.call_args[0][1]([unnamed, "Brot"])["items"])
 
     def test_stock(self):
         self.assertIn("unknown", self.call("/api/stock")[1])          # also with the pantry off: the card asks it once
@@ -1290,8 +1301,13 @@ class Triage092(Base):
     def test_f25_no_family_data_without_identity(self):
         self.assertEqual(self.lan("/api/plan")[0], 401)
         self.assertEqual(self.lan("/api/poll")[0], 401)
-        code, s = self.lan("/api/status")
-        self.assertEqual((code, s["voters"], s["round"]["who"], s["days"]), (200, [], None, 7))     # no names, the rest stays
+        self.addCleanup(db.run, "DELETE FROM recipes WHERE id=?", db.save_recipe({"title": "Soup"}))
+        with mock.patch.dict(api._round, {"active": True, "who": A, "recipe_id": 1}):
+            code, s = self.lan("/api/status")
+            mine = self.from_ha("/api/status")[1]
+        self.assertEqual((code, s["voters"], s["round"], s["days"]), (200, [], {"active": False, "who": None}, 7))   # what the card needs stays
+        self.assertEqual((s["recipes"], s["ok"], s["variant"], set(mine) - set(s)), (0, True, "app", set()))        # no counts either
+        self.assertTrue(mine["recipes"] and mine["round"]["active"])
         self.assertEqual(self.lan("/api")[1]["voters"], [])
         self.assertEqual(self.from_ha("/api/status")[1]["voters"], NAMES.split(","))
         self.assertEqual(self.lan("/card.js")[0], 200)

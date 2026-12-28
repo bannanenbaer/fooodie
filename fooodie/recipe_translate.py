@@ -9,12 +9,19 @@ Amounts and numbers must be kept – otherwise the answer counts as unusable.
 """
 import json
 import re
+import threading
+import time
+from typing import Any
 
 import ai
 import translation
 from i18n import _
 
 LANGUAGES = dict(translation.NAMES, de="German", en="English")
+PER_DAY = 100              # questions to the AI per day (a second try counts, too): each one may cost money
+MAX_CHARS = 30000          # of one recipe – far more than a long one has, and more than an AI answers at once
+_count: dict[str, Any] = {"day": "", "n": 0}
+_lock = threading.Lock()
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
 
@@ -66,6 +73,25 @@ def _prompt(r, target, retry):
                json.dumps(data, ensure_ascii=False, indent=0)))
 
 
+def _count_one():
+    """One more question today -> the day – Error when the day's are used up."""
+    today = time.strftime("%Y-%m-%d")
+    with _lock:
+        if _count["day"] != today:
+            _count.update(day=today, n=0)
+        if _count["n"] >= PER_DAY:
+            raise Error(_("Enough recipes translated for today (%d). Try again tomorrow.") % PER_DAY)
+        _count["n"] += 1
+    return today
+
+
+def _not_asked(day):
+    """No AI answered: that question does not count – else an evening without the AI would use up the day (as recipe_import._ai_day)."""
+    with _lock:
+        if _count["day"] == day and _count["n"]:
+            _count["n"] -= 1
+
+
 def translate(r, target, question=None):
     """-> {"title", "ingredients", "steps", "language"} in the target language, without saving."""
     target = str(target or "").lower()
@@ -73,17 +99,22 @@ def translate(r, target, question=None):
         raise Error(_("This language is not available."))
     if not (r.get("ingredients") or r.get("steps")):
         raise Error(_("The recipe has no ingredients or steps to translate."))
+    if sum(len(str(x)) for x in [r.get("title") or "", *(r.get("ingredients") or []), *(r.get("steps") or [])]) > MAX_CHARS:
+        raise Error(_("This recipe is too long to translate (more than %d characters).") % MAX_CHARS)
 
     def check(a):
         if wrong := verify(r, a):
             raise ai.Unusable(str(wrong))
     question = question or (lambda p: ai.question_json(p, urgent=True, check=check)[0])
     for retry in (False, True):
+        day = _count_one()
         try:
             a = question(_prompt(r, target, retry))
         except ai.Unusable:            # every AI answered wrongly: once more with a hint
             continue
         except RuntimeError as e:
+            if isinstance(e, ai.NoAnswer):
+                _not_asked(day)
             raise Error(_("The AI could not translate the recipe: %s") % e) from e
         if not verify(r, a):
             return {"title": a["title"].strip(), "ingredients": [x.strip() for x in a["ingredients"]],

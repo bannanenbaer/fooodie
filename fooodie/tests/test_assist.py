@@ -10,11 +10,13 @@ import time
 import unittest
 from unittest import mock
 
+import api
 import assist as A
 import assist_sentences as S
 import db as db
 import i18n
 import plan
+import settings
 
 P = os.environ["FOOODIE_VOTERS"].split(",")[0]
 
@@ -114,6 +116,78 @@ class Answer(Reason):
         self.assertNotIn("ui:" + P, A._cook)
         with self.assertRaises(A.Error):
             A.ui_cooking(P, dict(close, ago="x"))
+
+    def test_a_card_asks_what_was_said(self):
+        """Home Assistant lets only administrators follow the event: everybody else's card asks, and hears only its
+        own person."""
+        A._said.clear()                                                          # (what other tests said)
+
+        def heard(since="", who=P):
+            return api.handle(api.Caller(safe_who=who), "GET", "/assist/cooking", {"since": since}, {})
+        status, first = heard()
+        self.assertEqual((status, first["events"], first["on"]), (200, [], False))
+        on = mock.patch.dict(settings.current, {"voice_assistant": "on"})
+        on.start()
+        self.addCleanup(on.stop)
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        self.ask(intent="next", device="kitchen", language="en")          # (kept without Home Assistant, too)
+        said = {"action": "step", "recipe_id": self.lasagne, "step": 1, "who": P}
+        _status, now = heard(str(first["last"]))
+        self.assertEqual(now, {"on": True, "last": first["last"] + 1, "events": [said]})
+        self.assertEqual(heard()[1]["events"], [said])                           # asked late: all since it was opened
+        self.assertEqual(heard(str(now["last"]))[1]["events"], [])
+        self.assertEqual(heard(str(first["last"]), "Sam")[1]["events"], [])       # somebody else's page
+        A._keep_said("step", self.curry, 0)                                  # the household: whoever has it open
+        self.assertEqual([e["recipe_id"] for e in heard(str(now["last"]), "Sam")[1]["events"]], [self.curry])
+        self.assertEqual((heard("x")[0], heard(who=None)[0]), (400, 400))
+        self.assertEqual(api.handle(api.Caller(safe_who=P, api_key=True), "GET", "/assist/cooking", {}, {})[0], 400)
+        self.assertEqual(heard(str(now["last"] + 1000), "Sam")[1]["events"][-1]["recipe_id"], self.curry)   # restarted
+        A._keep_said("step", self.curry, 1, P)
+        self.assertEqual(heard("", "Sam")[1]["last"] + 1, heard()[1]["last"])    # not even that somebody spoke
+        page = {"action": "open", "recipe_id": self.lasagne, "step": 0}
+        mine, theirs = A.ui_cooking(P, page)["last"], A.ui_cooking("Sam", page)["last"]
+        self.assertEqual((mine, theirs), (heard()[1]["last"], heard("", "Sam")[1]["last"]))
+        A._cook.pop("ui:Sam")                                                    # (one page: that is the one meant)
+        self.ask(intent="end", device="kitchen", language="en")                  # before the page has asked at all
+        self.assertEqual([e["action"] for e in heard(str(mine))[1]["events"]], ["end"])
+
+    def test_nobody_pushes_out_what_others_have_not_heard_yet(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        A._keep_said("step", self.lasagne, 1, P)
+        for step in range(60):
+            A._keep_said("step", self.lasagne, step, "Sam")
+        self.assertEqual([e["step"] for e in A.heard(P, None)["events"]], [1])
+        self.assertEqual(len(A._said["Sam"]), 50)
+
+    def test_a_tap_right_after_a_spoken_step_is_the_later_one(self):
+        """… also when the event of Home Assistant for the step is still on its way."""
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+
+        def tap(*_event):
+            A.ui_cooking(P, {"action": "step", "recipe_id": self.lasagne, "step": 0})
+        with mock.patch.object(A, "_cooking_event", side_effect=tap):
+            self.ask(intent="next", device="kitchen", language="en")
+        self.assertEqual(A.heard(P, None)["events"], [])
+
+    def test_what_was_said_before_the_page_was_turned_is_over(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        since = A.heard(P, None)["last"]
+        A._keep_said("step", self.lasagne, 1, P)
+        self.assertEqual([e["step"] for e in A.heard(P, None)["events"]], [1])     # the first question came late
+        A.ui_cooking(P, {"action": "step", "recipe_id": self.lasagne, "step": 0})
+        self.assertEqual(A.heard(P, str(since))["events"], [])
+        A._keep_said("step", self.lasagne, 1, P)
+        self.assertEqual([e["step"] for e in A.heard(P, str(since))["events"]], [1])
+
+    def test_a_page_that_slept_stays_open_when_the_dish_was_started_again(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 1})
+        A._keep_said("end", self.lasagne, 3)
+        A._keep_said("end", self.curry, 2)
+        self.assertEqual([e["action"] for e in A.heard(P, None)["events"]], ["end", "end"])
+        A._keep_said("start", self.lasagne, 0, P)
+        A._keep_said("step", self.lasagne, 1, P)
+        self.assertEqual([(e["action"], e["recipe_id"]) for e in A.heard(P, None)["events"]],
+                         [("end", self.curry), ("start", self.lasagne), ("step", self.lasagne)])
 
     def test_household_voice_uses_only_unambiguous_open_page(self):
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
@@ -217,7 +291,7 @@ class Hardening(Reason):
         fired.assert_not_called()
 
     def test_a_read_only_speaker_leaves_another_persons_session_on_the_same_speaker(self):
-        A._cook["phone"] = {"recipe_id": self.lasagne, "step": 1, "ts": time.time(), "who": P}
+        A._cook["phone", P] = {"recipe_id": self.lasagne, "step": 1, "ts": time.time(), "who": P}
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 1})
         self.run.return_value = {"user_id": "g1"}
         guest = mock.patch("ha_users.user", return_value=[{"id": "g1", "name": "Guest"}])
@@ -228,13 +302,13 @@ class Hardening(Reason):
             fired.assert_not_called()
             A.ui_cooking("Guest", {"action": "open", "recipe_id": self.lasagne, "step": 0})
             self.ask(intent="end", device="phone", language="en")                 # the guest's own page ends
-        self.assertEqual(A._cook["phone"]["step"], 1)                             # Alex's voice session is untouched
+        self.assertEqual(A._cook["phone", P]["step"], 1)                             # Alex's voice session is untouched
         self.assertNotIn("ui:Guest", A._cook)
         n = len(db.recipe(self.lasagne)["steps"])
         A._cook["ui:Guest"] = {"recipe_id": self.lasagne, "step": n - 1, "ts": time.time(), "who": "Guest", "ui": True}
         with guest, rights, mock.patch.object(A, "_cooking_event"):
             self.ask(intent="next", device="phone", language="en")                 # past the last step: own page closes
-        self.assertIn("phone", A._cook)
+        self.assertIn(("phone", P), A._cook)
 
 
 class Sentences(unittest.TestCase):

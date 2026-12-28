@@ -58,7 +58,7 @@ class Providers(unittest.TestCase):
             self.assertRaises(RuntimeError, ai.ollama_json, "x")
         urlopen, seen = answers({"response": '{"ok": true}'})
         with mock.patch.dict(os.environ, {"OLLAMA_URL": "http://ollama.example:11434/", "OLLAMA_MODEL": "m"}), \
-                mock.patch("urllib.request.urlopen", urlopen):
+                mock.patch("urllib.request.OpenerDirector.open", side_effect=urlopen):
             self.assertEqual(ai.ollama_json("frage", images=["b64"]), {"ok": True})
         body = json.loads(seen[0].data)
         self.assertEqual((seen[0].full_url, body["model"], body["images"]), ("http://ollama.example:11434/api/generate", "m", ["b64"]))
@@ -101,7 +101,7 @@ class Providers(unittest.TestCase):
         g = {"candidates": [{"content": {"parts": [{"text": '{"a": 1}'}]}}]}
         c = {"content": [{"type": "text", "text": '```json\n{"b": 2}\n```'}, {"type": "other"}]}
         urlopen, seen = answers(g, c)
-        with mock.patch.dict(os.environ, {"GEMINI_KEY": "g", "CLAUDE_KEY": "c"}), mock.patch("urllib.request.urlopen", urlopen):
+        with mock.patch.dict(os.environ, {"GEMINI_KEY": "g", "CLAUDE_KEY": "c"}), mock.patch("urllib.request.OpenerDirector.open", side_effect=urlopen):
             self.assertEqual(ai.gemini_json("x", images=["b64"]), {"a": 1})
             self.assertEqual(ai.claude_json("x", images=["b64"]), {"b": 2})
         self.assertEqual(seen[0].get_header("X-goog-api-key"), "g")
@@ -116,7 +116,8 @@ class Providers(unittest.TestCase):
             self.assertRaises(RuntimeError, ai.google_left, "dal")
         r = {"candidates": [{"groundingMetadata": {"groundingChunks": [{"web": {"uri": "https://a"}}, {"web": {"uri": "https://a"}}, {}]}}, {}]}
         urlopen, _seen = answers(r)
-        with mock.patch("providers.items", return_value=[{"kind": "gemini", "key": "k"}]), mock.patch("urllib.request.urlopen", urlopen):
+        with mock.patch("providers.items", return_value=[{"kind": "gemini", "key": "k"}]), \
+                mock.patch("urllib.request.OpenerDirector.open", side_effect=urlopen):
             self.assertEqual(ai.google_left("dal"), ["https://a"])
 
 

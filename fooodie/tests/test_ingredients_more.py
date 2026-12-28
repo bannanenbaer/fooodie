@@ -35,7 +35,8 @@ class Numbers(unittest.TestCase):
 
 class Headings(unittest.TestCase):
     def test_groups_normal(self):
-        self.assertEqual(Z.groups_normal(["", "## ", "Für den Teig:", "## Teig", "200 g Mehl", "## Rest"]), ["## Teig", "200 g Mehl"])
+        self.assertEqual(Z.groups_normal(["", "## ", "Für den Teig:", "## Teig", "200 g Mehl", "## Zum Garnieren"]),
+                         ["## Für den Teig", "## Teig", "200 g Mehl"])
 
     def test_groups_insert_refuses_unclear_cases(self):
         ingr = ["200 g Mehl", "1 Ei", "100 ml Milch"]

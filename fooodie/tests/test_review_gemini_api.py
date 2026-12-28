@@ -773,5 +773,5 @@ class NasWritesWithoutFollowingLinks(Base):
                 mock.patch.object(recipe_import, "target_folder", return_value=None), \
                 mock.patch.object(recipe_import, "write_safely"), mock.patch("os.path.lexists", return_value=True):
             from PIL import Image
-            recipe_import._save(Image.new("RGB", (4, 4)), "5.jpg")
+            recipe_import._store("5.jpg", recipe_import._jpeg(Image.new("RGB", (4, 4))))
         removed.assert_called_once_with(self.images, "5.jpg")

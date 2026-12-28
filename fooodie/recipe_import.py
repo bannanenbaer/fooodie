@@ -385,11 +385,6 @@ def _read_picture(path):
             os.close(folder)
 
 
-def _save(in_, name, **kw):
-    """Store a picture and remove an older version at the other place (otherwise the old one would be found first)."""
-    _store(name, _jpeg(in_, **kw))
-
-
 def _jpeg(in_, **kw):
     import io
     b = io.BytesIO()
@@ -400,6 +395,7 @@ def _jpeg(in_, **kw):
 
 
 def _store(name, data):
+    """Store a picture and remove an older version at the other place (otherwise the old one would be found first)."""
     store_together([(name, data)])
 
 
@@ -902,17 +898,14 @@ AI_READS = 9000                   # characters of a recipe text that the AI gets
 
 
 def _for_ai(text):
-    i = recipe_text.start(text)
-    return text[i - 1500:] if i > 1500 else text
-
-
-def _ai_cut():
-    return _('The AI only read the beginning of the long text – part of the recipe may be missing.')
+    """As much of the text as the AI gets: all of it, or what lies around the start of the recipe."""
+    first = min(recipe_text.start(text) - 1500, len(text) - AI_READS)
+    return text[max(0, first):][:AI_READS]
 
 
 def off_text_with_ai(text, title=None, steps_there=False):
     """steps_there: the page gave the steps already, only the ingredients are missing."""
-    t = _for_ai(text)[:AI_READS]
+    t = _for_ai(text)
     with _ai_day():
         report(55, _('AI is reading the recipe …'))
         res, source = ai.question_json(AI_PROMPT + t, check=lambda a: _usable(a, t, steps_there), change=_next_ai)
@@ -1058,15 +1051,7 @@ def _large_url(u):
 
 
 IMPORT_TIME = 300                 # seconds a whole import may spend fetching (page, pictures, step pictures)
-STEP_IMAGES_TIME = 100            # … and its step pictures alone: the recipe and its main picture go first
-
-
-def too_long(lines: int, steps: int, hint: str | None) -> str | None:
-    """The hint of an import, with a word on it if the recipe has more ingredients or steps than are kept."""
-    if lines <= ingredients.LINES_MAX and steps <= ingredients.STEPS_MAX:
-        return hint
-    said = _("The recipe is very long, part of it is missing: at most %d ingredients and %d steps are kept.")
-    return " ".join([said % (ingredients.LINES_MAX, ingredients.STEPS_MAX), hint or ""]).strip()
+STEP_IMAGES_TIME = 100            # … and its step pictures alone, so that the main picture still gets its turn
 
 
 def _referer(url):
@@ -1078,7 +1063,7 @@ def _referer(url):
 
 def _step_images_load(ctx, urls, referer, until=None):
     """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together and none after
-    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11). As many
+    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours). As many
     as a recipe keeps steps."""
     res, total = [], 0
     end = time.monotonic() + STEP_IMAGES_TIME
@@ -1101,21 +1086,31 @@ def _step_images_load(ctx, urls, referer, until=None):
     return res + [None] * (len(urls) - len(res))
 
 
-def step_images_save(rid, images):
-    """List (bytes|None) per step -> files <rid>_s<i>.jpg; returns a list with the picture version or None (for the DB)."""
+def step_images_small(images: list[bytes | None]) -> list[bytes | None]:
+    """The step pictures as the JPEGs they are kept as; a broken or tiny one: None, the step just goes without."""
+    res: list[bytes | None] = []
+    for data in images:
+        small = None
+        with runtime.keep_going():
+            if data:
+                with _IMAGE_LOCK:
+                    in_ = image_small(data, 1600, min_side=120)     # judged by its size as sent, not as made smaller
+                if in_ is not None:
+                    in_.thumbnail((1200, 1200))
+                    small = _jpeg(in_, quality=84)
+        res.append(small)
+    return res
+
+
+def step_images_save(rid: int, images: list[bytes | None]) -> list[int | None]:
+    """The pictures of step_images_small -> files <rid>_s<i>.jpg; the picture version of each or None (for the DB)."""
     v = int(time.time()) % 100000 or 1               # (0 would be no picture)
     res: list[int | None] = []
-    for i, data in enumerate(images or []):
-        if not data:
-            res.append(None)
-            continue
-        version = None                          # broken picture: the step just goes without
-        with runtime.keep_going():
-            with _IMAGE_LOCK:
-                in_ = image_small(data, 1600, min_side=120)     # judged by its size as sent, not as made smaller
-            if in_ is not None:
-                in_.thumbnail((1200, 1200))
-                _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
+    for i, data in enumerate(images):
+        version = None
+        with runtime.keep_going():              # not to be written: the step goes without
+            if data:
+                _store("%d_s%d.jpg" % (rid, i), data)
                 version = v
         res.append(version)
     return res
@@ -1435,7 +1430,7 @@ def page_load(url, steps=None, still=False, only_page=False):
         raise Locked(a["locked"])
     if "ok" not in a:
         fs[0].join(10)                        # all it said on stderr belongs into the log
-        if error_text and not a.get("error"):
+        if error_text:
             print("Import browser:\n" + "\n".join(error_text), flush=True)
         raise RuntimeError(a.get("error") or _("The import browser crashed."))
     r = a["ok"]
@@ -1655,6 +1650,11 @@ def _charset(name):
     return c if c in _CHARSETS or c.startswith(("iso8859-", "cp", "mac-", "iso2022_", "koi8-")) else "utf-8"
 
 
+def not_loaded():
+    return RuntimeError(
+        _('The page could not be loaded (no answer, or the connection broke off) – please try again later.'))
+
+
 def page_load_plain(url, steps=None, still=False, only_page=False):
     """Integration (no import browser): fetch the page as the server delivers it – through the network guard – and read
     the recipe data (schema.org JSON-LD), og:image and the text. Pages that only build their recipe with JavaScript
@@ -1675,6 +1675,13 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
             raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, '
                            'copy and paste it under “Paste text”.')) from None
         raise RuntimeError(_('Page not found (HTTP %d) – check the link.') % e.code) from None
+    except net.Internal as e:                       # (a page that goes on to one)
+        raise RuntimeError(_('Addresses in the local network are not imported.')) from e
+    except net.TooLarge as e:
+        raise RuntimeError(_('The page is too large to be read – please copy the text of the recipe and paste it.')) from e
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        print("Import %s: %s" % (url, e or type(e).__name__), flush=True)
+        raise not_loaded() from e
     m = re.search(r"charset=([\w-]+)", field_type or "")
     page = raw.decode(_charset(m.group(1) if m else ""), "replace")
     t = tag_blocks(page, "title", 1)
@@ -1797,8 +1804,7 @@ def _off_source(r, text, title, own=False):
     try:
         k = off_text_with_ai(text, (r or {}).get("title") or title, bool((r or {}).get("steps")))
         hint = _('Ingredients/steps read from the text by the AI (%s) – please check briefly.') % k["ai"]
-        if own and len(_for_ai(text)) > AI_READS:
-            hint = _ai_cut() + " " + hint
+        not_read = ["text"] if own and len(text) > AI_READS else []
     except RuntimeError as e:
         k = _read_plain(text, own)      # no AI could: the text itself, if it is laid out clearly
         if not k and not isinstance(e, ai.Unusable):
@@ -1806,12 +1812,12 @@ def _off_source(r, text, title, own=False):
         if not k:                       # what each AI did wrong is in the log
             raise RuntimeError(_('No AI could read the recipe from this text.')) from e
         k["title"] = title or k["title"]
-        hint = _('Read without AI – please check briefly.')
+        hint, not_read = _('Read without AI – please check briefly.'), []
     old = r or {}
     r = {"title": old.get("title") or k["title"] or _('Recipe without a name'),
          "ingredients": old.get("ingredients") if _enough(old.get("ingredients")) else k["ingredients"],
          "steps": old.get("steps") or k["steps"], "servings": old.get("servings") or k["servings"],
-         "minutes": old.get("minutes")}
+         "minutes": old.get("minutes"), "not_read": not_read}
     return r, hint
 
 
@@ -1871,6 +1877,7 @@ def image_load(url, until=None):
 def off_pasted(text, url=None):
     """Recipe text pasted by the user, or the recipe data (JSON-LD) that the bookmarklet
     “To Fooodie” copied in the user's own browser (then with page address and picture)."""
+    import db
     text = (text or "").strip()
     report(20, _('Reading text …'))
     r = off_jsonld([text]) if text.startswith(("{", "[")) else None
@@ -1882,7 +1889,7 @@ def off_pasted(text, url=None):
                            _('The recipe data contains no list of ingredients – please copy the text of the page and paste it.'))
     if not url:
         m = re.match(r"^(https?://\S+)\s", text)
-        url = (r or {}).get("url") or (m.group(1) if m else None)
+        url = db.source_web((r or {}).get("url")) or (db.source_web(m.group(1)) if m else None)      # (the data are anybody's: only a web address, one rule)
     image_url = (r or {}).get("image_url")
     until = time.monotonic() + IMPORT_TIME          # all its pictures together, not 21 × 6 hops × 60 s (F12)
     own = None if r else _read_plain(text, True)         # clear headings and lists: no AI needed
@@ -1986,14 +1993,16 @@ def _off_files(paths, url, away):
     photo: str | None = None
     pdf_photo: str | None = None
     empty = False                    # a photo without a text
-    missing: list[str] = []          # what to say about what was not read
+    pages_missing = False            # a page of a PDF was not read
+    only_text = False                # a PDF whose pages the image model does not get
     for i, p in enumerate(paths):
         step = _('page %d of %d') % (i + 1, len(paths)) if len(paths) > 1 else _('running')
         report(5 + int(40 * i / max(1, len(paths))), _('Text recognition %s …') % step)
         if read.is_pdf(p):
             t, pages = read.pdf_text(p)
             if not getattr(t, "whole", True):
-                missing = [_('Not all pages of the PDF could be read – part of the recipe may be missing.')]
+                pages_missing = True
+            only_text = only_text or bool(t.strip()) and not pages
             away.extend({os.path.dirname(x) for x in pages})
             texts.append(t)
             images += pages
@@ -2006,33 +2015,34 @@ def _off_files(paths, url, away):
                 try:
                     texts.append(read.ocr_image(p))
                     empty = empty or len(texts[-1].strip()) < PHOTO_TEXT_MIN
-                except (ValueError, OSError) as e:
+                except (ValueError, OSError, read.ToolFailed) as e:
                     if getattr(e, "errno", None) is not None:       # the system's own error (storage full), not the picture's
                         raise
                     raise _unreadable() from e
             images.append(p)
             photo = photo or p
     text = "\n\n".join(texts)
-    # a photo with hardly a word on it, or one nobody read (integration): the text is that of the others
-    unread = [_('Not all pictures could be read – part of the recipe may be missing.')] \
-        if photo and (not read.ocr_available() or empty) else []
+    # a photo with hardly a word on it, or pictures nobody read (integration): the text is that of the others
+    pictures_missing = empty or bool(images) and not read.ocr_available()
     try:
-        r, said = _off_source(None, text, None, own=True)
+        r, _hint = _off_source(None, text, None, own=True)
         hint = _('Read by text recognition – please check briefly.')
-        if _ai_cut() in said:
-            hint = _ai_cut() + " " + hint
-        hint = " ".join([*missing, *unread, hint])
+        pictures_missing = pictures_missing and bool(photo or not pages_missing)      # (pages of the PDF: said once)
     except AiEnough:
         raise
     except RuntimeError as e:
+        if not images and pages_missing and len(text) < AI_TEXT_MIN:
+            raise RuntimeError(
+                _('The pages of this PDF are pictures that cannot be read here – please send them as photos.')) from e
         if not images:
             raise RuntimeError(_('No recipe found in the PDF: %s') % e) from e
         left_out: list[str] = []
         r, source = off_images_with_ai(images, left_out, counted=len(text) >= AI_TEXT_MIN and not isinstance(e, ai.NoAnswer))     # its text was with the AI
         hint = (_('Text recognition was not enough – the image model (%s) read the photo. Please check carefully, reading errors are possible.') % source)
-        if left_out:
-            hint = _('Not all pictures could be read – part of the recipe may be missing.') + " " + hint
-        hint = " ".join([*missing, hint])
+        if only_text:
+            pages_missing = True
+        pictures_missing = bool(left_out)
+    r["not_read"] = [*r.get("not_read", []), *["pages"] * pages_missing, *["pictures"] * pictures_missing]
     r["ingredients"] = [ocr_correction(z) for z in r["ingredients"]]
     r["source"] = url
     r["hint"] = hint
