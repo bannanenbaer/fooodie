@@ -20,18 +20,22 @@ connection.subscribeEvents = async (f, name) => {
   if (!rights) throw new Error("Unauthorized");
   return () => { gone += 1; };
 };
-const speak = (action, step, o = {}) => { spoken.push([last += 1, { action, step, recipe_id: 7, ...o }]); };
+const speak = (action, step, o = {}) => {
+  spoken.push([last += 1, { action, step, recipe_id: 7, ...o }]); if (action === "end") paged = null;
+};
+let numbers = true;                                          // an older Fooodie names none when the page opens
 const fooodie = async (p, b) => {
   if (!p.startsWith("assist/cooking?")) {
     if (lost && p === "assist/cooking") throw new Error("no network");
     const x = await api(p, b);
-    if (p === "assist/cooking") paged = last;
-    return x;
+    if (p !== "assist/cooking") return x;
+    paged = last ?? 100; return numbers ? { ok: true, last } : { ok: true };
   }
   const since = p.split("since=")[1]; asked.push(since);
   if (offline) throw new Error("no network");
   if (fail) throw Object.assign(new Error("no"), fail);
-  const after = Math.max(paged, Number(since)), events = spoken.filter(([no]) => no > after).map(([, e]) => e);
+  const after = since ? Math.max(paged || 0, Number(since)) : paged === null ? last : paged;
+  const events = spoken.filter(([no]) => no > after).map(([, e]) => e);
   const x = { on: on_, last, events };
   if (slow) await later(slow);
   return x;
@@ -141,6 +145,35 @@ out.r = [posts, asked];
 const c = await cook(false); await pass(2100); await tap(c, "✕"); asked.length = 0; await pass(9e3); out.asked = asked;
 """)
         self.assertEqual(r["asked"], [])
+
+    def test_an_end_said_before_the_first_question_got_through(self):
+        r = go(SAID + r"""
+fail = { status: 502, own: false }; const c = await cook(false); await pass(1e3);
+speak("end", 3); fail = null; await pass(31e3); out.r = [at(c), asked[0]];
+""")
+        self.assertEqual(r["r"], [None, "100"])
+        r = go(SAID + r"""
+numbers = false; const c = await cook(false); speak("step", 1); await pass(2100); out.r = [at(c), asked[0]];
+""")
+        self.assertEqual(r["r"], ["Step 2 of 3", ""])
+
+    def test_a_tap_is_not_undone_by_what_was_said_before(self):
+        """Also when another card of this person has opened a recipe since: Fooodie knows this page no more."""
+        r = go(SAID + r"""
+const c = await cook(false); speak("step", 1); await tap(c, "Next ›"); await tap(c, "Next ›"); paged = 0;
+await pass(2100); out.at = at(c);
+""")
+        self.assertEqual(r["at"], "Step 3 of 3")
+
+    def test_a_page_left_open_asks_less_often(self):
+        r = go(SAID + r"""
+const c = await cook(false); await pass(3601e3); asked.length = 0; await pass(600e3); out.quiet = asked.length;
+speak("step", 1); for (let j = 0; j < 31 && at(c) !== "Step 2 of 3"; j++) await pass(1e3);
+speak("step", 2); await pass(2100); out.said = at(c);
+await pass(3601e3); await tap(c, "‹ Back"); speak("step", 0); await pass(2100); out.tapped = at(c);
+""")
+        self.assertEqual((r["said"], r["tapped"]), ("Step 3 of 3", "Step 1 of 3"))        # quick again at once
+        self.assertLessEqual(r["quiet"], 21)
 
     def test_one_question_at_a_time(self):
         """Also if the connection comes back several times, during a question, or while questions fail."""

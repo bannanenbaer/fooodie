@@ -328,14 +328,20 @@ def _last_said() -> int:
     return max((said[-1][0] for said in _said.values()), default=_said_from)
 
 
-def _event_data(action, recipe_id, step_index, who):
+def _said_to(who: str | None) -> list[tuple[int, dict[str, Any]]]:
+    """What a person may hear, oldest first: their own and what the household said. Called with _lock held."""
+    said = [entry for person in {None, who or None} for entry in _said.get(person, ())]
+    return sorted(said, key=lambda entry: entry[0])
+
+
+def _event_data(action: str, recipe_id: int, step_index: int, who: str | None) -> dict[str, Any]:
     data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
     return {**data, "who": who} if who else data
 
 
-def _keep_said(action, recipe_id, step_index, who=None):
-    """Keep it for the cards that ask (heard). Called with _lock held, together with the change of the sessions: a tap
-    on the page right after it is the later one."""
+def _keep_said(action: str, recipe_id: int, step_index: int, who: str | None = None) -> None:
+    """Keep a spoken step for the cards that ask (heard). Called with _lock held, together with the change of the
+    sessions: a tap on the page right after it is the later one."""
     entry = _last_said() + 1, _event_data(action, recipe_id, step_index, who)
     _said.setdefault(who or None, collections.deque(maxlen=50)).append(entry)
 
@@ -354,7 +360,7 @@ def heard(who: str, since: str | None) -> dict[str, Any]:
     hand is over (“paged” of ui_cooking)."""
     after = int(since) if since else None
     with _lock:
-        said = sorted((entry for person in (None, who) for entry in _said.get(person, ())), key=lambda entry: entry[0])
+        said = _said_to(who)
         page = _cook.get(_ui_key(who)) or {"recipe_id": None, "paged": _last_said()}
     last = said[-1][0] if said else _said_from
     if after is None:
@@ -414,7 +420,8 @@ def ui_cooking(who, data):
             _cook[key]["told"] = before["told"]     # the same set: a check under way still writes to it
         for _voice_key, voice in _voice_sessions(recipe_id, who, plan.access(who) == "full"):
             voice.update(step=step_index, ts=time.time())
-    return {"ok": True}
+        said = _said_to(who)
+        return {"ok": True, "last": said[-1][0] if said else _said_from}       # from here on the card asks (heard)
 
 
 def _page_of(person: str | None, now: float) -> dict[str, Any] | None:

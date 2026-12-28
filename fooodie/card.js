@@ -3982,11 +3982,17 @@ class AppleFooodieCard extends HTMLElement {
     let listAsked = 0;                                 // when the list applied last was asked for
     // Fooodie hears each step shown here. turns: how often; telling: under way; untold: it did not arrive
     let turns = 0, telling = null, untold = false;
+    let since = "", moved = 0;                         // the last number heard; when a step was tapped or said last
+    // a page left open for an hour (the screen stays on) asks less often until somebody goes on
+    const idle = () => Date.now() - moved > 3600e3;
     const syncCooking = (action) => {
-      const turn = turns += 1;
+      const turn = turns += 1, wasIdle = idle();
+      moved = Date.now();
+      if (wasIdle && askClock) { clearTimeout(askClock); askClock = setTimeout(ask, 2000); }
       const done = (failed) => { if (turn === turns) { telling = null; untold = failed; } };
       telling = _withDeadline(this._api("assist/cooking", { action, recipe_id: r.id, step: i }), 10000)
-        .then(() => done(false), (e) => done(!fooodieSaidNo(e)));
+        .then((x) => { if (turn === turns && x && Number.isInteger(x.last)) since = x.last; done(false); },
+          (e) => done(!fooodieSaidNo(e)));
       return telling;
     };
     let ask = null, reopen = false;                    // ask: this card asks Fooodie what was said (see below)
@@ -4384,14 +4390,15 @@ class AppleFooodieCard extends HTMLElement {
     const follow = (data) => {
       if (!sessionOpen || !data || Number(data.recipe_id) !== Number(r.id)) return;
       if (data.who && data.who !== this._who) return;
+      moved = Date.now();
       if (data.action === "end") { end_date(); return; }
       const target = Number(data.step);
       if (Number.isInteger(target) && target >= 0 && target <= n && target !== i) { i = target; draw(); }
     };
     // Home Assistant lets only administrators follow this event: everybody else's card asks Fooodie itself
-    let since = "", missed = 0;
+    let missed = 0;
     const listen = async () => {
-      // Fooodie knows what was said before the page was turned here, once it has heard of that
+      // first Fooodie hears of the step shown here: it then leaves out what was said before
       if (untold && !telling) syncCooking("step");
       while (telling) await telling;
       if (untold) throw new Error("not reached");
@@ -4407,7 +4414,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!sessionOpen) return;                        // refused only after the page was closed
       ask = async () => {
         askClock = null;
-        let pause = 2000, more = true;
+        let pause = 0, more = true;
         try {
           if (!document.hidden || reopen) more = await listen();
           missed = 0;
@@ -4418,7 +4425,7 @@ class AppleFooodieCard extends HTMLElement {
         if (!sessionOpen) return;
         if (!more) ask = null;
         if (reopen && !(more && missed)) { reopen = false; syncCooking("open"); }
-        if (more) askClock = setTimeout(ask, pause);
+        if (more) askClock = setTimeout(ask, pause || (idle() ? 30000 : 2000));
       };
       ask();
     };

@@ -144,6 +144,12 @@ class Answer(Reason):
         self.assertEqual(heard(str(now["last"] + 1000), "Sam")[1]["events"][-1]["recipe_id"], self.curry)   # restarted
         A._keep_said("step", self.curry, 1, P)
         self.assertEqual(heard("", "Sam")[1]["last"] + 1, heard()[1]["last"])    # not even that somebody spoke
+        page = {"action": "open", "recipe_id": self.lasagne, "step": 0}
+        mine, theirs = A.ui_cooking(P, page)["last"], A.ui_cooking("Sam", page)["last"]
+        self.assertEqual((mine, theirs), (heard()[1]["last"], heard("", "Sam")[1]["last"]))
+        A._cook.pop("ui:Sam")                                                    # (one page: that is the one meant)
+        self.ask(intent="end", device="kitchen", language="en")                  # before the page has asked at all
+        self.assertEqual([e["action"] for e in heard(str(mine))[1]["events"]], ["end"])
 
     def test_nobody_pushes_out_what_others_have_not_heard_yet(self):
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
