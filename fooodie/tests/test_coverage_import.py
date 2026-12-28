@@ -378,8 +378,7 @@ class Scanner(unittest.TestCase):
 
     def test_set_name_checks_and_creates(self):
         self.assertRaises(ValueError, scanner.set_name, self.EAN, " x ")
-        t = scanner.set_name(self.EAN, "Spülmaschinentabs")
-        self.assertIn(self.EAN, t["old"])
+        self.assertEqual(scanner.set_name(self.EAN, "Spülmaschinentabs"), "Spülmaschinentabs")
         self.assertEqual(db.one("SELECT name FROM products WHERE ean=?", self.EAN)["name"], "Spülmaschinentabs")
         self.assertTrue(scanner.detect(self.EAN, mock.Mock(side_effect=AssertionError("no lookup")))["known"])
 

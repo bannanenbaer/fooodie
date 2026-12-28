@@ -31,6 +31,8 @@ MAX_PAGES = 30                      # drawn pages at most – a real sheet has a
 # bytes of the drawn pages of one sheet (Pillow keeps an RGB pixel in 4 bytes): 11 A4 pages in colour at 300 dpi (35 MB
 # each), 30 at 150 dpi, never fewer than 4 (600 dpi: 0.56 GB). api._RENDER draws two sheets at once: 0.8 GB, at 600 dpi 1.1 GB
 PAGE_MEMORY = 400_000_000
+NEED_TEXT = 4000                    # characters of the ingredients above one step, and NEEDS_TEXT above all steps together: a
+NEEDS_TEXT = 300_000                # long step has many parts, and each would name all of them again
 LIST_TEXT = 300                     # characters of one shopping-list entry or note that are drawn, wrapped to the column (F38)
 
 
@@ -91,6 +93,27 @@ def scale(line, f):
     return fresh + line[m.end():]
 
 
+def _needed(mapping: list[list[int]], scaled: list[Any], marks: list[str]) -> list[list[str]]:
+    """The ingredients each step needs, as text lines; what is too much for a sheet ends with “…” (the full list stands
+    beside the steps). marks: the allergy mark of each ingredient, or "" – “…” has it for one that is left out."""
+    needs: list[list[str]] = []
+    left = NEEDS_TEXT
+    for m in mapping:
+        lines: list[str] = []
+        room = min(NEED_TEXT, left)
+        named = [i for i in m if i < len(scaled) and scaled[i]]
+        for k, i in enumerate(named):
+            text = str(scaled[i]) + marks[i]
+            if len(text) > room:
+                lines.append("…" + next((marks[j] for j in named[k:] if marks[j]), ""))
+                break
+            lines.append(text)
+            room -= len(text)
+            left -= len(text)
+        needs.append(lines)
+    return needs
+
+
 def _allergy_mark(marked: dict[str, Any], part: str, i: int) -> str:
     """“ ⚠ allergy” behind a line somebody in the family must not eat, else nothing. The sign stays with its word."""
     return _(" ⚠ allergy").replace("⚠ ", "⚠\u00a0") if i in marked[part] else ""
@@ -146,8 +169,7 @@ def sheet(r, servings=None, image=None, step_images=None):
     mapping = ingredients.step_mapping(r.get("ingredients") or [], mapped, r.get("title") or "") if texts else []
     marks = r.get("allergy") or {"unknown": True}
     marked = {part: marks.get(part) or [] for part in ingredients.MARKED_PARTS}
-    needs = [[str(scaled[i]) + _allergy_mark(marked, "ingredients", i)
-              for i in m if i < len(scaled) and scaled[i]] for m in mapping]
+    needs = _needed(mapping, scaled, [_allergy_mark(marked, "ingredients", i) for i in range(len(scaled))])
     pictures = step_images or []
     step_pics = [pictures[o] if o < len(pictures) and (k + 1 == len(origin) or origin[k + 1] != o) else None
                  for k, o in enumerate(origin)]

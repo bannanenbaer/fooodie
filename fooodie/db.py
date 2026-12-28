@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS approvals (
 );
 CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS section_memory (name TEXT PRIMARY KEY, section TEXT);
+-- when the AI was asked for it; a table of its own, so that an older version can still write section_memory
+CREATE TABLE IF NOT EXISTS section_asked (name TEXT PRIMARY KEY, ts REAL);
 CREATE TABLE IF NOT EXISTS shopped (date TEXT, recipe_id INTEGER, ts REAL, PRIMARY KEY (date, recipe_id));
 -- shopping at retailers: what went into which retailer's cart (sent once, not again unless asked)
 CREATE TABLE IF NOT EXISTS retailer_sent (item TEXT, retailer TEXT, ts REAL, PRIMARY KEY (item, retailer));
@@ -138,6 +140,8 @@ def _upgrade(c):
     for s, kind in (("every", "REAL"), ("times", "INTEGER"), ("remind", "TEXT"), ("series", "INTEGER")):   # 0.9.3.3: own timers (repeat, push)
         if s not in columns:
             c.execute("ALTER TABLE timers ADD COLUMN %s %s" % (s, kind))
+    # sections remembered by an older version: asked again some day, counted from now
+    c.execute("INSERT OR IGNORE INTO section_asked SELECT name, ? FROM section_memory", (time.time(),))
     columns = {r[1] for r in c.execute("PRAGMA table_info(imports)")}
     if "text" not in columns:
         c.execute("ALTER TABLE imports ADD COLUMN text TEXT")

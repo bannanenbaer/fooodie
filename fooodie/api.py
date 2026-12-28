@@ -334,21 +334,35 @@ def min_check():
 
 
 # ---------------------------------------------------------------- barcode scanner (wall tablet)
-def barcode_scan(code, source=""):
-    """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”."""
+def barcode_scan(code, source="", turn=None):
+    """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”.
+    turn: see pantry.product; none free for a while (Open Food Facts hangs): as without network, the package is not lost."""
     try:
         ean = scanner.valid_code(code)
     except ValueError as e:
         raise plan.Error(str(e)) from e
     if scanner.duplicate(ean):
         return {"ean": ean, "duplicate": True, "message": ""}
-    info = scanner.detect(ean)
+
+    def look_up(code):
+        try:
+            return pantry.product(code, turn=turn)
+        except plan.Unavailable as e:
+            raise OSError(str(e)) from e
+    info = scanner.detect(ean, look_up)
     info["pantry"] = scanner.off_pantry(ean, info["ingredient"])
     info["on_list"], info["already_on_it"] = False, False
     if ha.available():
         if _items():
-            entity = _items()
-            if scanner.already_on_it(open_shopping_list(), info["text"]):
+            entity, pending = _items(), open_shopping_list()
+            unnamed = scanner.unnamed_on(pending, ean)
+            if info["known"] and unnamed:
+                # on the list since a scan that could not look it up: that entry gets the name, no second one is added
+                # (in the language of the scan: the whole list is written anew)
+                _scanned_names[ean] = unnamed
+                runtime.spawn_or(lambda: None, _scanned_rename)
+                info["already_on_it"] = True
+            elif unnamed or scanner.already_on_it(pending, info["text"]):
                 info["already_on_it"] = True
             else:
                 # Add it right away (instant feedback on the tablet); sorting it into its shop section
@@ -379,31 +393,90 @@ def _resort():
         return
     with runtime.keep_going(), _list_lock(wait=False):    # otherwise the “resort” automation sorts after a minute
         _RESORT_QUEUED.release()                          # from here on a new scan queues the next sort
+        _scanned_names_put()                              # those that failed before
         shopping_fill(only_sort=True)
+
+
+def _list_rename(old: str, new: str) -> str | None:
+    """An open entry gets another name (old “”: it is added), or goes when the new one is on the list already. The
+    caller holds the list.
+    -> the entry as it is now; “”: it was on the list already; None: the old one is not open any more."""
+    entity, on_it = _items(), open_shopping_list()
+    if old and old not in on_it:
+        return None
+    if entity == ha.EINKAUFSLISTE:
+        there = scanner.already_on_it([o for o in on_it if o != old], new)
+        ha.shopping_rename(entity, old, new, there)
+        return "" if there else new
+    entry: str | None = None
+
+    def make(pending):
+        nonlocal entry
+        if old and old not in pending:     # ticked off or renamed while the list was busy: nothing comes back
+            entry = None
+            return {"items": pending}
+        rest = [o for o in pending if o != old]
+        items = scanner.new_list(rest, new)["items"]
+        entry = next((o for o in items or [] if scanner.already_on_it([o], new)), "")
+        return {"items": items or rest}
+    ha.shopping_list_new(entity, make)
+    return entry
+
+
+# entries on the list whose product has got a name since: barcode -> entry. The name is read when it is put on the
+# list, so one given by hand meanwhile counts more than the one a scan had found
+_scanned_names: dict[str, str] = {}
+_RENAME_QUEUED = threading.Lock()        # as _RESORT_QUEUED: one job waits for the list, for all of them
+
+
+def _scanned_rename() -> None:
+    """In the background, as rewriting the list takes a while. A busy list is waited for: the tablet has already said
+    that the product is on it, and the empty package may be gone."""
+    if not _RENAME_QUEUED.acquire(blocking=False):
+        return
+    with runtime.keep_going(), _list_lock(wait=False):
+        _RENAME_QUEUED.release()                          # from here on a new scan queues the next job
+        _scanned_names_put()
+
+
+def _scanned_names_put() -> None:
+    """The found names go on the list, whose lock the caller holds. One that fails does not keep the others from their
+    name, and waits for the next one that is put: the product has a name now, so nothing else would ask for it."""
+    for ean, entry in list(_scanned_names.items()):
+        with runtime.keep_going():
+            _scanned_name_put(entry, ean)
+
+
+def _scanned_name_put(entry: str | None, ean: str) -> None:
+    """The entry gets the name of its product, once more when that was named differently while the list was written."""
+    while entry is not None:
+        name = scanner.text_of(ean)
+        now = _list_rename(entry, name) if name else None
+        _scanned_names.pop(ean, None)
+        entry = now if scanner.text_of(ean) != name else None
+        if entry is not None:
+            _scanned_names[ean] = entry                   # kept should this fail
 
 
 def barcode_name(ean, name):
     try:
-        t = scanner.set_name(ean, name)
+        ean = scanner.valid_code(ean)
+        text = scanner.set_name(ean, name)
     except ValueError as e:
         raise plan.Error(str(e)) from e
     busy = None
     if ha.available():
         with runtime.keep_going():          # the name is remembered anyway
-            entity = _items()
-            if t["old"] in open_shopping_list() and entity == ha.EINKAUFSLISTE:
-                ha.shopping_rename(entity, t["old"], t["new"])
-            elif t["old"] in open_shopping_list():
-                try:
+            try:
+                if entry := scanner.unnamed_on(open_shopping_list(), ean):
+                    _scanned_names[ean] = entry           # kept should this fail
                     with _list_lock():
-                        ha.shopping_list_new(entity, lambda pending: {
-                            "items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
-                            or [o for o in pending if o != t["old"]]})
-                except plan.Unavailable as e:
-                    busy = e
+                        _scanned_name_put(entry, ean)
+            except plan.Unavailable as e:
+                busy = e
     if busy:
         raise busy                          # the name is kept – the list entry not renamed yet: “try again in a moment”
-    return {"ok": True, "text": t["new"], "unknown": scanner.unknown()}
+    return {"ok": True, "text": text, "unknown": scanner.unknown()}
 
 
 # ---------------------------------------------------------------- planning round on the TV
@@ -761,6 +834,19 @@ def ha_language_forget():
     _ha_language_cache["ts"] = 0
 
 
+CLASSIFY_MAX = 2000      # names and boxes chosen in the preview of one shopping list
+CLASSIFY_TEXT = 10_000   # characters of one of them (it names every meal it stands for)
+
+
+def _classify(d):
+    """What was chosen in the preview, as the request names it (None: no preview); before the list is locked."""
+    chosen = d.get("classify")
+    if chosen is not None and not (isinstance(chosen, list) and len(chosen) <= CLASSIFY_MAX
+                                   and all(isinstance(t, str) and len(t) <= CLASSIFY_TEXT for t in chosen)):
+        raise plan.Error(_('Invalid value: %s') % "classify")
+    return chosen
+
+
 def _printer_error(e):
     """printer.Error -> a message people understand (German/English …), the technical detail in brackets."""
     text = {"off": _("The printer does not answer – is it switched on and in the home network?"),
@@ -772,10 +858,11 @@ def _printer_error(e):
     return plan.Error((text + " (%s)" % e) if text else _("Printing failed: %s") % e)
 
 
-def _print(address, title, items):
+def _print(address, title, items, who=None):
     """Print the list on the network printer (setting printer) -> {"ok", "way", "printer"}."""
     try:
-        return {"ok": True, "way": printer.print_list(address, title, items), "printer": address}
+        return {"ok": True, "way": printer.print_list(address, title, items, turn=lambda make: _rendered(make, who)),
+                "printer": address}
     except printer.Error as e:
         raise _printer_error(e) from e
 
@@ -805,17 +892,33 @@ def _find_printers():
         _FIND_LOCK.release()
 
 
-_RENDER = threading.BoundedSemaphore(2)
+_RENDER = runtime.Slots(2, 1)
+_LOOK_UPS = runtime.Slots(2, 1)         # products looked up at Open Food Facts for the pantry
 
 
-def _rendered(make):
-    """A recipe sheet as PDF or pages – at most two at a time; more at once are turned away, not queued (F36)."""
-    if not _RENDER.acquire(blocking=False):
-        raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+def _asking(c):
+    """Whose slot a request takes: the person's; all keys without a person share one."""
+    return c.safe_who or c.sidebar_id or ""
+
+
+def _in_turn(slots, make, who, wait=0):
+    """make() in a slot of its own; more at once, or a second one of the same person, are turned away – after `wait` seconds
+    at most (each holds a shared thread meanwhile)."""
+    end = time.monotonic() + wait
+    while not slots.acquire(who):
+        if time.monotonic() >= end:
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+        time.sleep(0.05)
     try:
         return make()
     finally:
-        _RENDER.release()
+        slots.release(who)
+
+
+def _rendered(make, who=None):
+    """A sheet as PDF or raster pages – at most two at a time, one per person: whoever may only view cannot keep the
+    others from printing."""
+    return _in_turn(_RENDER, make, who)
 
 
 def _printer_for(d, admin=False):
@@ -846,22 +949,62 @@ def _printer_for(d, admin=False):
     return None, {"choose": found}
 
 
-def _recipe_document(rid, servings):
-    """Recipe -> (sheet, printer.Document); the PDF is made once, only when needed."""
+SHEET_PICTURE = 3 * 1024 * 1024       # bytes: a picture of a sheet as it is stored – the app's own are well below
+SHEET_PIXELS = 12_000_000             # … and in pixels
+SHEET_PICTURES = 60 * 1024 * 1024     # … and of all pictures of one sheet
+
+
+def _sheet_picture(raw):
+    """A picture as a print sheet takes it: as it is, made smaller when it is large, None when it cannot be. Opened like
+    any other picture from outside (read.open_picture): the sheet draws only the formats that are allowed there."""
+    try:
+        with read.open_picture(raw) as in_:
+            large = in_.width * in_.height > SHEET_PIXELS
+    except (ValueError, OSError) as e:   # too large to be opened at all, or no picture: the sheet shows none there
+        print("print sheet: a picture is left out:", type(e).__name__, flush=True)
+        return None
+    if not large and len(raw) <= SHEET_PICTURE:
+        return raw
+    with runtime.keep_going():
+        return recipe_import.picture_jpeg(raw)
+    return None
+
+
+def _sheet_pictures(paths):
+    """The pictures of a print sheet (None: no picture). Files on the share may be anything: one too large in bytes or
+    pixels is made smaller or left out, and past SHEET_PICTURES the sheet goes on without the rest."""
+    left, res, dropped = SHEET_PICTURES, [], 0
+    for path in paths:
+        raw = _picture(path) if path and not dropped else None
+        raw = _sheet_picture(raw) if raw else None
+        if dropped and path or len(raw or b"") > left:    # (the first one that does not fit ends it)
+            raw, dropped = None, dropped + 1
+        left -= len(raw or b"")
+        res.append(raw)
+    if dropped:
+        print("print sheet: the pictures are too large together, the last %d are left out" % dropped, flush=True)
+    return res
+
+
+def _recipe_document(rid, servings, who=None):
+    """Recipe -> (sheet, printer.Document); the PDF is made once, only when needed. who: see _rendered."""
     r = db.recipe(rid)
     if not r:
         raise plan.Error(_('Recipe does not exist.'))
-    image = _picture(_image_path(rid, False)) if r.get("image") else None
-    step_images = [_picture(_image_path(rid, False, i)) if v else None for i, v in enumerate(r.get("step_images") or [])]
-    r["allergy"] = preferences.marks_or_unknown(r)
-    s = recipe_print.sheet(r, servings, image, step_images)
+
+    def sheet():                          # in a slot, too: its pictures are read and made smaller here
+        image, *step_images = _sheet_pictures([_image_path(rid, False) if r.get("image") else None] + [
+            _image_path(rid, False, i) if v else None for i, v in enumerate(r.get("step_images") or [])])
+        r["allergy"] = preferences.marks_or_unknown(r)
+        return recipe_print.sheet(r, servings, image, step_images)
+    s = _rendered(sheet, who)
     made = {}
 
     def pdf():
         if "pdf" not in made:
-            made["pdf"] = _rendered(lambda: recipe_print.pdf(s, i18n.language()))
+            made["pdf"] = _rendered(lambda: recipe_print.pdf(s, i18n.language()), who)
         return made["pdf"]
-    return s, printer.Document(pdf, lambda dpi: _rendered(lambda: recipe_print.pages(s, dpi)))
+    return s, printer.Document(pdf, lambda dpi: recipe_print.pages(s, dpi), turn=lambda make: _rendered(make, who))
 
 
 def _pdf_name(title):
@@ -1986,14 +2129,14 @@ def route(c, method, p, q, d, own=None):
         if not act:
             return _recipe_shown(r, safe)
         if act == "pdf" and method == "GET":         # “Save as PDF”: the sheet of the print button as a file (base64 in JSON)
-            s, doc = _recipe_document(rid, q.get("servings"))
+            s, doc = _recipe_document(rid, q.get("servings"), _asking(c))
             return {"name": _pdf_name(s["title"]), "pdf": base64.b64encode(doc.pdf()).decode()}
         if act == "print" and method == "POST":      # print on the network printer (the HA app on iPhone/iPad cannot print a page)
             plan.check_who(who)
             address, answer = _printer_for(d, may_configure(c))
             if answer:
                 return answer
-            s, doc = _recipe_document(rid, d.get("servings"))
+            s, doc = _recipe_document(rid, d.get("servings"), _asking(c))
             try:
                 return {"ok": True, "way": printer.send(address, doc), "printer": address}
             except printer.Error as e:
@@ -2283,10 +2426,10 @@ def route(c, method, p, q, d, own=None):
     if p == "/plan/approve" and method == "POST":
         return plan.approve(int(d["plan_id"]), who)
     if p == "/shopping/fill" and method == "POST":
-        tw = _days_choice(d)
+        tw, chosen = _days_choice(d), _classify(d)
         # impatient taps (or a script started twice): one fill at a time, the same request within FILL_REPEAT
         # seconds gets the answer of the first instead of filling again
-        sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw, bool(d.get("new"))],
+        sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), chosen, tw, bool(d.get("new"))],
                          sort_keys=True, default=str)
         # wait a little for a fill that runs, never for ever: in the integration a waiting request holds one of Home
         # Assistant's shared threads (F29)
@@ -2294,13 +2437,18 @@ def route(c, method, p, q, d, own=None):
             t, last_sig, last = _FILL_LAST
             if last_sig == sig and time.time() - t < FILL_REPEAT:
                 return last
-            res = shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
+            res = shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), chosen, tw,
                                 new=bool(d.get("new")))
             _FILL_LAST[:] = [time.time(), sig, res]
             return res
     if p == "/printer/find" and method == "POST":
         configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
-        return {"printers": printer.find(ha.host_addresses())}
+        if not _FIND_LOCK.acquire(blocking=False):         # one search at a time
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+        try:
+            return {"printers": printer.find(ha.host_addresses())}
+        finally:
+            _FIND_LOCK.release()
     if p == "/printer/test" and method == "POST":
         configure_check(c)
         address = str(d.get("address") or "").strip() or (runtime.get("FOOODIE_PRINTER") or "").strip()
@@ -2322,7 +2470,7 @@ def route(c, method, p, q, d, own=None):
         if answer:
             return answer
         notes = shopping.for_remembered()
-        return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in items])
+        return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in items], _asking(c))
     # ---- kitchen timers (cooking mode and every card; they run on the server, see timers.py)
     if p == "/timers":
         if method == "POST":
@@ -2361,7 +2509,8 @@ def route(c, method, p, q, d, own=None):
         return None
     # ---- barcode scanner on the wall tablet
     if p == "/shopping/barcode" and method == "POST":
-        return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "")
+        return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "",
+                            lambda ask: _in_turn(_LOOK_UPS, ask, _asking(c), FILL_WAIT))        # (two packages in a row: the second waits)
     if p == "/products/unknown":
         if method == "POST":
             plan.check_who(who)
@@ -2369,7 +2518,7 @@ def route(c, method, p, q, d, own=None):
         return {"unknown": scanner.unknown()}
     m = re.match(r"^/product/(\d+)$", p)
     if m:
-        return pantry.product(m.group(1))
+        return pantry.product(m.group(1), turn=lambda ask: _in_turn(_LOOK_UPS, ask, _asking(c)))
     if p == "/stock":
         if method == "POST":
             plan.check_who(who)
