@@ -710,6 +710,8 @@ class Handler(BaseHTTPRequestHandler):
             if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):
                 limit = MAX_REQUEST if writer else limit
             if n > limit:
+                if said := plan.locked():       # the card takes its saved plans away when it hears this
+                    return self._json({"code": "locked", "error": said}, 503)
                 return self._json({"error": _('Request too large.')}, 413)
             if n:
                 large = n > 4 * 1024 * 1024

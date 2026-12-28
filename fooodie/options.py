@@ -123,7 +123,7 @@ def _planners(d: dict[str, Any]) -> list[str]:
 
 # filled by the household only: a new installation has nothing in them
 HOUSEHOLD = ("preferences", "suggestions", "plans", "polls", "courses", "home_days", "comments", "pantry", "stock",
-             "min_stock")
+             "min_stock", "imports")
 
 
 def in_use(path: str) -> bool:
