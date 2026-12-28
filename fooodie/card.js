@@ -802,6 +802,13 @@ function fooodieLoginWatch(connection) {
   const ended = (_connection, error) => {
     if (error !== 2) return;
     window.__fooodieLoginOver = true;            // nothing is saved again until the page is loaded anew (cooking mode goes on)
+    // the ends of cooking Fooodie has not heard of stay with this page: they can still be told (see _cookEnds)
+    for (const [source, sent] of Object.entries(fooodieCook().sent)) {
+      try {
+        if (!sent.here) sent.ends = JSON.parse(localStorage.getItem(`${source}cookend`) || "null")?.all || sent.ends;
+      } catch (e) { /* damaged, or no storage */ }
+      sent.here = true;
+    }
     try {
       for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith("fooodie_snapshot:")) localStorage.removeItem(k); }
     } catch (e) { /* no storage */ }
