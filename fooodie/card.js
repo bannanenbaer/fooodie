@@ -1395,7 +1395,8 @@ class AppleFooodieCard extends HTMLElement {
     else if (s.language && s.language !== "en" && s.language !== "de" && !(window.__fooodieTr || {})[s.language]) {
       this._trLoad();                  // its texts are not loaded yet (only the shown language is): fetch them, then switch
     }
-    if (s.sorting && s.sorting !== this._rsort) { this._rsort = s.sorting; fresh = true; }
+    const sorted = !!s.sorting && s.sorting !== this._rsort;
+    if (sorted) { this._rsort = s.sorting; fresh = true; }
     const view = s.view && viewName(s.view);
     if (view && this._view !== undefined && view !== this._view && !this._levelOpen()) { this._view = view; fresh = true; }
     if (s.servings) this._servings = s.servings;
@@ -1403,6 +1404,7 @@ class AppleFooodieCard extends HTMLElement {
     // left in this browser
     if (typeof window.fooodieDesign === "function") window.fooodieDesign(s.design || "ha");
     if (fresh && !this._levelOpen()) this._render();
+    else if (sorted) this.shadowRoot.querySelectorAll(".sort-seg").forEach((bar) => bar.follow());
   }
   // a window is open – or the cooking mode is still loading its recipe and will open one (welcome/news must wait)
   // _busy: the same for a window nobody asked for: none under the cooking mode of another card (it covers the page)
@@ -2196,8 +2198,13 @@ class AppleFooodieCard extends HTMLElement {
   _segment(options, value, atChange) {
     const at = this._el("div", "toggle");
     at.value = value;
+    at.choose = (w) => {
+      at.value = w;
+      buttons.forEach((k) => k.classList.toggle("on", k.dataset.w === w));
+    };
     const buttons = options.map(([w, text, long]) => {
-      const b = this._button(text, () => { at.value = w; buttons.forEach((k) => k.classList.toggle("on", k.dataset.w === w)); if (atChange) atChange(w); }, "seg" + (w === value ? " on" : ""));
+      const b = this._button(text, () => { at.choose(w); if (atChange) atChange(w); },
+        "seg" + (w === value ? " on" : ""));
       b.dataset.w = w;
       if (long) { b.title = long; b.setAttribute("aria-label", long); }      // short label on the button, full text for tooltip and screen reader
       return b;
@@ -3058,9 +3065,18 @@ class AppleFooodieCard extends HTMLElement {
       ["often", T("Often"), T("Cooked often")], ["new", T("New"), T("Newest first")]], this._rsort || "az",
       (order) => { this._rsort = order; this._mem("sorting", order); atChange(); });
     bar.classList.add("sort-seg");
+    // the remembered order arrives while a dialog is open: only the bar and its list follow
+    bar.follow = () => {
+      const at = this.shadowRoot.activeElement;
+      bar.choose(this._rsort); atChange();
+      // the keyboard was on a tile that is drawn anew: it goes on at the bar
+      const on = at && !this.shadowRoot.contains(at) && bar.querySelector(".on");
+      if (on) on.focus({ preventScroll: true });
+    };
     return bar;
   }
-  _inOrder(recipes, order) {        // they come sorted by name: the order among equals
+  // equal ones stay as they come: by name, in a search those with the word in the title first
+  _inOrder(recipes, order) {
     const before = {
       long: (a, b) => (a.last_used || "").localeCompare(b.last_used || ""),      // never cooked comes first
       often: (a, b) => (b.times || 0) - (a.times || 0),
@@ -3074,7 +3090,8 @@ class AppleFooodieCard extends HTMLElement {
   async _dishChoice(dialog, term, grid, tile) {
     let recipes = null, wait = null;
     const draw = () => {
-      if (!recipes || !dialog.isConnected) return;
+      // closed meanwhile – but not when Home Assistant only takes the card out for a moment
+      if (!recipes || !this.shadowRoot.contains(dialog)) return;
       const found = filter.apply_now(recipes, term.value);
       hint.textContent = [this._recipeCount(found.items.length), found.hint].filter(Boolean).join(" · ");
       grid.replaceChildren(...this._inOrder(found.items, sort.value).map(tile));
