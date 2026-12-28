@@ -286,13 +286,16 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
         "coques de chocolat", "coquille d oeuf", "coquille de l oeuf", "coquille des oeufs")},
     "sesame": _MINCE,
     "sulphites": {"dry white beans, rice": ("dry white bean", "dry white beans", "dry white rice"),
-                  "fresh currants are berries": ("red currant", "black currant", "white currant", "redcurrant", "blackcurrant"),
+                  "fresh currants are berries": (
+                      "red currant", "black currant", "white currant", "redcurrant", "blackcurrant"),
                   "fresh cranberries are not dried": (
                       "fresh cranberries", "frozen cranberries", "frische cranberries", "frische cranberrys", "frischen cranberries")},
     "soy": {"sprouts of other plants": ("alfalfa sprossen", "kresse sprossen", "brokkoli sprossen", "radieschen sprossen")},
     "fish": {"the meat of a roe deer": ("roe deer", "roe venison"),
              "to fold and to grate": (
-                 "plie la pate", "plie la feuille", "plie la serviette", "plie le papier", "raya la zanahoria",
+                 "plie la pate", "plie la feuille", "plie la serviette", "plie le papier",
+                 "plie les bords", "plie le tout",
+                 "raya la zanahoria",
                  "raya las zanahorias", "raya la cascara", "raya la piel", "raya el limon", "raya el queso",
                  "raya el calabacin", "raya el jengibre", "raya el tomate", "raya los tomates")},
     "crustaceans": {"a vegan curry paste has no shrimps": (

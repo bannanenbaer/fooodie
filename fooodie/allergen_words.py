@@ -255,11 +255,13 @@ MEANT = (
     (r"\b(?:salar|sazonar|limpiar|lavar)\s+bien\s+(?:la\s+|las\s+)?doradas?\b", "Dorade"),
     (r"\((?:or|oder)\s+(?:cow|kuh)|\bor\s+cow['’]?s\b", "Kuhmilch"),
     (r"\b[0-9]+\s*(?:eier|eggs?|ei)\b", "Eier"),
-    (r"(?:^|\n)[ \t]*[0-9]+\s+(?:tostadas?|roti|(?:(?:harde|zachte|witte|bruine)\s+)?bolletjes)[ \t]*(?:$|[\n,(])", "Brot"),
+    (r"(?:^|\n)[ \t]*[0-9]+\s+"
+     r"(?:tostadas?|roti|(?:(?:harde|zachte|witte|bruine)\s+)?bolletjes)[ \t]*(?:$|[\n,(])", "Brot"),
     (r"\b(?:la|fogli[oa]?\s+di|pasta)\s+filo\b", "Yufkateig"),
     (r"\bsoy\s*\((?:or|and)\b", "Sojasauce"),
     # nothing but “bar” or “2 bars (500 g)”: with more words it is one of chocolate
-    (r"^[ \t]*(?:[0-9]+\s+bars?|bar)[ \t]{0,3}(?:\([^()\n]{0,30}\))?$|\bbars?\b[^.;:!?\n]{0,30}\bvides?\b", "Wolfsbarsch"),
+    (r"^[ \t]*(?:[0-9]+\s+bars?|bar)[ \t]{0,3}(?:\([^()\n]{0,30}\))?$"
+     r"|\bbars?\b[^.;:!?\n]{0,30}\bvides?\b", "Wolfsbarsch"),
     (r"(?:^|\n)[ \t]*rape[ \t]*(?:$|[\n:(])|\b(?:colas?|lomos?|filetes?|incorporar)\s+(?:de\s+)?rape\b", "Seeteufel"),
     (r"\bthe\s+perch\b", "Barsch"),
     (r"\bmoules\s+(?:crues|fraiches|decortiquees)\b", "Miesmuscheln"),
@@ -273,7 +275,8 @@ MEANT = (
      r"(?!\s*(?:de\s+)?(?:la\s+|l['’]|cette\s+|votre\s+)?" + _BAKED + r")", "Miesmuscheln"),
     (r"\b(?:beurr|graiss)[a-z]+\s+(?:les|des|vos)\s+moules\s+"
      r"(?:farcies|marinieres|cuites|ouvertes|gratinees|et\s+les\s+gratiner)\b", "Miesmuscheln"),
-    (r"(?:^|[.;:!?\n])(?=[^.;:!?\n]{0,300}\b(?:farce|ail|persil|vin|beurre|echalotes?|oignons?|legumes|curry|pain|eau|sable"
+    (r"(?:^|[.;:!?\n])(?=[^.;:!?\n]{0,300}\b(?:farce|ail|persil|vin|beurre|echalotes?|oignons?|legumes"
+     r"|curry|pain|eau|sable"
      r"|moules\s+et\s+melange[rz])\b)"
      r"(?:(?!\b" + _BAKED + r")[^.;:!?\n]){0,300}?"
      r"\bdans\s+(?:les|vos)\s+moules\b(?!\s+(?:beurre|graisse|chemise|farine|individuel|a\s|en\s|aux\s))",

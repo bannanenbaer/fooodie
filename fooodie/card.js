@@ -6719,7 +6719,8 @@ const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot 
 // a folded step: the wrap to eat, not the verb (allergens._A_WRAP), and the butter without the moulds (allergens._BUTTERED)
 const fooodieStepFood = (t) => t.replace(/ (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )/g, " $1$2 wraps")
   .replace(FOOODIE_BUTTERED, " $1");
-const FOOODIE_BUTTERED = new RegExp(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?(?: (?:a|en) (?:muffins?|gateaux?"
+const FOOODIE_BUTTERED = new RegExp(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?"
+  + "(?: (?:a|en) (?:muffins?|gateaux?"
   + "|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))?"
   + "|fonds?(?= (?:$|(?:et|avec|puis|(?:des|de vos|de ces) moules) )))(?= )", "g");
 // a step in parts, at the separators and at the end of a sentence (allergens.step_parts)

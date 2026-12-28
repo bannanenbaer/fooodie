@@ -23,8 +23,10 @@ SILENT = {
         "lait de soja ou d'amande", "leche de avena o de arroz", "400 ml de lait de coco entier", "latte di soia",
         "250 ml sojamelk", "50 g cocoa butter", "chevreuil", "manteca de cerdo", "manteca de cacao",
         "Toma la masa y amasa", "100 ml Wassereis", "with belegen",
-        "400 ml full-fat or light coconut milk", "400 ml regular or light coconut milk", "1 cup plain or vanilla soy milk",
-        "100 g salted or unsalted peanut butter", "50 g sucre glace au jus de citron", "200 g karamellisierte Zwiebeln"),
+        "400 ml full-fat or light coconut milk", "400 ml regular or light coconut milk",
+        "1 cup plain or vanilla soy milk",
+        "100 g salted or unsalted peanut butter", "50 g sucre glace au jus de citron",
+        "200 g karamellisierte Zwiebeln"),
     "gluten": (
         "200 g rice or corn flour", "250 g breite Reisnudeln", "300 g rijstnoedels", "glasnoedels",
         "cuisses de grenouilles", "Poulet rôti", "Légumes rôtis à la feta", "¡Buen provecho!", "Le mie allergie",
@@ -32,7 +34,8 @@ SILENT = {
         "200 g Walnüsse, geknackt", "100 g Knackerbsen", "2 bricks de caldo", "bote con tapa de rosca", "sal en copos",
         "copos de chile", "2 EL rice bran oil", "300 g farina di riso e 0,5 l d'acqua"),
     "fish": (
-        "Perché no?", "Ahí está.", "L'IA si basa su questo", "by Alice", "Dark chocolate bar", "2 bars of chocolate", "2 bars (200 g) dark chocolate",
+        "Perché no?", "Ahí está.", "L'IA si basa su questo", "by Alice",
+        "Dark chocolate bar", "2 bars of chocolate", "2 bars (200 g) dark chocolate",
         "gli spigoli",
         "Pimiento triangular"),
     "celery": (
@@ -60,7 +63,8 @@ SILENT_STEPS = {
     "fish": (
         "Fish out the bay leaf.", "Remove the pot and fish out the thyme.", "Perch the lid on top.",
         "Die Sole aufkochen.", "Hornear hasta que esté dorada.", "Poner la cebolla dorada.",
-        "Plie la pâte en deux.", "Raya la zanahoria.", "Cut the traybake into\n12 bars"),
+        "Plie la pâte en deux.", "Plie les bords.", "Plie le tout en deux.",
+        "Raya la zanahoria.", "Cut the traybake into\n12 bars"),
     "mustard": (
         "Pickle the onions for an hour.", "Leave the onions to pickle.", "Grate the cucumbers to pickle later."),
     "celery": (
@@ -141,7 +145,8 @@ class Wordings(unittest.TestCase):
         start = time.monotonic()
         for text in ("a" * 20_000, "oe" * 8_000, "whole or " * 2_000, "dans les moules " * 1_000, "lait x " * 2_000,
                      " " * 20_000, " \n" * 10_000, "\n" * 20_000, "ail dans " * 2_000,
-                     *(word + " or " + "-" * 280 for word in ("whole", "soy", "egg", "bread")), "whole or " + "a-" * 9_000):
+                     *(word + " or " + "-" * 280 for word in ("whole", "soy", "egg", "bread")),
+                     "whole or " + "a-" * 9_000):
             allergens.GROUPS["milk"].in_step(text)
         self.assertLess(time.monotonic() - start, 5)
 
