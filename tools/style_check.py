@@ -24,9 +24,11 @@ ANNOTATIONS = "ANN001,ANN002,ANN003,ANN201,ANN202,ANN205,ANN206"   # not ANN204:
 LINK = re.compile(r"https?://\S+")
 # card.js: entries of the German texts, “"English": "German",”, one or several on a line
 TRANSLATION = re.compile(r'\s*(?:Object\.assign\(FOOODIE_DE, \{)?\s*"(?:[^"\\]|\\.)*":(?:\s*".*"[,\s]*(?:\}\);)?|\s*)')
-# a method (also “Card.prototype.x = function”), a function of the file; one inside another function belongs to that one
-JS_FUNCTION = re.compile(r"(  |)(?:[\w$]+\.prototype\.|static |async |function |const |[gs]et )*([\w$]+)"
-                         r"(?: = (?:async )?(?:function )?)?\(.*\{(?:\s*//.*)?")
+# a method, a function of the file or one assigned to a name (“Card.prototype.x = function”), at any depth; a block
+# (“if(a) {”) and a call that is given an object (“register({”) are none
+JS_FUNCTION = re.compile(r"( *)(?:[\w$]+\.(?=[\w$.]+ = )|static |async |function |const |let |[gs]et )*"
+                         r"(?!(?:if|for|while|switch|catch|with)\()([\w$]+)"
+                         r"(?: = (?:async )?(?:function )?)?\(.*(?:\)|=>) ?\{(?:\s*//.*)?")
 Function = tuple[str, int, int]        # name, first and last line
 
 
@@ -54,12 +56,15 @@ def functions(path: str, text: str) -> list[Function]:
         owner = {part: node.name + "." for node in nodes if isinstance(node, ast.ClassDef) for part in node.body}
         return [(owner.get(node, "") + node.name, node.lineno, node.end_lineno or node.lineno) for node in nodes
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
-    lines, out = text.split("\n"), []
+    lines, out, covered = text.split("\n"), [], 0
     for first, line in enumerate(lines, 1):
         found = JS_FUNCTION.fullmatch(line)
-        if found:                      # it ends at the first line that closes it at the same depth
+        # deeper than a method of a class of the file, one inside another function belongs to that one
+        if found and (len(found[1]) <= 2 or first > covered):
             ends = (n for n, later in enumerate(lines[first:], first + 1) if later.startswith(found[1] + "}"))
-            out.append((found[2], first, next(ends, len(lines))))
+            last = next(ends, len(lines))         # the first line that closes it at the same depth
+            out.append((found[2], first, last))
+            covered = max(covered, last)
     return out
 
 
