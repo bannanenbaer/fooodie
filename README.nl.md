@@ -197,8 +197,9 @@ De sleutel hoort alleen in de header `X-Api-Key` – nooit in het adres (`?key=�
 > de lijst vullen en barcodes scannen, en de antwoorden tonen hun de geplande gerechten met hun dagen, welke
 > ingrediënten daarvan in huis zijn en de namen van de personen in Fooodie. Wil je minder toestaan, schrijf dan het
 > adres voluit (`…/api/shopping/fill`) in plaats van `{{ path }}`: dan zien ze de namen niet meer, maar de gerechten en
-> die ingrediënten nog wel. Een sleutel **„Alleen lezen”** in `fooodie_get` toont hun het plan, de recepten en de
-> voorraad van het gezin, ook als „Alleen de vermelde personen” aan staat: laat hem weg als je die instelling gebruikt.
+> die ingrediënten nog wel. Barcodes scannen heeft dan een eigen REST-commando nodig met `…/api/shopping/barcode`. Een
+> sleutel **„Alleen lezen”** in `fooodie_get` toont hun het plan, de recepten en de voorraad van het gezin, ook als
+> „Alleen de vermelde personen” aan staat: laat hem weg als je die instelling gebruikt.
 
 ### Apparaatsleutels (afgeschaft)
 Tot 0.9.2.8 bevestigden dashboardkaarten hun apparaat en kregen ze een apparaatsleutel („Apparaat: iPad (App)” onder ⚙

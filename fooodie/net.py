@@ -220,10 +220,11 @@ def _open(ips, port, timeout, end=None, most: int | None = TRY_ADDRESSES):
     """A connection to the first checked address that answers (at most `most` of them, none after end)."""
     error: OSError = OSError("no address")
     for ip in ([ips] if isinstance(ips, str) else list(ips))[:most]:
-        if end is not None and time.monotonic() >= end:
+        left = timeout if end is None else min(timeout, end - time.monotonic())
+        if left <= 0:
             raise TimeoutError("request took too long")
         try:
-            return socket.create_connection((ip, port), timeout if end is None else max(0.5, min(timeout, end - time.monotonic())))
+            return socket.create_connection((ip, port), left)
         except OSError as e:
             error = e
     raise error
@@ -378,9 +379,17 @@ SERVICE_DEADLINE = 4                # the whole request may take this many times
                                     # sends nothing meanwhile (timeout), but a server that drips bytes must end some time
 
 
+_lookups = threading.BoundedSemaphore(8)        # name lookups of services running at once, given up ones too
+
+
 def _look_up(host, port, end):
     """The addresses of a service's name. The system's lookup knows no time limit: it runs on a thread of its own, and
-    nobody waits for it longer than until end."""
+    nobody waits for it longer than until end. One that hangs keeps its place in _lookups until it returns."""
+    try:
+        ipaddress.ip_address(host)
+        return [host]                           # an address already: it must not wait behind names that hang
+    except ValueError:
+        pass
     found: queue.SimpleQueue = queue.SimpleQueue()
 
     def look():
@@ -388,14 +397,24 @@ def _look_up(host, port, end):
             found.put(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
         except (OSError, UnicodeError) as e:
             found.put(e)
-    threading.Thread(target=look, name="service-address", daemon=True).start()
+        finally:
+            _lookups.release()
+    if not _lookups.acquire(timeout=max(0.0, end - time.monotonic())):
+        raise TimeoutError("request took too long")
+    try:
+        threading.Thread(target=look, name="service-address", daemon=True).start()
+    except RuntimeError:                        # no thread to be had: look() will not free the place
+        _lookups.release()
+        raise
     try:
         answer = found.get(timeout=max(0.0, end - time.monotonic()))
     except queue.Empty:
         raise TimeoutError("request took too long") from None
     if isinstance(answer, Exception):
         raise answer
-    return list(dict.fromkeys(str(a[4][0]) for a in answer))
+    # a link-local IPv6 address is reached only with its interface (“%2”), which Python gives beside it
+    return list(dict.fromkeys("%s%%%d" % (a[0], a[3]) if len(a) == 4 and a[3] else str(a[0])
+                              for *_kind, a in answer))
 
 
 def service(req, timeout, max_bytes=SERVICE_MAX):
@@ -403,6 +422,8 @@ def service(req, timeout, max_bytes=SERVICE_MAX):
     It may stand in the home network, so its address is not checked – but redirects only lead to the same server (they
     would take the key along), and the answer is limited in size and in time (timeout: each single wait). An HTTP error
     keeps the start of its body."""
+    if req.type not in ("http", "https"):
+        raise ValueError("only http and https")         # Python would open ftp:// and file:// too, without these limits
     end = time.monotonic() + SERVICE_DEADLINE * timeout
     socks: list[socket.socket] = []
 
