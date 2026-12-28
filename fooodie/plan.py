@@ -39,6 +39,10 @@ class Error(Exception):
     pass
 
 
+class DayFull(Error):
+    """The day has as many suggestions as it may have."""
+
+
 class Unavailable(Exception):
     """Cannot be done right now (e.g. storage not readable) – the same request works later: HTTP 503."""
 
@@ -153,14 +157,22 @@ def _suggest_rows(date, recipe_id, who, source, plan_id, note, ballot):
     if not db.one("SELECT id FROM recipes WHERE id=? AND status<>'preview'", recipe_id):
         raise Error(_('Recipe %s does not exist.') % recipe_id)
     old = db.one("SELECT * FROM suggestions WHERE date=? AND recipe_id=?", date, recipe_id)
-    if not old and source != "ai" and _full(date):       # (the AI plan leaves full days out before it chooses)
-        raise Error(_day_full())
+    if not old and _full(date):
+        raise DayFull(_day_full())
     vid = old["id"] if old else db.run(
         "INSERT INTO suggestions (date, recipe_id, author, ts, source, plan_id, note) VALUES (?,?,?,?,?,?,?)",
         date, recipe_id, who, time.time(), source, plan_id, note)
     if ballot and who in voters():
         _vote_rows(vid, date, who, "yes")
     return vid, old
+
+
+def _said_full(days):
+    """The hint beside an AI plan: these days stay as they are."""
+    if not days:
+        return []
+    names = ", ".join(DAY_NAME[_date(d).weekday()] for d in sorted(days))
+    return [{"days": sorted(days), "text": "%s: %s" % (names, _day_full())}]
 
 
 def _full(date):
@@ -863,8 +875,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     empty = [d for d in data if d in replace or not db.one("SELECT 1 FROM suggestions WHERE date=?", d) or day(d)["status"] == "rejected"]
     full = [d for d in empty if _full(d)]
     empty = [d for d in empty if d not in full]
-    # said beside the plan: these days stay as they are
-    left_out = [{"days": full, "text": "%s: %s" % (", ".join(DAY_NAME[_date(d).weekday()] for d in full), _day_full())}] if full else []
+    left_out = _said_full(full)
     if full and not empty:
         raise Error(_day_full())
     if not empty:
@@ -1061,8 +1072,15 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         if uses.get(choice[d]):
             parts.append(_('uses ') + ", ".join(_('%s (expires %s)') % (ingredients.display(z if ingredients.entry(z) else None, z),
                                                                   _date(soon[z]["expiry"]).strftime("%d.%m.")) for z in uses[choice[d]]))
-        suggest(d, choice[d], "AI", source="ai", plan_id=pid, ballot=False, note=" · ".join(parts) or None)
+        try:
+            suggest(d, choice[d], "AI", source="ai", plan_id=pid, ballot=False, note=" · ".join(parts) or None)
+        except DayFull:                 # filled up by others while the plan was made
+            full.append(d)
+    left_out = _said_full(full)
     info = plan_info(pid)
+    if not info["days"]:
+        db.run("DELETE FROM plans WHERE id=?", pid)
+        return {"id": None, "days": [], "hints": left_out + hints, "searched": searched}
     info["hints"] = sorted(left_out + hints, key=lambda h: str((h.get("days") or [""])[0]))       # by date, like in the week view
     info["searched"] = searched
     return info

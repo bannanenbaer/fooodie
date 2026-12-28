@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Style gate for CI, for what a pull request adds: lines of at most 120 characters, functions of at most 80 lines, and
-type annotations on Python functions (read by ruff). Code that was there before never fails it, nor does a line that was
-only moved or indented anew. Translations and long links are left out; in tests only the length of the lines counts.
+type annotations on Python functions (read by ruff). Code that was there before does not fail it, nor does a line that
+was only moved or indented anew; an old line that is edited counts as new. Translations and long links are left out; in
+tests only the length of the lines counts.
 
     python tools/style_check.py --base <commit>
 """
