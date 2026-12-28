@@ -104,7 +104,9 @@ Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 st
 **A key in a `rest_command` is shared with everyone:** every user of Home Assistant can call a `rest_command` with any path
 and data, also people who may only view in Fooodie or are not listed there, and then has the rights of the key. Never put a
 “Full” key there. A “Read only” key in `fooodie_get` shows the family's plan, recipes and pantry to all of them, even with
-“Only the people listed” switched on; “Shopping only” lets them fill the list and scan barcodes.
+“Only the people listed” switched on; “Shopping only” lets them fill the list and scan barcodes; the answers
+also show them the planned dishes with their days, which of their ingredients are at home, and the names of the people
+in Fooodie.
 
 ## Dashboard card
 The same component works as a dashboard card (`type: custom:fooodie-card`). It talks to the app through Home Assistant's

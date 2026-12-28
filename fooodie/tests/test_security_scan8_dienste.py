@@ -59,11 +59,12 @@ class Answers(http.server.BaseHTTPRequestHandler):
             self.send_header("Location", "http://localhost:%d/stolen" % self.server.server_port)      # another host name
             self.end_headers()
             return
-        if self.path == "/here":
+        if self.path in ("/here", "/large"):
             self.send_response(302)
             self.send_header("Location", "/ok")
+            self.send_header("Content-Length", "5000" if self.path == "/large" else "0")
             self.end_headers()
-            return
+            return                              # /large: its body never comes, waiting for it would end in an error
         body = b"x" * 5000 if self.path in ("/big", "/broken") else b'{"a": 1}'
         self.send_response(500 if self.path == "/broken" else 200)
         self.send_header("Content-Length", str(100 if self.path in ("/drip", "/short") else len(body)))
@@ -103,6 +104,7 @@ class Services(unittest.TestCase):
     def test_a_normal_answer_and_a_redirect_on_the_same_server(self):
         self.assertEqual(self.ask("/ok"), b'{"a": 1}')
         self.assertEqual(self.ask("/here"), b'{"a": 1}')
+        self.assertEqual(self.ask("/large", timeout=2), b'{"a": 1}')           # the body of a redirect is not read
 
     def test_too_large_or_cut_off(self):
         self.assertEqual(len(self.ask("/big")), 5000)
@@ -126,6 +128,52 @@ class Services(unittest.TestCase):
             net.service(urllib.request.Request("https://127.0.0.1:%d/" % s.getsockname()[1]), 2)
         self.assertLess(time.monotonic() - start, 4)
 
+    def test_a_name_lookup_that_hangs_ends(self):
+        go_on = threading.Event()
+        self.addCleanup(go_on.set)
+        start = time.monotonic()
+        with mock.patch.object(net, "SERVICE_DEADLINE", 0.1), \
+                mock.patch("socket.getaddrinfo", side_effect=lambda *a, **kw: [go_on.wait(20)][:0]), \
+                self.assertRaises(OSError):
+            net.service(urllib.request.Request("http://ai.example/"), 5)
+        self.assertLess(time.monotonic() - start, 4)
+        with mock.patch("socket.getaddrinfo", side_effect=socket.gaierror("unknown")), \
+                self.assertRaisesRegex(urllib.error.URLError, "unknown"):
+            net.service(urllib.request.Request("http://ai.example/"), 5)
+
+    def test_every_address_of_a_name_is_tried(self):
+        # many addresses of a family that has no route here come first
+        found = [(0, 0, 0, "", ("2001:db8::%d" % n, 0)) for n in range(4)] + [(0, 0, 0, "", ("127.0.0.1", 0))]
+
+        def connect(address, *_a, **_kw):
+            if ":" in address[0]:
+                raise OSError("no route")
+            s = socket.socket()
+            s.connect(address)
+            return s
+        with mock.patch("socket.getaddrinfo", return_value=found), mock.patch("socket.create_connection", connect):
+            answer = net.service(urllib.request.Request("http://ai.example:%d/ok" % self.server.server_port), 5)
+        self.assertEqual(answer, b'{"a": 1}')
+
+    def test_a_proxy_that_drips_its_answer_ends(self):
+        s = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(s.close)
+
+        def drip():
+            with contextlib.suppress(OSError):
+                c = s.accept()[0]
+                with c:
+                    for _n in range(100):
+                        c.sendall(b"H")
+                        time.sleep(0.1)
+        threading.Thread(target=drip, daemon=True).start()
+        req = urllib.request.Request("https://ai.example/")
+        req.set_proxy("127.0.0.1:%d" % s.getsockname()[1], "https")
+        start = time.monotonic()
+        with mock.patch.object(net, "SERVICE_DEADLINE", 0.1), self.assertRaisesRegex(TimeoutError, "too long"):
+            net.service(req, 5)
+        self.assertLess(time.monotonic() - start, 4)
+
     def test_the_key_never_follows_a_redirect_to_another_host(self):
         Answers.seen.clear()
         with self.assertRaises(urllib.error.HTTPError):
@@ -135,6 +183,7 @@ class Services(unittest.TestCase):
     def test_an_error_keeps_only_the_start_of_its_body(self):
         with self.assertRaises(urllib.error.HTTPError) as e:
             self.ask("/broken")
+        self.assertTrue(e.exception.__context__.fp.isclosed())  # the rest is not left waiting on an open connection
         self.assertEqual((e.exception.code, len(e.exception.read())), (500, 2000))
 
     def test_all_ai_answers_go_through_it(self):
@@ -167,7 +216,7 @@ class Services(unittest.TestCase):
         with mock.patch.object(net, "SERVICE_DEADLINE", 0.04), mock.patch("socket.create_connection", return_value=gone), \
                 mock.patch.object(net.http.client.HTTPConnection, "request", request), \
                 self.assertRaises(TimeoutError):
-            net.service(urllib.request.Request("http://ai.example/"), 5)
+            net.service(urllib.request.Request("http://127.0.0.1/"), 5)
 
     def test_the_question_before_does_not_block_for_ever(self):
         self.assertGreaterEqual(ai.LOCK_WAIT, 600 + net.SERVICE_DEADLINE * 300)
@@ -245,7 +294,9 @@ class Keys(unittest.TestCase):
         # the documentation says who can use the key of a rest_command
         for name in ("README.md", "README.de.md", "README.es.md", "README.fr.md", "README.it.md", "README.nl.md"):
             with open(os.path.join(ROOT, name), encoding="utf-8") as f:
-                self.assertIn("/api/shopping/fill`) ", f.read().replace("\n> ", " "), name)
+                text = f.read().replace("\n> ", " ")
+            # and what such a key still shows
+            self.assertRegex(text, r"/api/shopping/fill`\) [^:]*`\{\{ path \}\}` ?: ", name)
         with open(os.path.join(ROOT, "fooodie", "DOCS.md"), encoding="utf-8") as f:
             self.assertIn("A key in a `rest_command` is shared with everyone", f.read())
 
@@ -358,6 +409,26 @@ class Plan(unittest.TestCase):
         self.assertIn(str(plan.SUGGESTIONS_MAX), said[0]["text"])
         self.assertEqual(db.one("SELECT COUNT(*) n FROM suggestions WHERE date=?", day_in(1))["n"], plan.SUGGESTIONS_MAX)
         self.assertTrue(db.one("SELECT 1 FROM suggestions WHERE date=?", day_in(3)))
+
+    def test_a_day_filled_while_the_ai_plans_stays_as_it_is(self):
+        ids = self.recipes(3)
+        real = plan.suggest
+
+        def others_first(date, chosen, *a, **kw):
+            if date == day_in(1):
+                for r in [x for x in ids if x != chosen][:2]:
+                    db.run("INSERT INTO suggestions (date, recipe_id, author, ts, source) VALUES (?,?,?,0,'manual')",
+                           date, r, P)
+            return real(date, chosen, *a, **kw)
+        for days in (2, 1):
+            db.run("DELETE FROM suggestions")
+            plans = db.one("SELECT COUNT(*) n FROM plans")["n"]
+            with mock.patch.object(plan, "SUGGESTIONS_MAX", 2), mock.patch.object(plan, "suggest", others_first):
+                made = plan.ai_plan(P, day_in(1), days, do_search=False)
+            self.assertIn([day_in(1)], [h["days"] for h in made["hints"]])
+            self.assertEqual(db.one("SELECT COUNT(*) n FROM suggestions WHERE date=?", day_in(1))["n"], 2)
+            self.assertEqual([t["date"] for t in made["days"]], [day_in(2)][:days - 1])
+            self.assertEqual(db.one("SELECT COUNT(*) n FROM plans")["n"] - plans, days - 1)     # no plan without a day
 
     def test_a_full_day_is_said_when_nothing_is_planned_either(self):
         side = db.save_recipe({"title": "Bratkartoffeln", "ingredients": ["500 g Kartoffeln"], "steps": ["Braten."]})
