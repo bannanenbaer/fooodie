@@ -331,12 +331,35 @@ def pdf_image(path):
         shutil.rmtree(folder, ignore_errors=True)       # pdfimages can write very many images – leave nothing behind
 
 
+def pdf_photo_left(path: str) -> bool:
+    """pdf_image() found nothing to take: does the PDF have a picture the size of a photo all the same? Only what the
+    PDF states about its pictures is read, none is decoded."""
+    with runtime.keep_going():
+        return _photo_listed(path) if ocr_available() else _photo_stated(path)
+    return False
+
+
+def _photo_sized(w: int, h: int) -> bool:
+    """No logo, no icon, no narrow strip."""
+    return w >= 300 and h >= 200 and 0.4 <= w / h <= 2.6
+
+
+def _pdf_list(path: str) -> list[list[str]]:
+    """The pictures of the PDF as pdfimages lists them: page, number, type, width, height, colour, parts, bits …"""
+    # 202 lines of about 100 bytes – more output means too many images anyway
+    items = _run(["pdfimages", "-list", "-l", str(MAX_PAGES), path], timeout=60,
+                 max_output=64 * 1024).decode("utf-8", "replace").splitlines()[2:]
+    return [z.split() for z in items[:202] if z.strip()]
+
+
+def _photo_listed(path: str) -> bool:
+    return any(len(z) > 7 and z[2] == "image" and z[7] != "1" and z[3].isdigit() and z[4].isdigit()
+               and _photo_sized(int(z[3]), int(z[4])) for z in _pdf_list(path))
+
+
 def _pdf_image(path, folder, Image):
     try:          # look first: too many or huge images -> do not unpack at all
-        # 202 lines of about 100 bytes – more output means too many images anyway
-        items = _run(["pdfimages", "-list", "-l", str(MAX_PAGES), path], timeout=60,
-                     max_output=64 * 1024).decode("utf-8", "replace").splitlines()[2:]
-        lines = [z.split() for z in items[:202] if z.strip()]
+        lines = _pdf_list(path)
         sizes = [int(z[3]) * int(z[4]) for z in lines if len(z) > 4 and z[3].isdigit() and z[4].isdigit()]
         # count, single image and total: pdfimages -png must not fill the disk with one image drawn 200 times
         if len(lines) > 200 or any(x > 40_000_000 for x in sizes) or sum(sizes) > 150_000_000:
@@ -349,7 +372,7 @@ def _pdf_image(path, folder, Image):
         try:
             with Image.open(b, formats=("PNG",)) as in_:
                 w, h = in_.size
-                if w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode in ("1",):
+                if not _photo_sized(w, h) or in_.mode == "1":
                     continue
                 if w * h > area:
                     best, area = b, w * h
@@ -416,6 +439,30 @@ def _pypdf_limited(fn):
         with limits:
             return fn(*args, **kwargs)
     return run
+
+
+@_pypdf_limited
+def _photo_stated(path: str) -> bool:
+    """As _photo_listed, without poppler: the pictures of each page and of the forms on it, by the size they state."""
+    from pypdf import PdfReader
+    left = 200                                   # pictures and forms looked at (a form may hold itself)
+    todo: list[typing.Any] = list(PdfReader(path).pages[:MAX_PAGES])
+    broken = contextlib.suppress(KeyError, TypeError, ValueError, AttributeError)     # or not there: the next one
+    while todo:
+        held: typing.Any = {}
+        with broken:
+            held = todo.pop(0)["/Resources"]["/XObject"]
+        for name in held:
+            left -= 1
+            if left < 0:
+                return False
+            with broken:
+                x = held[name]
+                if x["/Subtype"] == "/Form":
+                    todo.append(x)
+                elif x["/BitsPerComponent"] != 1 and _photo_sized(int(x["/Width"]), int(x["/Height"])):
+                    return True
+    return False
 
 
 def _page_text(page):
@@ -652,7 +699,7 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                         left -= cost
                         with Image.open(io.BytesIO(images[k].data), formats=(*PICTURE_FORMATS, "JPEG2000", "TIFF")) as in_:
                             w, h = in_.size
-                            if w * h > PDF_PIXEL or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
+                            if w * h > PDF_PIXEL or not _photo_sized(w, h) or in_.mode == "1":
                                 continue
                             pixels = w * h
                             if pixels <= largest:

@@ -368,6 +368,18 @@ class PdfWithoutTools(unittest.TestCase):
         with Integration(), mock.patch.dict(sys.modules, {"pypdf": fake_pypdf([FakePage("")])}):
             self.assertIsNone(read.pdf_image("x.pdf"))
 
+    def test_pictures_inside_forms_are_looked_at_and_a_form_in_itself_ends(self):
+        picture = {"/Subtype": "/Image", "/BitsPerComponent": 8, "/Width": 800, "/Height": 600}
+        form = {"/Subtype": "/Form", "/Resources": {"/XObject": {"/P": picture}}}
+        itself = {"/Subtype": "/Form"}
+        itself["/Resources"] = {"/XObject": {"/F": itself}}
+        for held, photo in (({"/Broken": {}, "/F": form}, True), ({"/P": {**picture, "/BitsPerComponent": 1}}, False),
+                            ({"/F": itself}, False)):
+            page = {"/Resources": {"/XObject": held}}
+            fake = {"pypdf": fake_pypdf([{}, page])}
+            with self.subTest(list(held)), Integration(), mock.patch.dict(sys.modules, fake):
+                self.assertIs(read.pdf_photo_left("r.pdf"), photo)
+
     def test_error_cleans_up(self):
         class Reader:                                   # text first, then the pictures of the same reader fail
             looked = 0

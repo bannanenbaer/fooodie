@@ -347,6 +347,13 @@ class Readers(Tmp):
             r = recipe_import.off_files([a])                  # text only, no picture of the page at all
         self.assertIsNone(r["image"])
         self.assertEqual(r["title"], "Dal")
+        self.assertNotIn("Foto im PDF", r["hint"])                  # this PDF has none
+        with mock.patch("read.pdf_text", return_value=(ocr, [])), mock.patch("read.pdf_image", return_value=None), \
+                mock.patch("read.pdf_photo_left", return_value=True), \
+                mock.patch.object(recipe_import, "off_text_with_ai", return_value=good):
+            r = recipe_import.off_files([a])
+        self.assertIn("Das Foto im PDF konnte nicht übernommen werden – du kannst selbst eins "
+                      "hinzufügen.", r["hint"])
 
 
 class Scanner(unittest.TestCase):

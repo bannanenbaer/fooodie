@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import read
 
@@ -104,6 +105,15 @@ class PdfImagesPure(unittest.TestCase):
         self.assertEqual(self._size(best), (1200, 900))
         per_page = read._pdf_images_pure(pdf, out, Image)
         self.assertEqual([self._size(p) for p in per_page], [(1200, 900), (800, 600)])
+
+    def test_a_photo_that_was_not_taken_is_noticed_without_decoding_it(self):
+        tiny = _jpeg(20, 20, "red")                             # what is stated counts, the data is not looked at
+        for sizes, photo in (([(120, 120), (1200, 150)], False), ([(120, 120), (9000, 8000)], True)):
+            with self.subTest(sizes=sizes), mock.patch.object(read, "ocr_available", return_value=False):
+                pdf = self._write(build_pdf([(w, h, tiny) for w, h in sizes], [[], [("A", 0), ("B", 1)]]))
+                self.assertIs(read.pdf_photo_left(pdf), photo)
+        with mock.patch.object(read, "ocr_available", return_value=False):
+            self.assertIs(read.pdf_photo_left(self._write(b"no PDF")), False)
 
     def test_crafted_pdf_with_3001_names_decodes_at_most_20(self):
         images = [(400, 300, _jpeg(400, 300, "green"))]

@@ -1985,7 +1985,7 @@ def off_files(paths, url=None):
                     pass
 
 
-def _off_files(paths, url, away):
+def _off_files(paths: list[str], url: str | None, away: list[str]) -> dict[str, typing.Any]:
     """Photos (cookbook) and/or PDFs -> recipe. First text recognition + AI, then the image model as a second try."""
     import read
     texts: list[str] = []
@@ -2052,4 +2052,6 @@ def _off_files(paths, url, away):
         r["image"] = pathlib.Path(first).read_bytes()
     elif images:
         r["image"] = pathlib.Path(images[0]).read_bytes()
+    elif any(read.is_pdf(p) and read.pdf_photo_left(p) for p in paths):
+        r["hint"] += " " + _("The photo in the PDF could not be taken over – you can add one yourself.")
     return r
