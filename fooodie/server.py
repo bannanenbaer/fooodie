@@ -400,6 +400,7 @@ class Handler(BaseHTTPRequestHandler):
     # keep-alive: one connection serves several requests (fewer connection setups, mostly on direct access). Every answer
     # carries its length; a request whose body was not read closes its connection – its bytes are no next request
     protocol_version = "HTTP/1.1"
+    _late = False                 # this connection was cut (_cut): nothing more of it is run
 
     def version_string(self):
         """The Server header of every answer (refusals too): the app's name only, not the Python version behind it."""
@@ -441,12 +442,14 @@ class Handler(BaseHTTPRequestHandler):
         return b"".join(parts)
 
     def handle_one_request(self):
+        if self._late:                              # cut while the last request was answered
+            self.close_connection = True
+            return
         if getattr(self, "_served", False):         # waiting for the next request on a kept connection: not for long
             self.connection.settimeout(KEEP_ALIVE)
         self._served = True
         self._unread = False
         self._expect = False
-        self._late = False
         # one deadline for request line and headers: the timeout above is per read, and a client that sends one byte
         # in time for each would hold this thread for ever (F19)
         self._headers_watch = threading.Timer(HEADER_TIME, self._cut)
@@ -487,7 +490,7 @@ class Handler(BaseHTTPRequestHandler):
         ok = super().parse_request()
         self.rfile = getattr(self, "_raw_rfile", self.rfile)     # headers read: the body comes from the connection (F30)
         self._headers_watch.cancel()                # the headers are in: the body has its own limits
-        if getattr(self, "_late", False):
+        if self._late:
             # cut at the deadline: the end of the stream looked like the end of the headers – nothing of it is run
             self.close_connection = True
             return False

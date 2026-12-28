@@ -366,7 +366,8 @@ def barcode_scan(code, source="", turn=None):
             if info["known"] and unnamed:
                 # on the list since a scan that could not look it up: that entry gets the name, no second one is added
                 # (in the language of the scan: the whole list is written anew)
-                runtime.spawn_or(lambda: None, _scanned_rename, unnamed, info["text"])
+                _scanned_names[ean] = unnamed
+                runtime.spawn_or(lambda: None, _scanned_rename)
                 info["already_on_it"] = True
             elif unnamed or scanner.already_on_it(pending, info["text"]):
                 info["already_on_it"] = True
@@ -403,33 +404,41 @@ def _resort():
         shopping_fill(only_sort=True)
 
 
-def _list_rename(old: str, new: str, locked: bool = False) -> None:
-    """An open entry gets another name, or goes when the new one is on the list already. locked: the caller holds the
-    list; otherwise plan.Unavailable when it is busy."""
+def _list_rename(old: str, new: str) -> str | None:
+    """An open entry gets another name (old “”: it is added), or goes when the new one is on the list already. The
+    caller holds the list.
+    -> the entry as it is now; “”: it was on the list already; None: the old one is not open any more."""
     entity, on_it = _items(), open_shopping_list()
-    if old not in on_it:
-        return
+    if old and old not in on_it:
+        return None
     if entity == ha.EINKAUFSLISTE:
-        ha.shopping_rename(entity, old, new, scanner.already_on_it([o for o in on_it if o != old], new))
-        return
+        there = scanner.already_on_it([o for o in on_it if o != old], new)
+        ha.shopping_rename(entity, old, new, there)
+        return "" if there else new
+    entry: str | None = None
 
     def make(pending):
-        if old not in pending:             # ticked off or renamed while the list was busy: nothing comes back
+        nonlocal entry
+        if old and old not in pending:     # ticked off or renamed while the list was busy: nothing comes back
+            entry = None
             return {"items": pending}
         rest = [o for o in pending if o != old]
-        return {"items": scanner.new_list(rest, new)["items"] or rest}
-    with contextlib.nullcontext() if locked else _list_lock():
-        ha.shopping_list_new(entity, make)
+        items = scanner.new_list(rest, new)["items"]
+        entry = next((o for o in items or [] if scanner.already_on_it([o], new)), "")
+        return {"items": items or rest}
+    ha.shopping_list_new(entity, make)
+    return entry
 
 
-_scanned_names: dict[str, str] = {}      # entries on the list whose name a later scan has found: old -> new
+# entries on the list whose product has got a name since: barcode -> entry. The name is read when it is put on the
+# list, so one given by hand meanwhile counts more than the one a scan had found
+_scanned_names: dict[str, str] = {}
 _RENAME_QUEUED = threading.Lock()        # as _RESORT_QUEUED: one job waits for the list, for all of them
 
 
-def _scanned_rename(old: str, new: str) -> None:
+def _scanned_rename() -> None:
     """In the background, as rewriting the list takes a while. A busy list is waited for: the tablet has already said
     that the product is on it, and the empty package may be gone."""
-    _scanned_names[old] = new
     if not _RENAME_QUEUED.acquire(blocking=False):
         return
     with runtime.keep_going(), _list_lock(wait=False):
@@ -440,11 +449,20 @@ def _scanned_rename(old: str, new: str) -> None:
 def _scanned_names_put() -> None:
     """The found names go on the list, whose lock the caller holds. One that fails does not keep the others from their
     name, and waits for the next one that is put: the product has a name now, so nothing else would ask for it."""
-    for old, new in list(_scanned_names.items()):
+    for ean, entry in list(_scanned_names.items()):
         with runtime.keep_going():
-            _list_rename(old, new, locked=True)
-            if _scanned_names.get(old) == new:            # not named differently meanwhile
-                del _scanned_names[old]
+            _scanned_name_put(entry, ean)
+
+
+def _scanned_name_put(entry: str | None, ean: str) -> None:
+    """The entry gets the name of its product, once more when that was named differently while the list was written."""
+    while entry is not None:
+        name = scanner.text_of(ean)
+        now = _list_rename(entry, name) if name else None
+        _scanned_names.pop(ean, None)
+        entry = now if scanner.text_of(ean) != name else None
+        if entry is not None:
+            _scanned_names[ean] = entry                   # kept should this fail
 
 
 def barcode_name(ean, name):
@@ -457,10 +475,10 @@ def barcode_name(ean, name):
     if ha.available():
         with runtime.keep_going():          # the name is remembered anyway
             try:
-                if old := scanner.unnamed_on(open_shopping_list(), ean):
-                    _scanned_names[old] = text            # instead of a found one that still waits, and if this fails
-                    _list_rename(old, text)
-                    _scanned_names.pop(old, None)
+                if entry := scanner.unnamed_on(open_shopping_list(), ean):
+                    _scanned_names[ean] = entry           # kept should this fail
+                    with _list_lock():
+                        _scanned_name_put(entry, ean)
             except plan.Unavailable as e:
                 busy = e
     if busy:
@@ -964,9 +982,10 @@ def _sheet_pictures(paths):
     pixels is made smaller or left out, and past SHEET_PICTURES the sheet goes on without the rest."""
     left, res, dropped = SHEET_PICTURES, [], 0
     for path in paths:
-        dropped += bool(path and left <= 0)
-        raw = _picture(path) if path and left > 0 else None
+        raw = _picture(path) if path and not dropped else None
         raw = _sheet_picture(raw) if raw else None
+        if dropped and path or len(raw or b"") > left:    # (the first one that does not fit ends it)
+            raw, dropped = None, dropped + 1
         left -= len(raw or b"")
         res.append(raw)
     if dropped:
