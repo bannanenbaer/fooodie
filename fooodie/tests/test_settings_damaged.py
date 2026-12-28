@@ -480,7 +480,10 @@ class Lost(Files):
                   "courses": "(date, kind) VALUES('2026-01-01', 'side')",
                   "comments": "(recipe_id, text) VALUES(1, 'x')"}
         db.run("INSERT INTO api_keys(name) VALUES('a key alone locks no new installation')")
-        for table in options.HOUSEHOLD:
+        tables = ("preferences", "suggestions", "plans", "polls", "courses", "home_days", "comments", "pantry", "stock",
+                  "min_stock", "imports")
+        self.assertEqual(set(options.HOUSEHOLD), set(tables))
+        for table in tables:
             with self.subTest(table):
                 self.assertFalse(options.in_use(self.db))
                 db.run("INSERT INTO %s %s" % (table, needed.get(table, "DEFAULT VALUES")))
@@ -535,6 +538,16 @@ class Http(Base):
                 code, r = self.ingress(OUTSIDER, "/api/vote", body, admin=False)
                 self.assertEqual((code, r["code"]), (503, "locked"))           # not “no access – ask an admin”
 
+    def test_too_large_while_locked_says_locked(self):
+        # the card takes its saved plans away when it hears that; announced only, the body is refused unread
+        announced = {"method": "POST", "headers": {"Content-Type": "application/json",
+                                                   "Content-Length": str(self.server.SMALL_BODY + 1)}}
+        for problem, expected in (("nothing", (503, "locked")), (None, (413, None))):
+            with self.subTest(problem), mock.patch.dict(options._state, {"problem": problem}), \
+                    mock.patch.dict(settings._looked, {"ts": time.monotonic()}):
+                code, r = self.ingress(OUTSIDER, "/api/import", admin=False, **announced)
+                self.assertEqual((code, r.get("code")), expected)
+
     def test_an_admin_who_is_not_entered_saves_the_people(self):
         with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}), \
                 mock.patch.object(settings, "apply", return_value={"ok": True}) as saved:
@@ -543,6 +556,13 @@ class Http(Base):
             saved.assert_not_called()
             self.assertEqual(self.ingress(OUTSIDER, "/api/settings", values), (200, {"ok": True}))
             self.assertEqual(self.ingress(OUTSIDER, "/api/vote", {"x": 1})[0], 403)
+
+    def test_shut_out_the_texts_can_be_read(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}):
+            got = [self.ingress(OUTSIDER, path, body, admin=False)[0] for path, body in (
+                ("/api/language/fr", None), ("/api/languages", None), ("/api/plan", None),
+                ("/api/language/fr", {"x": 1}))]
+        self.assertEqual(got, [200, 200, 403, 403])
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -579,7 +599,7 @@ for (const code of ["locked", undefined]) {
     _days: () => 7, _snapKey: () => "fooodie_snapshot:Ann:s7:x:de", _snapSource: () => "fooodie_snapshot:Ann:s",
     _deviceConfirm: async () => {}, _loadSoon() {},
     _searchSoon() {}, _header: () => el("div"), _tsBar() { throw new Error("the plan is drawn"); },
-    _api: async () => { if (answer) return answer; throw Object.assign(new Error("It is locked."),
+    _apiAsk: async () => { if (answer) return answer; throw Object.assign(new Error("It is locked."),
       { status: 503, code }); } });
   c.shadowRoot.querySelector = () => k;
   delete c._load;                              // (the helper replaces it)
@@ -593,7 +613,7 @@ for (const code of ["locked", undefined]) {
   // the sidebar: the plan is gone before the answer, the button there after it and while it is asked again
   const seen = []; c._c.direct = true; c._plan = {}; c._trLoad = async () => {};
   c._render = () => seen.push([!!c._plan, c._next]);
-  c._api = async (path) => { if (path === "settings/anew") return { next: "people" };
+  c._apiAsk = async (path) => { if (path === "settings/anew") return { next: "people" };
     throw Object.assign(new Error("It is locked."), { status: 503, code }); };
   c._next = null; await c._load(); await c._load(); out.push(seen);
 }
@@ -614,7 +634,7 @@ const kept = () => !!localStorage.getItem(at7);
 const make = (api) => { const c = timers({ _status: {}, _h: { user: { name: "Ann" } }, _days: () => 7,
   _snapKey: () => at7, _snapSource: () => src, _deviceConfirm: async () => {}, _loadSoon() {}, _searchSoon() {},
   _render() {}, classList: { toggle() {} }, _trLoad: async () => {},
-  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, _api: api });
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, _apiAsk: api });
   delete c._load; return c; };
 """
 
@@ -722,8 +742,74 @@ console.log(JSON.stringify(seen));
 """)
         self.assertEqual(r, [["Ann"], ["Old"], ["Old"], [], [], 0])
 
+    def test_a_lock_heard_by_any_request_takes_the_plan_away(self):
+        r = go(self.LOADS + r"""
+globalThis.document = { hidden: true };
+let shut = false; const asked = [];
+const fresh = () => { const c = make(async (p) => { asked.push(p); if (shut) throw locked(); return { days: [] }; });
+  c.shadowRoot = null; c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook); return c; };
+const a = fresh(), b = fresh();
+await a._load(); await b._load(); await tick();
+const out = [[!!a._plan, !!b._plan, kept()]];
+shut = true; asked.length = 0;
+const said = await a._api("recipe/1").catch((e) => e.code);
+for (let n = 0; n < 5; n++) await tick();
+out.push([said, a._plan, b._plan, a._locked, b._locked, kept()]);
+const plans = asked.filter((p) => p.startsWith("plan")).length;       // each card asked once more, no circle
+asked.length = 0; await a._api("recipe/1").catch(() => {});
+for (let n = 0; n < 5; n++) await tick();
+out.push([plans, asked]);
+for (const c of [a, b]) { c.disconnectedCallback(); clearTimeout(c._goneTimer); }
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [[True, True, True], ["locked", None, None, True, True, False], [2, ["recipe/1"]]])
+
+    def test_a_lock_takes_the_plan_away_also_when_the_next_load_fails(self):
+        r = go(self.LOADS + r"""
+globalThis.document = { hidden: true };
+const beats = (c) => { clearInterval(c._clock); clearInterval(c._tlook); clearTimeout(c._goneTimer); };
+const fresh = async () => { const c = make(async () => ({ days: [] })); c.shadowRoot = null; c.connectedCallback();
+  beats(c); await c._load(); return c; };
+const offline = async () => { throw new Error("offline"); }, out = [];
+const a = await fresh();                             // heard by a recipe, then the network is gone
+a._apiAsk = async (p) => { if (p === "recipe/1") throw locked(); return offline(); };
+await a._api("recipe/1").catch(() => {}); await tick(); await tick(); out.push([a._plan, a._error]);
+a._apiAsk = async () => ({ days: [] }); await new Promise((ok) => setTimeout(ok, 5)); await a._load();
+let drawn = 0; a._render = () => { drawn += a._plan ? 1 : 0; };                         // over before it asks again:
+const real = a._load; a._load = () => {}; a._snapLocked(src); a._load = real;           // the same plan is drawn again
+await new Promise((ok) => setTimeout(ok, 5)); await a._load(); out.push([!!a._plan, drawn]);
+const b = await fresh(); b._apiAsk = () => new Promise((ok, no) => { (b.fails = b.fails || []).push(no); });
+const load = b._load(); await tick(); b._snapLocked(src); const during = b._plan;       // heard while it loads
+for (const no of b.fails) no(new Error("offline")); await load; out.push([during, b._plan, b._error]);
+b._apiAsk = offline; a._apiAsk = offline; await new Promise((ok) => setTimeout(ok, 5));
+const away = await fresh(), same = await fresh();    // put back after a lock heard elsewhere, and without one
+same.disconnectedCallback(); same.connectedCallback(); beats(same); out.push(!!same._plan);
+away.disconnectedCallback(); beats(away); away._apiAsk = offline; a._snapLocked(src); const still = !!away._plan;
+away.connectedCallback(); beats(away); out.push([still, away._plan]);
+for (const c of [a, b, away, same]) { c.disconnectedCallback(); beats(c); }
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [[None, "offline"], [True, 1], [None, None, "offline"], True, [True, None]])
+
+    def test_the_lock_is_said_in_the_language_of_a_first_visit(self):
+        for code in ("locked", "no_access"):
+            with self.subTest(code):
+                r = go(self.LOADS + "const code = %s;" % json.dumps(code) + r"""
+const asked = []; let c;
+c = make(async (p) => { asked.push(p.split("?")[0]); if (p === "language/fr") return { texts: { Cancel: "Annuler" } };
+  throw Object.assign(new Error(fooodieLocale()), { status: code === "locked" ? 503 : 403, code }); });
+delete c._trLoad; delete c._loadSoon; c._h.language = "fr"; c._status = null;
+await c._load(); for (let n = 0; n < 9; n++) await tick();
+const first = [c._locked || c._noAccess, c._error, T("Cancel"), asked.filter((p) => p === "language/fr").length];
+await c._load(); await tick();
+const times = (what) => asked.filter((p) => p === what).length;
+console.log(JSON.stringify([first, times("language/fr"), times("plan")]));
+""")
+                # said again in French once, then as every load
+                self.assertEqual(r, [[True, "fr", "Annuler", 1], 1, 3])
+
     def test_locked_is_no_restart_of_the_app(self):
-        r = go(r"""
+        r = go(self.EVENTS + r"""
 const out = [];
 for (const code of ["locked", undefined]) {
   let asked = 0;

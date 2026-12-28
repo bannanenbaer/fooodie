@@ -102,7 +102,8 @@ TIMER_STOP = re.compile(r"^/timers/\d+/stop$")
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
 OPEN_GET = re.compile(r"^/(?:api/)?(?:status|me|plan|shopping/descriptions|poll|round|activities|languages|language/[a-z]{2,3}|image64/[\d_s]+)?$")
 SETUP = ("/settings", "/settings/restore", "/setup")       # entering the people and their rights
-LANGUAGE = re.compile(r"^/(?:languages|language/[a-z]{2,3})$")
+# answered although Fooodie is locked or this person is shut out: its texts, and whether this person may enter people
+TOLD_ALL = re.compile(r"^/(?:languages|language/[a-z]{2,3}|settings/anew)$")
 PAGES = {"": ("panel.html", "text/html; charset=utf-8"), "/index.html": ("panel.html", "text/html; charset=utf-8"),
          "/card.js": ("card.js", "application/javascript; charset=utf-8")}
 
@@ -176,7 +177,7 @@ def _open_while_locked(c: Caller, method: str, path: str) -> bool:
     """What still answers while Fooodie is locked (plan.locked): the page, its texts and, for somebody who is an
     administrator for sure, the way out: new settings if none can be read, else entering the people."""
     p = path.removeprefix("/api")
-    if path in PAGES or method == "GET" and (p == "/settings/anew" or LANGUAGE.match(p)):
+    if path in PAGES or method == "GET" and TOLD_ALL.match(p):
         return True
     way_out = ("/settings/anew",) if settings.problem() == "nothing" else SETUP
     return p in way_out and _admin_for_sure(c)
@@ -200,8 +201,7 @@ def _refused(c: Caller, method: str, path: str, d: dict[str, Any]) -> tuple[int,
     # Sidebar “Fooodie”: whoever may neither plan nor read (setting only_listed_users) only gets the page
     # itself (which then shows “No access”) – all data stays closed
     if shut_out(c, path) and path not in ("", "/index.html", "/card.js", "/api/status", "/status", "/api/me", "/me") \
-            and (method, path.removeprefix("/api")) != ("GET", "/settings/anew"):
-        # (that one only says whether this person may enter people)
+            and not (method == "GET" and TOLD_ALL.match(path.removeprefix("/api"))):
         return 403, {"error": _('No access to Fooodie – please ask an admin.'), "code": "no_access"}
     # “Listed users only” also applies to dashboard cards and scripts: without a confirmed device only the plan & co.
     if c.sidebar_who is None and not c.read and plan.access(None) == "none" \

@@ -988,7 +988,9 @@ class AppleFooodieCard extends HTMLElement {
     // of the same person and source off the screen too
     this._onRefused = this._onRefused || ((e) => {
       const key = e.type === "storage" ? e.key || "" : "fooodie_refused:" + e.detail;
-      if (["", "locked:"].some((kind) => key === "fooodie_refused:" + kind + this._snapSource())) this._snapForget();
+      const [refused, locked] = ["", "locked:"].map((kind) => key === "fooodie_refused:" + kind + this._snapSource());
+      if (refused || locked) this._snapForget();
+      if (locked && !this._locked) this._lockHeard();
     });
     window.addEventListener("fooodie-refused", this._onRefused); window.addEventListener("storage", this._onRefused);
     window.addEventListener("scroll", this._fitLater(), { passive: true }); window.addEventListener("resize", this._fitLater(true));
@@ -998,6 +1000,8 @@ class AppleFooodieCard extends HTMLElement {
     if (this._fromSnap && (fooodieShutAt(src) >= this._fromSnap || fooodieShuts(src) !== this._snapRefusals)) {
       this._snapForget();
     }
+    const from = this._loadedFrom, lock = "locked:" + src;       // the same for a loaded plan and a lock
+    if (from && (fooodieRefusals(lock) !== from.locks || fooodieRefusedAt(lock) >= from.at)) this._lockHeard();
     // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
     const w = window.__fooodieSeen;
     if (w && this.shadowRoot) this.shadowRoot.querySelectorAll("img").forEach((x) => { if (x.__fooodieSeen && !w.watched.has(x)) this._whenSeen(x, x.__fooodieSeen); });
@@ -1484,7 +1488,14 @@ class AppleFooodieCard extends HTMLElement {
       : now() !== shown && !reads ? T("The plan has just been updated – please check it and tap again.") : "";
     if (why) throw Object.assign(new Error(why), { status: 409 });
   }
-  async _api(path, data, again = false) {
+  // “locked” is heard here, whichever request it answers: the saved plans go, and every card that does not know yet
+  // loads again (_onRefused)
+  async _api(path, data) {
+    const source = this._snapSource();
+    try { return await this._apiAsk(path, data); }
+    catch (e) { if (e && e.code === "locked") this._snapLocked(source); throw e; }
+  }
+  async _apiAsk(path, data, again = false) {
     const post = data !== undefined;
     if (post && this._fromSnap && /^(?:cooked|course|day|plan|stock|suggestion|vote|shopping)(?:\/|$)/.test(path)) await this._freshFirst(!!data.only_days || path === "shopping/preview");
     if (this._int) {
@@ -1512,7 +1523,7 @@ class AppleFooodieCard extends HTMLElement {
         if (gateway) await new Promise((ok) => setTimeout(ok, 2000));
         _ingressState().session = null;              // the session lapsed (the Supervisor drops unused ones): a new one –
         await this._ingressBase(true);               // or, if that fails, the REST command once
-        return this._api(path, data, "ingress");     // "ingress": no second Ingress try, the REST repairs stay possible
+        return this._apiAsk(path, data, "ingress");     // "ingress": no second Ingress try, REST may still repair
       }
     }
     // A device key of an earlier version (removed by _deviceConfirm before the first request) went as the rest_command
@@ -1539,7 +1550,7 @@ class AppleFooodieCard extends HTMLElement {
     if (inHeader && !restAgain && [a.status, failed].some((c) => c === 401 || c === 403) && content && content.key_header === false
         && !content.key_gone) {
       this._keyHeader(service, false);
-      return this._api(path, data, "header");      // "header": no second fallback, but key_gone may still confirm once
+      return this._apiAsk(path, data, "header");      // "header": no second fallback, key_gone may confirm once
     }
     if (a.status !== 200) throw Object.assign(new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`), { status: a.status, code: content && content.code, own: !!(content && content.error) });
     // the device key expired or was deleted: forget it without a message, then this request once more (without it)
@@ -1549,7 +1560,7 @@ class AppleFooodieCard extends HTMLElement {
         this._reconfirm = this._deviceConfirm().finally(() => { this._reconfirm = null; });
       }
       if (this._reconfirm) await this._reconfirm;
-      if (content.failed) return this._api(path, data, true);
+      if (content.failed) return this._apiAsk(path, data, true);
     }
     // Fooodie answers cards with 200 and “failed” – otherwise Home Assistant would write the whole payload into its log
     if (content && typeof content === "object" && content.failed) {
@@ -1746,10 +1757,10 @@ class AppleFooodieCard extends HTMLElement {
       window.dispatchEvent(new CustomEvent("fooodie-refused", { detail: snapSource }));   // other cards of this tab
       return true;
     };
-    // locked: the same for the saved plans, whichever request hears it first – and also after another one had failed
+    // locked (_api has taken the saved plans away): said on screen, also after another request had failed
     const locked = (e) => {
       if (!e || e.code !== "locked") return false;
-      this._snapLocked(snapSource); shut = e;
+      shut = e;
       if (over && run === this._loadRun) this._loadFailed(e);
       return true;
     };
@@ -1796,6 +1807,7 @@ class AppleFooodieCard extends HTMLElement {
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._refused = false;
       this._locked = this._noAccess = false; this._next = null; this._dataState = state;
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
+      this._loadedFrom = { at: loadStart, locks: fooodieRefusals("locked:" + snapSource) };        // (a lock does)
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
       if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
@@ -1822,6 +1834,8 @@ class AppleFooodieCard extends HTMLElement {
     }
     this._loading = false; this._loadSoon();
     this._searchSoon();                          // a failed look while the AI searches: try again soon all the same
+    // first visit: the page says so in the language of this person
+    if (this._locked || this._noAccess) await this._trLoad();
   }
   // locked: no saved plan of this source stays. A saved period's key goes on with its number of days; how far somebody
   // cooked (“cooking:”, “cookend”) is kept
@@ -1829,6 +1843,12 @@ class AppleFooodieCard extends HTMLElement {
     for (let digit = 1; digit < 10; digit++) this._snapshot(source + digit, null);
     fooodieRefusedNow("locked:" + source);         // a load that began before this neither shows nor saves its plan
     window.dispatchEvent(new CustomEvent("fooodie-refused", { detail: "locked:" + source }));
+  }
+  // locked, says the answer to another request, card or tab: a plan loaded before goes at once, and the card asks
+  // again (unless it is just doing so)
+  _lockHeard() {
+    this._plan = this._pantry = this._dataState = this._loadedFrom = null; this._fromSnap = false; this._render();
+    if (!this._loading) this._load();
   }
   // what the card shows after a load that failed
   async _loadFailed(e) {
