@@ -158,7 +158,7 @@ class ShoppingAndScanner(Base):
 
     def test_barcode_name_renames_on_the_own_list(self):
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": ha.EINKAUFSLISTE}), mock.patch("ha.available", return_value=True), \
-                mock.patch("scanner.set_name", return_value="Milch"), \
+                mock.patch("scanner.set_name", return_value="Milch"), mock.patch("scanner.text_of", return_value="Milch"), \
                 mock.patch("scanner.unknown", return_value=[]), \
                 mock.patch.object(api, "open_shopping_list",
                                   return_value=["Unknown item (EAN 4000000000001)", "Brot"]), \

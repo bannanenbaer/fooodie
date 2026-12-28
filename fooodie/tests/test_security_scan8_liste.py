@@ -242,6 +242,13 @@ class Pantry(Data):
             pantry.product("4" * 21)
         ask.assert_not_called()
 
+    def test_a_package_stored_under_a_longer_code_is_still_found(self):
+        code = "4" * 21                                                          # stored before codes were cut
+        db.run("INSERT INTO stock (ingredient, ean, name, amount, unit) VALUES ('reis',?,'Reis',1,'stk')", code)
+        pantry.check_in({"ingredient": "milch", "ean": code + "1", "expiry": "2020-01-01"}, A)      # the cut one
+        self.assertEqual([pantry.use_up(A, ean=code) for _ in range(2)], ["reis", "milch"])           # the same code first
+        self.assertEqual(db.rows("SELECT * FROM stock"), [])
+
     def test_a_name_of_any_length(self):
         # only the first TEXT_MAX characters are read
         text = "nutella milka " * 300_000
@@ -345,7 +352,7 @@ class Pantry(Data):
                 self.assertTrue(api.barcode_scan(ean)["already_on_it"])
                 self.assertEqual(todo.names(), [*entries, unnamed])               # the tablet does not wait for the list
                 job, args = jobs.pop()
-                self.assertEqual(jobs, [])
+                self.assertEqual((jobs, args), ([], ()))
                 if ticked:                                                        # ticked off while the job waits for the list
                     todo.on("get_items", todo.count["get_items"] + 2, lambda t, u=unnamed: u in t.names() and t.tick(u))
                 job(*args)
@@ -378,40 +385,60 @@ class Pantry(Data):
             todo.always("add_item", "refuse")
             job, args = jobs.pop()
             job(*args)
-            self.assertEqual((todo.names(), list(api._scanned_names)), ([unnamed], [unnamed]))
+            self.assertEqual((todo.names(), list(api._scanned_names.values())), ([unnamed], [unnamed]))
             todo.wrong.clear()
             api._resort()                                                 # what a scan of another product starts
         self.assertEqual((todo.names(), api._scanned_names), (["Quibbelkram"], {}))
 
     def test_a_name_given_by_hand_counts_more_than_a_found_one_that_waits(self):
-        entry = "Unbekannter Artikel (EAN 4006381333931)"
+        ean = "4006381333931"
+        entry = "Unbekannter Artikel (EAN %s)" % ean
         todo = Todo(entry)
         self.scans("todo.e", todo, "")
         with mock.patch.object(ha, "state", return_value={"state": "1", "attributes": {}}), \
-                mock.patch.dict(api._scanned_names, {entry: "Gefunden"}), mock.patch("traceback.print_exc"):
+                mock.patch.dict(api._scanned_names, {ean: entry}), mock.patch("traceback.print_exc"):
             todo.always("add_item", "refuse")
-            named = api.barcode_name("4006381333931", "Vonhand")["text"]
-            self.assertEqual((todo.names(), api._scanned_names), ([entry], {entry: named}))
+            named = api.barcode_name(ean, "Vonhand")["text"]
+            self.assertEqual((todo.names(), api._scanned_names), ([entry], {ean: entry}))
             todo.wrong.clear()
             with api._list_lock():
                 api._scanned_names_put()
             self.assertEqual((todo.names(), api._scanned_names), ([named], {}))
         self.assertIn("Vonhand", named)
 
-    def test_a_name_found_meanwhile_is_not_forgotten(self):
-        def rename(old, new, locked):
-            if new == "Reis":
-                api._scanned_names[old] = "Milchreis"
-        with mock.patch.object(api, "_list_rename", side_effect=rename), \
-                mock.patch.dict(api._scanned_names, {"a": "Reis"}):
-            api._scanned_names_put()
-            self.assertEqual(api._scanned_names, {"a": "Milchreis"})
-            api._scanned_names_put()
-            self.assertEqual(api._scanned_names, {})
+    def test_a_name_given_by_hand_while_the_list_is_written_gets_there(self):
+        """The scan's name is being written, the list is busy for the person: theirs follows."""
+        ean, placeholder = "4006381333931", "Unbekannter Artikel (EAN 4006381333931)"
+        for entries, after in (([], ["Vonhand"]), (["Quibbelkram"], ["Quibbelkram", "Vonhand"])):
+            db.run("DELETE FROM products")
+            db.run("INSERT INTO products (ean, name) VALUES (?,'Quibbelkram')", ean)
+            todo = Todo(*entries, placeholder)
+            write, refused = ha.shopping_list_new, []
+
+            def state(*_a, t=todo):
+                return {"state": str(len(t.items)), "attributes": {}}
+
+            def by_hand(*a, w=write, r=refused):
+                w(*a)
+                if not r:
+                    r.append(True)
+                    with self.assertRaises(plan.Unavailable):
+                        api.barcode_name(ean, "Vonhand")
+            with self.subTest(entries=entries), mock.patch.object(ha, "available", return_value=True), \
+                    mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.e"}), \
+                    mock.patch.object(ha, "call_service", todo), mock.patch.object(ha, "state", state), \
+                    mock.patch.object(ha, "shopping_list_new", by_hand), mock.patch.object(api, "FILL_WAIT", 0.01), \
+                    mock.patch.object(scanner, "unnamed_on", return_value=placeholder), \
+                    mock.patch.dict(api._scanned_names, {ean: placeholder}), api._list_lock():
+                api._scanned_names_put()
+                api._scanned_names_put()                                  # what the person's try left: gone already
+                self.assertEqual((sorted(todo.names()), api._scanned_names), (after, {}))
 
     def test_nothing_is_put_for_an_entry_that_is_gone(self):
+        db.run("INSERT INTO products (ean, name) VALUES ('1','Reis')")
         with mock.patch.object(api, "open_shopping_list", return_value=["Brot"]), \
-                mock.patch.object(ha, "shopping_list_new") as new, mock.patch.dict(api._scanned_names, {"a": "Reis"}):
+                mock.patch.object(ha, "shopping_list_new") as new, \
+                mock.patch.dict(api._scanned_names, {"1": "a", "2": "Brot"}):     # and none without a name
             api._scanned_names_put()
             self.assertEqual(api._scanned_names, {})
         new.assert_not_called()
@@ -442,21 +469,25 @@ class Pantry(Data):
     def test_a_busy_list_is_renamed_as_soon_as_it_is_free(self):
         """One job waits for all of them, so no more than one worker is kept; one that fails does not stop the others."""
         renamed = []
+        for ean, name in (("1", "Reis"), ("2", "Milch"), ("3", "Mehl")):
+            db.run("INSERT INTO products (ean, name) VALUES (?,?)", ean, name)
 
-        def rename(old, new, locked):
-            renamed.append((old, new, locked))
+        def rename(old, new):
+            renamed.append((old, new))
             if old == "b":
                 raise plan.Unavailable("no answer")
         with mock.patch.object(api, "_list_rename", side_effect=rename), mock.patch.object(api, "FILL_WAIT", 0.01), \
                 mock.patch("traceback.print_exc") as log:
             with api._list_lock():
-                waiting = threading.Thread(target=api._scanned_rename, args=("a", "Reis"), daemon=True)
+                api._scanned_names["1"] = "a"
+                waiting = threading.Thread(target=api._scanned_rename, daemon=True)
                 waiting.start()
                 deadline = time.monotonic() + 5
                 while not api._RENAME_QUEUED.locked() and time.monotonic() < deadline:
                     time.sleep(0.01)
-                for old, new in (("b", "Milch"), ("c", "Mehl")):
-                    others = threading.Thread(target=api._scanned_rename, args=(old, new), daemon=True)
+                for entry, ean in (("b", "2"), ("c", "3")):
+                    api._scanned_names[ean] = entry
+                    others = threading.Thread(target=api._scanned_rename, daemon=True)
                     others.start()
                     others.join(5)
                     self.assertFalse(others.is_alive())                           # not waiting itself
@@ -465,10 +496,10 @@ class Pantry(Data):
                 self.assertEqual(renamed, [])
             waiting.join(5)
         self.assertFalse(waiting.is_alive())
-        self.assertEqual(sorted(renamed), [("a", "Reis", True), ("b", "Milch", True), ("c", "Mehl", True)])
+        self.assertEqual(sorted(renamed), [("a", "Reis"), ("b", "Milch"), ("c", "Mehl")])
         log.assert_called_once()                                                  # said in the log
         self.assertFalse(api._RENAME_QUEUED.locked())
-        self.assertEqual(api._scanned_names.pop("b"), "Milch")                    # kept for the next scan
+        self.assertEqual(api._scanned_names.pop("2"), "b")                    # kept for the next scan
         self.assertFalse(api._scanned_names)
 
     def test_the_list_is_renamed_in_the_language_of_the_scan(self):
@@ -488,7 +519,8 @@ class Pantry(Data):
             with self.subTest(entries=entries), mock.patch.object(ha, "EINKAUFSLISTE", "own"), mock.patch.object(api, "_items", return_value="own"), \
                     mock.patch.object(ha, "external_items", return_value=[{"name": x} for x in [*entries, unnamed]]), \
                     mock.patch.object(ha, "call_service", side_effect=lambda _d, service, data, c=calls: c.append((service, data["name"]))):
-                api._list_rename(unnamed, "Milch")
+                entry = api._list_rename(unnamed, "Milch")
+                self.assertEqual(entry, added[0] if added else "")
             self.assertEqual(calls, [*(("add_item", x) for x in added), ("check_item", unnamed)])
 
     def test_a_slot_is_waited_for(self):
@@ -636,6 +668,9 @@ class Printing(Data):
                 said.assert_not_called()
                 self.assertEqual(api._sheet_pictures(["small", None, "small"]), [small, None, None])
                 self.assertIn("the last 1 are left out", said.call_args[0][0])
+            with mock.patch.object(api, "SHEET_PICTURES", len(small) + 1), mock.patch("builtins.print") as said:
+                self.assertEqual(api._sheet_pictures(["small", "small", "small"]), [small, None, None])  # one byte left
+                self.assertIn("the last 2 are left out", said.call_args[0][0])
             with mock.patch.object(Image, "open", side_effect=Image.DecompressionBombError()):
                 self.assertIsNone(api._sheet_picture(small))
             with mock.patch.object(read, "FULL_DECODE_PIXELS", 1000):
@@ -759,10 +794,11 @@ class HomeAssistantCore(Base):
         half = b"POST /api/vote HTTP/1.1\r\nHost: 127.0.0.1\r\n"                   # cut here, it must not run
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(self.server, "PER_ADDRESS", 3), \
                 mock.patch.object(self.server.Handler, "_go", autospec=True, side_effect=self.server.Handler._go) as go:
-            idle = [self.connect(srv, half) for _ in range(3)]
-            end = time.monotonic() + 20
-            while len(srv._waiting) < 3 and time.monotonic() < end:
-                time.sleep(0.01)
+            idle, end = [], time.monotonic() + 20
+            for n in range(3):                                                   # one after the other: the first is the oldest
+                idle.append(self.connect(srv, half))
+                while len(srv._waiting) <= n and time.monotonic() < end:
+                    time.sleep(0.01)
             for k in range(3):
                 s = self.connect(srv, b"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
                 self.assertIn(b"200", s.recv(100))
@@ -800,6 +836,30 @@ class HomeAssistantCore(Base):
                 while (srv._per_address or srv._closed_early) and time.monotonic() < end:
                     time.sleep(0.01)
                 handle.assert_not_called()
+
+    def test_what_follows_on_a_connection_that_was_cut_is_not_run(self):
+        # two requests at once, closed while the first one is answered
+        srv, handler = self.server_of_its_own(), self.server.Handler
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        answer = handler.do_OPTIONS
+
+        def cut(self):
+            answer(self)
+            with srv._count:
+                srv._make_room()
+        both = b"OPTIONS / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\nPOST /api/vote HTTP/1.1\r\nHost: 127.0.0.1\r\n" \
+               b"Content-Length: 2\r\n\r\n{}"
+        with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(handler, "do_OPTIONS", cut), \
+                mock.patch.object(self.server.api, "handle", return_value=(200, {})) as handle:
+            s = self.connect(srv, both)
+            answers = b"".join(iter(lambda: s.recv(1000), b""))                   # until the server closes it
+            end = time.monotonic() + 20
+            while (srv._per_address or srv._closed_early) and time.monotonic() < end:
+                time.sleep(0.01)
+            handle.assert_not_called()
+        self.assertEqual(answers.count(b"HTTP/1.1 "), 1)
+        self.assertEqual((srv._per_address, srv._waiting, srv._closed_early), ({}, {}, set()))
 
     def test_closed_before_it_waited(self):
         srv, s = self.server_of_its_own(), mock.Mock()

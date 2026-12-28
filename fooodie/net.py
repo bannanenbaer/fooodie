@@ -373,9 +373,10 @@ SERVICE_DEADLINE = 4                # the whole request may take this many times
 
 
 def service(req, timeout, max_bytes=SERVICE_MAX):
-    """The answer of a service an administrator entered (AI provider, own image server) -> bytes. It may stand in the home
-    network, so its address is not checked – but redirects only lead to the same server (they would take the key along),
-    and the answer is limited in size and in time (timeout: each single wait). An HTTP error keeps the start of its body."""
+    """The answer of a service an administrator entered (AI provider, own image server, Home Assistant) -> bytes.
+    It may stand in the home network, so its address is not checked – but redirects only lead to the same server (they
+    would take the key along), and the answer is limited in size and in time (timeout: each single wait). An HTTP error
+    keeps the start of its body."""
     end = time.monotonic() + SERVICE_DEADLINE * timeout
     socks: list[socket.socket] = []
 

@@ -47,7 +47,7 @@ _TAG = re.compile(r"</?(?:"
                   r"|<[a-z][\w-]*[\s/][^<>]*=[^<>]*>?", re.I)      # any element with attributes (onclick=…) counts as markup too
 
 
-# Markdown links and pictures and web addresses: these texts also go into Home Assistant's notifications (F74, F118, F130)
+# Markdown links and pictures and web addresses: these texts also go into Home Assistant's notifications
 _LINK = re.compile(r"\]\s*[(\[:]|!\[|://|www\.|javascript:", re.I)
 
 
@@ -60,7 +60,7 @@ def _links(text):
     return [re.sub(r"\s", "", x.lower()) for x in _LINK.findall(text)]
 
 
-# every conversion the % operator knows, with flags, width and precision: “%%s %999999999s” is not “%s” (F56)
+# every conversion the % operator knows, with flags, width and precision
 _CONVERSION = re.compile(r"%(?:\(\w+\))?[#0\- +]*(?:\*|\d+)?(?:\.(?:\*|\d+)?)?[hlL]?[a-zA-Z%]")
 
 

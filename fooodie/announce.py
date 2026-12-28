@@ -38,7 +38,8 @@ _speaker_pools: dict[str, ThreadPoolExecutor] = {}
 STARTING_AT_MOST = 10         # seconds a speaker may take to start the announcement
 SPEAKING_AT_MOST = 30          # seconds to wait for a speaker to finish before its volume is set back
 _WAIT = 0.5
-WAITING_AT_MOST = 5           # announcements one speaker has before it (spoken or waiting); a push or script: every timer's
+# announcements one speaker has before it (spoken or waiting); a phone or script has room for all timers
+WAITING_AT_MOST = 5
 _waiting: dict[str, int] = {}
 
 
@@ -65,7 +66,7 @@ def text(timer):
 
 def _dish(timer):
     """The dish of a timer at a recipe step, counted as shown (long ones are split) – "" without one. For the critical push of a timer set by
-    someone who may only view: their own words never reach the phones of the others (F80)."""
+    someone who may only view: their own words never reach the phones of the others."""
     r, step = db.recipe(timer.get("recipe_id")), timer.get("step")
     return r["title"] if r and step is not None and 0 <= step < len(ingredients.view_steps(r.get("steps"), db.step_keep(r))) else ""
 
@@ -105,7 +106,7 @@ def _speaker_pool(entity):
 
 
 def _enter(name):
-    """A place in the queue of this speaker, person or script – False when it is full (F50: it would speak for hours)."""
+    """A place in the queue of this speaker, person or script – False: it is full."""
     most = WAITING_AT_MOST if name.startswith("media_player.") else timers.MAX_RUNNING
     with _speakers_lock:
         if _waiting.get(name, 0) >= most:
