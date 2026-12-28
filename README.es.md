@@ -195,8 +195,9 @@ La clave va solo en la cabecera `X-Api-Key`, nunca en la dirección (`?key=…`)
 > escanear códigos, y las respuestas les muestran los platos planificados con sus días, qué ingredientes de ellos hay en
 > casa y los nombres de las personas en Fooodie. Para permitir menos, escribe la dirección completa
 > (`…/api/shopping/fill`) en lugar de `{{ path }}`: así ya no ven los nombres, pero sí los platos y esos ingredientes.
-> Una clave **«Solo lectura»** en `fooodie_get` les muestra el plan, las recetas y la despensa de la familia, aunque
-> esté activado «Solo las personas indicadas»: no la pongas si usas ese ajuste.
+> Escanear códigos de barras necesita entonces un comando REST propio con `…/api/shopping/barcode`. Una clave **«Solo
+> lectura»** en `fooodie_get` les muestra el plan, las recetas y la despensa de la familia, aunque esté activado «Solo
+> las personas indicadas»: no la pongas si usas ese ajuste.
 
 ### Claves de dispositivo (retiradas)
 Hasta 0.9.2.8 las tarjetas del panel confirmaban su dispositivo y recibían una clave de dispositivo («Dispositivo: iPad

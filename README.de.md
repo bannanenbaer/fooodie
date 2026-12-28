@@ -196,9 +196,9 @@ Der Schlüssel gehört nur in den Header `X-Api-Key` – nie in die Adresse (`?k
 > **„Nur Einkauf“** können sie die Liste füllen und Strichcodes scannen, und die Antworten zeigen ihnen die geplanten
 > Gerichte mit ihren Tagen, welche Zutaten davon im Haus sind, und die Namen der Personen in Fooodie. Wer weniger
 > erlauben will, schreibt die Adresse aus (`…/api/shopping/fill`) statt `{{ path }}`: Dann sehen sie die Namen nicht
-> mehr, die Gerichte und diese Zutaten aber weiterhin. Ein Schlüssel **„Nur lesen“** in `fooodie_get` zeigt ihnen Plan,
-> Rezepte und Vorrat der Familie, auch wenn „Nur die eingetragenen Personen“ an ist: Lass ihn weg, wenn du diese
-> Einstellung nutzt.
+> mehr, die Gerichte und diese Zutaten aber weiterhin. Das Scannen von Strichcodes braucht dann einen eigenen
+> REST-Befehl mit `…/api/shopping/barcode`. Ein Schlüssel **„Nur lesen“** in `fooodie_get` zeigt ihnen Plan, Rezepte und
+> Vorrat der Familie, auch wenn „Nur die eingetragenen Personen“ an ist: Lass ihn weg, wenn du diese Einstellung nutzt.
 
 ### Geräteschlüssel (abgeschafft)
 Bis 0.9.2.8 haben Dashboard-Karten ihr Gerät bestätigt und einen Geräteschlüssel bekommen („Gerät: iPad (App)“ unter
