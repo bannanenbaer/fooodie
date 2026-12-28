@@ -117,7 +117,13 @@ def _keep(d: dict[str, Any]) -> None:
 
 
 def _planners(d: dict[str, Any]) -> list[str]:
-    return (d.get("voters") or []) + (d.get("admins") or [])
+    """Whoever may plan or decide – the names as they count later on (plan.voters: a blank one is nobody)."""
+    return [n for n in (*(d.get("voters") or []), *(d.get("admins") or [])) if n.replace(",", " ").strip()]
+
+
+# filled by the household only: a new installation has nothing in them
+HOUSEHOLD = ("preferences", "suggestions", "plans", "polls", "courses", "home_days", "comments", "pantry", "stock", "min_stock",
+             "api_keys")
 
 
 def in_use(path: str) -> bool:
@@ -130,9 +136,8 @@ def in_use(path: str) -> bool:
             tables = {name for name, in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             return any(table in tables and c.execute(sql).fetchone() for table, sql in (
                 ("recipes", "SELECT 1 FROM recipes WHERE status IS NOT 'activity' LIMIT 1"),
-                ("preferences", "SELECT 1 FROM preferences LIMIT 1"),
-                ("suggestions", "SELECT 1 FROM suggestions LIMIT 1"),
-                ("remembered", "SELECT 1 FROM remembered WHERE who='_system' AND name='setup' AND value='true'")))
+                ("remembered", "SELECT 1 FROM remembered WHERE who='_system' AND name='setup' AND value='true'"),
+                *((table, "SELECT 1 FROM %s LIMIT 1" % table) for table in HOUSEHOLD)))
     except sqlite3.Error:
         return True
 

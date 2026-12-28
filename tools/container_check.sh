@@ -262,7 +262,8 @@ if [[ -z "$(refused)" ]]; then fail "A refusal does not show up in the kernel's 
 echo "== as Home Assistant runs it: with the init"
 sudo dmesg --clear
 site_starts
-start --init --add-host "recipes.example:$site" --add-host "away.example:$site"
+# (somebody is entered: recipes without any people would mean that the settings are lost, and Fooodie would stay closed)
+start --init -e FOOODIE_VOTERS=Check --add-host "recipes.example:$site" --add-host "away.example:$site"
 headings seed
 answers
 headings_fetched             # before anything else uses the browser: the kill below must not hit the app's own fetch

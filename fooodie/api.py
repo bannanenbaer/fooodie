@@ -47,6 +47,7 @@ import learning
 import mealie
 import net
 import news
+import options
 import pantry
 import pathlib
 import plan
@@ -100,6 +101,7 @@ FREE = {"/device", "/remember", "/preferences", "/preferences/away", "/assist/co
 TIMER_STOP = re.compile(r"^/timers/\d+/stop$")
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
 OPEN_GET = re.compile(r"^/(?:api/)?(?:status|me|plan|shopping/descriptions|poll|round|activities|languages|language/[a-z]{2,3}|image64/[\d_s]+)?$")
+SETUP = ("/settings", "/settings/restore", "/setup")       # entering the people and their rights
 LANGUAGE = re.compile(r"^/(?:languages|language/[a-z]{2,3})$")
 PAGES = {"": ("panel.html", "text/html; charset=utf-8"), "/index.html": ("panel.html", "text/html; charset=utf-8"),
          "/card.js": ("card.js", "application/javascript; charset=utf-8")}
@@ -176,19 +178,28 @@ def _open_while_locked(c: Caller, method: str, path: str) -> bool:
     p = path.removeprefix("/api")
     if path in PAGES or method == "GET" and (p == "/settings/anew" or LANGUAGE.match(p)):
         return True
-    way_out = ("/settings/anew",) if settings.problem() == "nothing" else ("/settings", "/settings/restore", "/setup")
+    way_out = ("/settings/anew",) if settings.problem() == "nothing" else SETUP
     return p in way_out and _admin_for_sure(c)
+
+
+def shut_out(c: Caller, path: str) -> bool:
+    """Whoever may neither plan nor read (setting only_listed_users) gets nothing in the sidebar. An administrator for
+    sure still reaches the people: they may have entered others and not themselves."""
+    return c.sidebar_who is not None and plan.access(c.sidebar_who) == "none" \
+        and not (path.rstrip("/").removeprefix("/api") in SETUP and _admin_for_sure(c))
 
 
 def _refused(c: Caller, method: str, path: str) -> tuple[int, dict[str, Any]] | None:
     """The answer for whoever may not ask this at all, or None."""
     locked = plan.locked()
     if locked:
+        if method == "POST" and path in ("/assist", "/api/assist"):    # the voice assistant only speaks an “answer”
+            return 200, {"answer": locked}
         return None if _open_while_locked(c, method, path) else (503, {"code": "locked", "error": locked})
     # Sidebar “Fooodie”: whoever may neither plan nor read (setting only_listed_users) only gets the page
     # itself (which then shows “No access”) – all data stays closed
-    if c.sidebar_who is not None and plan.access(c.sidebar_who) == "none" \
-            and path not in ("", "/index.html", "/card.js", "/api/status", "/status", "/api/me", "/me"):
+    if shut_out(c, path) and path not in ("", "/index.html", "/card.js", "/api/status", "/status", "/api/me", "/me") \
+            and (method, path.removeprefix("/api")) != ("GET", "/settings/anew"):          # (says only whether this person may enter people)
         return 403, {"error": _('No access to Fooodie – please ask an admin.'), "code": "no_access"}
     # “Listed users only” also applies to dashboard cards and scripts: without a confirmed device only the plan & co.
     if c.sidebar_who is None and not c.read and plan.access(None) == "none" \
@@ -972,15 +983,16 @@ def _settings_back(do: Callable[[], None]) -> None:
 
 
 def _way_out(c: Caller) -> str | None:
-    """What this person can do while Fooodie is locked: “anew” (new settings), “people” (enter them) or None."""
-    if not plan.locked() or not _admin_for_sure(c):
+    """What this person can do while Fooodie is locked or shut for them: “anew” (new settings), “people” (enter them)
+    or None."""
+    if plan.access(c.sidebar_who) != "none" or not _admin_for_sure(c):
         return None
     return "anew" if settings.problem() == "nothing" else "people"
 
 
 def _printer_keep(address: str) -> None:
     """Remember this printer. The settings cannot be saved right now (damaged file): it prints all the same."""
-    if not settings.problem():
+    with contextlib.suppress(options.Damaged):
         settings.apply({"printer": address})
 
 
@@ -2203,6 +2215,8 @@ def route(c, method, p, q, d, own=None):
         if method == "POST":
             try:
                 res = settings.apply(d.get("values") or {})
+                if any(key in (d.get("values") or {}) for key in options.PEOPLE):
+                    res["allergies_unlisted"] = plan.allergies_unlisted()
                 if "voice_assistant" in (d.get("values") or {}):
                     # voice assistant on/off: create or remove the automation in HA right away
                     try:

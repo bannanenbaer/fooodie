@@ -21,6 +21,7 @@ import db
 import ha_users
 import migrate
 import options
+import pantry
 import plan
 import preferences
 import runtime
@@ -38,7 +39,9 @@ ADMIN = api.Caller(sidebar_who="Quill", sidebar_id="q", admin=True)
 
 class Files(unittest.TestCase):
     def setUp(self):
-        self.path = pathlib.Path(tempfile.mkdtemp(), "settings.json")
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.path = pathlib.Path(folder, "settings.json")
         self.last = pathlib.Path(str(self.path) + ".last")
         before = dict(settings.current), dict(settings._unsaved)
         settings._unsaved.clear()
@@ -164,6 +167,29 @@ class Damaged(Files):
         self.broken()
         said = api.assist_answer({"intent": "week", "language": "en"}, ("household", None))["answer"]
         self.assertNotIn("locked", said)
+
+    def test_the_voice_automation_speaks_why(self):
+        self.broken(copy=False)
+        home = api.Caller(from_ha=True)
+        self.assertEqual(self.call("/assist", {"intent": "week"}, home), (200, {"answer": plan.locked()}))
+        self.assertEqual(self.call("/assist", None, home)[0], 503)
+
+    def test_a_printer_works_when_the_damage_shows_only_now(self):
+        self.path.write_text(json.dumps(GOOD), encoding="utf-8")
+        settings.export()
+        with mock.patch.object(settings, "apply", side_effect=options.Damaged()):
+            api._printer_keep("ipp://printer")
+        with mock.patch.object(settings, "apply", side_effect=ValueError("x")), self.assertRaises(ValueError):
+            api._printer_keep("ipp://printer")
+
+    def test_blank_names_are_nobody(self):
+        for blank in ("", " ", ",", " , "):
+            with self.subTest(blank):
+                self.broken(json.dumps({"voters": [blank], "admins": [blank]}))
+                self.assertEqual(options.problem(), "copy")
+                self.assertEqual(json.loads(self.last.read_text(encoding="utf-8")), GOOD)
+                settings.restore()
+                self.assertEqual(plan.admins(), ["Quill"])
 
     def test_nothing_to_restore(self):
         self.broken()
@@ -309,6 +335,21 @@ class Lost(Files):
         self.call("/settings", {"values": self.PEOPLE})
         self.assertEqual(plan.access("Mog"), "read")
 
+    def test_an_admin_who_entered_only_others_still_reaches_the_people(self):
+        self.in_use()
+        settings.export()
+        self.call("/settings", {"values": {"voters": ["Mog"], "admins": ["Mog"]}})
+        self.assertEqual((plan.locked(), plan.access("Quill"), self.next_way(ADMIN)), (None, "none", "people"))
+        self.assertEqual([self.call(p)[0] for p in ("/setup", "/settings", "/plan", "/recipes", "/preferences")],
+                         [200, 200, 403, 403, 403])
+        unsure = api.Caller(sidebar_who="Quill", sidebar_id="q")
+        with mock.patch.object(ha_users, "is_ha_admin", return_value=None):
+            self.assertEqual((self.call("/setup", None, unsure)[0], self.next_way(unsure)), (403, None))
+        nobody = api.Caller(sidebar_who="Vex", sidebar_id="v", admin=False)
+        self.assertEqual(self.call("/settings", {"values": {"voters": ["Vex"]}}, nobody)[0], 403)
+        self.call("/settings", {"values": {"voters": ["Mog", "Quill"]}})
+        self.assertEqual((self.call("/plan")[0], self.next_way(ADMIN)), (200, None))
+
     def test_only_who_is_an_administrator_for_sure(self):
         self.in_use()
         settings.export()
@@ -385,6 +426,7 @@ class Lost(Files):
         for name in ("options", "einstellungen.json"):
             with self.subTest(name):
                 folder = pathlib.Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, folder, True)
                 with contextlib.closing(sqlite3.connect(self.db)) as c:
                     c.execute("DELETE FROM recipes")
                     c.execute("INSERT INTO recipes(title, status) VALUES('Stew', 'active')")
@@ -429,14 +471,16 @@ class Lost(Files):
                 self.assertEqual((options.save({"days": 3}), self.path.exists()), (saved, saved))
         self.assertEqual(options.read(), {"voters": ["Quill"], "days": 3})
 
-    def test_an_allergy_and_a_suggestion_are_data_too(self):
-        for row in ("preferences(who, kind, value) VALUES('Quill', 'allergy', 'x')",
-                    "suggestions(date, recipe_id, author) VALUES('2026-01-01', 1, 'Quill')"):
-            with self.subTest(row):
+    def test_everything_of_the_household_is_data_too(self):
+        pantry.setup()
+        needed = {"suggestions": "(date, recipe_id) VALUES('2026-01-01', 1)", "stock": "(ingredient) VALUES('flour')",
+                  "courses": "(date, kind) VALUES('2026-01-01', 'side')", "comments": "(recipe_id, text) VALUES(1, 'x')"}
+        for table in options.HOUSEHOLD:
+            with self.subTest(table):
                 self.assertFalse(options.in_use(self.db))
-                db.run("INSERT INTO " + row)
+                db.run("INSERT INTO %s %s" % (table, needed.get(table, "DEFAULT VALUES")))
                 self.assertTrue(options.in_use(self.db))
-                db.run("DELETE FROM preferences")
+                db.run("DELETE FROM " + table)
 
     def test_what_comes_with_the_first_save_applies_at_once(self):
         self.in_use()
@@ -473,6 +517,9 @@ class Lost(Files):
         warned = preferences.hits({"ingredients": ["100 g peanuts"], "steps": []}, plan.allergy_entries())
         self.assertIn("Quill", warned["allergy"])
         self.assertEqual(self.call("/settings")[1]["allergies_unlisted"], ["Mog"])     # the name, not what it is
+        saved = self.call("/settings", {"values": {"voters": ["Quill", "Mog"]}})[1]
+        self.assertEqual(saved["allergies_unlisted"], [])                              # after a change at once
+        self.assertNotIn("allergies_unlisted", self.call("/settings", {"values": {"days": 7}})[1])
 
 
 class Http(Base):
@@ -482,6 +529,15 @@ class Http(Base):
             for body in (None, {"x": 1}):
                 code, r = self.ingress(OUTSIDER, "/api/vote", body, admin=False)
                 self.assertEqual((code, r["code"]), (503, "locked"))           # not “no access – ask an admin”
+
+    def test_an_admin_who_is_not_entered_saves_the_people(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}), \
+                mock.patch.object(settings, "apply", return_value={"ok": True}) as saved:
+            values = {"values": {"days": 7}}
+            self.assertEqual(self.ingress(OUTSIDER, "/api/settings", values, admin=False)[0], 403)
+            saved.assert_not_called()
+            self.assertEqual(self.ingress(OUTSIDER, "/api/settings", values), (200, {"ok": True}))
+            self.assertEqual(self.ingress(OUTSIDER, "/api/vote", {"x": 1})[0], 403)
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -507,7 +563,7 @@ console.log(JSON.stringify(out));
                               ["closed", "loaded", "The settings are back."]]])
 
     def test_locked_the_card_says_so_instead_of_a_saved_plan(self):
-        r = go(r"""
+        r = go(self.EVENTS + r"""
 const out = [];
 for (const code of ["locked", undefined]) {
   const k = el("div", "card"); top.replaceChildren(k); k.style = {}; let answer = null;
@@ -525,6 +581,7 @@ for (const code of ["locked", undefined]) {
   try { await c._load(); } catch (e) { out.push(e.message); continue; }
   out.push([k.all().map((e) => e.textContent).join(""),
     keys.filter((x) => localStorage.getItem("fooodie_snapshot:Ann:" + x))]);
+  await new Promise((ok) => setTimeout(ok, 5));
   answer = { days: [] }; c._render = () => {}; c._trLoad = async () => { throw new Error("far enough"); };
   await c._load(); out.push([c._locked, !!c._plan]);
   if (out.length > 2) continue;
@@ -539,6 +596,105 @@ console.log(JSON.stringify(out));
 """)
         self.assertEqual(r, [["🔒It is locked.", ["scooking:1", "scookend", "other7:x"]], [False, True],
           [[False, None], [False, "people"], [False, "people"], [False, "people"]], "the plan is drawn"])
+
+    EVENTS = r"""
+const events = new EventTarget();
+for (const f of ["addEventListener", "removeEventListener", "dispatchEvent"]) globalThis[f] = events[f].bind(events);
+"""
+    LOADS = EVENTS + r"""
+const src = "fooodie_snapshot:Ann:s", at7 = src + "7:x:de";
+const locked = () => Object.assign(new Error("It is locked."), { status: 503, code: "locked" });
+const tick = () => new Promise((ok) => setTimeout(ok, 0));
+const kept = () => !!localStorage.getItem(at7);
+const make = (api) => { const c = timers({ _status: {}, _h: { user: { name: "Ann" } }, _days: () => 7,
+  _snapKey: () => at7, _snapSource: () => src, _deviceConfirm: async () => {}, _loadSoon() {}, _searchSoon() {},
+  _render() {}, classList: { toggle() {} }, _trLoad: async () => {}, _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, _api: api });
+  delete c._load; return c; };
+"""
+
+    def test_a_lock_heard_after_another_request_failed(self):
+        r = go(self.LOADS + r"""
+const out = [];
+for (const [late, newer] of [["status", false], ["stock", false], ["status", true]]) {
+  let answer; const slow = new Promise((ok, no) => { answer = no; }); let away = true;
+  const c = make(async (p) => { if (!away) return { days: [] }; if (p === late) return slow;
+    if (p.startsWith("plan")) throw new Error("offline"); return {}; });
+  localStorage.setItem(at7, JSON.stringify({ at: Date.now() })); c._snapTried = true; c._plan = { days: [] };
+  await c._load(); out.push([kept(), !!c._plan, c._locked]);         // a plain failure: the offline plan stays
+  if (newer) { away = false; await c._load(); }
+  answer(locked()); await tick(); await tick();
+  out.push([kept(), !!c._plan, c._locked, c._error]);
+}
+console.log(JSON.stringify(out));
+""")
+        offline, shut = [True, True, False], [False, False, True, "It is locked."]
+        self.assertEqual(r, [offline, shut, offline, shut, offline, [False, True, False, None]])  # a newer load: its plan
+
+    def test_a_load_from_before_the_lock_saves_nothing_after_it(self):
+        r = go(self.LOADS + r"""
+let release; const gate = new Promise((ok) => { release = ok; });
+const b = make(async (p) => { await gate; return p === "status" ? {} : { days: [] }; });
+const a = make(async () => { throw locked(); });
+const first = b._load(); await tick();
+await a._load(); release(); await first;
+const old = [kept(), !!b._plan, !!b._loadAgain];
+localStorage.setItem(at7, JSON.stringify({ at: Date.now(), began: Date.now() - 1000, state: '[{"days":[]},{},null]' }));
+const shown = b._snapshot(at7);     // written back by another tab
+await new Promise((ok) => setTimeout(ok, 5)); await b._load();
+console.log(JSON.stringify([old, shown, [kept(), !!b._plan], fooodieRefusals(src), fooodieRefusedAt(src)]));
+""")
+        self.assertEqual(r, [[False, False, True], None, [True, True], 0, 0])   # (cooking asks for refusals only)
+
+    def test_a_saved_plan_on_another_card_goes_with_the_lock(self):
+        r = go(self.LOADS + r"""
+globalThis.document = { hidden: true };
+const c = make(async () => ({})); Object.assign(c, { _fromSnap: true, _snapRefusals: 0, _plan: { days: [] }, shadowRoot: null });
+c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
+c._snapLocked("elsewhere"); const other = !!c._plan;
+c._snapLocked(src); console.log(JSON.stringify([other, c._plan])); c.disconnectedCallback(); clearTimeout(c._goneTimer);
+""")
+        self.assertEqual(r, [True, None])
+
+    def test_shut_out_an_admin_gets_the_way_in(self):
+        r = go(r"""
+const out = [];
+for (const next of ["people", null]) {
+  const k = el("div", "card"); top.replaceChildren(k); k.style = {}; const shown = [];
+  const c = timers({ _c: { size: "large", direct: true }, _header: () => el("div"), _show(x) { shown.push(x); },
+    _api: async () => ({ next }) });
+  c.shadowRoot.querySelector = () => k;
+  await c._loadFailed(Object.assign(new Error("No access."), { status: 403, code: "no_access" }));
+  for (const b of k.querySelectorAll("button")) { out.push(b.textContent); b.act(); }
+  out.push(shown);
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, ["Enter the people", ["setup"], []])
+
+    def test_a_dialog_closed_meanwhile_opens_and_closes_nothing(self):
+        r = go(r"""
+const out = [];
+for (const open of ["_f_anew", "_f_settings"]) {
+  const f = Object.assign(el("div"), { closest: () => null }), did = []; top.replaceChildren(f);
+  const c = timers({ _window: () => f, _status: {}, _to() { did.push("closed"); }, _load() { did.push("loaded"); },
+    _show(x) { did.push(x); }, _message() {}, _api: async (p, d) => { if (d) top.replaceChildren(el("div")); return { damaged: true }; } });
+  await c[open](); const b = f.querySelectorAll("button"); await b[b.length - 1].act(); out.push(did);
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [["loaded"], ["loaded"]])
+
+    def test_the_hint_follows_a_saved_change_of_the_people(self):
+        r = go(r"""
+const c = timers({ _unlisted: null }), seen = [];
+c._run = async (g) => g(); c._api = async (p, d) => ({ values: {}, saved: true, ...(d.values.voters ? { allergies_unlisted: ["Old"] } : {}) });
+const mem = c._settSaver({}, null);
+mem("voters", ["Ann"]); await mem.now();                             // nobody shows it
+c._unlisted = (names) => seen.push(names);
+mem("voters", ["Ann"]); await mem.now(); mem("days", 3); await mem.now();
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, [["Old"]])
 
     def test_locked_is_no_restart_of_the_app(self):
         r = go(r"""
@@ -617,17 +773,19 @@ for (const nobody of [true, false]) {
   ann.checked = true; ann.on.change();
   out.push([saved, hint().includes("Ann"), hint().includes("Old")]);
 }
-for (const _locked of [true, false]) {
+for (const at of [{ _locked: true }, { _noAccess: true }, {}]) {
   const did = [], mem = Object.assign((k) => did.push(k), { now: async () => did.push("saved") });
-  timers({ _locked, _load() { did.push("loaded"); } })._setupPeople(el("div"), { voters: ["Ann"] }, info, mem);
+  const z = el("div"), c = timers({ ...at, _load() { did.push("loaded"); } });
+  c._setupPeople(z, { voters: ["Ann"] }, info, mem);
   await null; await null; out.push(did);
+  c._unlisted(["Ann", "New"]); out.push(z.querySelector(".warning").textContent.includes("here: New."));   // Ann is ticked
 }
 console.log(JSON.stringify(out));
 """)
         both, ann, admin = ["voters", ["Ann", "Bo"]], ["voters", ["Ann"]], ["admins", ["Ann"]]
         self.assertEqual(r, [[[], True], [[ann, admin], False, True],          # lost: nobody is ticked beforehand
                              [[both, admin], False], [[both, admin], False, True],
-                             ["voters", "admins", "saved", "loaded"], ["voters", "admins"]])
+                             *[["voters", "admins", "saved", "loaded"], True] * 2, ["voters", "admins"], True])
 
     def test_the_notice_on_the_card(self):
         r = go(r"""
