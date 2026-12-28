@@ -331,6 +331,9 @@ def pdf_image(path):
         shutil.rmtree(folder, ignore_errors=True)       # pdfimages can write very many images – leave nothing behind
 
 
+PHOTO_LOOKS = 5000          # so many pictures (and forms) of a PDF are looked at for one the size of a photo
+
+
 def pdf_photo_left(path: str) -> bool:
     """pdf_image() found nothing to take: does the PDF have a picture the size of a photo all the same? Only what the
     PDF states about its pictures is read, none is decoded."""
@@ -344,17 +347,16 @@ def _photo_sized(w: int, h: int) -> bool:
     return w >= 300 and h >= 200 and 0.4 <= w / h <= 2.6
 
 
-def _pdf_list(path: str) -> list[list[str]]:
+def _pdf_list(path: str, most: int = 202) -> list[list[str]]:
     """The pictures of the PDF as pdfimages lists them: page, number, type, width, height, colour, parts, bits …"""
-    # 202 lines of about 100 bytes – more output means too many images anyway
     items = _run(["pdfimages", "-list", "-l", str(MAX_PAGES), path], timeout=60,
-                 max_output=64 * 1024).decode("utf-8", "replace").splitlines()[2:]
-    return [z.split() for z in items[:202] if z.strip()]
+                 max_output=most * 325).decode("utf-8", "replace").splitlines()[2:]    # (a line: about 100 bytes)
+    return [z.split() for z in items[:most] if z.strip()]
 
 
 def _photo_listed(path: str) -> bool:
     return any(len(z) > 7 and z[2] == "image" and z[7] != "1" and z[3].isdigit() and z[4].isdigit()
-               and _photo_sized(int(z[3]), int(z[4])) for z in _pdf_list(path))
+               and _photo_sized(int(z[3]), int(z[4])) for z in _pdf_list(path, PHOTO_LOOKS))
 
 
 def _pdf_image(path, folder, Image):
@@ -441,18 +443,24 @@ def _pypdf_limited(fn):
     return run
 
 
+def _one_bit(x: typing.Any) -> bool:
+    """A mask or a scan in black and white (JPEG 2000 need not state its bits)."""
+    return "/ImageMask" in x and bool(x["/ImageMask"]) or "/BitsPerComponent" in x and x["/BitsPerComponent"] == 1
+
+
 @_pypdf_limited
 def _photo_stated(path: str) -> bool:
     """As _photo_listed, without poppler: the pictures of each page and of the forms on it, by the size they state."""
     from pypdf import PdfReader
-    left = 200                                   # pictures and forms looked at (a form may hold itself)
+    left = PHOTO_LOOKS                           # (a form may hold itself)
     todo: list[typing.Any] = list(PdfReader(path).pages[:MAX_PAGES])
-    broken = contextlib.suppress(KeyError, TypeError, ValueError, AttributeError)     # or not there: the next one
+    # broken or not there: the next one
+    broken = contextlib.suppress(KeyError, TypeError, ValueError, AttributeError, *_pypdf_errors())
     while todo:
-        held: typing.Any = {}
+        held: typing.Any = None
         with broken:
             held = todo.pop(0)["/Resources"]["/XObject"]
-        for name in held:
+        for name in held if isinstance(held, dict) else ():
             left -= 1
             if left < 0:
                 return False
@@ -460,7 +468,7 @@ def _photo_stated(path: str) -> bool:
                 x = held[name]
                 if x["/Subtype"] == "/Form":
                     todo.append(x)
-                elif x["/BitsPerComponent"] != 1 and _photo_sized(int(x["/Width"]), int(x["/Height"])):
+                elif not _one_bit(x) and _photo_sized(int(x["/Width"]), int(x["/Height"])):
                     return True
     return False
 

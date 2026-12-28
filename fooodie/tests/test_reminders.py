@@ -97,6 +97,8 @@ class Reminder(unittest.TestCase):
         self.assertEqual((at(3), at(6), at(12), at(15)), ([], [], [], []))         # Fooodie was off in the evening
         self.assertEqual(at(8), ["Heute gibt es Gulasch – Rindfleisch aus dem Tiefkühler holen, falls eingefroren."])
         self.assertEqual((at(8), at(9)), ([], []))
+        db.run("DELETE FROM reminded")                                             # the phones are not there yet
+        self.assertEqual([len(at(h, 0, reached)) for h, reached in ((8, ()), (8, ()), (9, (B,)), (10, (B,)))], [1, 0, 1, 0])
         for reached, morning in ((), 1), ((B,), 0):
             with self.subTest(reached=reached):
                 db.run("DELETE FROM reminded")

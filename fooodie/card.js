@@ -4324,7 +4324,11 @@ class AppleFooodieCard extends HTMLElement {
       drawn = i;
       k.replaceChildren();
       if (inside && !focused && !typing) k.focus({ preventScroll: true });   // the keys stay in cooking mode (Escape, arrows)
-      if (timerSheet) queueMicrotask(() => { k.append(timerSheet); this._sheetInert(k, true); if (typing) typing.focus(); });   // and where you typed
+      if (timerSheet) queueMicrotask(() => {
+        k.append(timerSheet);
+        if (this._cookCleanup === end_date) this._sheetInert(k, true);     // (not when cooking mode ended meanwhile)
+        if (typing) typing.focus();                                        // and where you typed
+      });
       stepTimer = null;
       const header = this._el("div", "c-head");
       header.append(this._el("div", "c-title", r.title), this._portionsChoice(r, () => draw()),

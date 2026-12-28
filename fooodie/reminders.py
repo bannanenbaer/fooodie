@@ -219,10 +219,11 @@ def check(now: dt.datetime, send: Send, open_list: Texts, ticked: Texts | None =
         if reached == []:            # nobody reached, or it failed: made up for in the morning
             _made("thaw_missed", today.isoformat())
         _made("thaw", today.isoformat())
-    elif _thaw_missed(now):
+    elif new_quarter and _thaw_missed(now):
         with runtime.keep_going():
-            _thaw_send(today, _("Today it's %s – take %s out of the freezer if frozen."), send)
-        _made("thaw_morning", today.isoformat())
+            text = _("Today it's %s – take %s out of the freezer if frozen.")
+            if _thaw_send(today, text, send, "thaw-today") != []:       # nobody reached: again in a quarter of an hour
+                _made("thaw_morning", today.isoformat())
     # preparing ahead: at the thaw time and every quarter of an hour for three hours after it – a meal planned later
     # that evening whose preparation must begin today is still told; each meal only once (its own marker in prepare())
     if thaw_due or (new_quarter and _prep_round(now)):
@@ -241,20 +242,20 @@ def check(now: dt.datetime, send: Send, open_list: Texts, ticked: Texts | None =
 
 
 def _thaw_missed(now: dt.datetime) -> bool:
-    """The reminder of yesterday evening reached nobody (or Fooodie was not running): once, in the morning – not at
-    night, and not when the meal may be over."""
+    """The reminder of yesterday evening reached nobody, or there was none (Fooodie was not running, or it is switched
+    on only since): once, in the morning – not at night, and not when the meal may be over."""
     if not settings.value("thaw_remind") or now.hour not in MORNING or _already("thaw_morning", now.date().isoformat()):
         return False
     yesterday = (now.date() - dt.timedelta(days=1)).isoformat()
     return not _already("thaw", yesterday) or _already("thaw_missed", yesterday)
 
 
-def _thaw_send(day: dt.date, text: str, send: Send) -> list[str] | None:
+def _thaw_send(day: dt.date, text: str, send: Send, target: str = "plan") -> list[str] | None:
     """Tell what has to thaw for this day -> whom it reached (None: there is nothing to thaw)."""
     a = thaw(day)
     if not a:
         return None
-    return send(plan.voters(), _("🧊 Remember to thaw"), text % (a["title"], ", ".join(a["ingredients"])), "plan")
+    return send(plan.voters(), _("🧊 Remember to thaw"), text % (a["title"], ", ".join(a["ingredients"])), target)
 
 
 def _prepare_send(today: dt.date, send: Send) -> None:
