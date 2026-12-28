@@ -273,11 +273,13 @@ for (const code of ["locked", undefined]) {
   const k = el("div", "card"); top.replaceChildren(k); k.style = {}; let answer = null;
   const keys = ["s7:x:de", "s14:x:de", "scooking:1", "scookend", "other7:x"];
   for (const x of keys) localStorage.setItem("fooodie_snapshot:Ann:" + x, JSON.stringify({ at: Date.now() }));
-  const c = timers({ _c: { size: "large" }, _plan: { hints: [], days: [], plans: [] }, _status: {}, _h: { user: { name: "Ann" } },
+  const c = timers({ _c: { size: "large" }, _plan: { hints: [], days: [], plans: [] }, _status: {},
+    _h: { user: { name: "Ann" } },
     _days: () => 7, _snapKey: () => "fooodie_snapshot:Ann:s7:x:de", _snapSource: () => "fooodie_snapshot:Ann:s",
     _deviceConfirm: async () => {}, _loadSoon() {},
     _searchSoon() {}, _header: () => el("div"), _tsBar() { throw new Error("the plan is drawn"); },
-    _api: async () => { if (answer) return answer; throw Object.assign(new Error("It is locked."), { status: 503, code }); } });
+    _api: async () => { if (answer) return answer; throw Object.assign(new Error("It is locked."),
+      { status: 503, code }); } });
   c.shadowRoot.querySelector = () => k;
   delete c._load;                              // (the helper replaces it)
   try { await c._load(); } catch (e) { out.push(e.message); continue; }
@@ -288,7 +290,8 @@ for (const code of ["locked", undefined]) {
 }
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(r, [["🔒It is locked.", ["scooking:1", "scookend", "other7:x"]], [False, True], "the plan is drawn"])
+        self.assertEqual(r, [["🔒It is locked.", ["scooking:1", "scookend", "other7:x"]], [False, True],
+          "the plan is drawn"])
 
     def test_locked_is_no_restart_of_the_app(self):
         r = go(r"""
