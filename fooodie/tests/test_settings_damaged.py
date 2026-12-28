@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""A settings file that cannot be read is no new install: it stays as it is, the last good state applies, nothing is saved,
-and nobody gets rights that were not given."""
+"""A settings file that cannot be read is no new install: it stays as it is, the last good state applies, nothing is
+saved, and nobody gets rights that were not given."""
 import contextlib
 import json
 import os
@@ -240,7 +240,8 @@ class Card(unittest.TestCase):
         r = go(r"""
 const out = [];
 for (const works of [false, true]) {
-  const f = Object.assign(el("div", "f-content"), { closest: () => null }), asked = [], said = []; top.replaceChildren(f);
+  const f = Object.assign(el("div", "f-content"), { closest: () => null });
+  const asked = [], said = []; top.replaceChildren(f);
   const c = timers({ _window: () => f, _status: {}, _to() { said.push("closed"); }, _load() { said.push("loaded"); },
     _message(m) { said.push(m); }, _run: async (g) => { const r = await g(); return works ? r : null; },
     _api: async (path, d) => { asked.push([path, !!d]); return { damaged: true, values: {}, fields: [] }; } });

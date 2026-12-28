@@ -700,7 +700,7 @@ class Handler(BaseHTTPRequestHandler):
             access = plan.access(person) if (k or device or sidebar) else None
             writer = access == "full"
             # (a damaged settings file: api.handle says so)
-            if sidebar and access == "none" and not settings.problem():       # shut out: refused before anything is read
+            if sidebar and access == "none" and not settings.problem():   # shut out: refused before anything is read
                 return self._json({"error": _('No access to Fooodie – please ask an admin.'), "code": "no_access"}, 403)
             known = bool(k or device or (internal and ip != HA_CORE))
             spoken = ip == HA_CORE and not known and re.fullmatch(r"(?:/api)?/assist/?", u.path) is not None

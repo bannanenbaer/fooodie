@@ -165,8 +165,8 @@ def _answer(c, method, path, q, d, own):
     try:
         path = path.rstrip("/")
         if settings.problem() == "nothing" and path not in PAGES:
-            raise plan.Unavailable(_("Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It "
-                                     "opens by itself as soon as the file is repaired or a backup is restored."))
+            raise plan.Unavailable(_("Fooodie is locked: its settings file cannot be read. Recipes and allergies are "
+                                     "kept. It opens by itself as soon as the file is repaired or a backup is restored."))
         # Sidebar “Fooodie”: whoever may neither plan nor read (setting only_listed_users) only gets the page
         # itself (which then shows “No access”) – all data stays closed
         if c.sidebar_who is not None and plan.access(c.sidebar_who) == "none" \
@@ -933,7 +933,7 @@ def _rendered(make, who=None):
     return _in_turn(_RENDER, make, who)
 
 
-def _printer_keep(address):
+def _printer_keep(address: str) -> None:
     """Remember this printer. The settings cannot be saved right now (damaged file): it prints all the same."""
     if not settings.problem():
         settings.apply({"printer": address})

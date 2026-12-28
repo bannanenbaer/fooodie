@@ -6685,7 +6685,8 @@ const FOOODIE_NOT_READ = { text: "The AI only read a part of the long text.",
   pages: "Not all pages of the PDF could be read.",
   pictures: "Not all pictures could be read.", length: "The recipe is longer than Fooodie can keep." };
 const FOOODIE_ALLERGY_UNCHECKED = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself.";
-const FOOODIE_DAMAGED = "⚠ The settings file cannot be read. Fooodie goes on with the last good state, changes are not saved.";
+const FOOODIE_DAMAGED =
+  "⚠ The settings file cannot be read. Fooodie goes on with the last good state, changes are not saved.";
 // said where allergies are entered: what the others see of them
 const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone who cooks, on every device and in print: as “⚠ allergy” at the ingredient or step, without names. The voice assistant says them, too.";
 // Shown wherever allergies are entered or highlighted: matching only sees the words of the ingredient list

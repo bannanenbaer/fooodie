@@ -228,11 +228,12 @@ def export():
 
 
 _looked = {"ts": float("-inf")}
-_opening: dict[str, str | None] = {"problem": None}     # what was wrong, until every setting of the file read again applies
+# what was wrong, until every setting of the file read again applies
+_opening: dict[str, str | None] = {"problem": None}
 LOOK_AGAIN = 10          # seconds until a damaged settings file is read once more (somebody may have repaired it)
 
 
-def problem():
+def problem() -> str | None:
     """None or what is wrong with the settings file (options.problem). As soon as it can be read again, it applies."""
     if _wrong() and time.monotonic() - _looked["ts"] > LOOK_AGAIN and _apply_lock.acquire(blocking=False):
         try:                                       # (not while somebody saves or another request looks already)
@@ -243,12 +244,12 @@ def problem():
     return _wrong()
 
 
-def _wrong():
+def _wrong() -> str | None:
     import options
     return options.problem() or _opening["problem"]          # in this order: the first goes before all values are set
 
 
-def _open_again():
+def _open_again() -> None:
     """Read the file once more. Nobody gets in before the people and rights in it apply, too."""
     import options
     was = _opening["problem"] = _wrong()
@@ -259,7 +260,7 @@ def _open_again():
         runtime.spawn(assist.setup, True, False)             # it was off, as its switch could not be read
 
 
-def restore():
+def restore() -> None:
     """An admin brings back the last good state of a damaged settings file."""
     import options
     with _apply_lock:
@@ -573,7 +574,7 @@ def _supervisor_save(checked):
     return True
 
 
-def _start():
+def _start() -> None:
     """The app hands its settings over before this (server._options_load). It could not read them then: they are all set
     again with the first look, even if the file can be read by now."""
     import options

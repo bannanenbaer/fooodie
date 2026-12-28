@@ -15,6 +15,7 @@ import os
 import threading
 import time
 import urllib.request
+from typing import Any
 
 import migrate
 import runtime
@@ -30,8 +31,8 @@ class Damaged(ValueError):
     """The settings file cannot be read. Nothing is written over it."""
 
     def __str__(self):                 # only now: at the start the language is not known yet (it is a setting, too)
-        return _("The settings file cannot be read, so nothing is saved. An admin can bring back the last good state in "
-                 "the settings.")
+        return _("The settings file cannot be read, so nothing is saved. An admin can bring back the last good state "
+                 "in the settings.")
 
 
 def _may_write():
@@ -59,11 +60,11 @@ def _write(data, path):
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1, sort_keys=True)
         f.flush()
-        os.fsync(f.fileno())           # on the disk before it takes the old one's place: a power cut leaves no empty file
+        os.fsync(f.fileno())           # on the disk before it takes the old one's place: no empty file after a power cut
     os.replace(tmp, path)
 
 
-def _load(path):
+def _load(path: str) -> dict[str, Any]:
     """The settings in this file. OSError/ValueError: there is one, but it cannot be read or holds no settings."""
     with open(path, encoding="utf-8") as f:
         try:
@@ -85,11 +86,11 @@ def _load(path):
     return d
 
 
-def _last_path():
+def _last_path() -> str:
     return PATH + ".last"
 
 
-def _last():
+def _last() -> dict[str, Any] | None:
     """The last good state (a copy beside the settings file) or None."""
     try:
         return _load(_last_path())
@@ -97,8 +98,9 @@ def _last():
         return None
 
 
-def _keep(d):
-    """Remember this state as the last good one. Not possible: an older one goes, it could bring back rights taken away."""
+def _keep(d: dict[str, Any]) -> None:
+    """Remember this state as the last good one. Not possible: the older one goes, too – it could bring back rights
+    that were taken away."""
     if not _may_write() or _last() == d:
         return
     try:
@@ -109,11 +111,11 @@ def _keep(d):
             os.remove(_last_path())
 
 
-def _planners(d):
+def _planners(d: dict[str, Any]) -> list[str]:
     return (d.get("voters") or []) + (d.get("admins") or [])
 
 
-def _look():
+def _look() -> dict[str, Any] | None:
     """The stored settings, or None: there are none yet (new install). Damaged: they are there, but cannot be read – or
     the file is gone, or nobody is in it any more, although its copy shows that there was somebody."""
     try:
@@ -131,13 +133,13 @@ def _look():
         raise Damaged() from e
 
 
-def problem():
+def problem() -> str | None:
     """None: all is well. The settings file cannot be read: “copy” (the last good state applies) or “nothing” (there is
     none, so nobody's rights are known). Until it can be read again, nothing is saved."""
     return _state["problem"]
 
 
-def _take_over(old):
+def _take_over(old: str) -> dict[str, Any]:
     """The first start: the settings from the Supervisor and options.json, stored as our own."""
     d = _from_supervisor()
     answer = d is not None
@@ -196,7 +198,7 @@ def save(new):
         return True
 
 
-def restore():
+def restore() -> None:
     """An admin takes the last good state back. The damaged file is kept beside it, unchanged."""
     with _lock:
         try:
