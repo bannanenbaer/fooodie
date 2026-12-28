@@ -11,7 +11,7 @@ Sources: EU Regulation (EU) No 1169/2011 Annex II (the newest consolidated versi
 data service of the EU Publications Office, which is made for programs: EUR-Lex answers them with a robot check), the
 FDA list of major food allergens and Health Canada's priority food allergens.
 Exit codes: 0 unchanged, 1 changed (or a page no longer has the expected layout), 2 a page could not be fetched
-(also: an answer that is not the expected page at all, e.g. a robot check).
+(also: an answer that is not the expected page at all, e.g. a robot check, or one older than the snapshot).
 Run weekly by .github/workflows/allergens.yml – never in the normal checks, so they do not depend on outside sites.
 """
 import argparse
@@ -24,6 +24,7 @@ import re
 import sys
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from typing import IO
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,6 +48,10 @@ CANADA = "https://www.canada.ca/en/health-canada/services/food-allergies-intoler
 
 class Unreachable(Exception):
     """A page could not be fetched (network, HTTP error) – nothing can be said about it."""
+
+
+class Outdated(Unreachable):
+    """A service answered, but only with a state older than the snapshot – nothing can be said about the lists of today."""
 
 
 class Layout(Exception):
@@ -100,10 +105,11 @@ def eu_version(page):
     return found[-1]
 
 
-def newest_version(get):
-    """eu_version() of several answers: some servers behind this address know only older versions (in December 2026 about
-    four answers of ten). An answer that cannot be read does not count, unless there is no other."""
-    versions, failed = [], []
+def newest_version(get: Callable[[str], str]) -> str:
+    """eu_version() of several answers: some servers behind this address know only older versions (in December 2026
+    about four answers of ten). An answer that cannot be read does not count, unless there is no other."""
+    versions: list[str] = []
+    failed: list[Exception] = []
     for _ask in range(EU_ASKED):
         try:
             versions.append(eu_version(get(EU_VERSIONS)))
@@ -160,7 +166,7 @@ def canada(page):
 
 
 def current(get=fetch, known=""):
-    """-> (state, problems): what the pages say now; problems = [(kind, message)] for pages that failed.
+    """-> (state, problems): what the pages say now; problems = [(class of the error, message)] for pages that failed.
     known: the version of the EU regulation in the snapshot."""
     state, problems = {}, []
 
@@ -168,12 +174,12 @@ def current(get=fetch, known=""):
         try:
             state[name] = work()
         except (Unreachable, Layout) as e:
-            problems.append(("unreachable" if isinstance(e, Unreachable) else "layout", str(e)))
+            problems.append((type(e), str(e)))
 
     def eu():
         version = newest_version(get)
         if version < known:
-            raise Unreachable("EU Publications Office: only older versions listed, up to %s" % version)
+            raise Outdated("EU Publications Office: up to %s, the snapshot has %s" % (version, known))
         return {"version": version, "annex_ii": {lang: annex_ii(get(EU_TEXT % (version, code)), lang)
                                                  for lang, code in EU_LANGUAGES.items()}}
 
@@ -227,17 +233,18 @@ def main(argv=None, get=fetch, snapshot=SNAPSHOT, out=print):
     for c in changes:
         out("CHANGED: " + c)
     for kind, msg in problems:
-        out(("NOT REACHABLE: " if kind == "unreachable" else "PAGE LOOKS DIFFERENT: ") + msg)
-    if any(kind == "layout" for kind, _msg in problems):
+        out({Unreachable: "NOT REACHABLE: ", Outdated: "SERVICE GIVES AN OUTDATED STATE: ",
+             Layout: "PAGE LOOKS DIFFERENT: "}[kind] + msg)
+    if any(kind is Layout for kind, _msg in problems):
         out("Compare the list on the page itself with fooodie/allergens_sources.json, then make this script read "
             "the page again.")
     if changes:
         out("The official allergen lists changed: update fooodie/allergens.py (groups, names), then run "
             "python tools/allergens_check.py --update.")
-    if changes or any(kind == "layout" for kind, _msg in problems):
+    if changes or any(kind is Layout for kind, _msg in problems):
         return 1
     if problems:
-        out("Not every source could be fetched – nothing can be said about those (see above).")
+        out("Not every source could be fetched as it is today – nothing can be said about those (see above).")
         return 2
     out("Unchanged: EU Annex II %s, FDA, Health Canada." % new["eu"]["version"])
     return 0

@@ -200,7 +200,7 @@ class Comparing(unittest.TestCase):
             self.assertEqual((state["eu"]["version"], problems), ("02011R1169-20250401", []))
         state, problems = ac.current(pages({ac.EU_VERSIONS: old}), known="02011R1169-20250401")
         self.assertNotIn("eu", state)
-        self.assertEqual([kind for kind, _msg in problems], ["unreachable"])
+        self.assertEqual([kind for kind, _msg in problems], [ac.Outdated])
 
     def test_another_order_is_no_change_but_a_new_name_is(self):
         old = snapshot(canada=[*CANADA_LIST, "tree nuts"])
@@ -238,7 +238,7 @@ class Main(unittest.TestCase):
     def test_only_older_versions_is_2(self):
         code, out = self.run_main(snapshot(), pages({ac.EU_VERSIONS: VERSIONS.replace("20250401", "20110101")}))
         self.assertEqual(code, 2)
-        self.assertIn("NOT REACHABLE: EU Publications Office: only older versions", out)
+        self.assertIn("SERVICE GIVES AN OUTDATED STATE: EU Publications Office: up to 02011R1169-20180101", out)
         self.assertNotIn("CHANGED", out)
 
     def test_unchanged_is_0(self):
