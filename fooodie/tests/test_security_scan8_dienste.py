@@ -618,19 +618,19 @@ class Voice(unittest.TestCase):
         view.start()
         self.addCleanup(view.stop)
 
-    def cook(self, device, who, own=False):
-        return assist.cook(device, "Soup", None, "en", who, own)
+    def cook(self, device, who):
+        return assist.cook(device, "Soup", None, "en", who)
 
     def session(self, who, ts=None):
         return {"recipe_id": self.rid, "step": 0, "ts": ts or time.time(), "who": who}
 
     def test_a_viewer_moves_only_their_own_session(self):
         # the session of the household's speaker
-        assist._cook["dev:kitchen"] = self.session(None)
-        assist._cook["dev:guest"] = self.session("Guest")
-        self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, "Guest", "Guest")], ["dev:guest"])
-        self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, P, P)], ["dev:kitchen"])
-        self.assertEqual(len(assist._voice_sessions(self.rid, None, None)), 2)
+        assist._cook["kitchen", None] = self.session(None)
+        assist._cook["guest", "Guest"] = self.session("Guest")
+        self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, "Guest", False)], [("guest", "Guest")])
+        self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, P, True)], [("kitchen", None)])
+        self.assertEqual([k for k, _v in assist._voice_sessions(self.rid, None, True)], [("kitchen", None)])
 
     def say(self, intent, who=None):
         speaker = ("read", who) if who == "Guest" else ("person", who) if who else ("household", None)
@@ -638,66 +638,51 @@ class Voice(unittest.TestCase):
 
     def test_the_speaker_keeps_up_with_a_viewers_page(self):
         # the kitchen speaker cooks, a view-only tablet shows the same recipe: its page leads, the speaker's session follows
-        self.cook("dev:kitchen", None)
-        assist._cook["dev:bath"] = self.session(None)
-        assist._cook["dev:sam"] = self.session(SECOND)
+        self.cook("kitchen", None)
+        assist._cook["bath", None] = self.session(None)
+        assist._cook["sam", SECOND] = self.session(SECOND)
         assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 0})
         self.assertIn("Step 2 of 3", self.say("next"))
-        self.assertEqual({k: v["step"] for k, v in assist._cook.items()}, {"dev:kitchen": 1, "dev:bath": 1, "dev:sam": 0, "ui:Guest": 1})
+        self.assertEqual({k: v["step"] for k, v in assist._cook.items()},
+                         {("kitchen", None): 1, ("bath", None): 1, ("sam", SECOND): 0, "ui:Guest": 1})
         assist.ui_cooking("Guest", {"action": "close", "recipe_id": self.rid, "step": 1})
         self.assertIn("Step 3 of 3", self.say("next"))
         assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 0})
-        self.assertEqual(assist._cook["dev:kitchen"]["step"], 2)      # the tablet's own taps move no speaker
+        self.assertEqual(assist._cook["kitchen", None]["step"], 2)      # the tablet's own taps move no speaker
         self.assertIn("Step 2 of 3", self.say("next"))
         self.assertIn("Step 3 of 3", self.say("next"))
         self.assertIn("last step", self.say("next"))                                # all of them are done
-        self.assertEqual(list(assist._cook), ["dev:sam"])
+        self.assertEqual(list(assist._cook), [("sam", SECOND)])
 
     def test_the_end_said_to_the_speaker_ends_a_viewers_page(self):
-        self.cook("dev:kitchen", None)
-        assist._cook["dev:bath"] = self.session(None)
+        self.cook("kitchen", None)
+        assist._cook["bath", None] = self.session(None)
         assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 1})
         self.assertIn("Enjoy", self.say("end"))
         self.assertEqual(assist._cook, {})
 
     def test_a_viewers_voice_leaves_the_households_sessions(self):
-        self.cook("dev:kitchen", None)
+        self.cook("kitchen", None)
         assist.ui_cooking("Guest", {"action": "open", "recipe_id": self.rid, "step": 0})
         for intent in ("next", "end"):
             self.say(intent, "Guest")
-        self.assertEqual({k: v["step"] for k, v in assist._cook.items()}, {"dev:kitchen": 0})
+        self.assertEqual({k: v["step"] for k, v in assist._cook.items()}, {("kitchen", None): 0})
 
     def test_a_session_past_its_hours_is_not_woken_up(self):
         old = time.time() - assist.COOK_APPLIES - 60
-        self.cook("dev:kitchen", None)
-        assist._cook["dev:bath"] = self.session(None, old)
+        self.cook("kitchen", None)
+        assist._cook["bath", None] = self.session(None, old)
         assist.ui_cooking(P, {"action": "open", "recipe_id": self.rid, "step": 0})
         self.say("next")
-        self.assertEqual((assist._cook["dev:bath"]["ts"], assist._cook["dev:bath"]["step"]), (old, 0))
-        assist._cook["ui:" + P]["ts"] = assist._cook["dev:kitchen"]["ts"] = old
+        self.assertEqual((assist._cook["bath", None]["ts"], assist._cook["bath", None]["step"]), (old, 0))
+        assist._cook["ui:" + P]["ts"] = assist._cook["kitchen", None]["ts"] = old
         self.assertIn("Nothing is being cooked", self.say("next"))
-
-    def test_one_person_keeps_a_few_sessions_and_never_evicts_the_others(self):
-        now = time.time()
-        assist._cook["dev:kitchen"] = self.session(None, now - 100)
-        for i in range(8):
-            self.cook("dev:%d" % i, "Guest", True)
-        self.assertIn("dev:kitchen", assist._cook)
-        self.assertEqual(sum(v["who"] == "Guest" for v in assist._cook.values()), assist.OWN_SESSIONS)
-        assist._cook.clear()
-        for i in range(50):
-            assist._cook["dev:h%d" % i] = self.session(None, now - 50 + i)
-        with self.assertRaises(assist.Error):
-            self.cook("dev:guest", "Guest", True)
-        self.assertEqual(len(assist._cook), 50)
-        self.cook("dev:new", None)                                                # the household itself: the oldest goes
-        self.assertNotIn("dev:h0", assist._cook)
 
     def test_the_device_comes_from_the_run_and_is_no_page(self):
         run = {"user_id": None, "intent": "cook", "slots": {"dish": "Soup"}, "device": "ui:" + P}
         with mock.patch("ha_users.run", return_value=run):
             assist.answer({"intent": "cook", "dish": "Soup", "device": "another", "language": "en"}, lambda date: {})
-        self.assertEqual(list(assist._cook), ["dev:ui:" + P])
+        self.assertEqual(list(assist._cook), [("ui:" + P, None)])
 
     def test_sentences_from_the_ai(self):
         check = assist_sentences.check_sentence
