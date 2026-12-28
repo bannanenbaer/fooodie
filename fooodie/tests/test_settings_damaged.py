@@ -641,21 +641,19 @@ const make = (api) => { const c = timers({ _status: {}, _h: { user: { name: "Ann
     def test_a_lock_heard_after_another_request_failed(self):
         r = go(self.LOADS + r"""
 const out = [];
-for (const [late, newer] of [["status", false], ["stock", false], ["status", true]]) {
-  let answer; const slow = new Promise((ok, no) => { answer = no; }); let away = true;
-  const c = make(async (p) => { if (!away) return { days: [] }; if (p === late) return slow;
+for (const late of ["status", "stock"]) {
+  let answer; const slow = new Promise((ok, no) => { answer = no; });
+  const c = make(async (p) => { if (p === late) return slow;
     if (p.startsWith("plan")) throw new Error("offline"); return {}; });
   localStorage.setItem(at7, JSON.stringify({ at: Date.now() })); c._snapTried = true; c._plan = { days: [] };
   await c._load(); out.push([kept(), !!c._plan, c._locked]);         // a plain failure: the offline plan stays
-  if (newer) { away = false; await c._load(); }
   answer(locked()); await tick(); await tick();
   out.push([kept(), !!c._plan, c._locked, c._error]);
 }
 console.log(JSON.stringify(out));
 """)
         offline, shut = [True, True, False], [False, False, True, "It is locked."]
-        newer = [False, True, False, None]                                    # its plan stays
-        self.assertEqual(r, [offline, shut, offline, shut, offline, newer])
+        self.assertEqual(r, [offline, shut, offline, shut])
 
     def test_a_lock_heard_before_another_request_fails(self):
         r = go(self.LOADS + r"""
@@ -763,6 +761,29 @@ for (const c of [a, b]) { c.disconnectedCallback(); clearTimeout(c._goneTimer); 
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(r, [[True, True, True], ["locked", None, None, True, True, False], [2, ["recipe/1"]]])
+
+    def test_a_late_lock_takes_a_newer_plan_away_until_fooodie_answers(self):
+        r = go(self.LOADS + r"""
+globalThis.document = { hidden: true };
+const out = [];
+for (const [asked, offline] of [["recipe/1", false], ["recipe/1", true], ["status", false], ["status", true]]) {
+  let answer, away = asked === "status"; let slow = new Promise((ok, no) => { answer = no; });
+  const c = make(async (p) => { if (p === asked && slow) { const first = slow; slow = null; return first; }
+    if (away) throw new Error("offline"); return { days: [] }; });
+  c.shadowRoot = null; c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
+  const late = asked === "status" ? c._load() : c._api(asked).catch((e) => e.code);      // (a load that fails first)
+  if (asked === "status") { await late; away = false; }
+  await new Promise((ok) => setTimeout(ok, 5)); await c._load(); const newer = !!c._plan;
+  const drawn = []; c._render = () => drawn.push([c._plan, c._locked]);
+  away = offline; answer(locked());
+  await new Promise((ok) => setTimeout(ok, 5)); await c._load();
+  const gone = [drawn[0][0], drawn.some((x) => x[1])];   // away at once, never called locked: the newer load counts
+  out.push([newer, gone, !!c._plan, kept(), c._error]); c.disconnectedCallback(); clearTimeout(c._goneTimer);
+}
+console.log(JSON.stringify(out));
+""")
+        gone = [None, False]
+        self.assertEqual(r, [[True, gone, True, True, None], [True, gone, False, False, "offline"]] * 2)
 
     def test_a_lock_takes_the_plan_away_also_when_the_next_load_fails(self):
         r = go(self.LOADS + r"""

@@ -1844,8 +1844,9 @@ class AppleFooodieCard extends HTMLElement {
     fooodieRefusedNow("locked:" + source);         // a load that began before this neither shows nor saves its plan
     window.dispatchEvent(new CustomEvent("fooodie-refused", { detail: "locked:" + source }));
   }
-  // locked, says the answer to another request, card or tab: a plan loaded before goes at once, and the card asks
-  // again (unless it is just doing so)
+  // locked, says the answer to another request, card or tab: the plan goes at once, and the card asks again (unless it
+  // is just doing so). Also a plan from a newer load: a late answer does not tell when the lock began, and in doubt
+  // nothing is shown until Fooodie says that it is open
   _lockHeard() {
     this._plan = this._pantry = this._dataState = this._loadedFrom = null; this._fromSnap = false; this._render();
     if (!this._loading) this._load();
