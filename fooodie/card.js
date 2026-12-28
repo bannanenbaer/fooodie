@@ -7240,8 +7240,10 @@ AppleFooodieCard.prototype._f_anew = async function () {
     if (!await this._run(() => this._api("settings/anew", {}), false)) return;
     this._ts = 0; this._load(); this._show("setup");
   }, "button red");
-  f.append(this._el("p", null, T("If you have a backup of Home Assistant, restore that instead: all settings are in it.")),
-    this._el("p", null, T("All settings start empty: people and rights, AI keys, shopping list, reminders. Recipes, plan and allergies stay. Fooodie opens again as soon as people are entered.")),
+  f.append(this._el("p", null,
+    T("If you have a backup of Home Assistant, restore that instead: all settings are in it.")),
+    this._el("p", null, T("All settings start empty: people and rights, AI keys, shopping list, reminders. "
+      + "Recipes, plan and allergies stay. Fooodie opens again as soon as people are entered.")),
     this._el("div", "small", T("The damaged file is kept beside it, unchanged, with any keys in it.")),
     this._el("div", "row bottom"));
   f.lastChild.append(this._button(T("Cancel"), () => this._to(), "button"), go);
@@ -7876,14 +7878,18 @@ AppleFooodieCard.prototype._setupPeople = function (z, values, info, mem) {
     items.append(line);
   }
   if (!folks.length) items.append(this._el("div", "small", T("No people found in Home Assistant.")));
-  z.append(items, this._el("div", "small editor-help", T("“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.")), hint);
+  z.append(items, this._el("div", "small editor-help",
+    T("“📌 decides” may fix dishes without a vote and clear days. "
+      + "Settings stay with the Home Assistant administrators.")), hint);
   write();
 };
 
 // for the admin: allergies stored under names nobody in Fooodie has (any more) – never what they are
 AppleFooodieCard.prototype._allergiesUnlisted = function (names) {
   if (!names.length) return [];
-  return [this._el("div", "warning", T`⚠ Allergies are stored for names that are not entered here: ${names.join(", ")}. They still count. Whoever has a new name has to enter their allergies again under it.`)];
+  const text = T("⚠ Allergies are stored for names that are not entered here: {0}. They still count. "
+    + "Whoever has a new name has to enter their allergies again under it.");
+  return [this._el("div", "warning", text.replace("{0}", () => names.join(", ")))];
 };
 
 AppleFooodieCard.prototype._f_setup = async function () {
