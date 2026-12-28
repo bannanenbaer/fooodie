@@ -60,7 +60,8 @@ def _write(data, path):
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1, sort_keys=True)
         f.flush()
-        os.fsync(f.fileno())           # on the disk before it takes the old one's place: no empty file after a power cut
+        # on the disk before it takes the old one's place: no empty file after a power cut
+        os.fsync(f.fileno())
     os.replace(tmp, path)
 
 
