@@ -23,6 +23,7 @@ connection.subscribeEvents = async (f, name) => {
 const speak = (action, step, o = {}) => {
   spoken.push([last += 1, { action, step, recipe_id: 7, ...o }, now]); if (action === "end") paged = null;
 };
+const place = (no) => no && `run-${no}`;                       // as Fooodie names how far a card has heard
 let numbers = true;                                          // an older Fooodie names none when the page opens
 const fooodie = async (p, b) => {
   if (!p.startsWith("assist/cooking?")) {
@@ -31,14 +32,14 @@ const fooodie = async (p, b) => {
     if (p !== "assist/cooking") return x;
     const later = spoken.find(([, e, at]) => e.recipe_id === b.recipe_id && at > now - b.ago * 1000);
     paged = later ? later[0] - 1 : last ?? 100;
-    return numbers ? { ok: true, last: later ? paged : last } : { ok: true };
+    return numbers ? { ok: true, last: place(later ? paged : last) } : { ok: true };
   }
-  const since = p.split("since=")[1]; asked.push(since);
+  const since = p.split("since=")[1].replace("run-", ""); asked.push(since);
   if (offline) throw new Error("no network");
   if (fail) throw Object.assign(new Error("no"), fail);
   const after = since ? Math.max(paged || 0, Number(since)) : paged === null ? last : paged;
   const events = spoken.filter(([no]) => no > after).map(([, e]) => e);
-  const x = { on: on_, last, events };
+  const x = { on: on_, last: place(last), events };
   if (slow) await later(slow);
   return x;
 };

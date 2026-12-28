@@ -3989,7 +3989,7 @@ class AppleFooodieCard extends HTMLElement {
     let listAsked = 0;                                 // when the list applied last was asked for
     // Fooodie hears each step shown here. turns: how often; telling: under way; untold: it did not arrive
     let turns = 0, telling = null, untold = false;
-    let since = "", moved = 0;                         // the last number heard; when somebody tapped, or said a step
+    let since = "", moved = 0;                         // how far it has heard; when somebody tapped, or said a step
     let settled = 0;                                   // when the step shown was tapped, or compared with what was said
     // a page left open for an hour (the screen stays on) asks less often until somebody goes on
     const idle = () => Date.now() - moved > 3600e3;
@@ -4005,7 +4005,7 @@ class AppleFooodieCard extends HTMLElement {
       if (at === undefined) { settled = Date.now(); active(); }
       const done = (failed) => { if (turn === turns) { telling = null; untold = failed; } };
       telling = _withDeadline(this._api("assist/cooking", { action, recipe_id: r.id, step: i, ago }), 10000)
-        .then((x) => { if (turn === turns && x && Number.isInteger(x.last)) since = x.last; done(false); },
+        .then((x) => { if (turn === turns && x && typeof x.last === "string") since = x.last; done(false); },
           (e) => done(!fooodieSaidNo(e)));
       return telling;
     };
@@ -4420,7 +4420,7 @@ class AppleFooodieCard extends HTMLElement {
       const turn = turns, asked = Date.now();
       const x = await _withDeadline(this._api(`assist/cooking?since=${since}`), 10000);
       if (x && x.on === false) return false;                           // no voice assistant: nothing to wait for
-      if (!x || !Number.isInteger(x.last)) throw new Error("no answer");
+      if (!x || typeof x.last !== "string") throw new Error("no answer");
       if (!sessionOpen || turn !== turns) return true;                 // turned here meanwhile: asked again
       since = x.last; settled = Math.max(settled, asked);
       (x.events || []).forEach(follow);
