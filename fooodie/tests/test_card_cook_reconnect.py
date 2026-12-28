@@ -58,6 +58,7 @@ let list = [{ id: 3, recipe_id: 7, step: 0, label: "Dal", rest: 600, seconds: 60
 const api = async (p, b) => {
   if (b && p.startsWith("assist")) posts.push([b.action, b.step, offline ? "lost" : "there"]);
   if (offline) throw new Error("no network");
+  if (p.startsWith("assist/cooking?")) return { on: false };           // no voice assistant
   if (refuse && p.startsWith("recipe/")) throw Object.assign(new Error("no"), { status: refuse });
   return p === "timers" ? { timers: list.map((t) => ({ ...t, rest: t.rest - (now - listAt) / 1000 })) } : p.startsWith("recipe/") ? recipe : {};
 };

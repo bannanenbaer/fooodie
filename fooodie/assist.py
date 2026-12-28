@@ -11,12 +11,14 @@ slots, language and the run id via rest_command.fooodie_post to /assist; HA read
 Who is speaking: a speaker does not know the person – it counts as the household (may suggest, swap, fill the shopping list).
 The person only counts if HA records it in the trace of this automation; a user id sent along could be forged.
 """
+import collections
 import datetime as dt
 import difflib
 import io
 import json
 import os
 import re
+import secrets
 import threading
 import time
 import unicodedata
@@ -37,6 +39,12 @@ OWN_SESSIONS = 50              # voice sessions one person, or the household, ca
 # people can speak to the same device, so the device alone does not say whose session it is
 _cook: dict[str | tuple[str, str | None], dict[str, Any]] = {}
 _lock = threading.Lock()
+# what was said about an open cooking page, for cards that ask (heard): Home Assistant lets only administrators follow
+# an app's own events. Each person has a list of their own (None: the household), so nobody pushes out what others
+# have not heard yet.
+# Each entry: its number, what the card is told, when it was said (time.monotonic: the clock may be set back).
+_said: dict[str | None, collections.deque[tuple[int, dict[str, Any], float]]] = {}
+_run = secrets.token_hex(8)        # this start of the app: the numbers begin anew with each (see _place)
 _state = {"running": False, "message": "", "languages": []}
 
 
@@ -318,15 +326,58 @@ def _allergy_words(recipe: dict[str, Any], step: int, sessions: list[dict[str, A
     return " ".join(before), " ".join(after)
 
 
+def _last_said() -> int:
+    return max((said[-1][0] for said in _said.values()), default=0)
+
+
+def _place(number: int) -> str:
+    """How far a card has heard, as it is told and sends it back (heard): a number of before a restart is not taken for
+    one of now."""
+    return f"{_run}-{number}"
+
+
+def _said_to(who: str | None) -> list[tuple[int, dict[str, Any], float]]:
+    """What a person may hear, oldest first: their own and what the household said. Called with _lock held."""
+    said = [entry for person in {None, who or None} for entry in _said.get(person, ())]
+    return sorted(said, key=lambda entry: entry[0])
+
+
+def _event_data(action: str, recipe_id: int, step_index: int, who: str | None) -> dict[str, Any]:
+    data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
+    return {**data, "who": who} if who else data
+
+
+def _keep_said(action: str, recipe_id: int, step_index: int, who: str | None = None) -> None:
+    """Keep a spoken step for the cards that ask (heard). Called with _lock held, together with the change of the
+    sessions: a tap on the page right after it is the later one."""
+    entry = _last_said() + 1, _event_data(action, recipe_id, step_index, who), time.monotonic()
+    _said.setdefault(who or None, collections.deque(maxlen=50)).append(entry)
+
+
 def _cooking_event(action, recipe_id, step_index, who=None):
     """Best-effort event for a visible cooking page."""
     with runtime.keep_going():            # visual sync must not break voice answers
         import ha
         if ha.available():
-            data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
-            if who:
-                data["who"] = who
-            ha.fire_event("fooodie_cooking_step", data)
+            ha.fire_event("fooodie_cooking_step", _event_data(action, recipe_id, step_index, who))
+
+
+def heard(who: str, since: str | None) -> dict[str, Any]:
+    """What was said about cooking pages after “since”, a _place (empty: since the page told Fooodie its step) – for
+    this confirmed person: their own and what the household said, nobody else's. What was said before the page was
+    turned by hand is over (“paged” of ui_cooking)."""
+    run, _dash, place = (since or "").partition("-")
+    after = int(place) if run == _run else 0           # of before a restart: all that was said since then
+    with _lock:
+        said = _said_to(who)
+        page = _cook.get(_ui_key(who)) or {"recipe_id": None, "paged": _last_said()}
+    if not since:
+        after = page["paged"]
+    # started again since: the end before it closes no page that asks only now
+    started = {data["recipe_id"]: number for number, data, _at in said if data["action"] == "start"}
+    events = [data for number, data, _at in said if number > after and number >= started.get(data["recipe_id"], 0)
+              and (number > page["paged"] or data["recipe_id"] != page["recipe_id"])]
+    return {"last": _place(said[-1][0] if said else 0), "events": events}
 
 
 def _ui_key(who):
@@ -367,15 +418,24 @@ def ui_cooking(who, data):
             return {"ok": True}
         if action not in ("open", "step"):
             raise Error(_("Invalid cooking page action."))
+        said = _said_to(who)
+        heard_to, last = _last_said(), said[-1][0] if said else 0
+        # told late (the answer to the first report was lost): what was said after the tap counts, and the card hears it
+        later = [entry for entry in said if entry[1]["recipe_id"] == recipe_id and entry[2] > time.monotonic() - ago]
+        if later:
+            heard_to = last = later[0][0] - 1
+            step_index = later[-1][1]["step"]
+            if later[-1][1]["action"] == "end":
+                return {"ok": True, "last": _place(last)}
         before = _cook.get(key) or {}
         _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who,
-                      "told": set()}
+                      "paged": heard_to, "told": set()}
         if action == "step" and before.get("recipe_id") == recipe_id and time.time() - before["ts"] <= COOK_APPLIES:
             # what the voice has said about allergies (_allergy_words) is not said again
             _cook[key]["told"] = before["told"]     # the same set: a check under way still writes to it
         for _voice_key, voice in _voice_sessions(recipe_id, who, plan.access(who) == "full"):
             voice.update(step=step_index, ts=time.time())
-    return {"ok": True}
+        return {"ok": True, "last": _place(last)}          # from here on the card asks (heard)
 
 
 def _page_of(person: str | None, now: float) -> dict[str, Any] | None:
@@ -407,6 +467,7 @@ def cook(device, dish, day, code, person=None):
         # open already: starts anew, too, or “next” would go on where it was
         for page in _pages(r["id"], person, now):
             page.update(step=0, ts=now)
+        _keep_said("start", r["id"], 0, person)
     _cooking_event("start", r["id"], 0, person)
     start = _("Let's cook %s. Say “next step”, “step back” or “repeat the step”.") % _speakable(r["title"])
     before, after = _allergy_words(r, 0, [session], person or (device,))
@@ -471,6 +532,7 @@ def step(device, how, person=None, only_own=False):
                 event = ("step", r["id"], k["step"], who)
                 answer = _step_sentence(r, k["step"])
                 read_out = k["step"]
+        _keep_said(*event)
     _cooking_event(*event)
     if read_out is not None:                   # outside the lock: the check of a long recipe takes its time
         before, after = _allergy_words(r, read_out, [k, voice or {}], person or (device,))

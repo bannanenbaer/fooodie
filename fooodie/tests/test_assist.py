@@ -10,11 +10,13 @@ import time
 import unittest
 from unittest import mock
 
+import api
 import assist as A
 import assist_sentences as S
 import db as db
 import i18n
 import plan
+import settings
 
 P = os.environ["FOOODIE_VOTERS"].split(",")[0]
 
@@ -114,6 +116,118 @@ class Answer(Reason):
         self.assertNotIn("ui:" + P, A._cook)
         with self.assertRaises(A.Error):
             A.ui_cooking(P, dict(close, ago="x"))
+
+    def test_a_card_asks_what_was_said(self):
+        """Home Assistant lets only administrators follow the event: everybody else's card asks, and hears only its
+        own person."""
+        A._said.clear()                                                          # (what other tests said)
+
+        def heard(since="", who=P):
+            return api.handle(api.Caller(safe_who=who), "GET", "/assist/cooking", {"since": since}, {})
+        status, first = heard()
+        self.assertEqual((status, first["events"], first["on"]), (200, [], False))
+        on = mock.patch.dict(settings.current, {"voice_assistant": "on"})
+        on.start()
+        self.addCleanup(on.stop)
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        self.ask(intent="next", device="kitchen", language="en")          # (kept without Home Assistant, too)
+        said = {"action": "step", "recipe_id": self.lasagne, "step": 1, "who": P}
+        _status, now = heard(first["last"])
+        self.assertEqual(now, {"on": True, "last": A._place(A._last_said()), "events": [said]})
+        self.assertEqual(heard()[1]["events"], [said])                           # asked late: all since it was opened
+        self.assertEqual(heard(now["last"])[1]["events"], [])
+        self.assertEqual(heard(first["last"], "Sam")[1]["events"], [])       # somebody else's page
+        A._keep_said("step", self.curry, 0)                                  # the household: whoever has it open
+        self.assertEqual([e["recipe_id"] for e in heard(now["last"], "Sam")[1]["events"]], [self.curry])
+        self.assertEqual((heard(A._run + "-x")[0], heard(who=None)[0]), (400, 400))
+        self.assertEqual(api.handle(api.Caller(safe_who=P, api_key=True), "GET", "/assist/cooking", {}, {})[0], 400)
+        self.assertEqual(heard("another-1000", "Sam")[1]["events"][-1]["recipe_id"], self.curry)   # restarted
+        A._keep_said("step", self.curry, 1, P)
+        self.assertEqual(heard("", "Sam")[1]["last"], A._place(A._last_said() - 1))    # not even that somebody spoke
+        page = {"action": "open", "recipe_id": self.lasagne, "step": 0}
+        mine, theirs = A.ui_cooking(P, page)["last"], A.ui_cooking("Sam", page)["last"]
+        self.assertEqual((mine, theirs), (heard()[1]["last"], heard("", "Sam")[1]["last"]))
+        A._cook.pop("ui:Sam")                                                    # (one page: that is the one meant)
+        self.ask(intent="end", device="kitchen", language="en")                  # before the page has asked at all
+        self.assertEqual([e["action"] for e in heard(str(mine))[1]["events"]], ["end"])
+
+    def test_nobody_pushes_out_what_others_have_not_heard_yet(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        A._keep_said("step", self.lasagne, 1, P)
+        for step in range(60):
+            A._keep_said("step", self.lasagne, step, "Sam")
+        self.assertEqual([e["step"] for e in A.heard(P, None)["events"]], [1])
+        self.assertEqual(len(A._said["Sam"]), 50)
+
+    def test_a_tap_right_after_a_spoken_step_is_the_later_one(self):
+        """… also when the event of Home Assistant for the step is still on its way."""
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+
+        def tap(*_event):
+            A.ui_cooking(P, {"action": "step", "recipe_id": self.lasagne, "step": 0})
+        with mock.patch.object(A, "_cooking_event", side_effect=tap):
+            self.ask(intent="next", device="kitchen", language="en")
+        self.assertEqual(A.heard(P, None)["events"], [])
+
+    def test_what_was_said_before_the_page_was_turned_is_over(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        since = A.heard(P, None)["last"]
+        A._keep_said("step", self.lasagne, 1, P)
+        self.assertEqual([e["step"] for e in A.heard(P, None)["events"]], [1])     # the first question came late
+        A.ui_cooking(P, {"action": "step", "recipe_id": self.lasagne, "step": 0})
+        self.assertEqual(A.heard(P, since)["events"], [])
+        A._keep_said("step", self.lasagne, 1, P)
+        self.assertEqual([e["step"] for e in A.heard(P, since)["events"]], [1])
+
+    def test_after_a_restart_a_card_hears_what_was_said_since(self):
+        """Its number is of before the restart, and the numbers begin anew: also when the end has just the number that
+        the card holds already."""
+        with mock.patch.dict(A._said, clear=True), mock.patch.dict(A._cook, clear=True):
+            for step in (0, 1):
+                A._keep_said("step", self.lasagne, step, P)
+            held = A.heard(P, None)["last"]
+            A._said.clear()
+            with mock.patch.object(A, "_run", "another"):
+                A._keep_said("start", self.lasagne, 0, P)
+                A._keep_said("end", self.lasagne, 3, P)
+                now = A.heard(P, held)
+                self.assertEqual(held.split("-")[1], now["last"].split("-")[1])
+                self.assertEqual([e["action"] for e in now["events"]], ["start", "end"])
+                self.assertEqual(A.heard(P, now["last"])["events"], [])
+
+    def test_a_report_told_late_does_not_undo_what_was_said_after_the_tap(self):
+        def tell(ago, action="step"):
+            return A.ui_cooking(P, {"action": action, "recipe_id": self.lasagne, "step": 0, "ago": ago})["last"]
+        for action in ("step", "open"):
+            with self.subTest(action):
+                A._said.clear()                                                        # (what other tests said)
+                tell(0, "open")
+                A._keep_said("step", self.lasagne, 1, P)
+                A._keep_said("step", self.curry, 0, P)                                 # (another dish does not count)
+                since = tell(30, action)
+                self.assertEqual(A._cook["ui:" + P]["step"], 1)
+                self.assertEqual([e["step"] for e in A.heard(P, since)["events"]
+                                  if e["recipe_id"] == self.lasagne], [1])
+                since = tell(-5, action)                                               # tapped after it: the tap counts
+                self.assertEqual((A._cook["ui:" + P]["step"], A.heard(P, since)["events"]), (0, []))
+        with mock.patch.object(A.time, "time", return_value=time.time() - 3600):       # the clock was set back since
+            tell(0)
+        self.assertEqual(A._cook["ui:" + P]["step"], 0)
+        A.ui_cooking(P, {"action": "close", "recipe_id": self.lasagne, "step": 0})
+        A._keep_said("end", self.lasagne, 3, P)
+        since = tell(30)
+        self.assertNotIn("ui:" + P, A._cook)                                           # ended by voice: stays so
+        self.assertEqual(A.heard(P, since)["events"][-1]["action"], "end")
+
+    def test_a_page_that_slept_stays_open_when_the_dish_was_started_again(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 1})
+        A._keep_said("end", self.lasagne, 3)
+        A._keep_said("end", self.curry, 2)
+        self.assertEqual([e["action"] for e in A.heard(P, None)["events"]], ["end", "end"])
+        A._keep_said("start", self.lasagne, 0, P)
+        A._keep_said("step", self.lasagne, 1, P)
+        self.assertEqual([(e["action"], e["recipe_id"]) for e in A.heard(P, None)["events"]],
+                         [("end", self.curry), ("start", self.lasagne), ("step", self.lasagne)])
 
     def test_household_voice_uses_only_unambiguous_open_page(self):
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
