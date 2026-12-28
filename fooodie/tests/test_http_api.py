@@ -1227,6 +1227,7 @@ class Scanner(Base):
             self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "1", "name": "x"})[0], 400)
         unnamed = "Unknown item (EAN 4006381333948)"
         with mock.patch("scanner.set_name", return_value="Hafermilch"), \
+                mock.patch("scanner.text_of", return_value="Hafermilch"), \
                 mock.patch("ha.available", return_value=True), mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), \
                 mock.patch.object(self.server.api, "open_shopping_list", return_value=[unnamed]), \
                 mock.patch("ha.shopping_list_new") as new:

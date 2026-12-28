@@ -62,18 +62,24 @@ def detect(code, look_up=None):
                 db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
                       ean, p.get("name") or "", p.get("brand") or "", p.get("ingredient") or "", p.get("amount") or 1,
                       p.get("unit") or "stk", p.get("shelf_life_days"), time.time())
+    name, ingredient, text = _named(p)
+    return {"ean": ean, "name": name, "brand": p.get("brand") or "", "ingredient": ingredient,
+            "text": text or _(UNKNOWN) % ean, "known": bool(text)}
+
+
+def _named(product):
+    """-> name, ingredient and what goes on the shopping list (empty: the product has no name yet)"""
     # (cut: a name stored before it was cut when read)
-    name, ingredient = (p.get("name") or "").strip()[:120], (p.get("ingredient") or "").strip().lower()
+    name = (product.get("name") or "").strip()[:120]
+    ingredient = (product.get("ingredient") or "").strip().lower()
     if ingredient and ingredients.entry(ingredient):
-        text = ingredients.display(ingredient, ingredient)
-    elif name:
-        text = name
-    elif ingredient:
-        text = ingredient[:1].upper() + ingredient[1:]
-    else:
-        text = _(UNKNOWN) % ean
-    return {"ean": ean, "name": name, "brand": p.get("brand") or "", "ingredient": ingredient, "text": text,
-            "known": bool(name or ingredient)}
+        return name, ingredient, ingredients.display(ingredient, ingredient)
+    return name, ingredient, name or ingredient[:1].upper() + ingredient[1:]
+
+
+def text_of(ean):
+    """What a product is called on the shopping list now, or “”."""
+    return _named(db.one("SELECT * FROM products WHERE ean=?", ean) or {})[2]
 
 
 def _names(texts):
