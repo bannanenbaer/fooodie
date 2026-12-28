@@ -141,6 +141,51 @@ class Services(unittest.TestCase):
                 self.assertRaisesRegex(urllib.error.URLError, "unknown"):
             net.service(urllib.request.Request("http://ai.example/"), 5)
 
+    def test_hanging_name_lookups_do_not_pile_up(self):
+        go_on = threading.Event()
+        self.addCleanup(go_on.set)
+        asked = []
+
+        def hang(*_a, **_kw):
+            asked.append(1)
+            go_on.wait(20)
+            return []
+        with mock.patch.object(net, "_lookups", threading.BoundedSemaphore(2)) as places, \
+                mock.patch("socket.getaddrinfo", hang):
+            for _n in range(4):
+                with self.assertRaises(TimeoutError):
+                    net._look_up("ai.example", 80, time.monotonic() + 0.1)
+            self.assertEqual(len(asked), 2)
+            self.assertEqual(net._look_up("192.0.2.1", 80, time.monotonic()), ["192.0.2.1"])      # needs no lookup
+            go_on.set()
+            self.assertTrue(places.acquire(timeout=5) and places.acquire(timeout=5))      # free again once they return
+
+    def test_a_lookup_that_cannot_start_frees_its_place(self):
+        with mock.patch.object(net, "_lookups", threading.BoundedSemaphore(1)) as places, \
+                mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")):
+            with self.assertRaises(RuntimeError):
+                net._look_up("ai.example", 80, time.monotonic() + 5)
+            self.assertTrue(places.acquire(blocking=False))
+
+    def test_only_http_and_https(self):
+        for url in ("ftp://127.0.0.1/x", "file:///etc/hostname"):
+            with self.assertRaisesRegex(ValueError, "only http"):
+                net.service(urllib.request.Request(url), 5)
+
+    def test_a_link_local_address_keeps_its_interface(self):
+        found = [(0, 0, 0, "", a) for a in (("fe80::1", 80, 0, 2), ("fe80::1", 80, 0, 3), ("fe80::1", 80, 0, 2),
+                                            ("2001:db8::1", 80, 0, 0), ("192.0.2.1", 80))]
+        with mock.patch("socket.getaddrinfo", return_value=found):
+            self.assertEqual(net._look_up("ai.lan", 80, time.monotonic() + 5),
+                             ["fe80::1%2", "fe80::1%3", "2001:db8::1", "192.0.2.1"])
+
+    def test_connecting_takes_no_longer_than_is_left(self):
+        with mock.patch("socket.create_connection") as connect:
+            net._open("192.0.2.1", 80, 5, time.monotonic() + 0.2)
+            self.assertLessEqual(connect.call_args[0][1], 0.2)
+            with self.assertRaises(TimeoutError):
+                net._open("192.0.2.1", 80, 5, time.monotonic())
+
     def test_every_address_of_a_name_is_tried(self):
         # many addresses of a family that has no route here come first
         found = [(0, 0, 0, "", ("2001:db8::%d" % n, 0)) for n in range(4)] + [(0, 0, 0, "", ("127.0.0.1", 0))]
