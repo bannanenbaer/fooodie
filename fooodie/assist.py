@@ -580,7 +580,7 @@ def _said_in(run, d):
 def who_speaks(d):
     """-> ("household", None) speaker | ("person", name) may plan | ("read", name) query only | ("no", None) no access
     or no real run of the voice automation (e.g. rest_command called by hand). The speaker (device) is the one of the
-    run, whatever the request says: a run is never used on another one's cooking session (F92)."""
+    run, whatever the request says: a run is never used on another one's cooking session."""
     run = None
     with runtime.keep_going():
         import ha_users

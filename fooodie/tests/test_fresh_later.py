@@ -488,6 +488,7 @@ class OneWriter(unittest.TestCase):
 
     def test_renaming_a_scanned_product(self):
         with mock.patch.object(self.api.scanner, "set_name", return_value="Hafermilch"), \
+                mock.patch.object(self.api.scanner, "text_of", return_value="Hafermilch"), \
                 mock.patch.object(self.api.scanner, "unknown", return_value=[]), \
                 mock.patch.object(self.api, "_items", return_value="todo.list"), \
                 mock.patch.object(self.api, "open_shopping_list",

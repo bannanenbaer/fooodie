@@ -236,7 +236,10 @@ def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
     if stock_id:
         rows = db.rows("SELECT * FROM stock WHERE id=?", int(stock_id))
     elif ean:
-        rows = db.rows("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean))[:EAN_MAX])
+        code = re.sub(r"\D", "", str(ean))
+        # (the whole code, too: packages checked in before codes were cut)
+        rows = db.rows("SELECT * FROM stock WHERE ean IN (?,?) ORDER BY COALESCE(expiry,'9999'), id",
+                       code, code[:EAN_MAX])
     else:
         rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", key(ingredient))
     if not rows:

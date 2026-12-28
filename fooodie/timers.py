@@ -113,7 +113,7 @@ def start(who, seconds, label="", recipe_id=None, step=None, every=None, times=N
                 return _shown(same, now)
         if db.one("SELECT COUNT(*) n FROM timers WHERE stopped IS NULL")["n"] >= MAX_RUNNING:
             raise plan.Error(_('Too many timers at once – answer some first.'))
-        # stopped at once and started again in a loop: each would be spoken (F50); the next times of a series do not count
+        # started again and again, each would be spoken; the next times of a series do not count
         if db.one("SELECT COUNT(*) n FROM timers WHERE who=? AND series IS NULL AND created>?", who, now - 60)["n"] >= MAX_PER_MINUTE:
             raise plan.Error(_("Too many requests at once – please try again in a moment."))
         tid = db.run("INSERT INTO timers (label, recipe_id, step, who, seconds, end_ts, created, every, times, remind) "

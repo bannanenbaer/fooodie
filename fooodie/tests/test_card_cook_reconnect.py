@@ -667,7 +667,7 @@ fire("pagehide", { persisted: true }); out.kept = ready.size; fire("pagehide", {
         self.assertEqual(r, {"on": 2, "twice": ["Step 1 of 3", True, 1], "end": [0, 0], "kept": 2, "off": 0})       # (and the login's)
 
     def test_nothing_is_saved_once_the_login_has_ended(self):
-        """The login's end takes what the browser kept (F85): cooking mode, still open, does not write it again."""
+        """The login's end takes what the browser kept: cooking mode, still open, does not write it again."""
         r = go(r"""
 const kept = () => Object.keys(store).filter((k) => k.startsWith("fooodie_snapshot:")).length;
 const c = await start(); out.before = kept(); for (const f of ready) f(connection, 2); out.over = kept();
