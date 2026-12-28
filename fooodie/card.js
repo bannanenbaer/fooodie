@@ -6680,8 +6680,11 @@ const FOOODIE_ALLERGY_SHOWN = "In recipes your allergies are marked for everyone
 const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.";
 // A common allergen: the server sends its words with the entry (v.match, from allergens.py) – matched exactly like
 // allergens.Group.hits there: folded text, look-alikes (v.match.skip) cut out, words anywhere, "whole" only as a word.
-const fooodieFold = (t) => String(t || "").replace(FOOODIE_INVISIBLE, "").toLowerCase().normalize("NFKD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae")
-  .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const fooodieFold = (t) => fooodieLetters(t).replace(/[^a-z0-9]+/g, " ").trim();
+// lower case without accents, punctuation stays – allergens._letters
+const fooodieLetters = (t) => String(t || "").replace(FOOODIE_INVISIBLE, "").toLowerCase().normalize("NFKD")
+  .replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[̀-ͯ]/g, "")
+  .replace(/[\u1680\u2028\u2029]/g, " ");
 const FOOODIE_INVISIBLE = /[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g;      // allergens.INVISIBLE
 // a text as it is meant: without invisible characters, hanging words completed as parts of their own (“Erd- und Walnüsse”) – allergens._written_out
 const FOOODIE_WHOLE = ["Erdnuss", "Kuhmilch", "Schlagsahne", "Vollkornmehl"];        // allergens._WHOLE
@@ -6694,11 +6697,15 @@ const FOOODIE_HANGING = (() => {
     + "|(kuh|ziegen|schafs?|stuten|büffel|voll|mager|frisch|roh|heu|weide|kondens|trocken|dick|sauer|h|koe(?:ien)?|geiten|schapen|(?:half)?volle|magere|karne|rauwe" + to + any + "(?:milch|melk)" + end
     + "|(schlag|slag" + to + any + "(?:sahne|room)" + end + "|(vollkorn|volkoren" + to + any + "(?:mehl|meel|bloem)" + end + ")", "gi");
 })();
-const fooodieWritten = (text) => {
-  let t = String(text || "").normalize("NFC");
+// meant: patterns of the server and the food each stands for (allergen_words.MEANT)
+const fooodieWritten = (text, meant, umlaut) => {
+  let t = String(text || "").normalize("NFC").replace(/[\x1c-\x1f\x85]/g, " ");      // blanks for Python only
   const seen = t.replace(FOOODIE_INVISIBLE, "");
   if (seen !== t) t = seen + "\n" + t.replace(FOOODIE_INVISIBLE, " ");
-  return [t, ...[...t.matchAll(FOOODIE_HANGING)].map((m) => FOOODIE_WHOLE[m.slice(1).findIndex(Boolean)])].join("\n");
+  const plain = fooodieLetters(t);
+  return [t, ...[...t.matchAll(FOOODIE_HANGING)].map((m) => FOOODIE_WHOLE[m.slice(1).findIndex(Boolean)]),
+    ...meant.filter(([pattern]) => pattern.test(plain)).map(([, name]) => name),
+    ...(plain.match(umlaut) || []).map((word) => word.replace(/([aou])e/g, "$1"))].join("\n");      // “Kaese”
 };
 // exclusions as in allergens.Group: whole word plus an inflection ending; *word: also at the end of a compound (suffix), *word*: anywhere (inner)
 const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot compile it
@@ -6712,7 +6719,11 @@ const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot 
 };
 // a folded step: the wrap to eat, not the verb (allergens._A_WRAP), and the butter without the moulds (allergens._BUTTERED)
 const fooodieStepFood = (t) => t.replace(/ (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )/g, " $1$2 wraps")
-  .replace(/ (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))?|fonds?(?= (?:$|(?:et|avec|puis) )))(?= )/g, " $1");
+  .replace(FOOODIE_BUTTERED, " $1");
+const FOOODIE_BUTTERED = new RegExp(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?"
+  + "(?: (?:a|en) (?:muffins?|gateaux?"
+  + "|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))?"
+  + "|fonds?(?= (?:$|(?:et|avec|puis|(?:des|de vos|de ces) moules) )))(?= )", "g");
 // a step in parts, at the separators and at the end of a sentence (allergens.step_parts)
 // each hanging word with the last one, for own words: “Him- und Brombeeren” (allergens.hung)
 const FOOODIE_HUNG = (() => {
@@ -6728,7 +6739,8 @@ const fooodieAllergenHit = (v, text, step = false) => {
   if (!v._re) {
     const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const m = v.match;
-    v._re = { skip: fooodieSkip(m, esc),
+    v._re = { skip: fooodieSkip(m, esc), meant: (m.meant || []).map(([pattern, name]) => [new RegExp(pattern), name]),
+      umlaut: new RegExp(m.umlaut || "$^", "g"),
       hit: new RegExp([...m.words.map(esc), ...m.whole.map((w) => " " + esc(w) + " ")].join("|")) };
     // the bare name of a dish counts in the ingredients only (allergen_dishes.LINES_ONLY)
     const here = (w) => !(m.lines || []).includes(w);
@@ -6736,7 +6748,7 @@ const fooodieAllergenHit = (v, text, step = false) => {
   }
   if (step && v.match.tools && !v._re.tools) v._re.tools = new RegExp(v.match.tools, "g");
   const tools = step ? v._re.tools : null;
-  const line = fooodieWritten(text);
+  const line = fooodieWritten(text, v._re.meant, v._re.umlaut);
   // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”; and once
   // more split as a step (allergens._line_food): “For the rice: milk” holds no rice milk
   // pots in a step (“Töpfen”): folded they would read like Topfen, the curd cheese (allergens.POTS)
