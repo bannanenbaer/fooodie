@@ -12,6 +12,7 @@ scans the embedded page images, which then go to the image model of the AI – p
 import base64
 import collections
 import contextlib
+import contextvars
 import functools
 import glob
 import io
@@ -20,6 +21,7 @@ import re
 import struct
 import subprocess
 import tempfile
+import threading
 import typing
 
 import pathlib
@@ -258,6 +260,8 @@ def pdf_text(path):
         return _pdf_text(path) if ocr_available() else _pdf_text_pure(path)
     except (ToolFailed, *_pypdf_errors()) as e:
         print("PDF: %s" % e, flush=True)
+        if type(e).__name__ == "LimitReachedError":            # (of pypdf: too large, not broken)
+            raise too_much_text() from e
         raise RuntimeError(_('This PDF cannot be read – it is damaged or protected with a password.')) from e
 
 
@@ -428,8 +432,72 @@ _PYPDF_LIMITS = {"stream_parsing_work_maximum_count": 500_000, "stream_decoding_
 PAGE_CODES = 100_000               # character codes shown on one page; a page full of small print has about 10,000
 
 
+PDF_UNPACKED = 30_000_000          # bytes that a PDF may unpack to, all together and without the pictures taken from it
+
+
+class _Total:
+    """How much of PDF_UNPACKED is left, and the parts that do not count: a picture and its mask (_pdf_picture_cost)."""
+
+    def __init__(self) -> None:
+        self.left = PDF_UNPACKED
+        self.free: list[typing.Any] = []
+
+
+_total: contextvars.ContextVar[_Total | None] = contextvars.ContextVar("pdf_total", default=None)     # None: no total
+_COUNTING = threading.Lock()
+
+
+def _count_unpacked() -> None:
+    """pypdf limits each part of a PDF (text, font, packed objects) only on its own, and keeps what it unpacked for as
+    long as the PDF is open. Its decoder is wrapped once so that all parts count together (_total); for anybody else in
+    Home Assistant who uses pypdf nothing changes."""
+    try:
+        from pypdf import apply_configuration, filters
+        from pypdf.errors import LimitReachedError
+    except ImportError:
+        return
+    with _COUNTING:
+        plain = filters.decode_stream_data
+        if hasattr(plain, "counts_together"):
+            return
+
+        @functools.wraps(plain)
+        def counted(stream: typing.Any) -> bytes:
+            total = _total.get()
+            if total is None or any(stream is x for x in total.free):
+                return plain(stream)
+            if (most := total.left) <= 0:
+                raise LimitReachedError("the PDF unpacks to too much")
+            cost = PDF_UNPACKED // 4              # a part that is too much: the others still have a chance
+            try:
+                with apply_configuration(stream_decoding_work_maximum_length=2 * most, zlib_maximum_output_length=most):
+                    data = plain(stream)
+                kind = stream.get("/Filter")
+                kind = kind.get_object() if hasattr(kind, "get_object") else kind
+                # several filters may do much work for few bytes
+                cost = max(len(data), 100_000 if isinstance(kind, list) and len(kind) > 1 else 0)
+            except NotImplementedError:           # a filter pypdf does not know: no work was done
+                cost = 0
+                raise
+            finally:
+                total.left -= cost
+            return data
+        counted.counts_together = True  # type: ignore[attr-defined]
+        filters.decode_stream_data = counted
+
+
+@contextlib.contextmanager
+def _one_total() -> typing.Iterator[None]:
+    """What is unpacked in here counts together, also over functions within each other."""
+    token = _total.set(_total.get() or _Total())
+    try:
+        yield
+    finally:
+        _total.reset(token)
+
+
 def _pypdf_limited(fn):
-    """Run fn under _PYPDF_LIMITS (pypdf 7.2+: apply_configuration; an older pypdf keeps its own limits)."""
+    """Run fn under _PYPDF_LIMITS and PDF_UNPACKED (pypdf 7.2+; an older pypdf keeps its own limits)."""
     @functools.wraps(fn)
     def run(*args, **kwargs):
         try:
@@ -439,7 +507,8 @@ def _pypdf_limited(fn):
         else:            # only the limits this pypdf knows: a renamed one must not stop every PDF
             known = get_configuration()
             limits = apply_configuration(**{k: v for k, v in _PYPDF_LIMITS.items() if hasattr(known, k)})
-        with limits:
+        _count_unpacked()
+        with limits, _one_total():
             return fn(*args, **kwargs)
     return run
 
@@ -607,10 +676,15 @@ def _stated_pixels(x):
 
 def _forget_unpacked(x):
     """pypdf keeps what it unpacked (up to 75 MB for a picture, the same for its mask) as long as the PDF is open."""
-    for part in (x, x.get("/SMask")) if x is not None else ():
-        part = part.get_object() if hasattr(part, "get_object") else part
+    for part in _with_mask(x):
         if getattr(part, "decoded_self", None) is not None:
             part.decoded_self = None
+
+
+def _with_mask(x: typing.Any) -> list[typing.Any]:
+    """An embedded picture and its soft mask, as far as there are any."""
+    parts = (x, x.get("/SMask")) if x is not None else ()
+    return [p.get_object() if hasattr(p, "get_object") else p for p in parts if p is not None]
 
 
 SCAN_PIXELS = 400_000              # half a page at 100 dpi: less is a logo or an ornament
@@ -707,6 +781,8 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                 # not seen before, or counted already and only now the largest: opened once more for its file
                 if pixels is None or (target is None and pixels > largest):
                     seen[id(x)] = (x, None, 0)
+                    total = typing.cast(_Total, _total.get())
+                    total.free = _with_mask(x)
                     try:                         # (what the check unpacks is let go, too, when the picture is not taken)
                         cost = _pdf_picture_cost(x) if x is not None and pixels is None else 0
                         if cost is None or cost > left:
@@ -726,6 +802,7 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                             out.thumbnail((4000, 4000))     # at most 16 MP: jpeg_b64 must take it for the image model
                             out.save(target)
                     finally:
+                        total.free = []
                         _forget_unpacked(x)
                     seen[id(x)] = (x, target, pixels)
                 if target and pixels > page_area:

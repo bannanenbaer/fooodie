@@ -315,7 +315,7 @@ class Encryption(unittest.TestCase):
                 if name == "other kind":           # a dislike that cannot be read: only left out
                     with mock.patch("builtins.print") as said:
                         self.assertEqual(preferences.planning_entries(), [])
-                    self.assertIn("put the key file back, or remove the entries", str(said.call_args))      # both ways out
+                    self.assertIn("put the key file back, or remove the entries", str(said.call_args))
                 else:                              # an allergy: planning stops (fail safe, Codex 1)
                     self.assertRaises(ValueError, preferences.planning_entries)
 

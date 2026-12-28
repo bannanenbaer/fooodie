@@ -5,6 +5,7 @@
 """The places where the Home Assistant integration plugs into the shared core: runtime (settings, background work),
 the in-process bridge to Home Assistant, the voice assistant without an automation, import without the browser and
 PDFs without the poppler tools, and the job steps the integration runs from its timers."""
+import contextlib
 import io
 import json
 import os
@@ -381,6 +382,47 @@ class PdfWithoutTools(unittest.TestCase):
             fake = {"pypdf": fake_pypdf([{}, page])}
             with self.subTest(type(held)), Integration(), mock.patch.dict(sys.modules, fake):
                 self.assertIs(read.pdf_photo_left("r.pdf"), photo)
+
+    def test_the_parts_of_a_pdf_count_together(self):
+        def decode(stream):
+            if isinstance(stream["data"], bytes):
+                return stream["data"]
+            raise stream["data"]
+        library, filters, errors = (types.ModuleType(n) for n in ("pypdf", "pypdf.filters", "pypdf.errors"))
+        errors.LimitReachedError = type("LimitReachedError", (Exception,), {})
+        filters.decode_stream_data, library.filters = decode, filters
+        library.apply_configuration, library.get_configuration = mock.MagicMock(), mock.Mock()
+        few = {"data": b"x" * 60, "/Filter": "/FlateDecode"}
+        chain = {"data": b"", "/Filter": ["/FlateDecode", "/FlateDecode"]}
+        reference = {"data": b"", "/Filter": mock.Mock(get_object=lambda: chain["/Filter"])}
+        single = {"data": b"x" * 60, "/Filter": ["/FlateDecode"]}       # no chain
+        unknown, broken = {"data": NotImplementedError()}, {"data": ValueError()}
+
+        @read._pypdf_limited
+        def left_after(*parts, picture=()):
+            read._total.get().free = picture
+            for part in parts:
+                with contextlib.suppress(ValueError, NotImplementedError):
+                    filters.decode_stream_data(part)
+            return read._total.get().left
+        with mock.patch.dict(sys.modules, {"pypdf": library, "pypdf.filters": filters, "pypdf.errors": errors}), \
+                mock.patch.object(read, "PDF_UNPACKED", 400):
+            self.assertEqual([left_after(*p) for p in ((few, single), (unknown,), (broken, few))], [280, 400, 240])
+            self.assertLess(left_after(chain), 0)                  # much work for nothing counts, too
+            self.assertLess(left_after(reference), 0)
+            self.assertEqual(left_after(few, dict(few), picture=[few]), 340)       # only the picture itself is free
+            self.assertRaises(errors.LimitReachedError, left_after, chain, few)
+            self.assertEqual(filters.decode_stream_data(few), few["data"])      # somebody else's PDF: no total
+
+    def test_a_pdf_that_is_too_large_is_not_called_broken(self):
+        errors = types.ModuleType("pypdf.errors")
+        errors.PyPdfError = type("PyPdfError", (Exception,), {})
+        errors.LimitReachedError = type("LimitReachedError", (errors.PyPdfError,), {})
+        for error, said in ((errors.LimitReachedError, "too much text"), (errors.PyPdfError, "damaged")):
+            with self.subTest(said), Integration(), mock.patch.dict(sys.modules, {"pypdf.errors": errors}), \
+                    mock.patch.object(read, "_pdf_text_pure", side_effect=error()), mock.patch("builtins.print"), \
+                    self.assertRaisesRegex(RuntimeError, said):
+                read.pdf_text("r.pdf")
 
     def test_broken_pictures_are_tried_only_a_few_times(self):
         asked = []

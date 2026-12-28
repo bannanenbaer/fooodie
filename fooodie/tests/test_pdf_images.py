@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Embedded PDF images without poppler (read._pdf_images_pure) – with the real pypdf, skipped when it is missing."""
+import contextlib
 import importlib.util
 import io
 import os
@@ -10,6 +11,7 @@ import shutil
 import tempfile
 import time
 import unittest
+import zlib
 from unittest import mock
 
 import read
@@ -105,6 +107,48 @@ class PdfImagesPure(unittest.TestCase):
         self.assertEqual(self._size(best), (1200, 900))
         per_page = read._pdf_images_pure(pdf, out, Image)
         self.assertEqual([self._size(p) for p in per_page], [(1200, 900), (800, 600)])
+
+    def _packed_pdf(self, dictionary: bytes, data: bytes, shown: bytes, times: int = 1) -> str:
+        """A PDF with one page of text; it refers to `times` objects of this kind, each with this data, packed."""
+        text, packed = b"BT /F0 9 Tf 5 5 Td (" + b"200 g flour and one egg. " * 20 + b") Tj ET", zlib.compress(data, 9)
+        many = b" ".join(b"/F%d %d 0 R" % (i, 5 + 2 * i) for i in range(times))
+        objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R /Resources << %s << %s >> >> >>"
+                % (shown, many), b"<< /Length %d >>\nstream\n%s\nendstream" % (len(text), text)]
+        for i in range(times):
+            stream = b"/Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream" % (len(packed), packed)
+            objs += [b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode %d 0 R >>" % (6 + 2 * i),
+                     b"<< " + stream] if shown == b"/Font" else [dictionary + stream, b"null"]
+        out, places = b"%PDF-1.4\n", []
+        for n, body in enumerate(objs, 1):
+            places.append(len(out))
+            out += b"%d 0 obj\n%s\nendobj\n" % (n, body)
+        rows = b"".join(b"%010d 00000 n \n" % p for p in places)
+        return self._write(out + b"xref\n0 %d\n0000000000 65535 f \n%strailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n"
+                           b"%%%%EOF\n" % (len(objs) + 1, rows, len(objs) + 1, len(out)))
+
+    def test_what_a_pdf_unpacks_to_is_limited_as_a_whole(self):
+        from pypdf import PdfReader
+
+        @read._pypdf_limited
+        def unpacked(path):
+            got, fonts = 0, PdfReader(path).pages[0]["/Resources"]["/Font"]
+            with contextlib.suppress(read._pypdf_errors()[0]):
+                for name in fonts:
+                    got += len(fonts[name]["/ToUnicode"].get_data())
+            return got
+        for times, parts in ((2, 2), (30, 4)):                       # each font alone is far below every limit
+            pdf = self._packed_pdf(b"", b"beginbfchar\n" + b" " * 1_000_000, b"/Font", times)
+            with self.subTest(times), mock.patch.object(read, "PDF_UNPACKED", 5_000_000):
+                self.assertEqual(unpacked(pdf), parts * 1_000_012)
+
+    def test_a_large_picture_is_taken_although_it_unpacks_to_more_than_the_limit_for_the_rest(self):
+        picture = b"<< /Type /XObject /Subtype /Image /Width 1200 /Height 900 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+        pdf = self._packed_pdf(picture, b"\x40\x80\xc0" * 1200 * 900, b"/XObject")
+        with mock.patch.object(read, "PDF_UNPACKED", 1_000_000), mock.patch.object(read, "ocr_available", return_value=False):
+            best = read.pdf_image(pdf)
+        self.addCleanup(os.remove, best)
+        self.assertEqual(self._size(best), (1200, 900))
 
     def test_a_photo_that_was_not_taken_is_noticed_without_decoding_it(self):
         tiny = _jpeg(20, 20, "red")                             # what is stated counts, the data is not looked at
