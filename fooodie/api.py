@@ -189,17 +189,19 @@ def shut_out(c: Caller, path: str) -> bool:
         and not (path.rstrip("/").removeprefix("/api") in SETUP and _admin_for_sure(c))
 
 
-def _refused(c: Caller, method: str, path: str) -> tuple[int, dict[str, Any]] | None:
+def _refused(c: Caller, method: str, path: str, d: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
     """The answer for whoever may not ask this at all, or None."""
     locked = plan.locked()
     if locked:
         if method == "POST" and path in ("/assist", "/api/assist"):    # the voice assistant only speaks an “answer”
-            return 200, {"answer": locked}
+            i18n.apply_local(d.get("language"))
+            return 200, {"answer": plan.locked()}
         return None if _open_while_locked(c, method, path) else (503, {"code": "locked", "error": locked})
     # Sidebar “Fooodie”: whoever may neither plan nor read (setting only_listed_users) only gets the page
     # itself (which then shows “No access”) – all data stays closed
     if shut_out(c, path) and path not in ("", "/index.html", "/card.js", "/api/status", "/status", "/api/me", "/me") \
-            and (method, path.removeprefix("/api")) != ("GET", "/settings/anew"):          # (says only whether this person may enter people)
+            and (method, path.removeprefix("/api")) != ("GET", "/settings/anew"):
+        # (that one only says whether this person may enter people)
         return 403, {"error": _('No access to Fooodie – please ask an admin.'), "code": "no_access"}
     # “Listed users only” also applies to dashboard cards and scripts: without a confirmed device only the plan & co.
     if c.sidebar_who is None and not c.read and plan.access(None) == "none" \
@@ -214,7 +216,7 @@ def _refused(c: Caller, method: str, path: str) -> tuple[int, dict[str, Any]] | 
 def _answer(c, method, path, q, d, own):
     try:
         path = path.rstrip("/")
-        refused = _refused(c, method, path)
+        refused = _refused(c, method, path, d or {})
         if refused:
             return refused
         if method == "GET" and path in PAGES:  # sidebar

@@ -171,7 +171,10 @@ class Damaged(Files):
     def test_the_voice_automation_speaks_why(self):
         self.broken(copy=False)
         home = api.Caller(from_ha=True)
-        self.assertEqual(self.call("/assist", {"intent": "week"}, home), (200, {"answer": plan.locked()}))
+        said = [self.call("/assist", {"intent": "week", "language": code}, home) for code in ("en", "de")]
+        self.assertEqual([status for status, _answer in said], [200, 200])
+        self.assertIn("Fooodie is locked", said[0][1]["answer"])
+        self.assertIn("Fooodie ist gesperrt", said[1][1]["answer"])
         self.assertEqual(self.call("/assist", None, home)[0], 503)
 
     def test_a_printer_works_when_the_damage_shows_only_now(self):
@@ -474,7 +477,9 @@ class Lost(Files):
     def test_everything_of_the_household_is_data_too(self):
         pantry.setup()
         needed = {"suggestions": "(date, recipe_id) VALUES('2026-01-01', 1)", "stock": "(ingredient) VALUES('flour')",
-                  "courses": "(date, kind) VALUES('2026-01-01', 'side')", "comments": "(recipe_id, text) VALUES(1, 'x')"}
+                  "courses": "(date, kind) VALUES('2026-01-01', 'side')",
+                  "comments": "(recipe_id, text) VALUES(1, 'x')"}
+        db.run("INSERT INTO api_keys(name) VALUES('a key alone locks no new installation')")
         for table in options.HOUSEHOLD:
             with self.subTest(table):
                 self.assertFalse(options.in_use(self.db))
@@ -608,7 +613,8 @@ const tick = () => new Promise((ok) => setTimeout(ok, 0));
 const kept = () => !!localStorage.getItem(at7);
 const make = (api) => { const c = timers({ _status: {}, _h: { user: { name: "Ann" } }, _days: () => 7,
   _snapKey: () => at7, _snapSource: () => src, _deviceConfirm: async () => {}, _loadSoon() {}, _searchSoon() {},
-  _render() {}, classList: { toggle() {} }, _trLoad: async () => {}, _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, _api: api });
+  _render() {}, classList: { toggle() {} }, _trLoad: async () => {},
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, _api: api });
   delete c._load; return c; };
 """
 
@@ -628,7 +634,19 @@ for (const [late, newer] of [["status", false], ["stock", false], ["status", tru
 console.log(JSON.stringify(out));
 """)
         offline, shut = [True, True, False], [False, False, True, "It is locked."]
-        self.assertEqual(r, [offline, shut, offline, shut, offline, [False, True, False, None]])  # a newer load: its plan
+        newer = [False, True, False, None]                                    # its plan stays
+        self.assertEqual(r, [offline, shut, offline, shut, offline, newer])
+
+    def test_a_lock_heard_before_another_request_fails(self):
+        r = go(self.LOADS + r"""
+const c = make(async (p) => { if (p === "stock") throw locked(); await tick(); throw new Error("offline"); });
+c._snapTried = true; c._plan = { days: [] }; await c._load();
+const shut = [!!c._plan, c._locked, c._error];
+c._noAccess = true; c._next = "people"; c._api = async () => ({ days: [] });
+await new Promise((ok) => setTimeout(ok, 5)); await c._load();
+console.log(JSON.stringify([shut, [!!c._plan, c._locked, c._noAccess, c._next]]));
+""")
+        self.assertEqual(r, [[False, True, "It is locked."], [True, False, False, None]])
 
     def test_a_load_from_before_the_lock_saves_nothing_after_it(self):
         r = go(self.LOADS + r"""
@@ -648,12 +666,16 @@ console.log(JSON.stringify([old, shown, [kept(), !!b._plan], fooodieRefusals(src
     def test_a_saved_plan_on_another_card_goes_with_the_lock(self):
         r = go(self.LOADS + r"""
 globalThis.document = { hidden: true };
-const c = make(async () => ({})); Object.assign(c, { _fromSnap: true, _snapRefusals: 0, _plan: { days: [] }, shadowRoot: null });
+const c = make(async () => ({}));
+Object.assign(c, { _fromSnap: true, _snapRefusals: 0, _plan: { days: [] }, shadowRoot: null });
 c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
 c._snapLocked("elsewhere"); const other = !!c._plan;
-c._snapLocked(src); console.log(JSON.stringify([other, c._plan])); c.disconnectedCallback(); clearTimeout(c._goneTimer);
+c._snapLocked(src); const gone = c._plan; c.disconnectedCallback(); clearTimeout(c._goneTimer);
+Object.assign(c, { _fromSnap: Date.now() + 1000, _snapRefusals: 0, _plan: { days: [] } });   // locked meanwhile
+c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
+console.log(JSON.stringify([other, gone, c._plan])); c.disconnectedCallback(); clearTimeout(c._goneTimer);
 """)
-        self.assertEqual(r, [True, None])
+        self.assertEqual(r, [True, None, None])
 
     def test_shut_out_an_admin_gets_the_way_in(self):
         r = go(r"""
@@ -677,7 +699,8 @@ const out = [];
 for (const open of ["_f_anew", "_f_settings"]) {
   const f = Object.assign(el("div"), { closest: () => null }), did = []; top.replaceChildren(f);
   const c = timers({ _window: () => f, _status: {}, _to() { did.push("closed"); }, _load() { did.push("loaded"); },
-    _show(x) { did.push(x); }, _message() {}, _api: async (p, d) => { if (d) top.replaceChildren(el("div")); return { damaged: true }; } });
+    _show(x) { did.push(x); }, _message() {},
+    _api: async (p, d) => { if (d) top.replaceChildren(el("div")); return { damaged: true }; } });
   await c[open](); const b = f.querySelectorAll("button"); await b[b.length - 1].act(); out.push(did);
 }
 console.log(JSON.stringify(out));
@@ -687,14 +710,17 @@ console.log(JSON.stringify(out));
     def test_the_hint_follows_a_saved_change_of_the_people(self):
         r = go(r"""
 const c = timers({ _unlisted: null }), seen = [];
-c._run = async (g) => g(); c._api = async (p, d) => ({ values: {}, saved: true, ...(d.values.voters ? { allergies_unlisted: ["Old"] } : {}) });
+c._run = async (g) => g();
+c._api = async (p, d) => ({ values: {}, saved: true, ...(d.values.voters ? { allergies_unlisted: ["Old"] } : {}) });
 const mem = c._settSaver({}, null);
 mem("voters", ["Ann"]); await mem.now();                             // nobody shows it
-c._unlisted = (names) => seen.push(names);
-mem("voters", ["Ann"]); await mem.now(); mem("days", 3); await mem.now();
+const e = { allergies_unlisted: ["Ann"] }, hint = c._unlistedHint(e);
+const see = () => seen.push(hint.children.map((x) => x.textContent.match(/here: (.*?)\./)[1]));
+see(); mem("voters", ["Ann"]); await mem.now(); see(); mem("days", 3); await mem.now(); see();
+c._unlisted([]); see(); seen.push(e.allergies_unlisted, c._unlistedHint({}).children.length);
 console.log(JSON.stringify(seen));
 """)
-        self.assertEqual(r, [["Old"]])
+        self.assertEqual(r, [["Ann"], ["Old"], ["Old"], [], [], 0])
 
     def test_locked_is_no_restart_of_the_app(self):
         r = go(r"""
@@ -778,7 +804,7 @@ for (const at of [{ _locked: true }, { _noAccess: true }, {}]) {
   const z = el("div"), c = timers({ ...at, _load() { did.push("loaded"); } });
   c._setupPeople(z, { voters: ["Ann"] }, info, mem);
   await null; await null; out.push(did);
-  c._unlisted(["Ann", "New"]); out.push(z.querySelector(".warning").textContent.includes("here: New."));   // Ann is ticked
+  c._unlisted(["Ann", "New"]); out.push(z.querySelector(".warning").textContent.includes("here: New."));
 }
 console.log(JSON.stringify(out));
 """)

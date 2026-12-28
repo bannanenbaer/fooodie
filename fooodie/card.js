@@ -760,8 +760,8 @@ function fooodieSaidNo(error) {
   const status = Number(error && error.status) || 0;
   return status >= 400 && status < 500 && ![401, 408, 429].includes(status) && error.own !== false;
 }
-// locked (nobody's rights are known) counts like a refusal for the plan on screen and the saved ones, under a name of its
-// own: how far somebody cooked asks only for refusals and outlives a lock
+// locked (nobody's rights are known) counts like a refusal for the plan on screen and the saved ones, under a name of
+// its own: how far somebody cooked asks only for refusals and outlives a lock
 function fooodieShutAt(source) { return Math.max(fooodieRefusedAt(source), fooodieRefusedAt("locked:" + source)); }
 function fooodieShuts(source) { return fooodieRefusals(source) + fooodieRefusals("locked:" + source); }
 function fooodieRefusals(source) { return ((window.__fooodieRefusals || {})[source]) || 0; }
@@ -995,7 +995,9 @@ class AppleFooodieCard extends HTMLElement {
     // a refusal while this card was away (Home Assistant rearranging the view): the saved plan on screen goes too
     // (counted on this page as well: a clock set back since would hide the stamp)
     const src = this._snapSource();
-    if (this._fromSnap && (fooodieShutAt(src) >= this._fromSnap || fooodieShuts(src) !== this._snapRefusals)) this._snapForget();
+    if (this._fromSnap && (fooodieShutAt(src) >= this._fromSnap || fooodieShuts(src) !== this._snapRefusals)) {
+      this._snapForget();
+    }
     // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
     const w = window.__fooodieSeen;
     if (w && this.shadowRoot) this.shadowRoot.querySelectorAll("img").forEach((x) => { if (x.__fooodieSeen && !w.watched.has(x)) this._whenSeen(x, x.__fooodieSeen); });
@@ -1729,8 +1731,8 @@ class AppleFooodieCard extends HTMLElement {
     // the first look: the plan as this device saw it last time, at once – the fresh one follows a moment later
     const snapKey = this._snapKey(), snapSource = this._snapSource(), loadStart = Date.now();
     const run = this._loadRun = (this._loadRun || 0) + 1;
-    let over = false;                              // this load has failed; a slower request of it may still answer
-    const refusals = fooodieShuts(snapSource);  // refusals on this page so far (does not depend on the clock)   // of this request (not of a later click or setting)
+    let over = false, shut = null;       // over: this load has failed, a slower request of it may still say “locked”
+    const refusals = fooodieShuts(snapSource);     // refusals on this page so far (does not depend on the clock)
     const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
     let stockFailed = false;                       // the pantry could not be read: this load is not saved as the last one
     // a refusal is no missing pantry: no access (any more) – handled below like a refused plan
@@ -1747,7 +1749,7 @@ class AppleFooodieCard extends HTMLElement {
     // locked: the same for the saved plans, whichever request hears it first – and also after another one had failed
     const locked = (e) => {
       if (!e || e.code !== "locked") return false;
-      this._snapLocked(snapSource);
+      this._snapLocked(snapSource); shut = e;
       if (over && run === this._loadRun) this._loadFailed(e);
       return true;
     };
@@ -1767,7 +1769,12 @@ class AppleFooodieCard extends HTMLElement {
       this._snapTried = true;
       const snap = this._snapshot(snapKey);
       if (snap) {
-        try { [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap; this._fromSnap = Date.now(); this._snapRefusals = fooodieShuts(snapSource); this._render(); }   // when it was put on screen (and after how many refusals on this page)
+        try {
+          // when it is put on screen, and after how many refusals on this page
+          [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap;
+          this._fromSnap = Date.now(); this._snapRefusals = fooodieShuts(snapSource);
+          this._render();
+        }
         catch (e) {                                       // a saved plan this version cannot show: forgotten, loaded fresh
           this._plan = this._status = this._pantry = null; this._dataState = null; this._fromSnap = false; this._snapshot(snapKey, null);
         }
@@ -1781,11 +1788,13 @@ class AppleFooodieCard extends HTMLElement {
       else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(stockMissing);   // switched on meanwhile
       // a refusal of this source that came later than this load began (another card's answer): this answer may be from
       // before access ended – neither shown nor saved; the next load asks again
-      if (fooodieShuts(snapSource) !== refusals || fooodieShutAt(snapSource) >= loadStart) { this._loading = false; this._render(); this._loadAgain = true; this._loadSoon(); return; }
+      if (fooodieShuts(snapSource) !== refusals || fooodieShutAt(snapSource) >= loadStart) {
+        this._loading = false; this._render(); this._loadAgain = true; this._loadSoon(); return;
+      }
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._refused = false;
-      this._locked = false; this._dataState = state;
+      this._locked = this._noAccess = false; this._next = null; this._dataState = state;
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
       if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
@@ -1809,7 +1818,7 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) {
       over = true;
       refusal(e);                                // also when it came from elsewhere (the device check)
-      await this._loadFailed(e);
+      await this._loadFailed(shut || e);
     }
     this._loading = false; this._loadSoon();
     this._searchSoon();                          // a failed look while the AI searches: try again soon all the same
@@ -7350,11 +7359,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       }, "button"), res);
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
-    if (k === "People") {
-      const hint = this._el("div");
-      this._unlisted = (names) => { e.allergies_unlisted = names; hint.replaceChildren(...this._allergiesUnlisted(names)); };
-      this._unlisted(e.allergies_unlisted || []); content.append(hint);
-    }
+    if (k === "People") content.append(this._unlistedHint(e));
     if (k === "Planning") { const b = this._el("div"); content.append(b); this._activitiesConfigure(b); }
     if (k === "Reminders") {
       const preview = this._el("div", "small");
@@ -7922,6 +7927,16 @@ AppleFooodieCard.prototype._allergiesUnlisted = function (names) {
   const text = T("⚠ Allergies are stored for names that are not entered here: {0}. They still count. "
     + "Whoever has a new name has to enter their allergies again under it.");
   return [this._el("div", "warning", text.replace("{0}", () => names.join(", ")))];
+};
+
+// the same in the settings (e: their form): it follows each saved change of the people
+AppleFooodieCard.prototype._unlistedHint = function (e) {
+  const hint = this._el("div");
+  this._unlisted = (names) => {
+    e.allergies_unlisted = names; hint.replaceChildren(...this._allergiesUnlisted(names));
+  };
+  this._unlisted(e.allergies_unlisted || []);
+  return hint;
 };
 
 AppleFooodieCard.prototype._f_setup = async function () {
