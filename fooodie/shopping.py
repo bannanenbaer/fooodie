@@ -736,7 +736,7 @@ def resort(pending, merge=True):
 
 
 def _name_sides(days_list: list[str]) -> None:
-    """Let the AI name the sides already taken over with the amount they have now, before their entries are looked for on
+    """Let the AI name the sides taken over with the amount they have now, before the entries are looked for on
     the list: another dish may have changed the servings, and a rewrite is remembered for the exact line."""
     taken = {(r["date"], -r["recipe_id"]) for r in db.rows("SELECT date, recipe_id FROM shopped WHERE recipe_id<0")}
     lines = [z for d in days_list for g in plan.courses(d) if not g["recipe_id"] and (d, g["id"]) in taken
