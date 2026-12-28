@@ -442,8 +442,8 @@ def text_list(x, count, length):
 def too_long(lines: list[Any], steps: list[Any]) -> bool:
     """Would save_recipe leave out a part of these ingredients or steps?"""
     import ingredients as _z
-    return (len(lines) > _z.LINES_MAX or len(steps) > _z.STEPS_MAX or any(len(str(z)) > _z.LINE_MAX for z in lines)
-            or any(len(str(z)) > _z.STEP_MAX for z in steps))
+    return (len(lines) > _z.LINES_MAX or len(steps) > _z.STEPS_MAX
+            or any(_z.kept_length(z) > _z.LINE_MAX for z in lines) or any(len(str(z)) > _z.STEP_MAX for z in steps))
 
 
 def _number(x):

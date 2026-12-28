@@ -21,22 +21,25 @@ connection.subscribeEvents = async (f, name) => {
   return () => { gone += 1; };
 };
 const speak = (action, step, o = {}) => {
-  spoken.push([last += 1, { action, step, recipe_id: 7, ...o }]); if (action === "end") paged = null;
+  spoken.push([last += 1, { action, step, recipe_id: 7, ...o }, now]); if (action === "end") paged = null;
 };
+const place = (no) => no && `run-${no}`;                       // as Fooodie names how far a card has heard
 let numbers = true;                                          // an older Fooodie names none when the page opens
 const fooodie = async (p, b) => {
   if (!p.startsWith("assist/cooking?")) {
     if (lost && p === "assist/cooking") throw new Error("no network");
     const x = await api(p, b);
     if (p !== "assist/cooking") return x;
-    paged = last ?? 100; return numbers ? { ok: true, last } : { ok: true };
+    const later = spoken.find(([, e, at]) => e.recipe_id === b.recipe_id && at > now - b.ago * 1000);
+    paged = later ? later[0] - 1 : last ?? 100;
+    return numbers ? { ok: true, last: place(later ? paged : last) } : { ok: true };
   }
-  const since = p.split("since=")[1]; asked.push(since);
+  const since = p.split("since=")[1].replace("run-", ""); asked.push(since);
   if (offline) throw new Error("no network");
   if (fail) throw Object.assign(new Error("no"), fail);
   const after = since ? Math.max(paged || 0, Number(since)) : paged === null ? last : paged;
   const events = spoken.filter(([no]) => no > after).map(([, e]) => e);
-  const x = { on: on_, last, events };
+  const x = { on: on_, last: place(last), events };
   if (slow) await later(slow);
   return x;
 };
@@ -174,6 +177,44 @@ await pass(3601e3); await tap(c, "‹ Back"); speak("step", 0); await pass(2100)
 """)
         self.assertEqual((r["said"], r["tapped"]), ("Step 3 of 3", "Step 1 of 3"))        # quick again at once
         self.assertLessEqual(r["quiet"], 21)
+
+    def test_any_tap_on_the_page_keeps_it_awake(self):
+        """Not only one that turns the page: the servings, the pictures, a timer, a key."""
+        r = go(SAID + r"""
+const keys = []; document.addEventListener = (n, f) => { if (n === "keydown") keys.push(f); };
+const c = await cook(false), page = c.tree.querySelector(".cook");
+const quick = async (touch) => {
+  await pass(3601e3); await pass(30e3); touch(); asked.length = 0; await pass(10100); return asked.length;
+};
+out.tap = await quick(() => page.on.pointerdown()); out.key = await quick(() => keys[0]({ key: "Tab" }));
+out.none = await quick(() => {}); out.back = await quick(() => { for (const f of ready) f(); });
+""")
+        self.assertEqual((r["tap"], r["key"]), (5, 5))
+        self.assertLessEqual(r["none"], 1)
+        self.assertLessEqual(r["back"], 2)                                  # the connection came back: nobody tapped
+
+    def test_a_late_report_does_not_undo_what_was_said_after_the_tap(self):
+        """The answer to the first report was lost: told again, it is as old as the tap."""
+        r = go(SAID + r"""
+const c = await cook(false); await pass(2100);
+c._api = (p, b) => (b ? fooodie(p, b).then(() => new Promise(() => {})) : fooodie(p, b));
+await tap(c, "Next ›"); await pass(3e3); speak("step", 2); c._api = fooodie; await pass(31e3); out.said = at(c);
+speak("step", 1); lost = true; await tap(c, "‹ Back"); await tap(c, "‹ Back"); await pass(3e3); lost = false;
+await pass(31e3); out.tapped = at(c);
+""")
+        self.assertEqual(r, {"said": "Step 3 of 3", "tapped": "Step 1 of 3"})
+
+    def test_said_while_the_page_is_opened_again(self):
+        """Between the question what was said meanwhile and the report that the page is open."""
+        r = go(SAID + r"""
+const c = await cook(false); await pass(2100); let once = true;
+c._api = async (p, b) => { if (b && once) { once = false; await later(300); speak("step", 1); } return fooodie(p, b); };
+for (const f of ready) f(); await pass(3e3); out.at = at(c);
+await pass(60e3); let ago = null; c._api = (p, b) => { if (b) ago = b.ago; return fooodie(p, b); };
+for (const f of ready) f(); await settle(); out.ago = ago;                    // followed here already: not anew
+""")
+        self.assertEqual(r["at"], "Step 2 of 3")
+        self.assertLess(r["ago"], 3)
 
     def test_one_question_at_a_time(self):
         """Also if the connection comes back several times, during a question, or while questions fail."""

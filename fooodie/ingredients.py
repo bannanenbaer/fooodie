@@ -458,6 +458,11 @@ LINE_MAX = 300                    # longest ingredient line the database keeps (
 LINES_MAX = 200                   # … and how many of them
 
 
+def kept_length(line: Any) -> int:
+    """How much room a line needs to be kept whole: as typed and as stored, for “#Soße” becomes “## Soße”."""
+    return max(map(len, [str(line), *groups_normal([line])]))
+
+
 def lines_join(items):
     """New imports: “3 EL rote” + “vegane Thai-Curry -Paste” (one ingredient over two lines of the page) -> one line;
     “Thai-Curry -Paste” -> “Thai-Curry-Paste”. A line is joined only if the line before has an amount and ends in an
