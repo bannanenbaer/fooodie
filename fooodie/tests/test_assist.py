@@ -5,6 +5,7 @@
 """Voice assistant (HA Assist): answers in the language of the conversation, cooking by voice, speaker = household,
 votes only for a person HA itself recorded, sentences valid for HA, automation built for all languages."""
 import datetime as dt
+import importlib.util
 import os
 import time
 import unittest
@@ -178,6 +179,24 @@ class Answer(Reason):
         self.assertEqual(A.heard(P, str(since))["events"], [])
         A._keep_said("step", self.lasagne, 1, P)
         self.assertEqual([e["step"] for e in A.heard(P, str(since))["events"]], [1])
+
+    def test_after_a_restart_a_card_hears_what_was_said_since(self):
+        """Its number is of before the restart. With a clock set back the new ones once started just below it, and the
+        end was given the number the card held already."""
+        def start_of_a_new_process() -> int:
+            spec = importlib.util.spec_from_file_location("assist_again", A.__file__)
+            again = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(again)
+            return again._said_from
+        starts = [start_of_a_new_process() for _ in range(2)]
+        self.assertGreater(abs(starts[0] - starts[1]), 1000)
+        for start in starts:
+            with self.subTest(start), mock.patch.object(A, "_said_from", start), \
+                    mock.patch.dict(A._said, clear=True), mock.patch.dict(A._cook, clear=True):
+                A._keep_said("start", self.lasagne, 0, P)
+                A._keep_said("end", self.lasagne, 3, P)
+                for held in (start - 1000, start + 1000):
+                    self.assertEqual([e["action"] for e in A.heard(P, str(max(0, held)))["events"]], ["start", "end"])
 
     def test_a_report_told_late_does_not_undo_what_was_said_after_the_tap(self):
         def tell(ago, action="step"):

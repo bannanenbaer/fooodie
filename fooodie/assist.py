@@ -18,6 +18,7 @@ import io
 import json
 import os
 import re
+import secrets
 import threading
 import time
 import unicodedata
@@ -39,11 +40,12 @@ OWN_SESSIONS = 50              # voice sessions one person, or the household, ca
 _cook: dict[str | tuple[str, str | None], dict[str, Any]] = {}
 _lock = threading.Lock()
 # what was said about an open cooking page, for cards that ask (heard): Home Assistant lets only administrators follow
-# an app's own events. Numbered from the time of the start, so that the numbers go on after a restart.
+# an app's own events. Numbered from a random start (within what JavaScript counts exactly): after a restart no card
+# still holds a number that is given again, whatever the clock says, and it hears all that was said since.
 # Each person has a list of their own (None: the household), so nobody pushes out what others have not heard yet.
 # Each entry: its number, what the card is told, when it was said (time.monotonic: the clock may be set back).
 _said: dict[str | None, collections.deque[tuple[int, dict[str, Any], float]]] = {}
-_said_from = int(time.time())
+_said_from = secrets.randbelow(2 ** 52)
 _state = {"running": False, "message": "", "languages": []}
 
 
@@ -366,7 +368,7 @@ def heard(who: str, since: str | None) -> dict[str, Any]:
     last = said[-1][0] if said else _said_from
     if after is None:
         after = page["paged"]
-    elif after > last:                     # a number of before a restart, with a clock that was ahead
+    elif after > last:                     # a number of before a restart
         after = 0
     # started again since: the end before it closes no page that asks only now
     started = {data["recipe_id"]: number for number, data, _at in said if data["action"] == "start"}
