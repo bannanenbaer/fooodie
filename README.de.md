@@ -171,10 +171,10 @@ Danach **Einstellungen → Sprache → Sprachassistent** einschalten. Fooodie le
 selbst an (Sätze in all seinen Sprachen); ausschalten entfernt sie wieder.
 
 **Eigene Automationen** (Einkaufsliste füllen, Barcode scannen) brauchen seit 0.9.2 einen API-Schlüssel – die HA-Adresse
-allein beweist nichts, andere Apps im Host-Netz teilen sie. Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit
-dem Recht **„Nur Einkauf“** an (er darf die Einkaufsliste füllen und Strichcodes scannen, sonst nichts), trage ihn in
-`secrets.yaml` als `fooodie_api_key` ein und gib deinen Automationen einen eigenen
-REST-Befehl (nicht `fooodie_post`, den die Karten und der Sprachassistent ohne Schlüssel nutzen):
+allein beweist nichts, andere Apps im Host-Netz teilen sie. Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel
+mit dem Recht **„Nur Einkauf“** an (er darf die Einkaufsliste füllen und Strichcodes scannen, sonst nichts ändern),
+trage ihn in `secrets.yaml` als `fooodie_api_key` ein und gib deinen Automationen einen eigenen REST-Befehl (nicht
+`fooodie_post`, den die Karten und der Sprachassistent ohne Schlüssel nutzen):
 
 ```yaml
 rest_command:
@@ -189,6 +189,16 @@ rest_command:
 ```
 
 Der Schlüssel gehört nur in den Header `X-Api-Key` – nie in die Adresse (`?key=…`) oder in `data`.
+
+> **Wer so einen Schlüssel nutzen kann:** Jeder Benutzer von Home Assistant kann einen `rest_command` mit beliebigem
+> Pfad und beliebigen Daten aufrufen, auch wer in Fooodie nur ansehen darf oder dort nicht eingetragen ist. Ein
+> Schlüssel darin gibt allen seine Rechte. Trage deshalb nie einen Schlüssel **„Voll“** in einen `rest_command` ein. Mit
+> **„Nur Einkauf“** können sie die Liste füllen und Strichcodes scannen, und die Antworten zeigen ihnen die geplanten
+> Gerichte mit ihren Tagen, welche Zutaten davon im Haus sind, und die Namen der Personen in Fooodie. Wer weniger
+> erlauben will, schreibt die Adresse aus (`…/api/shopping/fill`) statt `{{ path }}`: Dann sehen sie die Namen nicht
+> mehr, die Gerichte und diese Zutaten aber weiterhin. Das Scannen von Strichcodes braucht dann einen eigenen
+> REST-Befehl mit `…/api/shopping/barcode`. Ein Schlüssel **„Nur lesen“** in `fooodie_get` zeigt ihnen Plan, Rezepte und
+> Vorrat der Familie, auch wenn „Nur die eingetragenen Personen“ an ist: Lass ihn weg, wenn du diese Einstellung nutzt.
 
 ### Geräteschlüssel (abgeschafft)
 Bis 0.9.2.8 haben Dashboard-Karten ihr Gerät bestätigt und einen Geräteschlüssel bekommen („Gerät: iPad (App)“ unter

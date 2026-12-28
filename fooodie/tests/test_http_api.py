@@ -24,6 +24,7 @@ import urllib.parse
 import urllib.request
 from unittest import mock
 
+import api
 import db
 import keys
 import pantry
@@ -1300,8 +1301,13 @@ class Triage092(Base):
     def test_f25_no_family_data_without_identity(self):
         self.assertEqual(self.lan("/api/plan")[0], 401)
         self.assertEqual(self.lan("/api/poll")[0], 401)
-        code, s = self.lan("/api/status")
-        self.assertEqual((code, s["voters"], s["round"]["who"], s["days"]), (200, [], None, 7))     # no names, the rest stays
+        self.addCleanup(db.run, "DELETE FROM recipes WHERE id=?", db.save_recipe({"title": "Soup"}))
+        with mock.patch.dict(api._round, {"active": True, "who": A, "recipe_id": 1}):
+            code, s = self.lan("/api/status")
+            mine = self.from_ha("/api/status")[1]
+        self.assertEqual((code, s["voters"], s["round"], s["days"]), (200, [], {"active": False, "who": None}, 7))   # what the card needs stays
+        self.assertEqual((s["recipes"], s["ok"], s["variant"], set(mine) - set(s)), (0, True, "app", set()))        # no counts either
+        self.assertTrue(mine["recipes"] and mine["round"]["active"])
         self.assertEqual(self.lan("/api")[1]["voters"], [])
         self.assertEqual(self.from_ha("/api/status")[1]["voters"], NAMES.split(","))
         self.assertEqual(self.lan("/card.js")[0], 200)

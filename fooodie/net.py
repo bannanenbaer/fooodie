@@ -9,7 +9,9 @@ holen(): every hop (each redirect too) is checked, and the connection goes to ex
 name (DNS rebinding) between check and fetch does not help an attacker."""
 import email.message
 import http.client
+import io
 import ipaddress
+import queue
 import re
 import socket
 import ssl
@@ -214,14 +216,15 @@ def internal(url):
 TRY_ADDRESSES = 4               # a name with IPv6 and IPv4: one family may be unreachable here – the next is tried
 
 
-def _open(ips, port, timeout, end=None):
-    """A connection to the first checked address that answers (at most TRY_ADDRESSES, none after end)."""
+def _open(ips, port, timeout, end=None, most: int | None = TRY_ADDRESSES):
+    """A connection to the first checked address that answers (at most `most` of them, none after end)."""
     error: OSError = OSError("no address")
-    for ip in ([ips] if isinstance(ips, str) else list(ips))[:TRY_ADDRESSES]:
-        if end is not None and time.monotonic() >= end:
+    for ip in ([ips] if isinstance(ips, str) else list(ips))[:most]:
+        left = timeout if end is None else min(timeout, end - time.monotonic())
+        if left <= 0:
             raise TimeoutError("request took too long")
         try:
-            return socket.create_connection((ip, port), timeout if end is None else max(0.5, min(timeout, end - time.monotonic())))
+            return socket.create_connection((ip, port), left)
         except OSError as e:
             error = e
     raise error
@@ -360,10 +363,134 @@ class _OnlySameHost(urllib.request.HTTPRedirectHandler):
             raise urllib.error.HTTPError(newurl, code, "redirect to another host refused", headers, fp)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
+    def http_error_302(self, req, fp, code, msg, headers):
+        fp.close()                      # Python would read the body of the redirect whole, however large it is
+        return super().http_error_302(req, fp, code, msg, headers)
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
 
 def opener_same_host():
     """For services in the local network entered by an admin (Mealie): redirects only to the same server."""
     return urllib.request.build_opener(_OnlySameHost())
+
+
+SERVICE_MAX = 32 * 1024 * 1024      # bytes of one answer of an AI or image server (a large picture as base64 fits)
+SERVICE_DEADLINE = 4                # the whole request may take this many times its timeout: a model that thinks for minutes
+                                    # sends nothing meanwhile (timeout), but a server that drips bytes must end some time
+
+
+_lookups = threading.BoundedSemaphore(8)        # name lookups of services running at once, given up ones too
+
+
+def _look_up(host, port, end):
+    """The addresses of a service's name. The system's lookup knows no time limit: it runs on a thread of its own, and
+    nobody waits for it longer than until end. One that hangs keeps its place in _lookups until it returns."""
+    try:
+        ipaddress.ip_address(host)
+        return [host]                           # an address already: it must not wait behind names that hang
+    except ValueError:
+        pass
+    found: queue.SimpleQueue = queue.SimpleQueue()
+
+    def look():
+        try:
+            found.put(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
+        except (OSError, UnicodeError) as e:
+            found.put(e)
+        finally:
+            _lookups.release()
+    if not _lookups.acquire(timeout=max(0.0, end - time.monotonic())):
+        raise TimeoutError("request took too long")
+    try:
+        threading.Thread(target=look, name="service-address", daemon=True).start()
+    except RuntimeError:                        # no thread to be had: look() will not free the place
+        _lookups.release()
+        raise
+    try:
+        answer = found.get(timeout=max(0.0, end - time.monotonic()))
+    except queue.Empty:
+        raise TimeoutError("request took too long") from None
+    if isinstance(answer, Exception):
+        raise answer
+    # a link-local IPv6 address is reached only with its interface (“%2”), which Python gives beside it
+    return list(dict.fromkeys("%s%%%d" % (a[0], a[3]) if len(a) == 4 and a[3] else str(a[0])
+                              for *_kind, a in answer))
+
+
+def service(req, timeout, max_bytes=SERVICE_MAX):
+    """The answer of a service an administrator entered (AI provider, own image server, Home Assistant) -> bytes.
+    It may stand in the home network, so its address is not checked – but redirects only lead to the same server (they
+    would take the key along), and the answer is limited in size and in time (timeout: each single wait). An HTTP error
+    keeps the start of its body."""
+    if req.type not in ("http", "https"):
+        raise ValueError("only http and https")         # Python would open ftp:// and file:// too, without these limits
+    end = time.monotonic() + SERVICE_DEADLINE * timeout
+    socks: list[socket.socket] = []
+
+    def cut():
+        for s in socks:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:                 # closed already
+                pass
+
+    def reach(address, wait, _source=None):
+        """In place of socket.create_connection: the watchdog knows the socket before a proxy is asked for anything."""
+        host, port = address
+        sock = _open(_look_up(host, port, end), port, wait, end, most=None)
+        socks.append(sock)
+        _in_time(end)
+        return sock
+
+    class Plain(http.client.HTTPConnection):
+        def connect(self):
+            self._create_connection = reach
+            super().connect()
+
+    class Secure(http.client.HTTPSConnection):
+        def connect(self):
+            self._create_connection = reach
+            http.client.HTTPConnection.connect(self)
+            # as in _FixedHTTPS: the watchdog can also break off a handshake that stalls
+            self.sock = self._context.wrap_socket(self.sock, server_hostname=self._tunnel_host or self.host,  # type: ignore[attr-defined]
+                                                  do_handshake_on_connect=False)
+            socks.append(self.sock)
+            _in_time(end)
+            self.sock.do_handshake()
+
+    class OpenPlain(urllib.request.HTTPHandler):
+        def http_open(self, req):
+            return self.do_open(Plain, req)
+
+    class OpenSecure(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            return self.do_open(Secure, req)
+    watch = threading.Timer(end - time.monotonic(), cut)
+    watch.daemon = True
+    watch.start()
+    try:
+        try:
+            with urllib.request.build_opener(_OnlySameHost(), OpenPlain(), OpenSecure()).open(req, timeout=timeout) as r:
+                body = r.read(max_bytes + 1)
+                if len(body) <= max_bytes and getattr(r, "length", None):       # cut off before the length it had announced
+                    raise http.client.IncompleteRead(body, r.length)
+        except urllib.error.HTTPError as e:
+            try:
+                start = io.BytesIO(e.read(2000))
+            finally:
+                e.close()
+            raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, start) from None
+    except (OSError, http.client.HTTPException):
+        _in_time(end)                       # broken off by the watchdog: say so
+        raise
+    finally:
+        watch.cancel()
+        for s in socks:
+            s.close()
+    _in_time(end)
+    if len(body) > max_bytes:
+        raise ValueError("response too large")
+    return body
 
 
 _LOCAL_END = (".local", ".lan", ".home", ".home.arpa", ".internal", ".fritz.box", ".localhost", ".intranet")

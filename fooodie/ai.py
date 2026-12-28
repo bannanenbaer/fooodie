@@ -12,6 +12,7 @@ import time
 import urllib.request
 from typing import Any, Callable, TypedDict
 from i18n import _
+import net
 import runtime
 
 def _env(name, default=""):
@@ -23,6 +24,8 @@ CLAUDE_MODEL = "claude-haiku-5-5"
 BUSY = runtime.get("OLLAMA_BUSY_FILE", "")
 GEMINI_MODEL = runtime.get("GEMINI_MODEL", "gemini-2.5-flash")
 _lock = threading.Lock()
+LOCK_WAIT = 1800         # seconds a question waits for the one before: its own wait for the busy file (600) and the longest
+                         # answer (net.SERVICE_DEADLINE × 300) – slow models keep all the time they have
 def idle():
     """Nothing to show while waiting for the AI (the default of on__wait)."""
 
@@ -44,7 +47,8 @@ class BusyLock:
     """Waits while another program holds the shared Ollama busy file (optional), then sets it itself."""
 
     def __enter__(self):
-        _lock.acquire()
+        if not _lock.acquire(timeout=LOCK_WAIT):        # the next AI is asked instead
+            raise RuntimeError(_("Too many requests at once – please try again in a moment."))
         self.own = False
         try:
             return self._wait()
@@ -89,8 +93,7 @@ class BusyLock:
 
 def _post(url, data, header=None, timeout=300):
     req = urllib.request.Request(url, json.dumps(data).encode(), {"Content-Type": "application/json", **(header or {})})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode())
+    return json.loads(net.service(req, timeout).decode())
 
 
 def ollama_json(prompt, timeout=300, images=None):

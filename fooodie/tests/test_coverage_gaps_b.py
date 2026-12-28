@@ -183,7 +183,7 @@ class BusyFile(unittest.TestCase):
         def urlopen(req, timeout=None):
             seen.append(req)
             return Answer(json.dumps({"response": '{"dishes": ["Dal"]}'}).encode())
-        with mock.patch.dict(os.environ, {"OLLAMA_URL": "http://ollama.example:11434"}), mock.patch("urllib.request.urlopen", urlopen):
+        with mock.patch.dict(os.environ, {"OLLAMA_URL": "http://ollama.example:11434"}), mock.patch("urllib.request.OpenerDirector.open", side_effect=urlopen):
             self.assertEqual(ai.ollama_json("frage"), {"dishes": ["Dal"]})
         self.assertNotIn("images", json.loads(seen[0].data))
 

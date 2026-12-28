@@ -90,6 +90,7 @@ FILL_REPEAT = 10
 COMMENTS_MAX = 200     # notes per recipe
 RATING_AHEAD = 14      # a rating for a planned day ahead (cooked early) – not for any day in years (F15)
 FILL_WAIT = 5
+_AI_PLANS = runtime.Slots(2, 1)          # AI plans worked out at the same time, one per person
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
@@ -119,6 +120,12 @@ class Caller:
         self.safe_who = safe_who or sidebar_who
         self.read, self.from_ha, self.admin, self.api_key = read, from_ha, admin, api_key
         self.voice_changed = False      # a checked voice run changed something (assist_answer)
+
+
+def _placeholder(c, r):
+    """Only admins change the placeholder recipe of an activity (leftovers, eating out), as the activities themselves."""
+    if r and r["status"] == "activity" and not may_configure(c):
+        raise plan.Error(_("Only Home Assistant administrators may change Fooodie's settings."))
 
 
 def may_configure(c):
@@ -1687,6 +1694,12 @@ def _duplicates():
     return {"duplicates": pairs} if whole else {"duplicates": pairs, "stopped": True}       # the page says so (F48)
 
 
+def status_bare(res):
+    """The status for someone without access, or without any key: only what the page and the card need to start – no names,
+    no round, no counts."""
+    return dict(res, voters=[], round={"active": False, "who": None}, recipes=0, without_source=0, preview=0, timers=0, ai=False)
+
+
 def recipe_short(r):
     # r is a raw recipe row OR a db.recipe() dict (which already carries source_text); in both cases source_text ends up
     # right because setdefault reads short["source"] while it is still the raw value, before source_web reduces it.
@@ -1915,7 +1928,7 @@ def route(c, method, p, q, d, own=None):
         configure_check(c)
         return news.latest(i18n.language())
     if p in ("", "/status"):
-        return {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
+        res = {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
                 "access": plan.access(c.sidebar_who) if c.sidebar_who else None, "days": int(runtime.get("FOOODIE_DAYS", "7")),
                 "round": dict(_round), "tv": bool(runtime.get("FOOODIE_TV_CAST")), "pantry": runtime.get("FOOODIE_PANTRY") == "true",
                 "home_days": bool(settings.value("home_days")),
@@ -1925,6 +1938,7 @@ def route(c, method, p, q, d, own=None):
                 "timers": len(timers.running()), "ai": ai.configured(),
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
+        return status_bare(res) if res["access"] == "none" else res
     if p == "/plan":
         # own stars only for a verified person (sidebar, API key, confirmed device) – never for a name sent along (F40)
         return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), safe)
@@ -2020,7 +2034,9 @@ def route(c, method, p, q, d, own=None):
         # correct kind (main dish/cake …), effort, cost by hand – the AI then leaves it alone
         plan.check_who(who)
         try:
-            return classify.by_manual(int(d.get("id") or 0), {k: d.get(k) for k in ("kind", "effort", "cost")})
+            rid = int(d.get("id") or 0)
+            _placeholder(c, db.one("SELECT status FROM recipes WHERE id=?", rid))
+            return classify.by_manual(rid, {k: d.get(k) for k in ("kind", "effort", "cost")})
         except ValueError as e:
             raise plan.Error(str(e)) from e
     if p == "/rating" and method == "POST":
@@ -2164,6 +2180,8 @@ def route(c, method, p, q, d, own=None):
         if method != "POST":      # actions change something – never via GET (prefetching, link previews, fooodie_get …)
             raise plan.Error(_('Only via POST.'))
         plan.check_who(who)
+        if act != "translate":
+            _placeholder(c, r)
         if act == "accept":
             with db.transaction():             # read and saved as one: nothing saved elsewhere meanwhile is lost
                 r = _recipe_to_save(rid, d)
@@ -2377,7 +2395,8 @@ def route(c, method, p, q, d, own=None):
         with _plan_lock():
             return plan.day_empty(d.get("date"), who)
     if p == "/plan/for_all" and method == "POST":
-        return plan.for_all_approve(int(d["plan_id"]), who)
+        with _plan_lock():             # as for moving: not while days change places
+            return plan.for_all_approve(int(d["plan_id"]), who)
     if p == "/suggestion/delete" and method == "POST":
         if not d.get("id"):
             raise plan.Error(_('Please give the suggestion.'))
@@ -2392,11 +2411,13 @@ def route(c, method, p, q, d, own=None):
     if p == "/plan/manual" and method == "POST":
         return plan.manual_plan(who, d.get("days") or {})
     if p == "/plan/ai" and method == "POST":
-        return plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days")))
+        # (each one reads and compares all recipes)
+        return _in_turn(_AI_PLANS, lambda: plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days"))), _asking(c), FILL_WAIT)
     if p == "/plan/ai_day" and method == "POST":
         if not d.get("date"):
             raise plan.Error(_('Please give a day.'))
-        return plan.ai_day(who, d["date"], (d.get("reason") or "").strip() or None, fixed=bool(d.get("fixed")))
+        return _in_turn(_AI_PLANS, lambda: plan.ai_day(who, d["date"], (d.get("reason") or "").strip() or None, fixed=bool(d.get("fixed"))),
+                        _asking(c), FILL_WAIT)
     if p == "/filter":
         if method == "GET":
             return filters.items()

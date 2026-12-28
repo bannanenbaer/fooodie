@@ -169,11 +169,11 @@ i nomi, quindi una configurazione più vecchia continua a funzionare – ma pass
 Poi attiva **Impostazioni → Lingua → Assistente vocale**. Fooodie crea da solo l'automazione «Fooodie – voice assistant»
 (frasi in tutte le sue lingue); disattivarlo la rimuove di nuovo.
 
-**Le tue automazioni** (riempire la lista della spesa, scansionare un codice a barre) richiedono una chiave API dalla 0.9.2:
-l'indirizzo di HA da solo non prova nulla, altre app della rete dell'host lo condividono. Crea in ⚙ Impostazioni → Chiavi API una
-chiave con il permesso **«Solo spesa»** (può riempire la lista della spesa e scansionare codici a barre, nient'altro), mettila in
-`secrets.yaml` come `fooodie_api_key` e dai alle tue automazioni un comando REST proprio (non `fooodie_post`, che le schede
-e l'assistente vocale usano senza chiave):
+**Le tue automazioni** (riempire la lista della spesa, scansionare un codice a barre) richiedono una chiave API dalla
+0.9.2: l'indirizzo di HA da solo non prova nulla, altre app della rete dell'host lo condividono. Crea in ⚙ Impostazioni
+→ Chiavi API una chiave con il permesso **«Solo spesa»** (può riempire la lista della spesa e scansionare codici a
+barre, senza cambiare altro), mettila in `secrets.yaml` come `fooodie_api_key` e dai alle tue automazioni un comando
+REST proprio (non `fooodie_post`, che le schede e l'assistente vocale usano senza chiave):
 
 ```yaml
 rest_command:
@@ -188,6 +188,16 @@ rest_command:
 ```
 
 La chiave va solo nell'intestazione `X-Api-Key`, mai nell'indirizzo (`?key=…`) né in `data`.
+
+> **Chi può usare una chiave del genere:** ogni utente di Home Assistant può chiamare un `rest_command` con qualsiasi
+> percorso e dati, anche chi in Fooodie può solo guardare o non è elencato. Una chiave al suo interno dà a tutti i suoi
+> diritti. Quindi non mettere mai una chiave **«Completo»** in un `rest_command`. Con **«Solo spesa»** possono riempire
+> la lista e scansionare codici a barre, e le risposte mostrano loro i piatti previsti con i loro giorni, quali dei loro
+> ingredienti sono in casa e i nomi delle persone in Fooodie. Per permettere meno, scrivi l'indirizzo per intero
+> (`…/api/shopping/fill`) invece di `{{ path }}`: così non vedono più i nomi, ma ancora i piatti e quegli ingredienti.
+> Per scansionare codici a barre serve allora un comando REST a parte con `…/api/shopping/barcode`. Una chiave **«Sola
+> lettura»** in `fooodie_get` mostra loro il piano, le ricette e la dispensa della famiglia, anche con «Solo le persone
+> indicate» attivo: non metterla se usi questa impostazione.
 
 ### Chiavi del dispositivo (eliminate)
 Fino alla 0.9.2.8 le schede della dashboard confermavano il proprio dispositivo e ricevevano una chiave del dispositivo

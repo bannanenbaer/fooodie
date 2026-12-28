@@ -32,6 +32,7 @@ import runtime
 AUTOMATION = "fooodie_voice_assistant"
 HOUSEHOLD = plan.HOUSEHOLD
 COOK_APPLIES = 6 * 3600
+OWN_SESSIONS = 5                 # voice cooking sessions of one person at the same time
 _cook: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
 _state = {"running": False, "message": "", "languages": []}
@@ -330,9 +331,15 @@ def _ui_key(who):
     return "ui:" + (str(who) if who else "household")
 
 
-def _voice_sessions(recipe_id, who):
-    return [(key, value) for key, value in _cook.items() if not key.startswith("ui:") and
-            value.get("recipe_id") == recipe_id and (not who or not value.get("who") or value.get("who") == who)]
+def _voice_sessions(recipe_id, who, by):
+    """The voice sessions of this recipe that move along with the page or session of “who”: their own, and those of the
+    household (a speaker that knows nobody) if “by” – whoever moves it now – may plan or is the household itself: a person
+    who may only view drives nobody else's. A session past its hours is not woken up."""
+    household = not by or plan.access(by) == "full"
+    now = time.time()
+    return [(key, value) for key, value in _cook.items() if not key.startswith("ui:") and value.get("recipe_id") == recipe_id
+            and now - value["ts"] <= COOK_APPLIES
+            and (not who or value.get("who") == who or household and not value.get("who"))]
 
 
 def ui_cooking(who, data):
@@ -365,7 +372,7 @@ def ui_cooking(who, data):
         if action == "step" and before.get("recipe_id") == recipe_id and time.time() - before["ts"] <= COOK_APPLIES:
             # what the voice has said about allergies (_allergy_words) is not said again
             _cook[key]["told"] = before["told"]     # the same set: a check under way still writes to it
-        for _voice_key, voice in _voice_sessions(recipe_id, who):
+        for _voice_key, voice in _voice_sessions(recipe_id, who, who):
             voice.update(step=step_index, ts=time.time())
     return {"ok": True}
 
@@ -382,7 +389,13 @@ def cook(device, dish, day, code, person=None, only_own=False):
             _cook.pop(k, None)                     # old sessions of devices that never came back
         if only_own and device in _cook and _cook[device].get("who") != person:
             raise Error(_("You can only look things up in Fooodie, not change them."))
+        own = sorted((k for k, v in _cook.items() if person and v.get("who") == person and k != device
+                      and not k.startswith("ui:")), key=lambda k: _cook[k]["ts"])
+        for k in own[:max(0, len(own) - OWN_SESSIONS + 1)]:       # one person cooks on a few devices: the oldest goes
+            _cook.pop(k)
         while len(_cook) >= 50:                   # a household has a few speakers, not thousands
+            if only_own:                          # who may only view never pushes out somebody else's session
+                raise Error(_("Too many requests at once – please try again in a moment."))
             _cook.pop(min(_cook, key=lambda k: _cook[k]["ts"]), None)
         session = _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
     _cooking_event("start", r["id"], 0, person)
@@ -431,7 +444,7 @@ def step(device, how, person=None, only_own=False):
                 _cook.pop(device, None)
             if k.get("ui"):
                 _cook.pop(_ui_key(k.get("who")), None)
-            for key, _voice in _voice_sessions(r["id"], k.get("who") or person):
+            for key, _voice in _voice_sessions(r["id"], k.get("who") or person, person):
                 _cook.pop(key, None)
             event = ("end", r["id"], n, k.get("who") or person)
             answer = _("Enjoy your meal!")
@@ -442,16 +455,18 @@ def step(device, how, person=None, only_own=False):
                     _cook.pop(device, None)
                 if k.get("ui"):
                     _cook.pop(_ui_key(k.get("who")), None)
-                for key, _voice in _voice_sessions(r["id"], k.get("who") or person):
+                for key, _voice in _voice_sessions(r["id"], k.get("who") or person, person):
                     _cook.pop(key, None)
                 event = ("step", r["id"], n, k.get("who") or person)
                 answer = _("That was the last step. Enjoy your meal!")
             else:
                 k.update(step=max(0, new), ts=now)
+                if voice is not None:              # the speaker spoken to always keeps up with the page that led
+                    voice.update(step=k["step"], ts=now)
                 linked = _cook.get(_ui_key(k.get("who") or person)) if (k.get("who") or person) else ui
                 if linked and linked.get("recipe_id") == r["id"]:
                     linked.update(step=k["step"], ts=now)
-                for _voice_key, voice_session in _voice_sessions(r["id"], k.get("who") or person):
+                for _voice_key, voice_session in _voice_sessions(r["id"], k.get("who") or person, person):
                     voice_session.update(step=k["step"], ts=now)
                 event = ("step", r["id"], k["step"], k.get("who") or person)
                 answer = _step_sentence(r, k["step"])
@@ -564,13 +579,15 @@ def _said_in(run, d):
 
 def who_speaks(d):
     """-> ("household", None) speaker | ("person", name) may plan | ("read", name) query only | ("no", None) no access
-    or no real run of the voice automation (e.g. rest_command called by hand)."""
+    or no real run of the voice automation (e.g. rest_command called by hand). The speaker (device) is the one of the
+    run, whatever the request says: a run is never used on another one's cooking session."""
     run = None
     with runtime.keep_going():
         import ha_users
         run = ha_users.run(AUTOMATION, d.get("run"))
     if run is None or not _said_in(run, d):
         return "no", None
+    d["device"] = run.get("device", d.get("device"))
     if not run.get("user_id"):
         return "household", None
     import ha_users
@@ -618,13 +635,14 @@ def answer(d, fill, speaker=None, changed=None):
     # spoken slots are short: capped like recipe titles (200), so no request makes the fuzzy search slow (F3)
     # (the dish gets room for a day at its end first, “… on Friday”, and is cut to SLOT_MAX once that is taken off)
     day, dish = str(d.get("day") or "").strip()[:SLOT_MAX], str(d.get("dish") or "").strip()[:SLOT_MAX + 60]
-    device = str(d.get("device") or "-")[:80]
     try:
         if a not in S.INTENTS:
             raise Error(_("Fooodie can't do that yet."))
         kind, name = speaker or who_speaks(d)
         if kind == "no":
             raise Error(_("Fooodie only answers its voice assistant – and only people who may use Fooodie."))
+        # a key of its own kind: a device that calls itself “ui:<name>” is not that person's cooking page
+        device = "dev:" + str(d.get("device") or "-")[:80]
         # the sentence is taken apart only after the voice run is checked (F202): an unverified request parses nothing
         if dish and not day:                     # “I vote for lasagne on Friday” -> dish + day
             day, dish = _day_from_dish(dish, code)
@@ -668,7 +686,7 @@ def triggers(codes):
     for a in S.INTENTS:
         commands = []
         for c in codes:
-            for x in sentences(c).get(a) or []:
+            for x in map(S.plain, sentences(c).get(a) or []):      # stored by an older version: not yet plain
                 if x not in commands and not S.check_sentence(x):
                     commands.append(x)
         if commands:
@@ -745,9 +763,8 @@ def _sentences(a):
     given = given if isinstance(given, dict) else {}
     for k in S.INTENTS:
         templates = S.SENTENCES["en"][k]
-        space = set().union(*[set(S.PLACEHOLDER.findall(v)) for v in templates])
-        items = [x.strip() for x in given.get(k) or [] if isinstance(x, str)]
-        items = [x for x in items if not S.check_sentence(x) and set(S.PLACEHOLDER.findall(x)) <= space]
+        items = [S.plain(x) for x in given.get(k) or [] if isinstance(x, str)]
+        items = [x for x in items if any(not S.check_sentence(x, v) for v in templates)]       # the slots of one template
         if items:
             good[k] = items[:8]
     if len(good) < len(S.INTENTS) * 2 // 3:
@@ -766,8 +783,15 @@ def _rest_command_there():
     return False
 
 
+def _lacks(code):
+    """No sentences yet, or a command stored by an older version of which none passes the check any more?"""
+    stored, usable = sentences(code), triggers([code])
+    return not stored or any(commands and a not in usable for a, commands in stored.items())
+
+
 def setup(on=True, ai=True):
-    """Create/update the automation in HA (on) or remove it. AI languages without sentences are caught up in the background."""
+    """Create/update the automation in HA (on) or remove it. AI languages that lack sentences are caught up in the
+    background."""
     import ha
     if not ha.available():
         raise Error(_("Only possible in the Home Assistant app."))
@@ -793,7 +817,7 @@ def setup(on=True, ai=True):
         there = _rest_command_there()
     _state.update(languages=codes, message=_("Voice assistant ready in: %s.") % ", ".join(c.upper() for c in codes) +
                   ("" if there is not False else " " + _("Missing in Home Assistant: rest_command.fooodie_post (see the README).")))
-    missing = [c for c in languages() if not sentences(c)]
+    missing = [c for c in languages() if _lacks(c)]
     if ai and missing and not _state["running"]:
         def go():
             _state["running"] = True

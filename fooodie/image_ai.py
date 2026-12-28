@@ -24,6 +24,7 @@ from typing import TypedDict
 import dish_picture
 import ha
 from i18n import _
+import net
 import picture_order
 import runtime
 
@@ -78,15 +79,15 @@ def _about_ha(text):
     if not url:
         raise Error(_("Image AI in Home Assistant returned no image"))
     base = ha.URL[:-4] if ha.URL.endswith("/api") else ha.URL
-    req = urllib.request.Request(url if url.startswith("http") else base + url, headers={"Authorization": "Bearer " + ha.token()})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return resp.read(15 * 1024 * 1024)
+    # the token only to Home Assistant itself, never to another address the answer names or redirects to
+    req = urllib.request.Request(url) if url.startswith("http") else \
+        urllib.request.Request(base + url, headers={"Authorization": "Bearer " + ha.token()})
+    return net.service(req, 60, 15 * 1024 * 1024)
 
 
 def _pollinations(text):
     url = ("https://image.pollinations.ai/prompt/%s?width=1200&height=900&nologo=true&seed=%d"
            % (urllib.parse.quote(text, safe=""), random.randint(1, 10 ** 6)))
-    import net
     try:      # through the network guard: a redirect never leads into the local network (F22)
         data, kind, _end = net.fetch(url, {"User-Agent": "Fooodie (Home Assistant App)"}, timeout=120, max_bytes=15 * 1024 * 1024)
     except (urllib.error.URLError, OSError, ValueError) as x:
@@ -120,8 +121,7 @@ def _own_server(text):
     def post(path, data):
         req = urllib.request.Request(url + path, json.dumps(data).encode(), {"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=300) as x:
-                return json.loads(x.read().decode())
+            return json.loads(net.service(req, 300).decode())
         except urllib.error.HTTPError as x:
             raise Error(_("Own image server: %s") % ("HTTP %d" % x.code)) from x
         except urllib.error.URLError as x:

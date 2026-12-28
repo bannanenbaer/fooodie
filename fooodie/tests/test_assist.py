@@ -217,7 +217,7 @@ class Hardening(Reason):
         fired.assert_not_called()
 
     def test_a_read_only_speaker_leaves_another_persons_session_on_the_same_speaker(self):
-        A._cook["phone"] = {"recipe_id": self.lasagne, "step": 1, "ts": time.time(), "who": P}
+        A._cook["dev:phone"] = {"recipe_id": self.lasagne, "step": 1, "ts": time.time(), "who": P}
         A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 1})
         self.run.return_value = {"user_id": "g1"}
         guest = mock.patch("ha_users.user", return_value=[{"id": "g1", "name": "Guest"}])
@@ -228,13 +228,13 @@ class Hardening(Reason):
             fired.assert_not_called()
             A.ui_cooking("Guest", {"action": "open", "recipe_id": self.lasagne, "step": 0})
             self.ask(intent="end", device="phone", language="en")                 # the guest's own page ends
-        self.assertEqual(A._cook["phone"]["step"], 1)                             # Alex's voice session is untouched
+        self.assertEqual(A._cook["dev:phone"]["step"], 1)                             # Alex's voice session is untouched
         self.assertNotIn("ui:Guest", A._cook)
         n = len(db.recipe(self.lasagne)["steps"])
         A._cook["ui:Guest"] = {"recipe_id": self.lasagne, "step": n - 1, "ts": time.time(), "who": "Guest", "ui": True}
         with guest, rights, mock.patch.object(A, "_cooking_event"):
             self.ask(intent="next", device="phone", language="en")                 # past the last step: own page closes
-        self.assertIn("phone", A._cook)
+        self.assertIn("dev:phone", A._cook)
 
 
 class Sentences(unittest.TestCase):

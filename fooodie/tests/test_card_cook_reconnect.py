@@ -664,7 +664,33 @@ out.twice = [see(c)[0], c.parentNode === body, on["location-changed"].size];
 await tap(c, "✕"); await pass(10); out.end = [on["location-changed"].size, body.kids.length];
 fire("pagehide", { persisted: true }); out.kept = ready.size; fire("pagehide", { persisted: false }); out.off = ready.size;
 """)
-        self.assertEqual(r, {"on": 1, "twice": ["Step 1 of 3", True, 1], "end": [0, 0], "kept": 1, "off": 0})
+        self.assertEqual(r, {"on": 2, "twice": ["Step 1 of 3", True, 1], "end": [0, 0], "kept": 2, "off": 0})       # (and the login's)
+
+    def test_nothing_is_saved_once_the_login_has_ended(self):
+        """The login's end takes what the browser kept: cooking mode, still open, does not write it again."""
+        r = go(r"""
+const kept = () => Object.keys(store).filter((k) => k.startsWith("fooodie_snapshot:")).length;
+const c = await start(); out.before = kept(); for (const f of ready) f(connection, 2); out.over = kept();
+await tap(c, "Next"); await pass(60e3); fire("pagehide", { persisted: false }); out.after = [kept(), see(c)[0]];
+c._snapshot("fooodie_snapshot:Kiosk:x", { days: [] }); offline = true; await tap(c, "✕"); await pass(1e3); out.end = [kept(), c._cookEnds().length];
+""")
+        self.assertEqual(r, {"before": 1, "over": 0, "after": [0, "Step 2 of 3"], "end": [0, 1]})
+
+    def test_an_end_not_heard_yet_outlives_the_login(self):
+        """Closed without a connection, then the login ends: nothing stays in the browser, but Fooodie hears of it."""
+        r = go(r"""
+const kept = () => Object.keys(store).filter((k) => k.startsWith("fooodie_snapshot:")).length;
+const c = await start(); offline = true; await tap(c, "✕"); await pass(1e3);
+out.before = [kept(), c._cookEnds().length];
+for (const f of ready) f(connection, 2); out.over = [kept(), c._cookEnds().length];
+offline = false; posts.length = 0; await pass(20 * 60e3); out.told = [...posts];
+out.end = [kept(), c._cookEnds().length];
+await c._cooking_mode({ id: 7 }, "", null); await settle(); offline = true; await tap(c, "✕"); await pass(1e3);
+store[c._snapSource() + "cookend"] = "{"; for (const s of Object.values(window.__fooodieCook.sent)) s.here = false;
+for (const f of ready) f(connection, 2); out.damaged = [kept(), c._cookEnds().length];
+""")
+        self.assertEqual(r, {"before": [1, 1], "over": [0, 1], "told": [["close", 0, "there"]], "end": [0, 0],
+                             "damaged": [0, 1]})
 
     def test_a_refusal_ends_it_for_good(self):
         """No access any more: neither kept nor opened again, whenever the answer comes."""
