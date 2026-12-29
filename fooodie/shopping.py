@@ -24,6 +24,7 @@ import ingredients
 import ingredients_ai
 import prep
 import runtime
+import sides
 import i18n
 from i18n import _
 
@@ -771,7 +772,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     recipe_names: set[str] = set()
     chosen: set[tuple[str, int]] = set()
     had: list[dict[str, Any]] = []       # what the meals computed again had on the list
-    unsure: set[str] = set()             # … but nobody knows how much: a side is multiplied by the servings of today
+    unsure: set[str] = set()             # … but nobody knows how much: a side was multiplied by the servings of then
     _name_sides(days_list)
     for d in days_list:
         for v in db.rows("SELECT recipe_id FROM shopped WHERE date=?", d):
@@ -779,11 +780,12 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
             if not _chosen(days_choice, d, key) and _meal(d, key) is not None:      # one no longer planned goes, too
                 continue
             chosen.add((d, key))
-            scope = ingredients_ai.recipe_scope(key) if key > 0 else ""
+            scope, varies = ingredients_ai.recipe_scope(key) if key > 0 else "", False
             if key < 0:               # a course: its recipe or its text (Codex 8 – it was added again on top)
                 g = db.one("SELECT * FROM courses WHERE id=?", -key)
                 scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g and g["recipe_id"] else ""
                 lines = plan.course_lines(g) if g else []
+                varies = bool(g and g["kind"] == "side" and not g["recipe_id"] and sides.amount_varies(g["text"]))
             else:
                 lines = (db.recipe(key) or {}).get("ingredients") or []
             had += _needs(lines, scope, d, key)
@@ -791,7 +793,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
                 for x in (*ingredients.split(z), *ingredients_ai.split(z, scope)):     # as written and as the AI put it
                     # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
-                    if key < 0 and not scope:
+                    if varies:
                         unsure.add(x["name"])
     for d, key in sorted(chosen):
         _write("DELETE FROM shopped WHERE date=? AND recipe_id=?", d, key)

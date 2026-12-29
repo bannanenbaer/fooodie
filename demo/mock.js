@@ -119,11 +119,13 @@
     }
     dayCourses(lang, date) {
       const order = ["starter", "side", "dessert"], signs = { starter: "🥗", side: "🍽️", dessert: "🍰" };
+      // in any language: the side may have been added before the language was changed
+      const ready = (text) => [lang, ...Object.keys(this.byLang)].flatMap((l) => this.rec(l).sides.sides)
+        .find((s) => s.name.toLowerCase() === text.toLowerCase());
       return this.courses.filter((c) => c.date === date).sort((a, b) => a.ts - b.ts).map((c) => {
         const r = c.recipe_id ? this.recipe(lang, c.recipe_id) : null;
-        const ready = c.kind === "side" && c.text
-          ? this.rec(lang).sides.sides.find((s) => s.name.toLowerCase() === c.text.toLowerCase()) : null;
-        return { emoji: (ready && ready.emoji) || signs[c.kind], id: c.id, date: c.date, kind: c.kind,
+        const side = c.kind === "side" && c.text ? ready(c.text) : null;
+        return { emoji: (side && side.emoji) || signs[c.kind], id: c.id, date: c.date, kind: c.kind,
           recipe_id: c.recipe_id, text: c.text, who: c.who, ts: c.ts,
           title: (r && r.title) || c.text, image: r ? r.image : null };
       }).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));

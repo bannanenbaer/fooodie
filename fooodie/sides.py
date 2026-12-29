@@ -114,6 +114,13 @@ def in_full(name: str) -> str:
     return "%s (%s)" % (name, "Kartoffelpüree") if _MASH.fullmatch(allergens.fold(name)) else name
 
 
+def amount_varies(name: str) -> bool:
+    """Whether another amount may have been bought for this side than to_buy says now: the servings or the list of the
+    settings may have changed since. Not if its own text says how much (“150 g Reis”)."""
+    side, parts = find(name), ingredients.split(name)
+    return bool(side and side["amount"]) or any(x["amount"] is None for x in parts)
+
+
 def to_buy(name: str, persons: int) -> str:
     """The shopping line of a side: its amount for this many people, or only its name."""
     side = find(name)
