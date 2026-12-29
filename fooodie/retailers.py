@@ -399,9 +399,9 @@ def _call(domain, action, data, success):
 def _remember(entry, key, shown):
     """In the cart (or maybe): not sent again by the next press. Not found: tried again, after the others."""
     if shown in ("found", "sent", "unclear"):
-        # ticked off while this ran: a new line of it is a new purchase
-        if _ticked.get(entry.split("\n")[0], 0) > _send_read["ts"]:
-            return
-        db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", entry, key, time.time())
+        with db.transaction():                    # a look at the list ends before or after this, never in between
+            # ticked off while this ran: a new line of it is a new purchase
+            if _ticked.get(entry.split("\n")[0], 0) <= _send_read["ts"]:
+                db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", entry, key, _send_read["ts"])
     elif shown == "not_found":
         _tried.setdefault(key, {})[entry] = time.monotonic()

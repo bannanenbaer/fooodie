@@ -6,7 +6,6 @@
 Home Assistant is mocked: its config, its services, the integrations' entries and the states."""
 import datetime as dt
 import os
-import time
 import unittest
 from unittest import mock
 
@@ -327,17 +326,36 @@ class Send(unittest.TestCase):
         self.look(5, ["milch", "2 Eier"], ["Milch", "2  Eier"])
         self.assertEqual(retailers.sent_items("picnic"), {"milch", "2 eier"})
 
-    def test_a_tick_and_a_send_at_the_same_time(self):
+    def test_a_look_that_began_before_the_send_keeps_the_mark(self):
         self.look(0, ["Milch"])
         self.send("picnic", [("milch", "Milch")])
-        with mock.patch("bought.time.time", return_value=0):              # sent only after the look had begun: stays
+        with mock.patch("bought.time.time", return_value=0):
             self.look(5, [], ["Milch"])
         self.assertEqual(retailers.sent_items("picnic"), {"milch"})
-        retailers._remember("milch\n2", "picnic", "found")                # that look was before the send: a mark
-        self.assertEqual(retailers.sent_items("picnic"), {"milch", "milch\n2"})
-        retailers.ticked("milch", time.time() + 1)                       # seen ticked off while the send still ran
-        retailers._remember("milch", "picnic", "found")
-        self.assertEqual(retailers.sent_items("picnic"), set())
+
+    def test_ticked_off_while_it_is_sent(self):
+        """The look runs while the cart answers, or the cart answers while the look reads: no mark is left either way."""
+        for answer_first in (False, True):
+            with self.subTest(answer_first=answer_first):
+                self.look(0, ["Milch"])
+                clock = iter(range(100, 200))
+
+                def cart(r, target, todo, key, answer_first=answer_first):
+                    def read():
+                        if answer_first:
+                            retailers._remember("milch", key, "found")
+                        return ["Milch"]
+                    bought.watch(dt.datetime(2026, 12, 29, 9, 5), read, list)
+                    if not answer_first:
+                        retailers._remember("milch", key, "found")
+                    return []
+                with mock.patch.object(retailers, "_send_lines", cart), \
+                        mock.patch("time.time", side_effect=lambda clock=clock: next(clock)):
+                    self.send("picnic", [("milch", "Milch")])
+                self.assertEqual(retailers.sent_items("picnic"), set())
+                # sent anew later: that old look does not count any more
+                self.send("picnic", [("milch", "Milch")])
+                self.assertEqual(retailers.sent_items("picnic"), {"milch"})
 
     def test_a_line_written_anew_by_a_fill_is_not_sent_again(self):
         self.send("picnic", [("milch", "Milch")])
