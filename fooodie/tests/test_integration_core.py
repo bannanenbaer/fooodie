@@ -426,7 +426,7 @@ class PdfWithoutTools(unittest.TestCase):
         with Integration(), mock.patch.dict(sys.modules, fake), mock.patch.object(read, "PHOTO_LOOKS", 5):
             self.assertIs(read.pdf_photo_left("r.pdf"), True)                      # tiny strips do not hide a photo
         torn = Content({"/W": 800, "/H": 600})
-        torn.get_data = mock.Mock(side_effect=ValueError("torn"))                  # a content that cannot be read at all
+        torn.get_data = mock.Mock(side_effect=ValueError("torn"))  # a content that cannot be read at all
         fake = {"pypdf": fake_pypdf([Page(torn), page]), "pypdf.generic": generic}
         with Integration(), mock.patch.dict(sys.modules, fake):
             self.assertIs(read.pdf_photo_left("r.pdf"), True)                      # the next page is still looked at
