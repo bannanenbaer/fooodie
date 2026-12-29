@@ -32,6 +32,7 @@ Send = Callable[[list[str], str, str, str], list[str] | None]
 Texts = Callable[[], list[str]]
 # the quarter of an hour last looked at (date, hour, minute // 15): none is skipped
 _quarter: tuple[dt.date, int, int] | None = None
+_thaw_on = False                     # was the thaw reminder on at the last look?
 
 
 def _already(kind: str, date: str) -> bool:
@@ -194,7 +195,7 @@ def _day_text(iso: str) -> str:
 def check(now: dt.datetime, send: Send, open_list: Texts, ticked: Texts | None = None) -> None:
     """One round: send everything due. send(names, title, text, target); open_list() -> open texts of the shopping list,
     ticked() -> texts ticked off on it (lines ticked off since the last look count as bought)."""
-    global _quarter
+    global _quarter, _thaw_on
     today = now.date()
     quarter = (today, now.hour, now.minute // 15)
     new_quarter, _quarter = quarter != _quarter, quarter     # check() + sleep(60) may miss the exact minute
@@ -219,7 +220,8 @@ def check(now: dt.datetime, send: Send, open_list: Texts, ticked: Texts | None =
         if reached == []:            # nobody reached, or it failed: made up for in the morning
             _made("thaw_missed", today.isoformat())
         _made("thaw", today.isoformat())
-    if new_quarter and _thaw_missed(now):
+    was_on, _thaw_on = _thaw_on, bool(settings.value("thaw_remind"))
+    if (new_quarter or not was_on) and _thaw_missed(now):               # (just switched on: at once)
         with runtime.keep_going():
             text = _("Today it's %s – take %s out of the freezer if frozen.")
             if _thaw_send(today, text, send, "thaw-today") != []:       # nobody reached: again in a quarter of an hour
