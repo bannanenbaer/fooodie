@@ -447,12 +447,38 @@ _TEXT_FILTERS = {"/ASCII85Decode", "/A85", "/ASCIIHexDecode", "/AHx"}         # 
 
 
 class _Total:
-    """How much of PDF_UNPACKED and of UNPACK_SECONDS is left, and the parts that do not count: a picture and its mask
-    (_pdf_picture_cost)."""
+    """How much of PDF_UNPACKED (in all and for the step under way) and of UNPACK_SECONDS is left, and the parts that do
+    not count: a picture and its mask (_pdf_picture_cost)."""
 
     def __init__(self, most: int) -> None:
         self.left, self.seconds, self.picture_seconds = most, float(UNPACK_SECONDS), float(PICTURE_SECONDS)
         self.free: list[typing.Any] = []
+        self.floor = 0              # the step under way leaves so much for the others
+        self._charged = 0.0
+
+    def most(self) -> int:
+        return self.left - self.floor
+
+    @contextlib.contextmanager
+    def one_step(self) -> typing.Iterator[None]:
+        """One reading of the pages (text, pictures …): no more than PDF_UNPACKED, whatever is left in all."""
+        before = self.floor
+        self.floor = max(before, self.left - PDF_UNPACKED)      # (one within another is part of that)
+        try:
+            yield
+        finally:
+            self.floor = before
+
+    @contextlib.contextmanager
+    def clock(self, budget: str) -> typing.Iterator[None]:
+        """The time this takes, without what a part unpacked on the way has been charged already."""
+        began, before = time.monotonic(), self._charged
+        try:
+            yield
+        finally:
+            own = time.monotonic() - began - (self._charged - before)
+            setattr(self, budget, getattr(self, budget) - own)
+            self._charged += own
 
 
 _total: contextvars.ContextVar[_Total | None] = contextvars.ContextVar("pdf_total", default=None)     # None: no total
@@ -478,18 +504,19 @@ def _count_unpacked() -> None:
             total = _total.get()
             if total is None:
                 return plain(stream)
-            began = time.monotonic()
             if any(stream is x for x in total.free):
                 if total.picture_seconds <= 0:
                     raise LimitReachedError("the pictures of the PDF take too long")
-                try:
+                with total.clock("picture_seconds"):
                     return plain(stream)
-                finally:
-                    total.picture_seconds -= time.monotonic() - began
+            with total.clock("seconds"):
+                return within(total, stream)
+
+        def within(total: _Total, stream: typing.Any) -> bytes:
             kind = stream.get("/Filter")          # (to look it up may unpack another part: before what is left is read)
             kind = kind.get_object() if hasattr(kind, "get_object") else kind
             chain = isinstance(kind, list) and len(kind) > 1
-            if (most := total.left) <= 0 or total.seconds <= 0:
+            if (most := total.most()) <= 0 or total.seconds <= 0:
                 raise LimitReachedError("the PDF unpacks to too much")
             # a part that fails: the others still have a chance – unless a filter before the last one may have unpacked
             # all that was left
@@ -500,7 +527,7 @@ def _count_unpacked() -> None:
             try:
                 with apply_configuration(stream_decoding_work_maximum_length=2 * most, **limits):
                     data = plain(stream)
-                if len(data) > total.left:        # a filter without a limit, or its parameters unpacked another part
+                if len(data) > total.most():        # a filter without a limit, or its parameters unpacked another part
                     raise LimitReachedError("the PDF unpacks to too much")
                 cost = max(len(data), 100_000 if chain else 0)      # several filters may do much work for few bytes
             except NotImplementedError:           # a filter pypdf does not know: alone it did nothing
@@ -508,19 +535,19 @@ def _count_unpacked() -> None:
                 raise
             finally:
                 total.left -= cost
-                total.seconds -= time.monotonic() - began
             return data
         counted.counts_together = True  # type: ignore[attr-defined]
         filters.decode_stream_data = counted
 
 
 @contextlib.contextmanager
-def one_total(steps: float = 1) -> typing.Iterator[None]:
+def one_total(steps: float = 1) -> typing.Iterator[_Total]:
     """What is unpacked in here counts together, also over functions within each other. steps: so many times
     PDF_UNPACKED, as each step unpacks the pages anew."""
-    token = _total.set(_total.get() or _Total(int(PDF_UNPACKED * steps)))
+    total = _total.get() or _Total(int(PDF_UNPACKED * steps))
+    token = _total.set(total)
     try:
-        yield
+        yield total
     finally:
         _total.reset(token)
 
@@ -537,7 +564,7 @@ def _pypdf_limited(fn):
             known = get_configuration()
             limits = apply_configuration(**{k: v for k, v in _PYPDF_LIMITS.items() if hasattr(known, k)})
         _count_unpacked()
-        with limits, one_total():
+        with limits, one_total() as total, total.one_step():
             return fn(*args, **kwargs)
     return run
 

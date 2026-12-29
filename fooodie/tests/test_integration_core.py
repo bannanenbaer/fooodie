@@ -438,11 +438,13 @@ class PdfWithoutTools(unittest.TestCase):
 
     def test_the_parts_of_a_pdf_count_together(self):
         def decode(stream):
+            clock[0] += stream.get("takes", 0)
             if "with" in stream:                                       # its parameters are packed themselves
                 filters.decode_stream_data(stream["with"])
             if isinstance(stream["data"], bytes):
                 return stream["data"]
             raise stream["data"]
+        clock = [0.0]
         library, filters, errors = (types.ModuleType(n) for n in ("pypdf", "pypdf.filters", "pypdf.errors"))
         errors.LimitReachedError = type("LimitReachedError", (Exception,), {})
         filters.decode_stream_data, library.filters = decode, filters
@@ -484,6 +486,23 @@ class PdfWithoutTools(unittest.TestCase):
             with mock.patch.object(read, "PICTURE_SECONDS", 0):
                 self.assertRaises(errors.LimitReachedError, left_after, few, picture=[few])
             self.assertEqual(filters.decode_stream_data(few), few["data"])      # somebody else's PDF: no total
+            # text and photo have more together, but each step no more than its own share
+            half = {"data": b"x" * 200}
+            with read.one_total(1.5):
+                self.assertEqual([left_after(half, half), left_after(half)], [200, 0])
+            for large in ({"data": b"x" * 201}, {"data": b"x" * 201, "with": {"data": b""}}):
+                with read.one_total(1.5):
+                    self.assertRaises(errors.LimitReachedError, left_after, half, large)
+                self.assertEqual(library.apply_configuration.call_args.kwargs["zlib_maximum_output_length"], 200)
+            with read.one_total(1.5) as total, total.one_step():           # one within another has no share of its own
+                self.assertEqual(left_after(half), 400)
+                self.assertRaises(errors.LimitReachedError, left_after, {"data": b"x" * 201})
+            # time within each other is charged once, a picture's to the time of the pictures
+            nested = {"data": b"x", "takes": 1, "with": {"data": b"x", "takes": 8}}
+            for picture, left in (((), (6, 60)), ([nested], (7, 59))):
+                with mock.patch("time.monotonic", lambda: clock[0]), read.one_total() as total:
+                    left_after(nested, picture=picture)
+                    self.assertEqual((total.seconds, total.picture_seconds), left)
 
     def test_a_pdf_that_is_too_large_is_not_called_broken(self):
         errors = types.ModuleType("pypdf.errors")
