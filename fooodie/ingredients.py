@@ -645,8 +645,9 @@ def split(line):
     # “1 lb / 500g beef mince”, “800g / 28 oz can …”: the second value is the same amount
     s = _drop_second_amount(s)
     s = re.sub(r"^(?:ca\.?|circa|etwa|ungefähr)\s+(?=\d|[½⅓⅔¼¾⅛])", "", s, flags=re.I)   # “ca. 200 g”: the amount counts anyway
-    times = re.match(r"^(\d+)\s*[x×]\s*(?=\d)", s)                                        # “2 x 200 g” = 400 g
-    factor_times = int(times.group(1)) if times else 1
+    times = re.match("^(" + _NUMBER + r")\s*[x×]\s*(?=\d)", s)           # “2 x 200 g” = 400 g, “1,5 x 200 g” = 300 g
+    count = _number(times.group(1)) if times else None
+    factor_times = 1 if count is None else count
     if times:
         s = s[times.end():]
     m = _AMOUNT_RE.match(s)

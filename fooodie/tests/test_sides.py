@@ -108,6 +108,14 @@ class Sides(unittest.TestCase):
         self.assertEqual(sorted(t for t in shopping.new_compute(["Reis: 300 g", "Seife"], start=self.d, days=1)["items"]
                                 if "Reis" in t or "Seife" in t), ["Reis: 300 g", "Seife"])
 
+    def test_the_amount_is_not_rounded_as_for_cooking(self):
+        """0.2 kg was ¼ kg on the list, 22.5 g were 22 g."""
+        self.save(("", "Mais", "0,05 kg"), ("", "Erbsen", "7,5 g"), ("", "Hirse", "1–1,1 kg"), ("", "Bulgur", "1/3 kg"))
+        self.assertEqual([sides.to_buy(name, n) for name, n in
+                          (("Mais", 4), ("Erbsen", 3), ("Erbsen", 4), ("Hirse", 2), ("Bulgur", 4), ("Mais", 1))],
+                         ["0,2 kg Mais", "22,5 g Erbsen", "30 g Erbsen", "2–2,2 kg Hirse", "1,333 kg Bulgur",
+                          "0,05 kg Mais"])
+
     def test_without_servings_or_dish(self):
         self.dish(None)
         self.side("Reis")
@@ -263,12 +271,13 @@ class Sides(unittest.TestCase):
         for line, name, amount in (("500 g Zxq", "zxq", 500), ("3 kg Zxq", "reis", 3000), ("3 Zxr", "zxr", 3),
                                    ("3 Zxs", "zxs", 3), ("Zxt", "zxt", None), ("3 Zxv", "zxv", 3),
                                    ("3 x 200 g Zxw", "reis", 600),
+                                   ("1,5 x 200 g Zxw", "reis", 300),
                                    ("3 g Zxu", "zxu", 3),
                                    ("3 kg rote Zxq", "rote zxq", 3000), ("## 3 kg Zxq", None, None)):
             with self.subTest(line):
                 found = [(x["name"], x["amount"], x["original"]) for x in ingredients_ai.split(line)]
                 self.assertEqual(found, [(name, amount, line)] if name else [])
-        self.assertNotEqual(ingredients_ai.split("1,5 x 200 g Zxw")[0]["name"], "reis")   # an amount not understood
+        self.assertNotEqual(ingredients_ai.split("1.5.2 x 200 g Zxw")[0]["name"], "reis")   # an amount not understood
         ingredients_ai._cache[("2 kg Zxq", key + "|r1")] = "2 kg Reis"
         self.assertEqual(ingredients_ai.split("3 kg Zxq", "r1")[0]["name"], "zxq")     # a recipe: only its own line
         # an answer that left the line as it was says nothing about another amount: the AI is asked

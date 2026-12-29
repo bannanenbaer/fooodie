@@ -12,6 +12,9 @@ import plan
 class Amounts(unittest.TestCase):
     def test_amounts(self):
         for t, amount, unit in [("ca. 200 g Mehl", 200, "g"), ("1.000 g Mehl", 1000, "g"), ("2 x 200 g Tofu", 400, "g"),
+                                  ("1,5 x 200 g Tofu", 300, "g"), ("1½ × 200 g Tofu", 300, "g"),
+                                  ("1/2 x 400 g Tofu", 200, "g"), ("1/0 x 400 g Tofu", 400, "g"),
+                                  ("0 x 400 g Tofu", 0, "g"),
                                   ("1 1/2 TL Salz", 1.5, "TL"), ("Ca. 1 Liter Wasser", 1000, "ml")]:
             with self.subTest(t):
                 d = z.split(t)[0]

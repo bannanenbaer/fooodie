@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from typing import Any
 
 from i18n import _
@@ -74,8 +75,13 @@ def _format(x):
     return ((str(whole) if whole else "") + rest) or "0"
 
 
-def scale(line, f):
-    """“2 EL Öl” at factor 1.5 -> “3 EL Öl”; only the amount at the start of the line changes."""
+def _exact(x: float) -> str:
+    """The amount to buy: “0,2”, where a cook reads “¼”."""
+    return ("%.3f" % x).rstrip("0").rstrip(".").replace(".", ",")
+
+
+def scale(line: str, f: float | None, number: Callable[[float], str] = _format) -> str:
+    """“2 EL Öl” at factor 1.5 -> “3 EL Öl”; only the amount at the start of the line changes, written by number."""
     line = str(line)
     same = not f or abs(f - 1) < 1e-9
     if same and not re.match(r"^\s*(?:ca\.\s*)?\d+\.\d", line, re.I):
@@ -85,12 +91,17 @@ def scale(line, f):
     if not m:
         return line
     try:
-        fresh = m.group(1) + _format(_value(m.group(2)) * f)
+        fresh = m.group(1) + number(_value(m.group(2)) * f)
         if m.group(3):
-            fresh += "–" + _format(_value(m.group(3)) * f)
+            fresh += "–" + number(_value(m.group(3)) * f)
     except (ValueError, ZeroDivisionError, OverflowError):     # e.g. an absurdly long number
         return line
     return fresh + line[m.end():]
+
+
+def to_buy(line: str, f: float) -> str:
+    """The line at this factor for the shopping list: not rounded as for cooking."""
+    return scale(line, f, _exact)
 
 
 def _needed(mapping: list[list[int]], scaled: list[Any], marks: list[str]) -> list[list[str]]:

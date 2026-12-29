@@ -117,4 +117,4 @@ def in_full(name: str) -> str:
 def to_buy(name: str, persons: int) -> str:
     """The shopping line of a side: its amount for this many people, or only its name."""
     side = find(name)
-    return "%s %s" % (recipe_print.scale(side["amount"], persons), name) if side and side["amount"] else name
+    return "%s %s" % (recipe_print.to_buy(side["amount"], persons), name) if side and side["amount"] else name
