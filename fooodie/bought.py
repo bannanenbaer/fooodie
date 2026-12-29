@@ -145,7 +145,7 @@ def forget(text):
         db.run("INSERT OR IGNORE INTO list_skip VALUES (?)", text)
 
 
-def _packages(line: str, unsaid: tuple[float, str]) -> list[tuple[float, str]]:
+def _packages(line: str, unsaid: tuple[float, str] | None) -> list[tuple[float, str] | None]:
     """The amounts of a line in the units of the pantry; unsaid for one it does not say (“Reis”)."""
     amounts = [ingredients.in_base(t) for t in ingredients.split(line)]
     return [unsaid if dim is None or value is None else (value, "stk" if dim.startswith("stk") else dim)
