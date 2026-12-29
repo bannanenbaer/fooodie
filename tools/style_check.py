@@ -57,15 +57,16 @@ def js_functions(text: str) -> list[Function]:
     node, program = shutil.which("node"), ESLINT / "node_modules" / "eslint" / "bin" / "eslint.js"
     if not node or not program.exists():
         raise SystemExit("ESLint needs Node.js and once: npm ci --ignore-scripts --prefix tools/eslint")
-    run = subprocess.run([node, str(program), "--stdin", "--stdin-filename", "code.js", "--format", "json"],
-                         input=text, capture_output=True, encoding="utf-8", cwd=ESLINT)
-    if run.returncode not in (0, 1):
-        raise SystemExit("ESLint failed: " + run.stderr.strip())
-    found = json.loads(run.stdout)[0]["messages"]
-    for message in found:
-        if message.get("fatal"):
-            raise SystemExit("ESLint cannot read line %s: %s" % (message.get("line"), message["message"]))
-    return [(message["message"], message["line"], message["endLine"]) for message in found]
+    for name in ("code.mjs", "code.cjs"):          # a module; a script, which may hold what a module must not
+        run = subprocess.run([node, str(program), "--stdin", "--stdin-filename", name, "--format", "json"],
+                             input=text, capture_output=True, encoding="utf-8", cwd=ESLINT)
+        if run.returncode not in (0, 1):
+            raise SystemExit("ESLint failed: " + run.stderr.strip())
+        found = json.loads(run.stdout)[0]["messages"]
+        fatal = [message for message in found if message.get("fatal")]
+        if not fatal:
+            return [(message["message"], message["line"], message["endLine"]) for message in found]
+    raise SystemExit("ESLint cannot read line %s: %s" % (fatal[0].get("line"), fatal[0]["message"]))
 
 
 def functions(path: str, text: str) -> list[Function]:
@@ -77,8 +78,14 @@ def functions(path: str, text: str) -> list[Function]:
     return js_functions(text)
 
 
+def in_tests(path: str) -> bool:
+    return "tests" in path.split("/")
+
+
 def bodies(path: str, text: str) -> list[Counter[str]]:
-    """The lines of every function of a file, without their indentation."""
+    """The lines of every function of a file, without their indentation; of tests only the length of the lines counts."""
+    if in_tests(path):
+        return []
     lines = [line.strip() for line in text.split("\n")]
     return [Counter(lines[first - 1:last]) for _name, first, last in functions(path, text)]
 
@@ -109,7 +116,7 @@ def findings(path: str, text: str, added: set[int], removed: set[str], known: se
     out = [(n, "%d characters, at most %d" % (len(lines[n - 1]), LINE_MAX)) for n in fresh
            if len(LINK.sub("", lines[n - 1])) > LINE_MAX
            and not (path.endswith(".js") and TRANSLATION.fullmatch(lines[n - 1]))]
-    if "tests" in path.split("/"):
+    if in_tests(path):
         return sorted(out)
     everything = functions(path, text)
     new = [(name, first, last - first + 1)
@@ -138,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     old = [body for body in old if body not in now]             # still there: what looks like it is a copy
     removed, bad = removed_lines(diff), 0
     for path, added in sorted(changed(diff).items()):
-        known = {name for name, _first, _last in functions(path, before.get(path, ""))}
+        known = set() if in_tests(path) else {found[0] for found in functions(path, before.get(path, ""))}
         for line, message in findings(path, git_text("show", "HEAD:" + path), added, removed, known, old):
             print("- %s:%d: %s" % (path, line, message))
             bad += 1

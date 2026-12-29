@@ -47,7 +47,7 @@ class StyleOfNewCode(unittest.TestCase):
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
         self.git("add", ".")
-        self.git("commit", "-q", "-m", "change")
+        self.git("commit", "-q", "--allow-empty", "-m", "change")
         return self.git("rev-parse", "HEAD")
 
     def check(self, files):
@@ -105,7 +105,7 @@ class StyleOfNewCode(unittest.TestCase):
             self.check({"new.py": python, "new.js": script, "other.js": method, "later.js": later, "same.py": same_name,
                         "app.py": OLD_PY.replace("old(a)", "old(a, b)"), "tests/test_b.py": python}),
             ["later.js:1: long has 81 lines, at most 80", "new.js:81: long has 81 lines, at most 80",
-             "new.py:81: long has 81 lines, at most 80", "other.js:2: long has 81 lines, at most 80",
+             "new.py:81: long has 81 lines, at most 80", "other.js:2: Other.long has 81 lines, at most 80",
              "same.py:1: old has 81 lines, at most 80"])
 
     @needs_eslint
@@ -116,11 +116,11 @@ class StyleOfNewCode(unittest.TestCase):
                 "async function* many(a) {": "many",
                 "root.api.fetch = async function (a) {": "fetch", "let late = (a) => {": "late",
                 "let bare = a => {": "bare", "root[0] = function () {": "0", "x = { key: function () {": "key",
-                "x = { catch(error) {": "catch", "x = class { #secret(a) {": "#secret",
-                "x = class { static async *all(a) {": "all", "x = class { get size() {": "size",
-                "x = class { field = () => {": "field", "function short(a = () => 1) {": "short",
-                "each(a, () => {": "a function", "(function () {": "a function"}
-        ends = {"x = {": "    } };\n", "each(": "    });\n", "(func": "    });\n", "x = c": "    } };\n"}
+                "x = { catch(error) {": "catch", "x = class { #secret(a) {": "x.#secret",
+                "x = class { static async *all(a) {": "x.all", "x = class { get size() {": "x.size",
+                "x = class { field = () => {": "x.field", "function short(a = () => 1) {": "short",
+                "each(a, () => {": "a function", "(function () {": "a function", "x = (() => {": "a function"}
+        ends = {"x = {": "    } };\n", "each(": "    });\n", "(func": "    })();\n", "x = (": "    })();\n", "x = c": "    } };\n"}
         text, expected = "(function () {\n", []
         for start, name in ways.items():
             if name:
@@ -141,6 +141,24 @@ class StyleOfNewCode(unittest.TestCase):
                          ["card.js:3: a function has 82 lines, at most 80"])
 
     @needs_eslint
+    def test_a_short_function_excuses_no_long_one_of_its_name(self):
+        lines = "    b();\n" * 80
+        small = "  show() {\n    const send = () => 1;\n    const close = () => 1;\n    x.onerror = () => 1;\n  }\n"
+        self.base = self.commit({"card.js": "class Card {\n%s}\n" % small})
+        added = ("class New {\n  close() {\n%s  }\n}\nfunction show() {\n%s}\nfunction open() {\n"
+                 "  const send = () => {\n%s  };\n  x.onerror = () => {\n%s  };\n}\n") % ((lines,) * 4)
+        found = self.check({"card.js": "class Card {\n%s}\n%s" % (small, added)})
+        self.assertEqual([line.split(" ")[1] for line in found],
+                         ["New.close", "show", "open", "open.send", "open.onerror"])
+
+    @needs_eslint
+    def test_a_script_that_no_module_may_be(self):
+        self.assertEqual(self.check({"old.js": "a = 010;\nfunction long() {\n%s}\n" % ("  a();\n" * 79)}),
+                         ["old.js:2: long has 81 lines, at most 80"])
+        self.base = self.commit({})
+        self.assertEqual(self.check({"tests/broken.js": "if (\n"}), [])
+
+    @needs_eslint
     def test_a_script_that_cannot_be_read_is_no_pass(self):
         with self.assertRaises(SystemExit) as failed:
             self.check({"new.js": "a();\nif (\n"})
@@ -150,8 +168,8 @@ class StyleOfNewCode(unittest.TestCase):
     def test_a_method_inside_a_wrapped_file(self):
         inner = "      const inner = (b) => {\n%s      };\n" % ("        b();\n" * 79)
         script = "(function () {\n  class Deep {\n    long(a) {\n%s    }\n    fits() {\n    }\n  }\n})();\n" % inner
-        self.assertEqual(self.check({"deep.js": script}), ["deep.js:3: long has 83 lines, at most 80",
-                                                          "deep.js:4: inner has 81 lines, at most 80"])
+        self.assertEqual(self.check({"deep.js": script}), ["deep.js:3: Deep.long has 83 lines, at most 80",
+                                                          "deep.js:4: Deep.long.inner has 81 lines, at most 80"])
 
     def test_a_piece_of_a_long_function_is_new(self):
         steps = ["    step(%d)\n" % n for n in range(200)]
@@ -175,7 +193,7 @@ class StyleOfNewCode(unittest.TestCase):
     @needs_eslint
     def test_a_copy_of_an_old_function_is_new(self):
         self.assertEqual(self.check({"card.js": OLD_JS.replace("}\n//", OLD_JS[13:OLD_JS.index("}\n//")].replace(
-            "old(", "again(") + "}\n//")}), ["card.js:94: again has 92 lines, at most 80"])
+            "old(", "again(") + "}\n//")}), ["card.js:94: Card.again has 92 lines, at most 80"])
 
     def test_the_settings_of_git_and_the_folder_do_not_matter(self):
         self.git("config", "diff.noprefix", "true")

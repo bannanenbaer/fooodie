@@ -14,15 +14,32 @@ function nameOf(node, source) {
   return source.getText(parent.left.property || parent.left);
 }
 
+// With the names of the functions and classes around it: “send” in one function excuses no “send” elsewhere.
+function pathOf(node, source) {
+  const own = nameOf(node, source);
+  if (!own) return "";
+  const names = [own];
+  for (let up = node.parent; up; up = up.parent) {
+    if (/Function|^Class(Declaration|Expression)$/.test(up.type)) names.unshift(nameOf(up, source));
+  }
+  return names.filter(Boolean).join(".");
+}
+
+// “(function () { … })()” around a whole file
+function isWrapper(node) {
+  const call = node.parent;
+  return call.type === "CallExpression" && call.callee === node && call.parent.type === "ExpressionStatement"
+    && call.parent.parent.type === "Program";
+}
+
 const functions = {
   create(context) {
     return {
       ":function"(node) {
+        if (isWrapper(node)) return;
         const { parent } = node;
-        // “(function () { … })()” around a whole file is none
-        if (parent.type === "CallExpression" && parent.callee === node) return;
         const whole = parent.value === node && parent.key ? parent : node;
-        context.report({ loc: whole.loc, message: "{{name}}", data: { name: nameOf(node, context.sourceCode) } });
+        context.report({ loc: whole.loc, message: "{{name}}", data: { name: pathOf(node, context.sourceCode) } });
       },
     };
   },
