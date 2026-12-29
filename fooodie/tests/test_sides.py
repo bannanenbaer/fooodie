@@ -191,6 +191,29 @@ class Sides(unittest.TestCase):
                 self.assertEqual(sorted(shopping.new_compute(["Reis: 150 g", "2 Paprika"], start=self.d,
                                                              days=1)["items"]), ["2 Paprika", again], text)
 
+    def test_what_was_bought_for_a_side_may_be_unknown(self):
+        """The ready side is gone from the settings since; a starter was never multiplied: its share is known."""
+        later, latest = ((dt.date.fromisoformat(self.d) + dt.timedelta(days=n)).isoformat() for n in (2, 3))
+        rid = db.save_recipe({"title": "Chili", "ingredients": ["200 g Reis"], "steps": ["Kochen."]})
+        plan.suggest(later, rid, B)
+        self.save(("", "Reis", "20 g"))
+        plan.course_add(latest, "side", B, text="150 g Reis")
+        other = -db.one("SELECT id FROM courses WHERE date=?", latest)["id"]
+        for kind, entry, left, again in (("side", "Reis: 40 g", [rid], "Reis: 200 g"),
+                                         ("starter", "Reis: 150 g", [rid, other], "Reis: 150 g")):
+            db.run("DELETE FROM courses WHERE date=?", self.d)
+            db.run("DELETE FROM shopped")
+            plan.course_add(self.d, kind, B, text="Reis")
+            with mock.patch("plan.persons", return_value=2):
+                self.bought()
+                for key in left:
+                    db.run("INSERT INTO shopped (date, recipe_id) VALUES (?,?)", later if key == rid else latest, key)
+                if kind == "side":
+                    self.save()
+                self.assertEqual(shopping.new_compute([entry], start=self.d, days=1)["items"], [again], kind)
+        self.save(("", "7-Korn-Brot", "1 Stück"))
+        self.assertTrue(sides.amount_varies("7-Korn-Brot"))      # its number is no amount
+
     def step1(self, entity="todo.shopping"):
         me, asked = api.Caller(sidebar_who=B, safe_who=B, admin=True), {"start": self.d, "days": 1, "only_days": True}
         with mock.patch("api._items", return_value=entity), mock.patch.dict(os.environ, {"FOOODIE_VOTERS": B}):
