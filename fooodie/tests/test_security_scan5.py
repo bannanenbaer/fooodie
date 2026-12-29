@@ -93,9 +93,9 @@ class ScaleText(unittest.TestCase):
         r = run(r"""
 const c = card({});
 const step = "Mehl " + " ".repeat(4000) + "200 g Mehl";
-const start = Date.now();
+const start = process.cpuUsage();            // other work on the computer does not count
 const out = c._scaleText(step.repeat(1), 2, ["200 g Mehl"]);
-console.log(JSON.stringify({ ms: Date.now() - start, end: out.slice(-10) }));
+console.log(JSON.stringify({ ms: process.cpuUsage(start).user / 1000, end: out.slice(-10) }));
 """)
         self.assertLess(r["ms"], 1500)
         self.assertEqual(r["end"], "400 g Mehl")
