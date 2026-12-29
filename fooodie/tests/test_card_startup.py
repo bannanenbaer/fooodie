@@ -738,9 +738,10 @@ class CookingText(unittest.TestCase):
         self.assertEqual(got, [want for *_, want in SCALED])
 
     def test_the_recipe_sheet_shows_the_same_amounts_as_the_card(self):
-        numbers = ["0,0001", "0,01", "0,1", "0.125", "¼", "0,5", "⅔", "1 1/2", "3/4", "1/0", "1½", "2-3", "2 or 4", "2 to 4",
-                   "2,5", "7", "45", "125", "1.000", "1.250", "ca. 200"]
-        lines = [[number + unit, factor] for number in numbers for unit in (" g Mehl", " kg Mehl", " cups flour", " Eier")
+        numbers = ["0,0001", "0,01", "0,1", "0.125", "¼", "0,5", "⅔", "1 1/2", "3/4", "1/0", "1½", "2-3",
+                   "2 or 4", "2 to 4", "2,5", "7", "45", "125", "1.000", "1.250", "ca. 200"]
+        lines = [[number + unit, factor] for number in numbers
+                 for unit in (" g Mehl", " kg Mehl", " cups flour", " Eier")
                  for factor in (0.25, 1 / 3, 0.5, 1, 1.5, 5 / 3, 2, 4)]
         got = run("""
 const c = card({});

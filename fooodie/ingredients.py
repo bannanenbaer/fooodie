@@ -254,7 +254,8 @@ _NUMBER = r"(?:\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s+\d/\d|\d+\s*[½⅓⅔¼¾⅛]|\d+|
 _AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:(?:\s*[-–‑‒−]\s*|\s*bis\s*|\s+(?:to|oder|or|ou|o)\s+)(" + _NUMBER + r"))?\s*", re.I)   # “1 to 2 kg”
 # “2 x 5 cm piece ginger”: the size of a piece multiplies nothing. One side: “x 5-6”, all of them: “x 5 cm x 3 cm”
 _SIDE = r"\s*[x×]\s*" + _NUMBER + r"(?:\s*(?:[-–‑‒−]|bis|to|à|a|tot)\s*" + _NUMBER + ")?"
-_LENGTH = (r"[\s-]*(?:(?:cms?|mms?|[cz]ent[ií]m\w*|mill?[ií]m\w*|inch(?:es)?|zoll|pouces?|pulgadas?|pollic[ei]|duim)(?!\w)"
+_LENGTH = (r"[\s-]*(?:(?:cms?|mms?|[cz]ent[ií]m\w*|mill?[ií]m\w*|"
+           r"inch(?:es)?|zoll|pouces?|pulgadas?|pollic[ei]|duim)(?!\w)"
            r"|[\"”″](?!\w))")             # not the quote of “2 x 6 "Bio" Eier”
 _SIZE = re.compile("^(" + _NUMBER + ")(?:" + _SIDE + "(?:" + _LENGTH + ")?)*" + _SIDE + _LENGTH + r"\s*", re.I)
 WITHOUT_AMOUNT = re.compile(r"\b(etwas|n\.\s?b\.|nach belieben|nach geschmack|zum (?:bestreuen|garnieren|braten|anbraten)|"
@@ -269,8 +270,8 @@ AWAY = re.compile(r"\b(frische?[rsn]?|fein(?:e[rsn]?)?|grob(?:e[rsn]?)?|gehackte
 
 # a large unit after a dotted amount makes the dot a decimal point: “1.250 kg”
 LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tbsps|tbs|tsp|tsps|"
-                        r"tablespoons?|teaspoons?|cups?|lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|cucharaditas?|cuillères?|cucchiai|"
-                        r"cucchiai[oa]?|cucchiain[oi]|eetlepels?|theelepels?|tazas?|tasses?|tazz[ae]|kopjes?)"
+                        r"tablespoons?|teaspoons?|cups?|lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|"
+                        r"cucharaditas?|cuillères?|cucchiai[oa]?|cucchiain[oi]|eetlepels?|theelepels?|tazas?|tasses?|tazz[ae]|kopjes?)"
                         r"(?![^\W\d_])", re.I)
 
 
