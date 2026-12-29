@@ -398,6 +398,47 @@ class Jars(unittest.TestCase):
             with self.subTest(liquid, jar=jar):
                 self.assertEqual(prep.to_buy([jar, liquid]), [jar])
 
+    def test_the_brine_of_corn_stays_off_only_with_corn_from_a_can_or_jar(self):
+        """The same in German and English, also mixed. When in doubt the brine is on the list."""
+        brines = ("2 EL Lake vom Mais", "2 EL Maislake", "2 EL Abtropfwasser vom Mais",
+                  "2 EL Lake vom Mais für das Dressing", "2 tbsp brine from the corn", "2 tbsp corn brine",
+                  "2 tbsp brine from the can of corn")
+        for corn, brought in (("1 Dose Mais", True), ("1 Glas Gemüsemais", True), ("200 g Mais (aus der Dose)", True),
+                              ("1 can corn", True), ("1 jar sweet corn, drained", True), ("200 g canned corn", True),
+                              ("200 g corn (canned)", True), ("200 g corn from a can", True),
+                              ("200 g corn, canned", True),
+                              ("200 g Mais, aus der Dose", True), ("corn (not canned)", False),
+                              ("200 g Mais (nicht aus der Dose)", False),
+                              ("1 15-oz can corn", True), ("1 can corn, drained and rinsed", True),
+                              ("1 Dose Mais und 1 Dose Bohnen", True),
+                              ("200 g Mais und 1 Dose Bohnen", False), ("corn and canned beans", False),
+                              ("Mais, Dosentomaten", False), ("1 can corn or 2 cups corn kernels", False),
+                              ("1 Dose Mais (oder selbst gekocht)", False), ("1 can cream corn", False),
+                              ("300 g TK-Mais", False), ("1 bag frozen corn", False), ("2 Maiskolben", False),
+                              ("2 ears of corn", False), ("200 g Mais", False), ("200 g corn", False),
+                              ("canned or frozen corn", False), ("1 Dose Mais oder 300 g TK-Mais", False),
+                              ("1 can creamed corn", False), ("1 can corn chowder", False),
+                              ("1 Dose Kichererbsen", False), ("1 Glas Gewürzgurken", False)):
+            for brine in brines:
+                with self.subTest(corn, brine=brine):
+                    self.assertEqual(prep.to_buy([corn, brine]), [corn] if brought else [corn, brine])
+        for brine in brines:                                        # no corn at all
+            self.assertEqual(prep.to_buy([brine]), [brine])
+
+    def test_a_note_about_the_can_of_another_product_brings_no_liquid(self):
+        lines = ["200 g falafel (canned chickpeas)", "100 ml aquafaba"]
+        self.assertEqual(prep.to_buy(lines), lines)
+        self.assertEqual(prep.to_buy(["200 g chickpeas (canned)", "100 ml aquafaba"]), ["200 g chickpeas (canned)"])
+
+    def test_a_brine_that_names_no_source_is_not_the_corns(self):
+        for brine in ("2 EL Lake", "2 EL Lake aus der Dose", "2 tbsp brine", "2 tbsp brine from the can"):
+            for corn in ("1 Dose Mais", "1 can corn", "1 Dose Mais in Lake", "1 can corn in brine",
+                         "1 can corn, brine reserved"):
+                self.assertEqual(prep.to_buy([corn, brine]), [corn, brine])
+            for pickles in ("1 Glas Gewürzgurken", "1 jar pickles"):          # they lie in brine
+                self.assertEqual(prep.to_buy([pickles, brine]), [pickles])
+
+
 
 if __name__ == "__main__":
     unittest.main()

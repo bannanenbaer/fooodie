@@ -526,7 +526,7 @@ class RecipeView(unittest.TestCase):
         self.assertEqual(api._lead_shown({"steps": ["Über Nacht einweichen."], "ingredients": []})["max"], 1)
 
     def test_plain_brine(self):
-        self.assertEqual(prep.to_buy(["1 can corn, brine reserved", "2 tbsp brine"]), ["1 can corn, brine reserved"])
+        self.assertEqual(prep.to_buy(["1 can olives, brine reserved", "brine"]), ["1 can olives, brine reserved"])
         self.assertEqual(prep.to_buy(["1 jar pickles, pickle brine reserved", "2 tbsp pickle juice"]), ["1 jar pickles, pickle brine reserved"])
         self.assertEqual(prep.to_buy(["1 jar olives", "brine to taste"]), ["1 jar olives"])
         # Copilot on #192: “brine” alone was left on the list although the pickles bring it
