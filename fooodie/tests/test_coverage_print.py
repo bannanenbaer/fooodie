@@ -43,6 +43,13 @@ class LenFont:
 class Scale(unittest.TestCase):
     def test_amount_forms(self):
         self.assertEqual(recipe_print.scale("1.000 g Mehl", 2), "2000 g Mehl")           # thousands point
+        for line, f, scaled in (("1.250 kg Mehl", 2, "2½ kg Mehl"), ("0.125 l Milch", 4, "½ l Milch"),
+                                ("0,1 g Safran", 0.5, "0,05 g Safran"), ("0,01 g Safran", 0.5, "0,005 g Safran"),
+                                ("0.125 g Safran", 2, "¼ g Safran"), ("45 g Butter", 0.5, "23 g Butter"),
+                                ("125 g Mehl", 0.5, "63 g Mehl"), ("0,5 l Milch", 0.25, "0,13 l Milch"),
+                                ("0,0001 g Safran", 0.5, "0,00005 g Safran"), ("2 or 4 eggs", 2, "4 or 8 eggs"),
+                                ("2 to 4 eggs", 2, "4–8 eggs")):
+            self.assertEqual(recipe_print.scale(line, f), scaled)
         self.assertEqual(recipe_print.scale("1½ EL Öl", 2), "3 EL Öl")                     # number with fraction sign
         self.assertEqual(recipe_print.scale("1 1/2 Tassen Milch", 2), "3 Tassen Milch")    # mixed number
         self.assertEqual(recipe_print.scale("½ TL Salz", 2), "1 TL Salz")                  # only a fraction sign
