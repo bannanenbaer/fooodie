@@ -176,6 +176,21 @@ class Sides(unittest.TestCase):
             again = shopping.new_compute(had, start=self.d, days=1)["items"]
         self.assertEqual([t for t in again if "Reis" in t or "Arroz" in t], ["Reis: 300 g"])
 
+    def test_a_fixed_amount_brings_nothing_back(self):
+        """Rice of a later dish was unticked. “150 g Reis” of another day says how much of the entry is its own."""
+        later = (dt.date.fromisoformat(self.d) + dt.timedelta(days=2)).isoformat()
+        rid = db.save_recipe({"title": "Chili", "ingredients": ["200 g Reis", "2 Paprika"], "steps": ["Kochen."]})
+        plan.suggest(later, rid, B)
+        for text, again in (("150 g Reis", "Reis: 150 g"), ("Reis", "Reis: 350 g")):      # nobody knows: rather too much
+            db.run("DELETE FROM courses")
+            db.run("DELETE FROM shopped")
+            self.side(text)
+            db.run("INSERT INTO shopped (date, recipe_id) VALUES (?,?)", later, rid)
+            with mock.patch("plan.persons", return_value=2):
+                self.assertIn("Reis: 150 g", self.bought())
+                self.assertEqual(sorted(shopping.new_compute(["Reis: 150 g", "2 Paprika"], start=self.d,
+                                                             days=1)["items"]), ["2 Paprika", again], text)
+
     def step1(self, entity="todo.shopping"):
         me, asked = api.Caller(sidebar_who=B, safe_who=B, admin=True), {"start": self.d, "days": 1, "only_days": True}
         with mock.patch("api._items", return_value=entity), mock.patch.dict(os.environ, {"FOOODIE_VOTERS": B}):

@@ -19,6 +19,10 @@ let active = null;        // like a browser: nothing switched off or taken out h
 Object.defineProperty(root, "activeElement", {
   get: () => (active && !active.disabled && active.isConnected ? active : null),
   set(x) { if (!x.disabled) active = x; } });
+// every focus of the card that may move the page, and what it brings into view on purpose
+const moved = [], inView = [], focus = El.prototype.focus;
+El.prototype.focus = function (o) { if (!o || !o.preventScroll) moved.push(this); return focus.call(this, o); };
+El.prototype.scrollIntoView = function (o) { inView.push(o.block); };
 const list = () => ({ revision: "1", sides: [
   { emoji: "🍚", name: "Rice", amount: "75 g" }, { emoji: "", name: "Salad", amount: "" },
   { emoji: "🥔", name: "Potatoes", amount: "250 g" }] });
@@ -135,20 +139,21 @@ const c = open(), seen = []; await c._sidesConfigure(c.dialog);
 const on = () => seen.push(root.activeElement.attrs["aria-label"] || root.activeElement.textContent);
 press(c, "↓", 0); on(); root.activeElement.act(); on();
 press(c, "✕", 0); on(); press(c, "✕", 1); on(); press(c, "✕", 0); on();
-console.log(JSON.stringify([seen, names(c)]));
+console.log(JSON.stringify([seen, names(c), moved.length, [...new Set(inView)]]));
 """)
         # at the end “down” has nowhere to go: the button beside it; the last row removed: “＋ Side”
         self.assertEqual(r, [["Move down: Rice", "Move up: Rice", "Remove: Potatoes", "Remove: Potatoes",
-                              "＋ Side"], []])
+                              "＋ Side"], [], 0, ["nearest"]])
 
     def test_the_focus_stays_when_the_list_comes_back(self):
         r = go(SIDES + r"""
 El.prototype.setSelectionRange = function (...at) { this.at = at; };
-const seen = [], c = open({ loads: 0, _load() { this.loads += 1; } }); await c._sidesConfigure(c.dialog);
+let still = 0; const seen = [], c = open({ loads: 0, _load() { this.loads += 1; } }); await c._sidesConfigure(c.dialog);
 const on = () => { const a = root.activeElement; seen.push([a.attrs["aria-label"] || a.textContent, a.value,
   a.at || null, a.isConnected]); };
 const back = async (sides, conflict) => {
-  c.answer = () => ({ revision: "2", sides, conflict }); press(c, "Save"); await settle(); on(); };
+  c.answer = () => ({ revision: "2", sides, conflict }); moved.length = 0; press(c, "Save"); await settle(); on();
+  still += moved.length; };
 const third = c.dialog.querySelectorAll(".act-name")[2];
 Object.assign(third, { selectionStart: 2, selectionEnd: 3 }).focus();
 await back(list().sides); await back(list().sides.slice(0, 2), true); await back([], true);
@@ -166,12 +171,13 @@ for (const start of [save, null]) {
   press(c, "Save"); if (start) first.focus(); done(); await settle();
   const a = root.activeElement; kept.push(a && (a.attrs["aria-label"] || a.textContent));
 }
-console.log(JSON.stringify([seen, c.loads, kept]));
+console.log(JSON.stringify([seen, c.loads, kept, still]));
 """)
         self.assertEqual(r[0], [["Name", "Potatoes", [2, 3], True], ["Name", "Salad", [None, None], True],
                                 ["＋ Side", "", [None, None], True], ["＋ Side", "", [None, None], True],
                                 ["Save", "", None, True], ["Move up: Salad", "", [None, None], True]])
         self.assertEqual(r[2], ["Name", None])
+        self.assertEqual(r[3], 0)            # nothing scrolls when an answer comes in
         self.assertEqual(r[1], 5 + 2)        # the plan with the signs comes anew after every save that worked
 
     def test_the_editor_without_the_list(self):

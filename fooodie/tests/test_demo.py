@@ -86,6 +86,15 @@ for (const text of ['Rice', 'rice', 'Dumplings']) {
 console.log(JSON.stringify(seen));""")
         self.assertEqual(r, ["🍚", "🍚", "🍽️"])
 
+    def test_the_sign_of_a_side_added_in_another_language(self):
+        r = self.run_js("""
+const de = {...rec, sides: {...rec.sides, sides: [{emoji: '🍚', name: 'Reis', amount: '75 g'}]}};
+const two = new Demo({en: rec, de}, texts, new Date(rec.built + 'T12:00'));
+const id = two.handle('POST', 'course', {date: rec.built, kind: 'side', text: 'Reis'}, 'de')[1].id;
+const day = two.handle('GET', 'plan?days=1', null, 'en')[1].days[0];
+console.log(JSON.stringify(day.courses.find((x) => x.id === id).emoji));""")
+        self.assertEqual(r, "🍚")
+
     def test_vote_poll_and_reload(self):
         r = self.run_js("""
 const day = d.handle('GET', 'plan?days=7', null, 'en')[1].days[3];
