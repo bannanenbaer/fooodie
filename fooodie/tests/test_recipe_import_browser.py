@@ -140,7 +140,7 @@ class Base(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         for p in (mock.patch.object(recipe_import, "IMAGES", os.path.join(self.tmp, "images")),
                   mock.patch.dict(os.environ, {"FOOODIE_NAS": ""}),
-                  mock.patch("net.internal", side_effect=lambda u: "192.168." in u or "localhost" in u)):
+                  mock.patch("net.internal", side_effect=lambda u, end=None: "192.168." in u or "localhost" in u)):
             p.start()
             self.addCleanup(p.stop)
 

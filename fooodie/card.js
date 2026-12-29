@@ -440,6 +440,8 @@ const FOOODIE_DE = {
 "put into the cart": "in den Warenkorb gelegt",
 "not found": "nicht gefunden",
 "unclear – please check": "unklar – bitte prüfen",
+"✗: nothing found, or an error from Home Assistant. These lines go again at the next press, after the others.": "✗: Es wurde nichts gefunden, oder Home Assistant hat einen Fehler gemeldet. Diese Zeilen gehen beim nächsten Drücken nach den anderen noch einmal.",
+"?: no answer in time – the line may have arrived all the same. It counts as sent.": "?: Keine Antwort rechtzeitig – die Zeile kann trotzdem angekommen sein. Sie zählt als gesendet.",
 "not sent this time": "diesmal nicht gesendet",
 "check the amount": "Menge prüfen",
 "Nothing new on the shopping list for this cart.": "Nichts Neues auf der Einkaufsliste für diesen Warenkorb.",
@@ -1749,6 +1751,8 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._fromSnap) return;
     this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._dataState = null; this._render();
   }
+  // hides the controls for AI pictures (they are always built), also in a recipe that is open already
+  _aiImagesMark() { this.classList.toggle("no-ai-images", !!this._status && this._status.ai_images === false); }
   async _load() {
     if (!this._h) return;
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
@@ -1801,6 +1805,7 @@ class AppleFooodieCard extends HTMLElement {
           // when it is put on screen, and after how many refusals on this page
           [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap;
           this._fromSnap = Date.now(); this._snapRefusals = fooodieShuts(snapSource);
+          this._aiImagesMark();
           this._render();
         }
         catch (e) {                                       // a saved plan this version cannot show: forgotten, loaded fresh
@@ -1830,6 +1835,7 @@ class AppleFooodieCard extends HTMLElement {
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       this._loadedFrom = { at: loadStart, locks: fooodieRefusals("locked:" + snapSource) };        // (a lock does)
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
+<<<<<<< HEAD
       // an incomplete load keeps the saved copy, and a plan that begins on another day is not saved under this one
       const first = !start && p && p.days && p.days[0] ? p.days[0].date : today;
       if (!stockFailed && first === today && snapSource === this._snapSource() && snapKey === this._snapKey()) {
@@ -1839,6 +1845,10 @@ class AppleFooodieCard extends HTMLElement {
         const offset = JSON.stringify(p.utc_offset ?? null);
         try { localStorage.setItem("fooodie_utc_offset", offset); } catch (e) { /* no storage */ }
       }
+=======
+      if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
+      this._aiImagesMark();
+>>>>>>> fix/import-texts
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
@@ -2267,6 +2277,9 @@ class AppleFooodieCard extends HTMLElement {
     Object.defineProperty(w, "options", { get: () => model.options });
     Object.defineProperty(w, "disabled", { get: () => model.disabled, set: (v) => { model.disabled = !!v; btn.disabled = !!v; } });
     w.focus = () => btn.focus();
+    w._options = (options, chosen) => {             // other choices: an open list shows the old ones, so it closes
+      close(true); model.replaceChildren(...options); w.value = chosen;
+    };
     return w;
   }
   // −/＋ instead of the browser's arrows; typing stays possible. onChange(number) while typing and on every tap.
@@ -3687,7 +3700,30 @@ class AppleFooodieCard extends HTMLElement {
     const SIZE = /^(?:groß|gross|klein|mittel|mittelgroß|frisch)(?:e[nmrs]?)?$|^(?:large|small|medium|big|fresh)$/;   // “4 große Stücke”, not “Frischkäse”
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
-    const CUT = /^(?:stück(?:e|en)?|scheiben?|streifen|teil(?:e|en)?|hälften?|viertel|kugeln?|pieces?|chunks?|slices?|cubes?|strips?|half|halves|quarters?|balls?)$/;   // “in 4 Stücke schneiden”
+    // “Roll chocolate, nuts and the dough into”: things joined by “and” – not a second action (“… and stir into”)
+    const ARTICLE = "(?:(?:the|an?|die|den|das|de|het)\\s+)?", THING = ARTICLE + "\\p{L}+";
+    const JOINED = THING + "(?:\\s+\\p{L}+)?(?:,\\s+" + THING + ")*,?\\s+(?:and|und|en)\\s+" + ARTICLE;
+    // (an instruction, not “rolled oats”; the last thing is an ingredient or the dough, else it is a second action)
+    const INTO = new RegExp("(?:^|[^\\p{L}])(?:rolle?|shape|forme?|divide|teile|rol|vorm|verdeel|"
+      + "(?:rollen|formen|teilen)\\s+sie)\\s+" + JOINED
+      + "(\\p{L}+)\\s+(?:into|to|zu|in|tot)\\s+$", "iu");
+    const DOUGH = /^(?:doughs?|teig|mass[ea]?|mixture|mischung|deeg|mengsel|nuts|nüsse|noten|herbs|kräuter|kruiden)$/;
+    // German names the action last: “Die Schokolade und den Teig zu 20 g Schokolade Kugeln rollen”
+    const SHAPING = /^(?:rollen|formen|teilen|drehen)$/;
+    // “façonner en boules de 20 g”, “bolas de 20 g”, “palline da 20 g”, “balletjes van 20 g”
+    const PIECES_OF = new RegExp("(?:^|[^\\p{L}])(?:en|in|into|zu|tot|shape|form(?:e[rz]?|a|are?|ate)?|"
+      + "vorm|maak|haz|fai|rolle?|(?:rollen|formen)\\s+sie)\\s+(?:des\\s+)?"
+      + "(?:boules?|boulettes?|bolas?|bolitas?|albóndigas?|pallin[ae]|polpett[ae]|balletjes?|bolletjes?|balls?|"
+      + "kugeln?|bällchen)\\s+(?:(?:de|da|di|van|of|von|à|zu)\\s+|d['’])"
+      + "(?:(?:je|ca\\.?|circa|etwa|about|environ|un[oa]s|ongeveer)\\s+)?$", "iu");
+    const joined = (text) => {
+      const said = text.replace(/(die|der|einer?|the|a)\s+form(?=\s)/giu, "$1");       // “die Form”: a tin
+      const last = ((INTO.exec(said) || [])[1] || "").toLowerCase();
+      return DOUGH.test(last) || isName(last);
+    };
+    // “in 4 Stücke schneiden”
+    const CUT = new RegExp("^(?:stück(?:e|en)?|scheiben?|streifen|teil(?:e|en)?|hälften?|viertel|kugeln?|pieces?|"
+      + "chunks?|slices?|cubes?|strips?|half|halves|quarters?|balls?|balletjes?|bolletjes?)$");
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|gramos?|grammes?|grammi|grammo|kilos?|litros?|litri|mililitros?|millilitres?|millilitri|cucharadas?|cucharaditas?|cuillères?|cucchiai|cucchiaini|eetlepels?|theelepels?|tazze|tazas?|tasses?|kopjes?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
@@ -3774,6 +3810,12 @@ class AppleFooodieCard extends HTMLElement {
       const at2 = ahead.findIndex((x) => isName(x));                                 // “20 g chocolate balls”: the size of one ball
       if (counted && at2 >= 0 && CUT.test(ahead[at2 + 1] || "")
         && /(?:^|[^\p{L}])(?:roll|shape|form|formen|rollen|forme|façonner|formar|formare|vormen|rollen|divide|teilen)[\p{L}]*\s+(?:(?!(?:and|und|then|dann|et|puis|y|luego|e|poi|en|dan)\s)\p{L}+\s+){0,5}$/iu.test(lead.slice(-80))) return all;   // a shaping verb before it
+      if (counted && at2 >= 0 && CUT.test(ahead[at2 + 1] || "")
+        && (joined(lead.slice(-120)) || (SHAPING.test(ahead[at2 + 2] || "") && /\szu\s+$/iu.test(lead)))) return all;
+      if (counted && PIECES_OF.test(lead.slice(-60))) return all;
+      // “Kugeln von 20 g Schokolade formen”
+      if (counted && at2 >= 0 && SHAPING.test(ahead[at2 + 1] || "")
+        && /(?:kugeln|bällchen)\s+von\s+$/iu.test(lead)) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? two[2] + this._scale(two[3], f) : "");
     }) + tail;
   }
@@ -5985,7 +6027,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     // one change at a time: until it is through nothing else here can be pressed (status stays outside, it is read out)
     const change = async (path, data, message, note = "") => {
-      const was = r.image || 0, from = focused(), painting = !ai || ai.disabled;
+      const was = r.image || 0, from = focused(), painting = ai.disabled;
       form.inert = true; if (!painting) ai.disabled = true; status.textContent = note;
       const x = await this._run(() => this._api(`recipe/${r.id}/${path}`, data), false);
       form.inert = false; if (!painting) ai.disabled = false;
@@ -6011,35 +6053,33 @@ class AppleFooodieCard extends HTMLElement {
       this._button(T("Accept"), () => { if (link.value.trim()) send({ url: link.value.trim() }); }, "button blue"));
     form.append(z);
     // ✨ AI picture on request: for a recipe without a picture; behind “Change picture” a new one takes the old one's place
-    const aiOn = !this._status || this._status.ai_images !== false;
-    if (aiOn) {
-      const wish = this._el("input", "input"); wish.maxLength = 200; wish.placeholder = T("Wish for the new picture (optional), e.g. “with more noodles”");
-      const proposal = this._el("div", "ai-proposal"); proposal.hidden = true;
-      ai = this._button(r.image ? T("✨ New AI image") : T("✨ AI image"), async () => {
-        const from = focused(), old = ai.textContent; ai.disabled = true;     // (a disabled button loses the focus)
-        ai.textContent = T("✨ Painting image …"); const was = r.image;
-        const x = await this._run(() => this._api(`recipe/${r.id}/ai_image`, was ? { preview: true, wish: wish.value.trim(), asked: was } : { asked: 0 }), false);
-        ai.disabled = false; ai.textContent = old;
-        if (!form.isConnected && (!x || x.preview)) return;               // closed, or the picture changed: nothing to choose any more
-        if (!x) { if (idle(from)) from.focus({ preventScroll: true }); await look(was || 0); return; }
-        if (!x.preview) { changed(x.image, x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved"), idle(from) ? from : focused()); return; }
-        // shown only: the picture there stays until this one is taken over
-        const picture = this._el("img"); picture.alt = T("New picture"); picture.src = x.preview;
-        const row = this._el("div", "row"), take = this._button(T("Use this picture"), () => send({ data: x.preview, asked: was }), "button blue");
-        row.append(take, this._button(T("Keep the old one"), () => { proposal.hidden = true; proposal.replaceChildren(); ai.focus({ preventScroll: true }); }, "button"));
-        proposal.replaceChildren(picture, row); proposal.hidden = false;
-        if (idle(from)) take.focus({ preventScroll: true });
-        this._message(T("The new picture is ready – use it or keep the old one"));
-      }, "button ai ai-image");                         // its own setting (ai_images), not the text AI
-      ai.title = T("The AI paints a matching photo of the dish (takes 10 seconds to 2 minutes)");
-      if (r.image) {
-        wish.setAttribute("aria-label", wish.placeholder);
-        wish.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing && !ai.disabled) ai.click(); });
-        const row = this._el("div", "row new-ai");
-        row.append(wish, ai);
-        form.append(row, proposal);
-      } else w.append(ai);
-    }
+    // (always there: “no-ai-images” hides it, so an open recipe shows it as soon as its setting is switched on)
+    const wish = this._el("input", "input"); wish.maxLength = 200; wish.placeholder = T("Wish for the new picture (optional), e.g. “with more noodles”");
+    const proposal = this._el("div", "ai-proposal"); proposal.hidden = true;
+    ai = this._button(r.image ? T("✨ New AI image") : T("✨ AI image"), async () => {
+      const from = focused(), old = ai.textContent; ai.disabled = true;     // (a disabled button loses the focus)
+      ai.textContent = T("✨ Painting image …"); const was = r.image;
+      const x = await this._run(() => this._api(`recipe/${r.id}/ai_image`, was ? { preview: true, wish: wish.value.trim(), asked: was } : { asked: 0 }), false);
+      ai.disabled = false; ai.textContent = old;
+      if (!form.isConnected && (!x || x.preview)) return;               // closed, or the picture changed: nothing to choose any more
+      if (!x) { if (idle(from)) from.focus({ preventScroll: true }); await look(was || 0); return; }
+      if (!x.preview) { changed(x.image, x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved"), idle(from) ? from : focused()); return; }
+      // shown only: the picture there stays until this one is taken over
+      const picture = this._el("img"); picture.alt = T("New picture"); picture.src = x.preview;
+      const row = this._el("div", "row"), take = this._button(T("Use this picture"), () => send({ data: x.preview, asked: was }), "button blue");
+      row.append(take, this._button(T("Keep the old one"), () => { proposal.hidden = true; proposal.replaceChildren(); ai.focus({ preventScroll: true }); }, "button"));
+      proposal.replaceChildren(picture, row); proposal.hidden = false;
+      if (idle(from)) take.focus({ preventScroll: true });
+      this._message(T("The new picture is ready – use it or keep the old one"));
+    }, "button ai ai-image");                         // its own setting (ai_images), not the text AI
+    ai.title = T("The AI paints a matching photo of the dish (takes 10 seconds to 2 minutes)");
+    if (r.image) {
+      wish.setAttribute("aria-label", wish.placeholder);
+      wish.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing && !ai.disabled) ai.click(); });
+      const row = this._el("div", "row new-ai ai-wish");
+      row.append(wish, ai);
+      form.append(row, proposal);
+    } else w.append(ai);
     if (r.image) {
       // tap twice instead of a browser dialog (kiosk apps suppress dialogs)
       const row = this._el("div", "row new-ai");
@@ -6730,6 +6770,10 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   const sum = [[count("found"), T("put into the cart")], [count("sent"), T("handed over")], [count("not_found"), T("not found")], [count("unclear"), T("unclear – please check")],
     [count("not_sent"), T("not sent this time")]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(" · ");
   if (sum) f.append(this._el("div", "small", sum));
+  const explain = (text) => f.append(this._el("div", "small", text));
+  if (count("not_found")) explain(
+    T("✗: nothing found, or an error from Home Assistant. These lines go again at the next press, after the others."));
+  if (count("unclear")) explain(T("?: no answer in time – the line may have arrived all the same. It counts as sent."));
   const SHOWN = { found: "✓", sent: "✓", not_found: "✗", unclear: "?", not_sent: "…" };
   const ul = this._el("ul", "retailer-result");
   for (const i of r.items) {
@@ -7058,10 +7102,12 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   let el;
   const selectionField = (pairs, empty) => {
     const sel = this._gselect("input select-field");
-    const items = [["", empty], ...pairs];
-    if (w && !items.some(([v]) => v === w)) items.push([w, w]);
-    for (const [v, n] of items) { const o = this._el("option", null, n); o.value = v; sel.append(o); }
-    sel.value = w || "";
+    sel._offer = (found, chosen) => {
+      const items = [["", empty], ...found];
+      if (chosen && !items.some(([v]) => v === chosen)) items.push([chosen, chosen]);
+      sel._options(items.map(([v, n]) => Object.assign(this._el("option", null, n), { value: v })), chosen || "");
+    };
+    sel._offer(pairs, w);
     sel.addEventListener("change", () => mem(fd.key, sel.value, true));
     return sel;
   };
@@ -7081,6 +7127,11 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   } else if (fd.field_type === "todo") {
     el = this._el("div", "ha-ai-box");
     el.append(selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –")));
+    if (fd.key === "retailer_todo") {              // the shopping list itself is not offered: another was chosen
+      const list = el.firstChild;
+      el.classList.add("retailer-list");
+      el._offer = (found) => list._offer(found, list.value);
+    }
     if (fd.info_url) {
       const link = this._el("a", "small", T("Open Einkaufsliste in HACS ↗"));
       link.href = fd.info_url; link.target = "_blank"; link.rel = "noopener noreferrer";
@@ -7292,6 +7343,20 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   return z;
 };
 
+// another shopping list was chosen: which lists are offered for retailers now – also when that field is not shown or is
+// drawn anew before the answer is there
+AppleFooodieCard.prototype._newDestinations = async function (fields) {
+  const fd = fields.find((x) => x.key === "retailer_todo");
+  if (!fd) return;
+  // two saves in a row, perhaps in a dialog closed since: only the answer to the last one counts
+  const mine = this._destinationsAsked = (this._destinationsAsked || 0) + 1;
+  const form = await this._api("settings").catch(() => null);
+  const now = mine === this._destinationsAsked && form && (form.fields || []).find((x) => x.key === fd.key);
+  if (!now) return;
+  fd.classify = now.classify || [];
+  this.shadowRoot.querySelectorAll(".retailer-list").forEach((el) => el._offer(fd.classify));
+};
+
 // Saves at once (text fields after a short pause) – no “Save” button to forget
 // onRefused: a save that did not go through – the dialog shows what the server holds again (what you see is what applies);
 // it gets what was not saved, without what was changed again meanwhile, and what did go through before
@@ -7332,6 +7397,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
     }
+    if (r && "shopping_list" in fresh && mem.listChanged) mem.listChanged();
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
@@ -7532,6 +7598,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       this._providersLost(e.fields, lost, through);
       return this._settCat ? render_view(this._settCat) : render_list();
     });   // one save queue for the whole dialog: saves never overtake
+    mem.listChanged = () => this._newDestinations(e.fields);
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
       const back = this._button(T("‹ All settings"), () => render_list(g), "button small sett-back"); back.type = "button";
@@ -8601,6 +8668,8 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-text.long { font-size: clamp(19px, 2.3vw, 28px); line-height:1.4; }
 .c-number { font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-accent); }
 .c-text { font-size: clamp(22px, 3.4vw, 40px); line-height:1.35; font-weight:550; max-width: 30em; }
+:host(.no-ai-images) .ai-image, :host(.no-ai-images) .ai-wish,
+:host(.no-ai-images) .ai-proposal { display:none !important; }
 :host(.no-ai) .ai:not(.ai-image) { display: none !important; }   /* the image button has its own setting */
 .timer-pill { all:unset; position:fixed; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom, 0px));
   z-index:14; box-sizing:border-box; cursor:pointer; padding:10px 16px; border-radius:999px; font: 600 15px var(--ef-font);

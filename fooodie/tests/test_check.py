@@ -22,6 +22,7 @@ class Amounts(unittest.TestCase):
                                   ("2 x 5-6 cm Ingwer", 2, None), ("2 x 5 bis 6 cm Ingwer", 2, None),
                                   ("2 x 5 cm x 3 cm Ingwer", 2, None), ("2 x 3 x 4 cm Ingwer", 2, None),
                                   ("2 x 5 cl Rum", 100, "ml"), ("1/0 x 400 g Tofu", 400, "g"),
+                                  ("1 1/0 x 400 g Tofu", None, None),
                                   ("0 x 400 g Tofu", 0, "g"),
                                   ("1 1/2 TL Salz", 1.5, "TL"), ("Ca. 1 Liter Wasser", 1000, "ml")]:
             with self.subTest(t):

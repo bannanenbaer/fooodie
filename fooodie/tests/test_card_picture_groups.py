@@ -57,7 +57,10 @@ for (const [r, status] of [[{ id: 1, image: 0 }, null], [{ id: 1, image: 3 }, { 
     await away.press(); said.push(away.text); later(); said.push(away.text); step();
     await away.press(); said.push(away.text); step(); await away.press(); said.push(away.text); step(); steps.push(said);
   }
-  result.push({ shown, steps, loads: loads.slice(), cached: c._rcache[1].image });
+  const switched = all(field).filter((n) => /AI image|^Wish/.test(n.text + (n.placeholder || ""))).map((n) => n.cls);
+  const groups = all(field).filter((n) => n.cls.includes("new-ai") || n.cls === "ai-proposal")
+    .map((n) => [n.cls, words(n).some(([t]) => t.includes("Delete"))]);
+  result.push({ shown, steps, switched, groups, loads: loads.slice(), cached: c._rcache[1].image });
 }
 // while something is sent, and when it is refused
 for (const what of ["Use this picture", "Delete"]) {
@@ -134,8 +137,27 @@ class Groups(unittest.TestCase):
         self.assertIn(["🗑 Delete picture", True], there["shown"])
         self.assertEqual(none["steps"], [[["recipe/1/ai_image", "AI image saved", "drawn"], [{"asked": 0}], 9]])       # nothing there: taken at once
         self.assertFalse([t for t, _hidden in none["shown"] if "Delete" in t])
-        self.assertFalse([t for t, _hidden in off["shown"] if "AI" in t])         # switched off in the settings
         self.assertIn(["🗑 Delete picture", True], off["shown"])
+
+    @unittest.skipUnless(NODE, "node not installed")
+    def test_ai_images_switched_on_while_a_recipe_is_open(self):
+        """The controls are always there; a class of the card hides them, so they appear without opening it again."""
+        for field in run(FIELD)[:3]:
+            self.assertIn("button ai ai-image", field["switched"])
+        states = run("""const marks = {}, seen = []; let on = false;
+          const c = card({ _h: {}, _c: { direct: true }, _levelOpen: () => true, _days: () => 7, _render() {},
+            _deviceConfirm: async () => {}, _trLoad: async () => {}, _welcomeCheck: async () => {}, _newsCheck() {},
+            _swipeCheck() {}, classList: { toggle(name, there) { marks[name] = there; } },
+            _api: async (path) => path === "status" ? { ai: true, ai_images: on, pantry: false } : {} });
+          for (on of [false, true]) { c._ts = 0; await c._load(); seen.push(marks["no-ai-images"]); }
+          console.log(JSON.stringify(seen));""")
+        self.assertEqual(states, [True, False])
+        with open(CARD, encoding="utf-8") as f:
+            hidden = re.search(r"^:host\(\.no-ai-images\)[^{]*{ display:none !important; }$", f.read(), re.M)
+        rules = hidden.group().split("{")[0].split(",")
+        classes = {c for rule in rules for c in re.findall(r"\.([\w-]+)", rule.split()[1])}
+        for name, kept in run(FIELD)[2]["groups"]:
+            self.assertEqual(bool(classes & set(name.split())), not kept, name)      # deleting a picture stays possible
 
     @unittest.skipUnless(NODE, "node not installed")
     def test_the_old_picture_stays_until_the_new_one_is_taken(self):

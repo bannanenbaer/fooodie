@@ -346,8 +346,8 @@ def read(text):
 
 
 def is_data(text):
-    """Recipe data (JSON) instead of a text to read – “[Family recipe]” is a text."""
-    return bool(re.match(r'\{\s*"|\[\s*\{', text))
+    """Recipe data (JSON) instead of a text to read – “[Family recipe]” and “{"Grandma's" cake}” are texts."""
+    return bool(re.match(r'(?:\[\s*)?\{\s*"(?:[^"\\]|\\.)*"\s*:', text))
 
 
 def draft(text):

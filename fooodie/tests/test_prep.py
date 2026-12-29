@@ -384,7 +384,22 @@ class Headings(unittest.TestCase):
         self.assertNotEqual(ingredients._same_key("1~2 Eier"), ingredients._same_key("1—2 Eier"))   # a typed tilde is no range
         self.assertNotEqual(ingredients._same_key("1\u20102 Eier"), ingredients._same_key("12 Eier"))   # every dash (U+2010 …)
         self.assertEqual(ingredients._same_key("1\u20102 Eier"), ingredients._same_key("1 - 2 Eier"))
-        self.assertEqual(ingredients._same_key("1/2 Tasse"), ingredients._same_key("1 / 2 Tasse"))        # no dash: kept as it is
+        self.assertEqual(ingredients._same_key("1/2 Tasse"), ingredients._same_key("1 / 2 Tasse"))  # no dash
+        for one, other, same in (("0.5 Bund", "½ Bund", True), ("0,5 Bund", "1/2 Bund", True),
+                                 ("1.5 kg", "1 ½ kg", True),
+                                 ("1½ kg", "1 1/2 kg", True), ("0.33 l", "⅓ l", True),
+                                 ("½-1 Bund", "0.5 – 1 Bund", True),
+                                 ("0.4 Bund", "½ Bund", False), ("1.250 g", "1,25 g", False),
+                                 ("1/0 Bund", "1 Bund", False),
+                                 ("5 Bund", "½ Bund", False), ("1234567890123,5 g", "1234567890123 g", False),
+                                 ("1 1 / 2 Tassen", "1 1/2 Tassen", True), ("1 1 / 2 Tassen", "10,5 Tassen", False),
+                                 ("1 1/0 Tassen", "1 Tassen", False), ("Farina tipo 00", "Farina tipo 0", False),
+                                 ("0,001 g", "0,003 g", False), ("0,997 kg", "1 kg", False)):
+            with self.subTest(one):
+                self.assertEqual(ingredients._same_key(one) == ingredients._same_key(other), same)
+        page = ["## Dal", "½ Bund Koriander", "## Raita", "200 g Joghurt"]
+        self.assertEqual(ingredients.groups_insert(["0.5 Bund Koriander", "200 g Joghurt"], page, same=True),
+                         ["## Dal", "0.5 Bund Koriander", "## Raita", "200 g Joghurt"])
         long_line = "1 Prise Salz " + "x" * 400                                     # stored cut to 300 characters
         self.assertEqual(ingredients.groups_insert([long_line[:300], "2 Eier"], ["## A", long_line, "## B", "2 Eier"], same=True),
                          ["## A", long_line[:300], "## B", "2 Eier"])

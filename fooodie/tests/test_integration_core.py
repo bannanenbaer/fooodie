@@ -388,7 +388,9 @@ class PdfWithoutTools(unittest.TestCase):
         class Content(dict):
             def __init__(self, settings, stream=b"q BI ID EI Q"):
                 super().__init__({"/Subtype": "/Form"})
-                self.operations, self.stream = [([], b"q"), ({"settings": settings}, b"INLINE IMAGE")], stream
+                several = settings if isinstance(settings, list) else [settings]
+                self.operations = [([], b"q"), *(({"settings": x}, b"INLINE IMAGE") for x in several)]
+                self.stream = stream
 
             def get_data(self):
                 return self.stream
@@ -412,6 +414,22 @@ class PdfWithoutTools(unittest.TestCase):
             with self.subTest(most=most), Integration(), mock.patch.dict(sys.modules, fake), \
                     mock.patch.object(read, "INLINE_CONTENT", most):
                 self.assertIs(read.pdf_photo_left("r.pdf"), noticed)
+        both = Content([{"/W": [], "/H": 600}, {"/W": 800, "/H": 600}])           # an unusable one before the photo
+        for looks, noticed in ((5000, True), (1, False)):                         # and both count as looked at
+            fake = {"pypdf": fake_pypdf([Page(both)]), "pypdf.generic": generic}
+            with self.subTest(looks=looks), Integration(), mock.patch.dict(sys.modules, fake), \
+                    mock.patch.object(read, "PHOTO_LOOKS", looks):
+                self.assertIs(read.pdf_photo_left("r.pdf"), noticed)
+        strips = Content([{"/W": 9, "/H": 1}] * 9)
+        page = Page(None, {"/P": {"/Subtype": "/Image", "/Width": 800, "/Height": 600}})
+        fake = {"pypdf": fake_pypdf([Page(strips), page]), "pypdf.generic": generic}
+        with Integration(), mock.patch.dict(sys.modules, fake), mock.patch.object(read, "PHOTO_LOOKS", 5):
+            self.assertIs(read.pdf_photo_left("r.pdf"), True)                      # tiny strips do not hide a photo
+        torn = Content({"/W": 800, "/H": 600})
+        torn.get_data = mock.Mock(side_effect=ValueError("torn"))  # a content that cannot be read at all
+        fake = {"pypdf": fake_pypdf([Page(torn), page]), "pypdf.generic": generic}
+        with Integration(), mock.patch.dict(sys.modules, fake):
+            self.assertIs(read.pdf_photo_left("r.pdf"), True)                      # the next page is still looked at
         logo.get_data = once
         fake = {"pypdf": fake_pypdf([Page(None, {"/A": logo, "/B": logo})]), "pypdf.generic": generic}
         with Integration(), mock.patch.dict(sys.modules, fake):
@@ -420,9 +438,13 @@ class PdfWithoutTools(unittest.TestCase):
 
     def test_the_parts_of_a_pdf_count_together(self):
         def decode(stream):
+            clock[0] += stream.get("takes", 0)
+            if "with" in stream:                                       # its parameters are packed themselves
+                filters.decode_stream_data(stream["with"])
             if isinstance(stream["data"], bytes):
                 return stream["data"]
             raise stream["data"]
+        clock = [0.0]
         library, filters, errors = (types.ModuleType(n) for n in ("pypdf", "pypdf.filters", "pypdf.errors"))
         errors.LimitReachedError = type("LimitReachedError", (Exception,), {})
         filters.decode_stream_data, library.filters = decode, filters
@@ -443,8 +465,16 @@ class PdfWithoutTools(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"pypdf": library, "pypdf.filters": filters, "pypdf.errors": errors}), \
                 mock.patch.object(read, "PDF_UNPACKED", 400):
             self.assertEqual([left_after(*p) for p in ((few, single), (unknown,), (broken, few))], [280, 400, 240])
-            # the filters before the unknown one did their work
-            self.assertEqual(left_after({**unknown, "/Filter": ["/FlateDecode", "/Unknown"]}), 300)
+            # the filters before the unknown one may have unpacked all that was left
+            for part in (unknown, broken):
+                self.assertEqual(left_after(few, {**part, "/Filter": ["/FlateDecode", "/Unknown"]}), 0)
+            self.assertEqual(left_after({**broken, "/Filter": ["/ASCII85Decode", "/FlateDecode"]}), 300)   # not grown
+            self.assertRaises(errors.LimitReachedError, left_after, {"data": b"x" * 250, "with": {"data": b"x" * 250}})
+            # what looking up the filter or its parameters unpacks counts before the part itself
+            packed = {"data": b"x" * 250}
+            held = {**packed, "/Filter": mock.Mock(get_object=lambda: filters.decode_stream_data(packed) and "/Fl")}
+            self.assertRaises(errors.LimitReachedError, left_after, held)
+            self.assertEqual(library.apply_configuration.call_args.kwargs["zlib_maximum_output_length"], 150)
             self.assertRaises(errors.LimitReachedError, left_after, {"data": b"x" * 401})    # a filter without limit
             self.assertEqual(library.apply_configuration.call_args.kwargs,
                              {"stream_decoding_work_maximum_length": 800,
@@ -456,6 +486,23 @@ class PdfWithoutTools(unittest.TestCase):
             with mock.patch.object(read, "PICTURE_SECONDS", 0):
                 self.assertRaises(errors.LimitReachedError, left_after, few, picture=[few])
             self.assertEqual(filters.decode_stream_data(few), few["data"])      # somebody else's PDF: no total
+            # text and photo have more together, but each step no more than its own share
+            half = {"data": b"x" * 200}
+            with read.one_total(1.5):
+                self.assertEqual([left_after(half, half), left_after(half)], [200, 0])
+            for large in ({"data": b"x" * 201}, {"data": b"x" * 201, "with": {"data": b""}}):
+                with read.one_total(1.5):
+                    self.assertRaises(errors.LimitReachedError, left_after, half, large)
+                self.assertEqual(library.apply_configuration.call_args.kwargs["zlib_maximum_output_length"], 200)
+            with read.one_total(1.5) as total, total.one_step():           # one within another has no share of its own
+                self.assertEqual(left_after(half), 400)
+                self.assertRaises(errors.LimitReachedError, left_after, {"data": b"x" * 201})
+            # time within each other is charged once, a picture's to the time of the pictures
+            nested = {"data": b"x", "takes": 1, "with": {"data": b"x", "takes": 8}}
+            for picture, left in (((), (6, 60)), ([nested], (7, 59))):
+                with mock.patch("time.monotonic", lambda: clock[0]), read.one_total() as total:
+                    left_after(nested, picture=picture)
+                    self.assertEqual((total.seconds, total.picture_seconds), left)
 
     def test_a_pdf_that_is_too_large_is_not_called_broken(self):
         errors = types.ModuleType("pypdf.errors")

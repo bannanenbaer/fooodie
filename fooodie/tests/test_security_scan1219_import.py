@@ -88,6 +88,8 @@ class MarkdownText(unittest.TestCase):
         self.assertEqual(net.md_code("https://a.example/dal?x=1&y=%20"), "`https://a.example/dal?x=1&y=%20`")
         self.assertEqual(net.md_code("https://a.example/`x`\n{{ states }}"), "`https://a.example/ x states`")
         self.assertEqual(net.md_code(""), "")
+        self.assertEqual(net.md_code("x" * 200), "`%s`" % ("x" * 200))
+        self.assertEqual(net.md_code("x" * 201), "`%s…`" % ("x" * 199))         # cut: it says so
 
 
 class Ideas(unittest.TestCase):
@@ -187,6 +189,8 @@ class Batch(unittest.TestCase):
         v = api.batch_import(words + " https://a.example/dal https://a.example/curry", "Alex", report=False)
         self.assertEqual(v["imports"], 2)
         # the words that are no link: the first ones by name, the rest as a count (a short notification)
+        # a long one is cut and says so
+        self.assertIn("y… (", api.batch_import("https:" + "y" * 400, "Alex", report=False)["error"][0])
         self.assertTrue(v["error"][0].startswith("word0 ("), v["error"][0])     # "(not a link)" in the language set
         self.assertEqual(v["error"][api.BATCH_ERRORS:], ["… (+%d)" % (api.BATCH_MAX * 2 - api.BATCH_ERRORS)])
         with self.assertRaises(plan.Error) as e:

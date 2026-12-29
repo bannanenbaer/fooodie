@@ -111,14 +111,16 @@ class Sides(unittest.TestCase):
     def test_the_amount_is_not_rounded_as_for_cooking(self):
         """0.2 kg was ¼ kg on the list, 22.5 g were 22 g."""
         self.save(("", "Mais", "0,05 kg"), ("", "Erbsen", "7,5 g"), ("", "Hirse", "1–1,1 kg"), ("", "Bulgur", "1/3 kg"),
-                  ("", "Quinoa", "0.125 kg"), ("", "Gerste", "1.250 kg"), ("", "Dinkel", "1.000 g"))
+                  ("", "Quinoa", "0.125 kg"), ("", "Gerste", "1.250 kg"), ("", "Dinkel", "1.000 g"),
+                  ("", "Safran", "0,0001 g"))
         self.assertEqual([sides.to_buy(name, n) for name, n in
                           (("Mais", 4), ("Erbsen", 3), ("Erbsen", 4), ("Hirse", 2), ("Bulgur", 4), ("Mais", 1),
                            ("Quinoa", 4), ("Gerste", 2),
-                           ("Dinkel", 2))],
+                           ("Dinkel", 2), ("Safran", 2), ("Safran", 100))],
                          ["0,2 kg Mais", "22,5 g Erbsen", "30 g Erbsen", "2–2,2 kg Hirse", "1,333 kg Bulgur",
                           "0,05 kg Mais",
-                          "0,5 kg Quinoa", "2,5 kg Gerste", "2000 g Dinkel"])
+                          "0,5 kg Quinoa", "2,5 kg Gerste", "2000 g Dinkel", "0,0002 g Safran",
+                          "0,01 g Safran"])
 
     def test_without_servings_or_dish(self):
         self.dish(None)
