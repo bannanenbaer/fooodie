@@ -440,6 +440,8 @@ const FOOODIE_DE = {
 "put into the cart": "in den Warenkorb gelegt",
 "not found": "nicht gefunden",
 "unclear – please check": "unklar – bitte prüfen",
+"✗: nothing found, or an error from Home Assistant. These lines go again at the next press, after the others.": "✗: Es wurde nichts gefunden, oder Home Assistant hat einen Fehler gemeldet. Diese Zeilen gehen beim nächsten Drücken nach den anderen noch einmal.",
+"?: no answer in time – the line may have arrived all the same. It counts as sent.": "?: Keine Antwort rechtzeitig – die Zeile kann trotzdem angekommen sein. Sie zählt als gesendet.",
 "not sent this time": "diesmal nicht gesendet",
 "check the amount": "Menge prüfen",
 "Nothing new on the shopping list for this cart.": "Nichts Neues auf der Einkaufsliste für diesen Warenkorb.",
@@ -2249,6 +2251,9 @@ class AppleFooodieCard extends HTMLElement {
     Object.defineProperty(w, "options", { get: () => model.options });
     Object.defineProperty(w, "disabled", { get: () => model.disabled, set: (v) => { model.disabled = !!v; btn.disabled = !!v; } });
     w.focus = () => btn.focus();
+    w._options = (options, chosen) => {             // other choices: an open list shows the old ones, so it closes
+      close(true); model.replaceChildren(...options); w.value = chosen;
+    };
     return w;
   }
   // −/＋ instead of the browser's arrows; typing stays possible. onChange(number) while typing and on every tap.
@@ -6739,6 +6744,10 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   const sum = [[count("found"), T("put into the cart")], [count("sent"), T("handed over")], [count("not_found"), T("not found")], [count("unclear"), T("unclear – please check")],
     [count("not_sent"), T("not sent this time")]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(" · ");
   if (sum) f.append(this._el("div", "small", sum));
+  const explain = (text) => f.append(this._el("div", "small", text));
+  if (count("not_found")) explain(
+    T("✗: nothing found, or an error from Home Assistant. These lines go again at the next press, after the others."));
+  if (count("unclear")) explain(T("?: no answer in time – the line may have arrived all the same. It counts as sent."));
   const SHOWN = { found: "✓", sent: "✓", not_found: "✗", unclear: "?", not_sent: "…" };
   const ul = this._el("ul", "retailer-result");
   for (const i of r.items) {
@@ -7067,10 +7076,12 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   let el;
   const selectionField = (pairs, empty) => {
     const sel = this._gselect("input select-field");
-    const items = [["", empty], ...pairs];
-    if (w && !items.some(([v]) => v === w)) items.push([w, w]);
-    for (const [v, n] of items) { const o = this._el("option", null, n); o.value = v; sel.append(o); }
-    sel.value = w || "";
+    sel._offer = (found, chosen) => {
+      const items = [["", empty], ...found];
+      if (chosen && !items.some(([v]) => v === chosen)) items.push([chosen, chosen]);
+      sel._options(items.map(([v, n]) => Object.assign(this._el("option", null, n), { value: v })), chosen || "");
+    };
+    sel._offer(pairs, w);
     sel.addEventListener("change", () => mem(fd.key, sel.value, true));
     return sel;
   };
@@ -7090,6 +7101,11 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   } else if (fd.field_type === "todo") {
     el = this._el("div", "ha-ai-box");
     el.append(selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –")));
+    if (fd.key === "retailer_todo") {              // the shopping list itself is not offered: another was chosen
+      const list = el.firstChild;
+      el.classList.add("retailer-list");
+      el._offer = (found) => list._offer(found, list.value);
+    }
     if (fd.info_url) {
       const link = this._el("a", "small", T("Open Einkaufsliste in HACS ↗"));
       link.href = fd.info_url; link.target = "_blank"; link.rel = "noopener noreferrer";
@@ -7301,6 +7317,20 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   return z;
 };
 
+// another shopping list was chosen: which lists are offered for retailers now – also when that field is not shown or is
+// drawn anew before the answer is there
+AppleFooodieCard.prototype._newDestinations = async function (fields) {
+  const fd = fields.find((x) => x.key === "retailer_todo");
+  if (!fd) return;
+  // two saves in a row, perhaps in a dialog closed since: only the answer to the last one counts
+  const mine = this._destinationsAsked = (this._destinationsAsked || 0) + 1;
+  const form = await this._api("settings").catch(() => null);
+  const now = mine === this._destinationsAsked && form && (form.fields || []).find((x) => x.key === fd.key);
+  if (!now) return;
+  fd.classify = now.classify || [];
+  this.shadowRoot.querySelectorAll(".retailer-list").forEach((el) => el._offer(fd.classify));
+};
+
 // Saves at once (text fields after a short pause) – no “Save” button to forget
 // onRefused: a save that did not go through – the dialog shows what the server holds again (what you see is what applies);
 // it gets what was not saved, without what was changed again meanwhile, and what did go through before
@@ -7341,6 +7371,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
     }
+    if (r && "shopping_list" in fresh && mem.listChanged) mem.listChanged();
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
@@ -7541,6 +7572,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       this._providersLost(e.fields, lost, through);
       return this._settCat ? render_view(this._settCat) : render_list();
     });   // one save queue for the whole dialog: saves never overtake
+    mem.listChanged = () => this._newDestinations(e.fields);
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
       const back = this._button(T("‹ All settings"), () => render_list(g), "button small sett-back"); back.type = "button";
