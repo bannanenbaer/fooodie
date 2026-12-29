@@ -8250,7 +8250,7 @@ AppleFooodieCard.prototype._sidesConfigure = async function (f) {
     const next = box.children[Math.min(at, list.sides.length - 1)], all = next ? fields(next) : [plus];
     // “down” is off in the last row: another button there
     const target = [all[which], ...all.filter((x) => x.tagName === now.tagName), ...all].find((x) => x && !x.disabled);
-    target.focus();
+    target.focus({ preventScroll: true });         // somebody may have scrolled on while it was saved
     if (target.setSelectionRange) target.setSelectionRange(now.selectionStart, now.selectionEnd);
   };
   // one save at a time: the next one needs the revision this one brings back
@@ -8272,7 +8272,7 @@ AppleFooodieCard.prototype._sidesConfigure = async function (f) {
   const save = this._button(T("Save"), async () => {
     const focus = () => this.shadowRoot.activeElement, had = focus() === save;
     await send();                                  // a button switched off loses the focus
-    if (had && (!focus() || focus() === save)) (save.disabled ? plus : save).focus();
+    if (had && (!focus() || focus() === save)) (save.disabled ? plus : save).focus({ preventScroll: true });
   }, "button blue");
   save.disabled = !this._sidesDraft;
   const plus = this._button("＋ " + T("Side"), () => {
@@ -8301,7 +8301,9 @@ AppleFooodieCard.prototype._sideRow = function (sides, i, changed) {
     const next = box.children[Math.min(to, sides.length - 1)];
     const all = next ? [...next.querySelector(".side-buttons").children] : [];
     const target = [all[which], ...all].find((b) => b && !b.disabled);
-    if (target) target.focus();
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });   // moves nothing unless the row has left the screen
   };
   const move = (by, which) => { sides.splice(i + by, 0, ...sides.splice(i, 1)); redraw(i + by, which); };
   const buttons = this._el("div", "side-buttons");
