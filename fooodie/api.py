@@ -387,6 +387,24 @@ def min_check():
 
 
 # ---------------------------------------------------------------- barcode scanner (wall tablet)
+def _scan_on_list(ean: str, info: dict) -> tuple[bool, bool]:
+    """The scanned product goes on the shopping list. -> (added, it was on it already)"""
+    entity, pending = _items(), open_shopping_list()
+    unnamed = scanner.unnamed_on(pending, ean)
+    if info["known"] and unnamed:
+        # on the list since a scan that could not look it up: that entry gets the name, no second one is added
+        # (in the language of the scan: the whole list is written anew)
+        _scanned_names[ean] = unnamed
+        runtime.spawn_or(lambda: None, _scanned_rename)
+        return False, True
+    if unnamed or scanner.already_on_it(pending, info["text"]):
+        return False, True
+    # added right away (instant feedback on the tablet); sorting it into its shop section (asks the AI for new items –
+    # takes a while) runs in the background afterwards
+    ha.add_shopping_item(entity, info["text"])
+    return True, False
+
+
 def barcode_scan(code, source="", turn=None):
     """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”.
     turn: see pantry.product; none free for a while (Open Food Facts hangs): as without network, the package is not lost."""
@@ -402,27 +420,19 @@ def barcode_scan(code, source="", turn=None):
             return pantry.product(code, turn=turn)
         except plan.Unavailable as e:
             raise OSError(str(e)) from e
-    info = scanner.detect(ean, look_up)
-    info["pantry"] = scanner.off_pantry(ean, info["ingredient"])
-    info["on_list"], info["already_on_it"] = False, False
-    if ha.available():
-        if _items():
-            entity, pending = _items(), open_shopping_list()
-            unnamed = scanner.unnamed_on(pending, ean)
-            if info["known"] and unnamed:
-                # on the list since a scan that could not look it up: that entry gets the name, no second one is added
-                # (in the language of the scan: the whole list is written anew)
-                _scanned_names[ean] = unnamed
-                runtime.spawn_or(lambda: None, _scanned_rename)
-                info["already_on_it"] = True
-            elif unnamed or scanner.already_on_it(pending, info["text"]):
-                info["already_on_it"] = True
-            else:
-                # Add it right away (instant feedback on the tablet); sorting it into its shop section
-                # (asks the AI for new items – takes a while) runs in the background afterwards.
-                ha.add_shopping_item(entity, info["text"])
-                info["on_list"] = True
-                runtime.spawn(_resort)
+    done = False
+    try:
+        info = scanner.detect(ean, look_up)
+        info["on_list"] = info["already_on_it"] = False
+        if ha.available() and _items():
+            info["on_list"], info["already_on_it"] = _scan_on_list(ean, info)
+        info["pantry"] = scanner.off_pantry(ean, info["ingredient"])      # last: a scan that failed took nothing out
+        done = True
+    finally:
+        if not done:
+            scanner.forget(ean)          # the same package again at once is no second look at the same scan
+    if info["on_list"]:
+        runtime.spawn(_resort)
     parts = [_('%s is already on the shopping list') % info["text"] if info["already_on_it"] else
              _('%s added to the shopping list') % info["text"] if info["on_list"] else info["text"]]
     if info["pantry"]:
@@ -1108,29 +1118,14 @@ def open_shopping_entries():
     return out
 
 
-def _list_entries(entity: str, status: str) -> list[dict]:
-    """The entries of the shopping list with this status (of the integration “einkaufsliste”: “open”). No list in the
-    answer is not an empty list: plan.Unavailable – else what is on it would be added or sent again."""
-    if entity == ha.EINKAUFSLISTE:
-        r = ha.call_service(ha.EINKAUFSLISTE, "get_items", {"status": status}, answer=True)
-        found = (r.get("service_response") or r) if isinstance(r, dict) else None
-    else:
-        r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": status}, answer=True)
-        found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
-    entries = found.get("items") if isinstance(found, dict) else None
-    if not isinstance(entries, list):
-        raise ha.no_list()
-    return [e for e in entries if isinstance(e, dict)]
-
-
 def open_shopping_list() -> list[str]:
     """The texts of the open lines; none when no list is chosen."""
     entity = _items()
     if not entity:                 # shopping list switched off (option shopping_list empty)
         return []
     if entity == ha.EINKAUFSLISTE:
-        return [text for item in _list_entries(entity, "open") if (text := ha.external_label(item))]
-    return ha.counted(entity, _list_entries(entity, "needs_action"))
+        return [text for item in ha.external_items() if (text := ha.external_label(item))]
+    return ha.counted(entity, ha.list_entries(entity, "needs_action"))
 
 
 def ticked_shopping_list():
@@ -1139,7 +1134,7 @@ def ticked_shopping_list():
     entity = _items()
     if not entity or entity == ha.EINKAUFSLISTE or not ha.available():
         return []
-    return [str(e.get("summary") or "") for e in _list_entries(entity, "completed")]
+    return [str(e.get("summary") or "") for e in ha.list_entries(entity, "completed")]
 
 
 def poll_send(who, start, days, test=False):

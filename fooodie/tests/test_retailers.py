@@ -539,6 +539,16 @@ class Entries(Base):
             with mock.patch.object(ha, "call_service", return_value={"service_response": {"items": []}}):
                 self.assertEqual(api.open_shopping_entries(), [])                      # all ticked off: really empty
 
+    def test_the_retailers_are_shown_without_the_list(self):
+        import api
+        found = [{"id": "todo", "name": "Bring", "state": "ok"}]
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}), \
+                mock.patch.object(retailers, "offered", return_value=["todo"]), \
+                mock.patch.object(retailers, "status", return_value=found), \
+                mock.patch.object(ha, "call_service", return_value={"service_response": {}}):
+            shown = api.route(api.Caller(), "GET", "/retailers", {}, {})["retailers"]
+        self.assertEqual([(r["id"], r["sent"]) for r in shown], [("todo", [])])
+
     def test_an_answer_without_the_list_is_no_empty_list(self):
         import api
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}):

@@ -139,6 +139,13 @@ class Ha(unittest.TestCase):
                 ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Reis"]})
             self.assertEqual([p for s, p in calls if s == "check_item"], want)
 
+    def test_an_answer_without_the_einkaufsliste_adds_nothing(self):
+        for answer in ({}, {"service_response": {}}):
+            with self.subTest(answer), mock.patch.object(ha, "call_service", return_value=answer) as call:
+                with self.assertRaises(plan.Unavailable):
+                    ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Milch"]})
+                self.assertEqual({c.args[1] for c in call.call_args_list}, {"get_items"})
+
     def test_optional_einkaufsliste_adapter(self):
         calls = []
         response = {"service_response": {"items": [{"name": "Milch", "quantity": "2 l", "store": "A"}]}}

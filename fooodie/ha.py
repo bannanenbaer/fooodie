@@ -60,11 +60,24 @@ def fire_event(event_type, data=None):
 EINKAUFSLISTE = "einkaufsliste"
 
 
-def external_items():
+def list_entries(entity: str, status: str) -> list[dict]:
+    """The entries of the shopping list with this status (of the Einkaufsliste integration: “open”). No list in the
+    answer is not an empty list: plan.Unavailable – else what is on it would be added or sent again."""
+    if entity == EINKAUFSLISTE:
+        r = call_service(EINKAUFSLISTE, "get_items", {"status": status}, answer=True)
+        found = (r.get("service_response") or r) if isinstance(r, dict) else None
+    else:
+        r = call_service("todo", "get_items", {"entity_id": entity, "status": status}, answer=True)
+        found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
+    entries = found.get("items") if isinstance(found, dict) else None
+    if not isinstance(entries, list):
+        raise no_list()
+    return [e for e in entries if isinstance(e, dict)]
+
+
+def external_items() -> list[dict]:
     """Open entries exposed by the optional Einkaufsliste integration."""
-    result = call_service(EINKAUFSLISTE, "get_items", {"status": "open"}, answer=True) or {}
-    response = result.get("service_response") or result
-    return response.get("items", [])
+    return list_entries(EINKAUFSLISTE, "open")
 
 
 def external_label(item):
@@ -412,11 +425,8 @@ LATE = 6                  # seconds a list may take to show a change (CalDAV, Ha
 
 
 def _pending(entity):
-    r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    there = (r.get("service_response") or {}).get(entity)
-    if there is None:                    # not loaded: its entries would turn up later and count as new ones
-        raise no_list()
-    return there.get("items", [])
+    # (a list not loaded yet raises: its entries would turn up later and count as new ones)
+    return list_entries(entity, "needs_action")
 
 
 def no_list():
@@ -1196,9 +1206,7 @@ def shopping_tick_off(entity, ingredient, name=None):
                 call_service(EINKAUFSLISTE, "check_item", data)
                 return label
         return None
-    r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
-    for e in pending:
+    for e in list_entries(entity, "needs_action"):
         if too_long(e["summary"]):
             continue
         parts = ingredients.split(e["summary"])
