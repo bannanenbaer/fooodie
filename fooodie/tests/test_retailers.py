@@ -334,7 +334,7 @@ class Send(unittest.TestCase):
         self.assertEqual(retailers.sent_items("picnic"), {"milch"})
 
     def test_ticked_off_while_it_is_sent(self):
-        """The look runs while the cart answers, or the cart answers while the look reads: no mark is left either way."""
+        """The look runs while the cart answers, or the cart answers while the look reads: no mark is left."""
         for answer_first in (False, True):
             with self.subTest(answer_first=answer_first):
                 self.look(0, ["Milch"])
