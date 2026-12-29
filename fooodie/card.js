@@ -6703,10 +6703,10 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   const sum = [[count("found"), T("put into the cart")], [count("sent"), T("handed over")], [count("not_found"), T("not found")], [count("unclear"), T("unclear – please check")],
     [count("not_sent"), T("not sent this time")]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(" · ");
   if (sum) f.append(this._el("div", "small", sum));
-  if (count("not_found")) f.append(this._el("div", "small",
-    T("✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others.")));
-  if (count("unclear")) f.append(this._el("div", "small",
-    T("?: no answer in time – the line may have arrived all the same. It counts as sent.")));
+  const explain = (text) => f.append(this._el("div", "small", text));
+  if (count("not_found")) explain(
+    T("✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others."));
+  if (count("unclear")) explain(T("?: no answer in time – the line may have arrived all the same. It counts as sent."));
   const SHOWN = { found: "✓", sent: "✓", not_found: "✗", unclear: "?", not_sent: "…" };
   const ul = this._el("ul", "retailer-result");
   for (const i of r.items) {
@@ -7060,7 +7060,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   } else if (fd.field_type === "todo") {
     el = this._el("div", "ha-ai-box");
     el.append(selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –")));
-    if (fd.key === "retailer_todo") {              // the shopping list itself is not offered: another one was chosen now
+    if (fd.key === "retailer_todo") {              // the shopping list itself is not offered: another was chosen
       const list = el.firstChild;
       el.classList.add("retailer-list");
       el._refresh = async () => {

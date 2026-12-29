@@ -301,7 +301,7 @@ class Send(unittest.TestCase):
         with mock.patch.object(retailers, "MAX_ITEMS", 2):
             self.assertEqual(press(*lines), ([("A", nothing), ("B", nothing)], 3))
             self.assertEqual(press(*lines), ([("C", nothing), ("D", nothing)], 3))
-            self.assertEqual(press("A", "B"), ([("E", "found"), ("A", nothing)], 3))     # the oldest again after the new
+            self.assertEqual(press("A", "B"), ([("E", "found"), ("A", nothing)], 3))   # the oldest after the new
             self.assertEqual(press("A", "B", again=True), ([("A", nothing), ("B", nothing)], 3))
             lines.remove("B")                                                           # ticked off, then back: new
             press("A", "C", "D")
