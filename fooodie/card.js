@@ -1835,7 +1835,6 @@ class AppleFooodieCard extends HTMLElement {
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       this._loadedFrom = { at: loadStart, locks: fooodieRefusals("locked:" + snapSource) };        // (a lock does)
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
-<<<<<<< HEAD
       // an incomplete load keeps the saved copy, and a plan that begins on another day is not saved under this one
       const first = !start && p && p.days && p.days[0] ? p.days[0].date : today;
       if (!stockFailed && first === today && snapSource === this._snapSource() && snapKey === this._snapKey()) {
@@ -1845,10 +1844,7 @@ class AppleFooodieCard extends HTMLElement {
         const offset = JSON.stringify(p.utc_offset ?? null);
         try { localStorage.setItem("fooodie_utc_offset", offset); } catch (e) { /* no storage */ }
       }
-=======
-      if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
       this._aiImagesMark();
->>>>>>> fix/import-texts
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
