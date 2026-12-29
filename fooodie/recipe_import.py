@@ -1498,7 +1498,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                     p.wait_for_load_state("networkidle", timeout=12000)
                 except PlaywrightError:          # some pages keep loading forever
                     pass
-                later = _settle(p, moved, answer, until)         # the page went on to an address that redirects, own chain
+                later = _settle(p, moved, answer, until)      # the page went on to an address that redirects, own chain
                 if later is answer:
                     break
                 answer = later                   # the page now shown gets its own wait before it is read

@@ -153,10 +153,11 @@ class Groups(unittest.TestCase):
           console.log(JSON.stringify(seen));""")
         self.assertEqual(states, [True, False])
         with open(CARD, encoding="utf-8") as f:
-            hidden = re.search(r"^:host\(\.no-ai-images\).*display:none !important; }$", f.read(), re.M)
-        classes = {c for rule in hidden.group().split("{")[0].split(",") for c in re.findall(r"\.([\w-]+)", rule.split()[1])}
+            hidden = re.search(r"^:host\(\.no-ai-images\)[^{]*{ display:none !important; }$", f.read(), re.M)
+        rules = hidden.group().split("{")[0].split(",")
+        classes = {c for rule in rules for c in re.findall(r"\.([\w-]+)", rule.split()[1])}
         for name, kept in run(FIELD)[2]["groups"]:
-            self.assertEqual(bool(classes & set(name.split())), not kept, name)       # deleting a picture stays possible
+            self.assertEqual(bool(classes & set(name.split())), not kept, name)      # deleting a picture stays possible
 
     @unittest.skipUnless(NODE, "node not installed")
     def test_the_old_picture_stays_until_the_new_one_is_taken(self):

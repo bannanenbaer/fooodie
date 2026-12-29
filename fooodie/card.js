@@ -3672,21 +3672,26 @@ class AppleFooodieCard extends HTMLElement {
     const ARTICLE = "(?:(?:the|an?|die|den|das|de|het)\\s+)?", THING = ARTICLE + "\\p{L}+";
     const JOINED = THING + "(?:\\s+\\p{L}+)?(?:,\\s+" + THING + ")*,?\\s+(?:and|und|en)\\s+" + ARTICLE;
     // (an instruction, not “rolled oats”; the last thing is an ingredient or the dough, else it is a second action)
-    const INTO = new RegExp("(?:^|[^\\p{L}])(?:rolle?|shape|forme?|divide|teile|rol|vorm|verdeel|(?:rollen|formen|teilen)\\s+sie)\\s+" + JOINED
+    const INTO = new RegExp("(?:^|[^\\p{L}])(?:rolle?|shape|forme?|divide|teile|rol|vorm|verdeel|"
+      + "(?:rollen|formen|teilen)\\s+sie)\\s+" + JOINED
       + "(\\p{L}+)\\s+(?:into|to|zu|in|tot)\\s+$", "iu");
     const DOUGH = /^(?:doughs?|teig|mass[ea]?|mixture|mischung|deeg|mengsel|nuts|nüsse|noten|herbs|kräuter|kruiden)$/;
     // German names the action last: “Die Schokolade und den Teig zu 20 g Schokolade Kugeln rollen”
     const SHAPING = /^(?:rollen|formen|teilen|drehen)$/;
     // “façonner en boules de 20 g”, “bolas de 20 g”, “palline da 20 g”, “balletjes van 20 g”
-    const PIECES_OF = new RegExp("(?:^|[^\\p{L}])(?:en|in|into|zu|tot|form|shape|form(?:e[rz]?|a|are?|ate)|vorm|maak|haz|fai|rolle?|(?:rollen|formen)\\s+sie)\\s+(?:des\\s+)?"
-      + "(?:boules?|boulettes?|bolas?|bolitas?|albóndigas?|pallin[ae]|polpett[ae]|balletjes?|bolletjes?|balls?|kugeln?|bällchen)"
-      + "\\s+(?:(?:de|da|di|van|of|von|à|zu)\\s+|d['’])(?:(?:je|ca\\.?|circa|etwa|about|environ|un[oa]s|ongeveer)\\s+)?$", "iu");
+    const PIECES_OF = new RegExp("(?:^|[^\\p{L}])(?:en|in|into|zu|tot|shape|form(?:e[rz]?|a|are?|ate)?|"
+      + "vorm|maak|haz|fai|rolle?|(?:rollen|formen)\\s+sie)\\s+(?:des\\s+)?"
+      + "(?:boules?|boulettes?|bolas?|bolitas?|albóndigas?|pallin[ae]|polpett[ae]|balletjes?|bolletjes?|balls?|"
+      + "kugeln?|bällchen)\\s+(?:(?:de|da|di|van|of|von|à|zu)\\s+|d['’])"
+      + "(?:(?:je|ca\\.?|circa|etwa|about|environ|un[oa]s|ongeveer)\\s+)?$", "iu");
     const joined = (text) => {
       const said = text.replace(/(die|der|einer?|the|a)\s+form(?=\s)/giu, "$1");       // “die Form”: a tin
       const last = ((INTO.exec(said) || [])[1] || "").toLowerCase();
       return DOUGH.test(last) || isName(last);
     };
-    const CUT = /^(?:stück(?:e|en)?|scheiben?|streifen|teil(?:e|en)?|hälften?|viertel|kugeln?|pieces?|chunks?|slices?|cubes?|strips?|half|halves|quarters?|balls?|balletjes?|bolletjes?)$/;   // “in 4 Stücke schneiden”
+    // “in 4 Stücke schneiden”
+    const CUT = new RegExp("^(?:stück(?:e|en)?|scheiben?|streifen|teil(?:e|en)?|hälften?|viertel|kugeln?|pieces?|chunks?|"
+      + "slices?|cubes?|strips?|half|halves|quarters?|balls?|balletjes?|bolletjes?)$");
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|gramos?|grammes?|grammi|grammo|kilos?|litros?|litri|mililitros?|millilitres?|millilitri|cucharadas?|cucharaditas?|cuillères?|cucchiai|cucchiaini|eetlepels?|theelepels?|tazze|tazas?|tasses?|kopjes?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
@@ -3777,7 +3782,8 @@ class AppleFooodieCard extends HTMLElement {
         && (joined(lead.slice(-120)) || (SHAPING.test(ahead[at2 + 2] || "") && /\szu\s+$/iu.test(lead)))) return all;
       if (counted && PIECES_OF.test(lead.slice(-60))) return all;
       // “Kugeln von 20 g Schokolade formen”
-      if (counted && at2 >= 0 && SHAPING.test(ahead[at2 + 1] || "") && /(?:kugeln|bällchen)\s+von\s+$/iu.test(lead)) return all;
+      if (counted && at2 >= 0 && SHAPING.test(ahead[at2 + 1] || "")
+        && /(?:kugeln|bällchen)\s+von\s+$/iu.test(lead)) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? two[2] + this._scale(two[3], f) : "");
     }) + tail;
   }
@@ -8594,7 +8600,8 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-text.long { font-size: clamp(19px, 2.3vw, 28px); line-height:1.4; }
 .c-number { font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-accent); }
 .c-text { font-size: clamp(22px, 3.4vw, 40px); line-height:1.35; font-weight:550; max-width: 30em; }
-:host(.no-ai-images) .ai-image, :host(.no-ai-images) .ai-wish, :host(.no-ai-images) .ai-proposal { display:none !important; }
+:host(.no-ai-images) .ai-image, :host(.no-ai-images) .ai-wish,
+:host(.no-ai-images) .ai-proposal { display:none !important; }
 :host(.no-ai) .ai:not(.ai-image) { display: none !important; }   /* the image button has its own setting */
 .timer-pill { all:unset; position:fixed; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom, 0px));
   z-index:14; box-sizing:border-box; cursor:pointer; padding:10px 16px; border-radius:999px; font: 600 15px var(--ef-font);

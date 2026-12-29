@@ -63,7 +63,8 @@ const src = "fooodie_snapshot:Anna:src:";
 // the saved copy still holds the pantry; the screen has none (the last load could not reach it)
 localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: JSON.stringify([{ days: [] }, {}, { items: [1] }]) }));
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
-  _plan: { days: [] }, _pantry: null, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, classList: { toggle() {} },
+  _plan: { days: [] }, _pantry: null, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  classList: { toggle() {} },
   _api: async (p) => {
     if (p === "stock") throw Object.assign(new Error("no"), { status: 403 });
     if (p === "status") return {};
@@ -118,7 +119,8 @@ const src = "fooodie_snapshot:Anna:src:";
 localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: "[]" }));
 let refuse; const renders = [];
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
-  _plan: {}, _deviceConfirm: async () => {}, _render() { renders.push(this._plan); }, _searchSoon() {}, _loadSoon() {}, classList: { toggle() {} },
+  _plan: {}, _deviceConfirm: async () => {}, _render() { renders.push(this._plan); }, _searchSoon() {}, _loadSoon() {},
+  classList: { toggle() {} },
   _api: (p) => p === "plan?days=7&who=Anna" ? Promise.reject(new Error("offline"))
     : p === "status" ? new Promise((ok, no) => { refuse = () => no(Object.assign(new Error("no"), { status: 403 })); }) : Promise.resolve({}) });
 c._fromSnap = true;                                // the saved plan is shown

@@ -379,7 +379,8 @@ def _run(code, texts, question, retry=False, anew=False):
             faulty = []                    # translations, but each with a defect: only if no AI has a better one
 
             def usable(a):                 # {"error": "busy"} is an object, too, but no translation
-                there = [en for en in wanted if isinstance(a.get(en), str) and a[en].strip()] if isinstance(a, dict) else []
+                a = a if isinstance(a, dict) else {}
+                there = [en for en in wanted if isinstance(a.get(en), str) and a[en].strip()]
                 if not any(_passes(code, en, a[en]) for en in there):
                     if there:
                         faulty.append(a)
