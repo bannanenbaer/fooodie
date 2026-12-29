@@ -57,6 +57,7 @@ def js_functions(text: str) -> list[Function]:
     node, program = shutil.which("node"), ESLINT / "node_modules" / "eslint" / "bin" / "eslint.js"
     if not node or not program.exists():
         raise SystemExit("ESLint needs Node.js and once: npm ci --ignore-scripts --prefix tools/eslint")
+    wrong = []
     for name in ("code.mjs", "code.cjs"):          # a module; a script, which may hold what a module must not
         run = subprocess.run([node, str(program), "--stdin", "--stdin-filename", name, "--format", "json"],
                              input=text, capture_output=True, encoding="utf-8", cwd=ESLINT)
@@ -64,9 +65,10 @@ def js_functions(text: str) -> list[Function]:
             raise SystemExit("ESLint failed: " + run.stderr.strip())
         found = json.loads(run.stdout)[0]["messages"]
         fatal = [message for message in found if message.get("fatal")]
+        wrong += fatal
         if not fatal:
             return [(message["message"], message["line"], message["endLine"]) for message in found]
-    raise SystemExit("ESLint cannot read line %s: %s" % (fatal[0].get("line"), fatal[0]["message"]))
+    raise SystemExit("ESLint cannot read line %s: %s" % (wrong[0].get("line"), wrong[0]["message"]))
 
 
 def functions(path: str, text: str) -> list[Function]:

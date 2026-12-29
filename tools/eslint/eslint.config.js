@@ -11,7 +11,7 @@ function nameOf(node, source) {
   if (parent.value === node && parent.key) return source.getText(parent.key);
   if (parent.type === "VariableDeclarator") return source.getText(parent.id);
   if (parent.type !== "AssignmentExpression") return "";
-  return source.getText(parent.left.property || parent.left);
+  return source.getText(parent.left);
 }
 
 // With the names of the functions and classes around it: “send” in one function excuses no “send” elsewhere.
@@ -25,11 +25,11 @@ function pathOf(node, source) {
   return names.filter(Boolean).join(".");
 }
 
-// “(function () { … })()” around a whole file
+// “(function () { … })()” around a whole file: the only statement of it
 function isWrapper(node) {
   const call = node.parent;
   return call.type === "CallExpression" && call.callee === node && call.parent.type === "ExpressionStatement"
-    && call.parent.parent.type === "Program";
+    && call.parent.parent.type === "Program" && call.parent.parent.body.length === 1;
 }
 
 const functions = {

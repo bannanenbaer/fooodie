@@ -104,7 +104,7 @@ class StyleOfNewCode(unittest.TestCase):
         self.assertEqual(
             self.check({"new.py": python, "new.js": script, "other.js": method, "later.js": later, "same.py": same_name,
                         "app.py": OLD_PY.replace("old(a)", "old(a, b)"), "tests/test_b.py": python}),
-            ["later.js:1: long has 81 lines, at most 80", "new.js:81: long has 81 lines, at most 80",
+            ["later.js:1: Card.prototype.long has 81 lines, at most 80", "new.js:81: long has 81 lines, at most 80",
              "new.py:81: long has 81 lines, at most 80", "other.js:2: Other.long has 81 lines, at most 80",
              "same.py:1: old has 81 lines, at most 80"])
 
@@ -114,8 +114,8 @@ class StyleOfNewCode(unittest.TestCase):
         ways = {"if(a) {": None, "for(;;) {": None, "while(a) {": None, "register({ a: [\n0]}); {": None,
                 "function ifNew(a) {": "ifNew", "function  spaced (a)  {": "spaced",
                 "async function* many(a) {": "many",
-                "root.api.fetch = async function (a) {": "fetch", "let late = (a) => {": "late",
-                "let bare = a => {": "bare", "root[0] = function () {": "0", "x = { key: function () {": "key",
+                "root.api.fetch = async function (a) {": "root.api.fetch", "let late = (a) => {": "late",
+                "let bare = a => {": "bare", "root[0] = function () {": "root[0]", "x = { key: function () {": "key",
                 "x = { catch(error) {": "catch", "x = class { #secret(a) {": "x.#secret",
                 "x = class { static async *all(a) {": "x.all", "x = class { get size() {": "x.size",
                 "x = class { field = () => {": "x.field", "function short(a = () => 1) {": "short",
@@ -151,7 +151,13 @@ class StyleOfNewCode(unittest.TestCase):
                  "  const send = () => {\n%s  };\n  x.onerror = () => {\n%s  };\n}\n") % ((lines,) * 4)
         found = self.check({"card.js": "class Card {\n%s}\n%s" % (small, added)})
         self.assertEqual([line.split(" ")[1] for line in found],
-                         ["New.close", "show", "open", "open.send", "open.onerror"])
+                         ["New.close", "show", "open", "open.send", "open.x.onerror"])
+
+    @needs_eslint
+    def test_one_called_at_once_after_the_code_of_a_file(self):
+        late = "(function late() {\n%s})();\n" % ("  a();\n" * 80)
+        self.assertEqual(self.check({"card.js": OLD_JS + late, "whole.js": late}),
+                         ["card.js:96: late has 82 lines, at most 80"])
 
     @needs_eslint
     def test_a_script_that_no_module_may_be(self):
@@ -163,8 +169,8 @@ class StyleOfNewCode(unittest.TestCase):
     @needs_eslint
     def test_a_script_that_cannot_be_read_is_no_pass(self):
         with self.assertRaises(SystemExit) as failed:
-            self.check({"new.js": "a();\nif (\n"})
-        self.assertIn("ESLint cannot read line", str(failed.exception))
+            self.check({"new.js": "import a from 'a';\na();\nif (\n"})
+        self.assertIn("ESLint cannot read line 4", str(failed.exception))
 
     @needs_eslint
     def test_a_method_inside_a_wrapped_file(self):
