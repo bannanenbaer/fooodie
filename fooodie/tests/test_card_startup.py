@@ -10,6 +10,8 @@ import subprocess  # nosec B404 – runs node on our own card.js
 import tempfile
 import unittest
 
+import recipe_print
+
 CARD = os.path.join(os.path.dirname(__file__), "..", "card.js")
 NODE = shutil.which("node")
 
@@ -774,6 +776,18 @@ class CookingText(unittest.TestCase):
     def test_amounts_in_a_step_follow_the_servings_times_and_sizes_do_not(self):
         got = run(SCALE_TEXT % json.dumps([[t, f, z] for t, f, z, _ in SCALED], ensure_ascii=False))
         self.assertEqual(got, [want for *_, want in SCALED])
+
+    def test_the_recipe_sheet_shows_the_same_amounts_as_the_card(self):
+        numbers = ["0,0001", "0,01", "0,1", "0.125", "¼", "0,5", "⅔", "1 1/2", "3/4", "1/0", "1½", "2-3",
+                   "2 or 4", "2 to 4", "2,5", "7", "45", "125", "1.000", "1.250", "ca. 200"]
+        lines = [[number + unit, factor] for number in numbers
+                 for unit in (" g Mehl", " kg Mehl", " cups flour", " Eier")
+                 for factor in (0.25, 1 / 3, 0.5, 1, 1.5, 5 / 3, 2, 4)]
+        got = run("""
+const c = card({});
+console.log(JSON.stringify(%s.map(([line, f]) => c._scale(line, f))));
+""" % json.dumps(lines, ensure_ascii=False))
+        self.assertEqual(got, [recipe_print.scale(line, f) for line, f in lines])
 NEWS = r"""
 const made = [];
 globalThis.document = { createElement: (t) => ({ tag: t, children: [], append(...x) { this.children.push(...x); }, set className(v) {} }),

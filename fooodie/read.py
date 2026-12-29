@@ -12,6 +12,7 @@ scans the embedded page images, which then go to the image model of the AI – p
 import base64
 import collections
 import contextlib
+import contextvars
 import functools
 import glob
 import io
@@ -20,6 +21,8 @@ import re
 import struct
 import subprocess
 import tempfile
+import threading
+import time
 import typing
 
 import pathlib
@@ -258,6 +261,8 @@ def pdf_text(path):
         return _pdf_text(path) if ocr_available() else _pdf_text_pure(path)
     except (ToolFailed, *_pypdf_errors()) as e:
         print("PDF: %s" % e, flush=True)
+        if type(e).__name__ == "LimitReachedError":            # (of pypdf: too large, not broken)
+            raise too_much_text() from e
         raise RuntimeError(_('This PDF cannot be read – it is damaged or protected with a password.')) from e
 
 
@@ -331,12 +336,38 @@ def pdf_image(path):
         shutil.rmtree(folder, ignore_errors=True)       # pdfimages can write very many images – leave nothing behind
 
 
+PHOTO_LOOKS = 5000          # so many pictures (and forms) of a PDF are looked at for one the size of a photo
+PHOTO_FAILS = 20            # and so many of them (or pages) may be broken
+
+
+def pdf_photo_left(path: str) -> bool:
+    """pdf_image() found nothing to take: does the PDF have a picture the size of a photo all the same? Only what the
+    PDF states about its pictures is read, none is decoded."""
+    with runtime.keep_going():
+        return _photo_listed(path) if ocr_available() else _photo_stated(path)
+    return False
+
+
+def _photo_sized(w: int, h: int) -> bool:
+    """No logo, no icon, no narrow strip."""
+    return w >= 300 and h >= 200 and 0.4 <= w / h <= 2.6
+
+
+def _pdf_list(path: str, most: int = 202) -> list[list[str]]:
+    """The pictures of the PDF as pdfimages lists them: page, number, type, width, height, colour, parts, bits …"""
+    items = _run(["pdfimages", "-list", "-l", str(MAX_PAGES), path], timeout=60,
+                 max_output=most * 325).decode("utf-8", "replace").splitlines()[2:]    # (a line: about 100 bytes)
+    return [z.split() for z in items[:most] if z.strip()]
+
+
+def _photo_listed(path: str) -> bool:
+    return any(len(z) > 7 and z[2] == "image" and z[7] != "1" and z[3].isdigit() and z[4].isdigit()
+               and _photo_sized(int(z[3]), int(z[4])) for z in _pdf_list(path, PHOTO_LOOKS))
+
+
 def _pdf_image(path, folder, Image):
     try:          # look first: too many or huge images -> do not unpack at all
-        # 202 lines of about 100 bytes – more output means too many images anyway
-        items = _run(["pdfimages", "-list", "-l", str(MAX_PAGES), path], timeout=60,
-                     max_output=64 * 1024).decode("utf-8", "replace").splitlines()[2:]
-        lines = [z.split() for z in items[:202] if z.strip()]
+        lines = _pdf_list(path)
         sizes = [int(z[3]) * int(z[4]) for z in lines if len(z) > 4 and z[3].isdigit() and z[4].isdigit()]
         # count, single image and total: pdfimages -png must not fill the disk with one image drawn 200 times
         if len(lines) > 200 or any(x > 40_000_000 for x in sizes) or sum(sizes) > 150_000_000:
@@ -349,7 +380,7 @@ def _pdf_image(path, folder, Image):
         try:
             with Image.open(b, formats=("PNG",)) as in_:
                 w, h = in_.size
-                if w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode in ("1",):
+                if not _photo_sized(w, h) or in_.mode == "1":
                     continue
                 if w * h > area:
                     best, area = b, w * h
@@ -396,14 +427,133 @@ def is_pdf(path):
 # content operators and one small page tree.
 _PYPDF_LIMITS = {"stream_parsing_work_maximum_count": 500_000, "stream_decoding_work_maximum_length": 100_000_000,
                  "page_tree_maximum_entries": 5_000, "page_tree_maximum_page_entries": 100_000,
-                 "xform_maximum_invocations_per_extraction": 500}
+                 "xform_maximum_invocations_per_extraction": 500, "zlib_maximum_recovery_input_length": 1_000_000}
 
 
 PAGE_CODES = 100_000               # character codes shown on one page; a page full of small print has about 10,000
 
 
+PDF_UNPACKED = 30_000_000          # bytes that a PDF may unpack to, all together and without the pictures taken from it
+
+
+UNPACK_SECONDS = 15                 # and so long it may take: damaged data costs much time and gives next to nothing
+PICTURE_SECONDS = 60                # the same for the pictures taken from it and their masks
+
+
+_FILTERS = ("zlib", "lzw", "run_length", "jbig2", "brotli", "ascii85")       # each has a limit of its own in pypdf
+
+
+_TEXT_FILTERS = {"/ASCII85Decode", "/A85", "/ASCIIHexDecode", "/AHx"}         # these hardly make anything larger
+
+
+class _Total:
+    """How much of PDF_UNPACKED (in all and for the step under way) and of UNPACK_SECONDS is left, and the parts that do
+    not count: a picture and its mask (_pdf_picture_cost)."""
+
+    def __init__(self, most: int) -> None:
+        self.left, self.seconds, self.picture_seconds = most, float(UNPACK_SECONDS), float(PICTURE_SECONDS)
+        self.free: list[typing.Any] = []
+        self.floor = 0              # the step under way leaves so much for the others
+        self._charged = 0.0
+
+    def most(self) -> int:
+        return self.left - self.floor
+
+    @contextlib.contextmanager
+    def one_step(self) -> typing.Iterator[None]:
+        """One reading of the pages (text, pictures …): no more than PDF_UNPACKED, whatever is left in all."""
+        before = self.floor
+        self.floor = max(before, self.left - PDF_UNPACKED)      # (one within another is part of that)
+        try:
+            yield
+        finally:
+            self.floor = before
+
+    @contextlib.contextmanager
+    def clock(self, budget: str) -> typing.Iterator[None]:
+        """The time this takes, without what a part unpacked on the way has been charged already."""
+        began, before = time.monotonic(), self._charged
+        try:
+            yield
+        finally:
+            own = time.monotonic() - began - (self._charged - before)
+            setattr(self, budget, getattr(self, budget) - own)
+            self._charged += own
+
+
+_total: contextvars.ContextVar[_Total | None] = contextvars.ContextVar("pdf_total", default=None)     # None: no total
+_COUNTING = threading.Lock()
+
+
+def _count_unpacked() -> None:
+    """pypdf limits each part of a PDF (text, font, packed objects) only on its own, and keeps what it unpacked for as
+    long as the PDF is open. Its decoder is wrapped once so that all parts count together (_total); for anybody else in
+    Home Assistant who uses pypdf nothing changes."""
+    try:
+        from pypdf import apply_configuration, filters, get_configuration
+        from pypdf.errors import LimitReachedError
+    except ImportError:
+        return
+    with _COUNTING:
+        plain = filters.decode_stream_data
+        if hasattr(plain, "counts_together"):
+            return
+
+        @functools.wraps(plain)
+        def counted(stream: typing.Any) -> bytes:
+            total = _total.get()
+            if total is None:
+                return plain(stream)
+            if any(stream is x for x in total.free):
+                if total.picture_seconds <= 0:
+                    raise LimitReachedError("the pictures of the PDF take too long")
+                with total.clock("picture_seconds"):
+                    return plain(stream)
+            with total.clock("seconds"):
+                return within(total, stream)
+
+        def within(total: _Total, stream: typing.Any) -> bytes:
+            kind = stream.get("/Filter")          # (to look it up may unpack another part: before what is left is read)
+            kind = kind.get_object() if hasattr(kind, "get_object") else kind
+            chain = isinstance(kind, list) and len(kind) > 1
+            if (most := total.most()) <= 0 or total.seconds <= 0:
+                raise LimitReachedError("the PDF unpacks to too much")
+            # a part that fails: the others still have a chance – unless a filter before the last one may have unpacked
+            # all that was left
+            large = chain and any(str(x) not in _TEXT_FILTERS for x in kind[:-1])
+            cost = most if large else PDF_UNPACKED // 4
+            known = get_configuration()
+            limits = {k: most for f in _FILTERS if hasattr(known, k := f + "_maximum_output_length")}
+            try:
+                with apply_configuration(stream_decoding_work_maximum_length=2 * most, **limits):
+                    data = plain(stream)
+                if len(data) > total.most():        # a filter without a limit, or its parameters unpacked another part
+                    raise LimitReachedError("the PDF unpacks to too much")
+                cost = max(len(data), 100_000 if chain else 0)      # several filters may do much work for few bytes
+            except NotImplementedError:           # a filter pypdf does not know: alone it did nothing
+                cost = cost if chain else 0
+                raise
+            finally:
+                total.left -= cost
+            return data
+        counted.counts_together = True  # type: ignore[attr-defined]
+        filters.decode_stream_data = counted
+
+
+@contextlib.contextmanager
+def one_total(steps: float = 1) -> typing.Iterator[_Total]:
+    """What is unpacked in here counts together, also over functions within each other. steps: so many times
+    PDF_UNPACKED, as each step unpacks the pages anew."""
+    total = _total.get() or _Total(int(PDF_UNPACKED * steps))
+    token = _total.set(total)
+    try:
+        yield total
+    finally:
+        _total.reset(token)
+
+
 def _pypdf_limited(fn):
-    """Run fn under _PYPDF_LIMITS (pypdf 7.2+: apply_configuration; an older pypdf keeps its own limits)."""
+    """Run fn under _PYPDF_LIMITS and PDF_UNPACKED (pypdf 7.2+; an older pypdf keeps its own limits)."""
     @functools.wraps(fn)
     def run(*args, **kwargs):
         try:
@@ -413,9 +563,84 @@ def _pypdf_limited(fn):
         else:            # only the limits this pypdf knows: a renamed one must not stop every PDF
             known = get_configuration()
             limits = apply_configuration(**{k: v for k, v in _PYPDF_LIMITS.items() if hasattr(known, k)})
-        with limits:
+        _count_unpacked()
+        with limits, one_total() as total, total.one_step():
             return fn(*args, **kwargs)
     return run
+
+
+def _stated_photo(x: typing.Any) -> bool:
+    """Does the picture state the size of a photo? No mask and no scan in black and white (JPEG 2000 need not state its
+    bits). A picture inside a page's content may use the short names."""
+    def stated(name: str, short: str) -> typing.Any:
+        return x[name] if name in x else x.get(short)
+    mask, packed = stated("/ImageMask", "/IM"), stated("/Filter", "/F")
+    fax = {"/CCF", "/CCITTFaxDecode"} & {str(x) for x in (packed if isinstance(packed, list) else [packed])}
+    if getattr(mask, "value", mask) or fax or stated("/BitsPerComponent", "/BPC") == 1:   # (pypdf's false is true)
+        return False
+    return _photo_sized(int(stated("/Width", "/W")), int(stated("/Height", "/H")))
+
+
+INLINE_CONTENT = 4_000_000          # bytes of a page's content that is parsed for a photo in it
+INLINE_SECONDS = 5                  # no further one is parsed after that: it is only for a hint
+
+
+def _inline_stated(part: typing.Any) -> list[typing.Any]:
+    """What the pictures written into the content of this page or form state. pypdf's parser finds where each begins and
+    ends – not in a content above INLINE_CONTENT, which takes too long."""
+    if hasattr(part, "get_contents"):
+        content = part.get_contents()
+    else:
+        from pypdf.generic import ContentStream
+        content = ContentStream(part, None)
+    if len(content.get_data()) > INLINE_CONTENT:
+        return []
+    return [operands["settings"] for operands, operator in content.operations if operator == b"INLINE IMAGE"]
+
+
+@_pypdf_limited
+def _photo_stated(path: str) -> bool:
+    """As _photo_listed, without poppler: the pictures of each page and of the forms on it, by the size they state."""
+    from pypdf import PdfReader
+    left, failed = PHOTO_LOOKS, 0
+    inline_left = PHOTO_LOOKS                     # a count of their own: thousands of tiny strips hide no photo
+    todo: list[typing.Any] = list(PdfReader(path).pages[:MAX_PAGES])
+    until = time.monotonic() + INLINE_SECONDS
+    forms: list[typing.Any] = []                 # each is looked at once (a form may hold itself)
+    # broken or not there: the next one – but only a few times, a picture that fails may cost as much as a whole page
+    errors = (KeyError, TypeError, ValueError, AttributeError, *_pypdf_errors())
+    while todo and failed < PHOTO_FAILS:
+        held: typing.Any = None
+        inline: list[typing.Any] = []
+        part = todo.pop(0)
+        try:
+            if time.monotonic() < until and _inline_pictures(part, 0):
+                inline = _inline_stated(part)[:inline_left]
+                inline_left -= len(inline)
+        except errors:
+            failed += 1
+        try:
+            held = part["/Resources"]["/XObject"]
+        except KeyError:
+            pass                                 # a page or form without pictures of its own
+        except errors:
+            failed += 1
+        named = held if isinstance(held, dict) else {}
+        for name, stated in [*((x, None) for x in named), *((None, x) for x in inline)]:
+            left -= stated is None
+            if left < 0 or failed >= PHOTO_FAILS:
+                return False
+            try:
+                x = named[name] if stated is None else stated
+                if stated is None and x["/Subtype"] == "/Form":
+                    if not any(x is form for form in forms):
+                        forms.append(x)
+                        todo.append(x)
+                elif _stated_photo(x):
+                    return True
+            except errors:
+                failed += 1
+    return False
 
 
 def _page_text(page):
@@ -545,10 +770,15 @@ def _stated_pixels(x):
 
 def _forget_unpacked(x):
     """pypdf keeps what it unpacked (up to 75 MB for a picture, the same for its mask) as long as the PDF is open."""
-    for part in (x, x.get("/SMask")) if x is not None else ():
-        part = part.get_object() if hasattr(part, "get_object") else part
+    for part in _with_mask(x):
         if getattr(part, "decoded_self", None) is not None:
             part.decoded_self = None
+
+
+def _with_mask(x: typing.Any) -> list[typing.Any]:
+    """An embedded picture and its soft mask, as far as there are any."""
+    parts = (x, x.get("/SMask")) if x is not None else ()
+    return [p.get_object() if hasattr(p, "get_object") else p for p in parts if p is not None]
 
 
 SCAN_PIXELS = 400_000              # half a page at 100 dpi: less is a logo or an ornament
@@ -592,7 +822,7 @@ def _inline_pictures(page, stop=None):
     them. On purpose also a “BI” in a comment, a string or picture data – a scanner that skips those can be led to
     skip real pictures, so it never counts fewer than pypdf builds. With stop: counting ends once there are more."""
     get = getattr(page, "get_contents", None)           # pypdf: the page's content stream, or None without content
-    contents = get() if get else None
+    contents = get() if get else page if hasattr(page, "get_data") else None             # (a form is its own content)
     count = 0
     for _bi in _INLINE.finditer(contents.get_data() if contents is not None else b""):
         count += 1
@@ -645,6 +875,8 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                 # not seen before, or counted already and only now the largest: opened once more for its file
                 if pixels is None or (target is None and pixels > largest):
                     seen[id(x)] = (x, None, 0)
+                    total = typing.cast(_Total, _total.get())
+                    total.free = _with_mask(x)
                     try:                         # (what the check unpacks is let go, too, when the picture is not taken)
                         cost = _pdf_picture_cost(x) if x is not None and pixels is None else 0
                         if cost is None or cost > left:
@@ -652,7 +884,7 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                         left -= cost
                         with Image.open(io.BytesIO(images[k].data), formats=(*PICTURE_FORMATS, "JPEG2000", "TIFF")) as in_:
                             w, h = in_.size
-                            if w * h > PDF_PIXEL or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
+                            if w * h > PDF_PIXEL or not _photo_sized(w, h) or in_.mode == "1":
                                 continue
                             pixels = w * h
                             if pixels <= largest:
@@ -664,6 +896,7 @@ def _pdf_images_pure(path, folder, Image, best_only=False, given=None):
                             out.thumbnail((4000, 4000))     # at most 16 MP: jpeg_b64 must take it for the image model
                             out.save(target)
                     finally:
+                        total.free = []
                         _forget_unpacked(x)
                     seen[id(x)] = (x, target, pixels)
                 if target and pixels > page_area:

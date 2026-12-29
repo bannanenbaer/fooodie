@@ -288,6 +288,12 @@ class Read(unittest.TestCase):
             self.assertIn("-list", only_list.call_args.args[0])
         with mock.patch.object(read, "_run", side_effect=RuntimeError()):
             self.assertIsNone(read.pdf_image("r.pdf"))
+            self.assertIs(read.pdf_photo_left("r.pdf"), False)
+        head = b"page num type width height color comp bpc enc\n-\n"
+        for line, photo in ((b"1 0 image 9000 9000 rgb 3 8 jpeg", True), (b"1 0 smask 900 900 gray 1 8 image", False),
+                            (b"1 0 image 900 900 gray 1 1 ccitt", False), (b"1 0 image 90 90 rgb 3 8 jpeg", False)):
+            with self.subTest(line), mock.patch.object(read, "_run", return_value=head + line):
+                self.assertIs(read.pdf_photo_left("r.pdf"), photo)
 
     def test_jpeg_b64_and_is_pdf(self):
         p = picture(os.path.join(self.tmp, "a.png"), (2000, 1000))

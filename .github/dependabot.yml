@@ -43,3 +43,13 @@ updates:
       tools:
         patterns: ["*"]
     labels: ["dependencies"]
+
+  # ESLint, for the style check of new JavaScript
+  - package-ecosystem: npm
+    directory: /tools/eslint
+    schedule:
+      interval: weekly
+    groups:
+      eslint:
+        patterns: ["*"]
+    labels: ["dependencies"]
