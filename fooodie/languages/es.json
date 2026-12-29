@@ -107,6 +107,8 @@
 "put into the cart": "puesto en la cesta",
 "not found": "no encontrado",
 "unclear – please check": "dudoso – revísalo",
+"✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others.": "✗: no se encontró nada o Home Assistant dio un error. Estas líneas se envían de nuevo en la siguiente pulsación, después de las demás.",
+"?: no answer in time – the line may have arrived all the same. It counts as sent.": "?: sin respuesta a tiempo; puede que la línea haya llegado igualmente. Cuenta como enviada.",
 "not sent this time": "no enviado esta vez",
 "check the amount": "revisa la cantidad",
 "Nothing new on the shopping list for this cart.": "Nada nuevo en la lista de la compra para esta cesta.",

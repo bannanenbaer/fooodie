@@ -440,6 +440,8 @@ const FOOODIE_DE = {
 "put into the cart": "in den Warenkorb gelegt",
 "not found": "nicht gefunden",
 "unclear – please check": "unklar – bitte prüfen",
+"✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others.": "✗: Es wurde nichts gefunden, oder Home Assistant hat einen Fehler gemeldet. Diese Zeilen gehen beim nächsten Drücken nach den anderen noch einmal.",
+"?: no answer in time – the line may have arrived all the same. It counts as sent.": "?: Keine Antwort rechtzeitig – die Zeile kann trotzdem angekommen sein. Sie zählt als gesendet.",
 "not sent this time": "diesmal nicht gesendet",
 "check the amount": "Menge prüfen",
 "Nothing new on the shopping list for this cart.": "Nichts Neues auf der Einkaufsliste für diesen Warenkorb.",
@@ -2245,6 +2247,9 @@ class AppleFooodieCard extends HTMLElement {
     Object.defineProperty(w, "options", { get: () => model.options });
     Object.defineProperty(w, "disabled", { get: () => model.disabled, set: (v) => { model.disabled = !!v; btn.disabled = !!v; } });
     w.focus = () => btn.focus();
+    w._options = (options, chosen) => {             // other choices: an open list shows the old ones, so it closes
+      close(true); model.replaceChildren(...options); w.value = chosen;
+    };
     return w;
   }
   // −/＋ instead of the browser's arrows; typing stays possible. onChange(number) while typing and on every tap.
@@ -6698,6 +6703,10 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   const sum = [[count("found"), T("put into the cart")], [count("sent"), T("handed over")], [count("not_found"), T("not found")], [count("unclear"), T("unclear – please check")],
     [count("not_sent"), T("not sent this time")]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(" · ");
   if (sum) f.append(this._el("div", "small", sum));
+  if (count("not_found")) f.append(this._el("div", "small",
+    T("✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others.")));
+  if (count("unclear")) f.append(this._el("div", "small",
+    T("?: no answer in time – the line may have arrived all the same. It counts as sent.")));
   const SHOWN = { found: "✓", sent: "✓", not_found: "✗", unclear: "?", not_sent: "…" };
   const ul = this._el("ul", "retailer-result");
   for (const i of r.items) {
@@ -7026,10 +7035,12 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   let el;
   const selectionField = (pairs, empty) => {
     const sel = this._gselect("input select-field");
-    const items = [["", empty], ...pairs];
-    if (w && !items.some(([v]) => v === w)) items.push([w, w]);
-    for (const [v, n] of items) { const o = this._el("option", null, n); o.value = v; sel.append(o); }
-    sel.value = w || "";
+    sel._offer = (found, chosen) => {
+      const items = [["", empty], ...found];
+      if (chosen && !items.some(([v]) => v === chosen)) items.push([chosen, chosen]);
+      sel._options(items.map(([v, n]) => Object.assign(this._el("option", null, n), { value: v })), chosen || "");
+    };
+    sel._offer(pairs, w);
     sel.addEventListener("change", () => mem(fd.key, sel.value, true));
     return sel;
   };
@@ -7049,6 +7060,15 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   } else if (fd.field_type === "todo") {
     el = this._el("div", "ha-ai-box");
     el.append(selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –")));
+    if (fd.key === "retailer_todo") {              // the shopping list itself is not offered: another one was chosen now
+      const list = el.firstChild;
+      el.classList.add("retailer-list");
+      el._refresh = async () => {
+        const form = await this._api("settings").catch(() => null);
+        const now = form && (form.fields || []).find((x) => x.key === fd.key);
+        if (now) list._offer(now.classify || [], list.value);
+      };
+    }
     if (fd.info_url) {
       const link = this._el("a", "small", T("Open Einkaufsliste in HACS ↗"));
       link.href = fd.info_url; link.target = "_blank"; link.rel = "noopener noreferrer";
@@ -7299,6 +7319,9 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     if (r && ["ai_providers", "ai_ha", "ai_images"].some((k) => k in fresh)) { this._ts = 0; this._load(); }   // AI buttons show at once
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
+    }
+    if (r && "shopping_list" in fresh) {
+      this.shadowRoot.querySelectorAll(".retailer-list").forEach((e) => e._refresh());
     }
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view

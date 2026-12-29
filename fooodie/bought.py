@@ -19,6 +19,7 @@ import ingredients
 import ingredients_ai
 import plan
 import prep
+import retailers
 import runtime
 
 LASTING_DAYS = 60
@@ -115,6 +116,8 @@ def watch(now, ticked, open_list):
         if LOOKED in before:             # not the first look: whatever is ticked off now and was not before is new
             for t in sorted(done - before - skip):
                 note(t, now.date())
+            for t in done - before:          # also one ticked off by a scan
+                retailers.ticked(t)
         db.run("DELETE FROM list_done")
         for t in done | {LOOKED}:
             db.run("INSERT OR IGNORE INTO list_done VALUES (?)", t)

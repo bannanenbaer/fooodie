@@ -107,6 +107,8 @@
 "put into the cart": "mis dans le panier",
 "not found": "introuvable",
 "unclear – please check": "incertain – à vérifier",
+"✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others.": "✗ : rien n'a été trouvé, ou Home Assistant a signalé une erreur. Ces lignes repartent à la pression suivante, après les autres.",
+"?: no answer in time – the line may have arrived all the same. It counts as sent.": "? : pas de réponse à temps – la ligne est peut-être arrivée quand même. Elle compte comme envoyée.",
 "not sent this time": "pas envoyé cette fois",
 "check the amount": "vérifier la quantité",
 "Nothing new on the shopping list for this cart.": "Rien de nouveau sur la liste de courses pour ce panier.",

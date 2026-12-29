@@ -56,6 +56,30 @@ console.log(JSON.stringify({ ok: await mem.now(), drawn }));
 """)
         self.assertEqual(r, {"ok": True, "drawn": 0})
 
+    def test_another_shopping_list_changes_the_lists_offered_for_retailers(self):
+        r = run(r"""
+let offered = [["todo.b", "B"]];
+const field = { key: "retailer_todo", field_type: "todo", text: "List" };
+const c = card({ _run: async (fn) => fn(), _message: () => {},
+  _api: async (p, body) => body ? { saved: true, values: {} } : { fields: [{ ...field, classify: offered }] } });
+const el = (text) => ({ text, kids: [], dataset: {}, classList: { add(k) { this.has = k; } }, addEventListener() {},
+  append(...x) { this.kids.push(...x); }, get firstChild() { return this.kids[0]; } });
+c._el = (_tag, _cls, text) => el(text);
+c._gselect = () => Object.assign(el(), { _options(items, chosen) { this.kids = items; this.value = chosen; } });
+const box = c._settField({ ...field, classify: offered }, "todo.b", {}, () => {}).kids[1];
+const list = box.kids[0], shown = () => list.kids.map((o) => o.value);
+c.shadowRoot = { querySelectorAll: (s) => (s === "." + box.classList.has ? [box] : []) };
+const before = shown();
+offered = [["todo.a", "A"], ["todo.b", "B"]];
+const mem = c._settSaver({}, { textContent: "" });
+mem("days", 5, true); await mem.now(); await new Promise((x) => setTimeout(x, 5));
+const other = shown();
+mem("shopping_list", "todo.c", true); await mem.now(); await new Promise((x) => setTimeout(x, 5));
+console.log(JSON.stringify({ before, other, after: shown(), chosen: list.value }));
+""")
+        self.assertEqual(r, {"before": ["", "todo.b"], "other": ["", "todo.b"], "after": ["", "todo.a", "todo.b"],
+                             "chosen": "todo.b"})
+
 
 if __name__ == "__main__":
     unittest.main()
