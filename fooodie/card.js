@@ -7063,9 +7063,11 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     if (fd.key === "retailer_todo") {              // the shopping list itself is not offered: another was chosen
       const list = el.firstChild;
       el.classList.add("retailer-list");
+      let asked = 0;
       el._refresh = async () => {
+        const mine = ++asked;                      // two saves in a row: only the answer to the last one counts
         const form = await this._api("settings").catch(() => null);
-        const now = form && (form.fields || []).find((x) => x.key === fd.key);
+        const now = mine === asked && form && (form.fields || []).find((x) => x.key === fd.key);
         if (now) list._offer(now.classify || [], list.value);
       };
     }

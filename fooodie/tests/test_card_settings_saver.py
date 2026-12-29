@@ -75,10 +75,15 @@ const mem = c._settSaver({}, { textContent: "" });
 mem("days", 5, true); await mem.now(); await new Promise((x) => setTimeout(x, 5));
 const other = shown();
 mem("shopping_list", "todo.c", true); await mem.now(); await new Promise((x) => setTimeout(x, 5));
-console.log(JSON.stringify({ before, other, after: shown(), chosen: list.value }));
+const after = shown(), answers = [];
+c._api = () => new Promise((done) => answers.push((id) => done({ fields: [{ ...field, classify: [[id, id]] }] })));
+const both = [box._refresh(), box._refresh()];
+answers[1]("todo.last"); answers[0]("todo.first");       // the older question is answered last
+await Promise.all(both);
+console.log(JSON.stringify({ before, other, after, chosen: list.value, last: shown() }));
 """)
         self.assertEqual(r, {"before": ["", "todo.b"], "other": ["", "todo.b"], "after": ["", "todo.a", "todo.b"],
-                             "chosen": "todo.b"})
+                             "chosen": "todo.b", "last": ["", "todo.last", "todo.b"]})
 
 
 if __name__ == "__main__":

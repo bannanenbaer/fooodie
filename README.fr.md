@@ -262,7 +262,7 @@ rien trouvé ou Home Assistant a signalé une erreur, ? pas de réponse à temps
 commerçant avant de commander.**
 
 Fooodie retient ce qu'il a envoyé et n'envoie rien deux fois : le bouton indique combien de lignes ont déjà été envoyées, les
-lignes introuvables sont réessayées à la pression suivante et les lignes « ? » comptent comme envoyées. « Tout renvoyer » demande d'abord confirmation puis recommence depuis le début (au-delà de 100 lignes, ensuite « Envoyer le reste » comme d'habitude). Les lignes sont reconnues par leur texte. Une ligne cochée puis rajoutée est nouvelle dès que Fooodie a vu la coche ; il regarde toutes les 5 minutes. Avec l'intégration Einkaufsliste, il ne remarque qu'à la pression suivante qu'une ligne a disparu. Pour l'envoyer avant, utilise « Tout renvoyer ».
+lignes introuvables sont réessayées à la pression suivante et les lignes « ? » comptent comme envoyées. « Tout renvoyer » demande d'abord confirmation puis recommence depuis le début (au-delà de 100 lignes, ensuite « Envoyer le reste » comme d'habitude). Les lignes sont reconnues par leur texte. Une ligne cochée puis rajoutée ou décochée n'est nouvelle que si Fooodie a regardé la liste entre-temps ; il la regarde toutes les 5 minutes. Avec l'intégration Einkaufsliste, il ne la regarde qu'à chaque pression. Sinon, utilise « Tout renvoyer ».
 
 - **Le panier uniquement.** Fooodie ne commande jamais, ne paie jamais et ne réserve aucun créneau de livraison. Il n'appelle
   que des actions Home Assistant : l'action panier de l'intégration du commerçant, `todo.add_item` sur une liste choisie ou un

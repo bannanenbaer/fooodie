@@ -256,7 +256,7 @@ gefunden oder Home Assistant hat einen Fehler gemeldet, ? keine Antwort rechtzei
 bestellst.**
 
 Fooodie merkt sich, was es gesendet hat, und sendet nichts doppelt: Der Knopf zeigt, wie viele Zeilen schon gesendet
-wurden; nicht gefundene Zeilen werden beim nächsten Drücken erneut versucht, „?“-Zeilen zählen als gesendet. „Alle noch einmal senden“ fragt erst nach und fängt dann von vorn an (bei mehr als 100 Zeilen danach wie gewohnt „Rest senden“). Zeilen werden an ihrem Text erkannt. Eine abgehakte und wieder hinzugefügte Zeile ist neu, sobald Fooodie das Häkchen gesehen hat; es sieht alle 5 Minuten nach. Bei der Einkaufsliste-Integration merkt es erst beim nächsten Drücken, dass eine Zeile weg ist. Soll so eine Zeile vorher gesendet werden, nimm „Alle noch einmal senden“.
+wurden; nicht gefundene Zeilen werden beim nächsten Drücken erneut versucht, „?“-Zeilen zählen als gesendet. „Alle noch einmal senden“ fragt erst nach und fängt dann von vorn an (bei mehr als 100 Zeilen danach wie gewohnt „Rest senden“). Zeilen werden an ihrem Text erkannt. Wird eine Zeile abgehakt und danach wieder hinzugefügt oder das Häkchen entfernt, ist sie nur neu, wenn Fooodie dazwischen auf die Liste gesehen hat; das tut es alle 5 Minuten. Bei der Einkaufsliste-Integration sieht es nur bei jedem Drücken nach. Sonst nimm „Alle noch einmal senden“.
 
 - **Nur der Warenkorb.** Fooodie bestellt nie, bezahlt nie und bucht kein Lieferfenster. Es ruft nur Home-Assistant-Aktionen
   auf: die Warenkorb-Aktion der Händler-Integration, `todo.add_item` auf einer gewählten Liste oder ein vom Admin gewähltes Skript.

@@ -6,6 +6,7 @@
 Home Assistant is mocked: its config, its services, the integrations' entries and the states."""
 import datetime as dt
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -254,6 +255,7 @@ class Send(unittest.TestCase):
         db.reconnect(":memory:")
         fresh()
         retailers._tried.clear()
+        retailers._ticked.clear()
         self.values = {"retailers": ["picnic", "todo", "script"], "retailer_todo": "todo.bring", "retailer_script": "script.to_knuspr"}
         for p in (mock.patch.object(ha, "available", return_value=True),
                   mock.patch.object(settings, "value", side_effect=lambda k: self.values[k])):
@@ -315,6 +317,27 @@ class Send(unittest.TestCase):
         for retailer in ("picnic", "todo"):
             r, _calls = self.send(retailer, [("milch", "Milch"), ("milchreis", "Milchreis")])
             self.assertEqual(([x["text"] for x in r["items"]], r["left_out"]), (["Milch"], 1))
+
+    def look(self, minute, open_now, done=()):
+        bought.watch(dt.datetime(2026, 12, 29, 9, minute), lambda: done, lambda: open_now)
+
+    def test_a_line_still_open_in_another_spelling_keeps_its_mark(self):
+        self.send("picnic", [("milch", "milch"), ("2 eier", "2 Eier")])
+        self.look(0, ["Milch", "milch", "2  Eier", "2 Eier"])
+        self.look(5, ["milch", "2 Eier"], ["Milch", "2  Eier"])
+        self.assertEqual(retailers.sent_items("picnic"), {"milch", "2 eier"})
+
+    def test_a_tick_and_a_send_at_the_same_time(self):
+        self.look(0, ["Milch"])
+        self.send("picnic", [("milch", "Milch")])
+        with mock.patch("bought.time.time", return_value=0):              # sent only after the look had begun: stays
+            self.look(5, [], ["Milch"])
+        self.assertEqual(retailers.sent_items("picnic"), {"milch"})
+        retailers._remember("milch\n2", "picnic", "found")                # that look was before the send: a mark
+        self.assertEqual(retailers.sent_items("picnic"), {"milch", "milch\n2"})
+        retailers.ticked("milch", time.time() + 1)                       # seen ticked off while the send still ran
+        retailers._remember("milch", "picnic", "found")
+        self.assertEqual(retailers.sent_items("picnic"), set())
 
     def test_a_line_written_anew_by_a_fill_is_not_sent_again(self):
         self.send("picnic", [("milch", "Milch")])

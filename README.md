@@ -246,7 +246,7 @@ check, … not sent this time (the press ran out of its 2 minutes). More than 10
 the retailer's app before you order.**
 
 Fooodie remembers what it sent and does not send it twice: the button shows how many lines were already sent, lines not
-found are tried again at the next press, “?” lines count as sent. “Send all again” asks first and then starts over (more than 100 lines: then “Send the rest” as usual). Lines are recognised by their text. A line ticked off and added again is new once Fooodie has seen the tick; it looks every 5 minutes. With the Einkaufsliste integration it notices only at the next press that a line is gone. To send such a line before that, use “Send all again”.
+found are tried again at the next press, “?” lines count as sent. “Send all again” asks first and then starts over (more than 100 lines: then “Send the rest” as usual). Lines are recognised by their text. A line ticked off and then added or unticked again is new only if Fooodie looked at the list in between; it looks every 5 minutes. With the Einkaufsliste integration it looks only at each press. Otherwise use “Send all again”.
 
 - **Cart only.** Fooodie never orders, pays or books a delivery slot. It calls nothing but Home Assistant actions: the
   retailer integration's cart action, `todo.add_item` on a list you chose, or a script an admin chose.

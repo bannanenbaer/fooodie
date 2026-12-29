@@ -212,6 +212,8 @@ _PACK_WORDS = ("flaschen?|tafeln?|netze?|pakete?|kisten?|schalen?|k[oö]pfe?|"  
 _PACKED = re.compile(r"^\d[\d.,/½¼¾ –-]{0,10}?\s*(?:" + _PACK_WORDS + r")\.? (?:(?:of|de|di|van) |d['’])?(\S.*)$", re.I)
 _send_lock = threading.Lock()
 _tried: dict[str, dict[str, float]] = {}        # marker -> {line that was not found: when it was tried}
+_ticked: dict[str, float] = {}                  # line seen ticked off -> when that look at the list began
+_send_read = {"ts": 0.0}                        # when the running send had read the list
 
 
 class Error(Exception):
@@ -258,10 +260,17 @@ def marker(retailer_id, values):
     return retailer_id
 
 
-def ticked(text: str) -> None:
-    """A line was ticked off on the shopping list (bought.watch): the same line added later is a new purchase."""
-    entry = " ".join(text.split()).casefold()             # as in api.open_shopping_entries, with the numbered ones
-    db.run("DELETE FROM retailer_sent WHERE item=? OR substr(item, 1, ?)=?", entry, len(entry) + 1, entry + "\n")
+def line_key(text: str) -> str:
+    """A line of the shopping list as it is recognised again: its text, case and spaces ignored."""
+    return " ".join(text.split()).casefold()
+
+
+def ticked(line: str, looked: float) -> None:
+    """A line (line_key) seen ticked off by a look at the list that began at looked: added later it is a new purchase.
+    Marks set since then belong to a line sent after that."""
+    _ticked[line] = looked
+    db.run("DELETE FROM retailer_sent WHERE (item=? OR substr(item, 1, ?)=?) AND ts<=?",
+           line, len(line) + 1, line + "\n", looked)
 
 
 def _in_turn(key: str, lines: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -308,6 +317,8 @@ def send(retailer_id, read_entries, again=False):
             entries = list({str(k): str(v).strip() for k, v in read_entries() if str(v).strip()}.items())
         except ha.ERRORS:
             raise Error(_("The shopping list in Home Assistant could not be read.")) from None
+        _ticked.clear()
+        _send_read["ts"] = time.time()
         if again:                                         # send everything once more: start over (in parts, as usual)
             db.run("DELETE FROM retailer_sent WHERE retailer=?", key)
             _tried.pop(key, None)
@@ -388,6 +399,9 @@ def _call(domain, action, data, success):
 def _remember(entry, key, shown):
     """In the cart (or maybe): not sent again by the next press. Not found: tried again, after the others."""
     if shown in ("found", "sent", "unclear"):
+        # ticked off while this ran: a new line of it is a new purchase
+        if _ticked.get(entry.split("\n")[0], 0) > _send_read["ts"]:
+            return
         db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", entry, key, time.time())
     elif shown == "not_found":
         _tried.setdefault(key, {})[entry] = time.monotonic()
