@@ -76,6 +76,25 @@ class Mock(unittest.TestCase):
         self.assertEqual(normal(mock), normal(json.loads(json.dumps(self.en["plan"]))))
         self.assertEqual([t["status"] for t in mock["days"]], ["majority", "fixed", "listed", "pending", "pending", "majority", "empty"])
 
+    def test_the_sign_of_a_side_in_any_case(self):
+        r = self.run_js("""
+const seen = [];
+for (const text of ['Rice', 'rice', 'Dumplings']) {
+  const c = d.handle('POST', 'course', {date: rec.built, kind: 'side', text}, 'en')[1];
+  seen.push(c.courses.find((x) => x.id === c.id).emoji);
+}
+console.log(JSON.stringify(seen));""")
+        self.assertEqual(r, ["🍚", "🍚", "🍽️"])
+
+    def test_the_sign_of_a_side_added_in_another_language(self):
+        r = self.run_js("""
+const de = {...rec, sides: {...rec.sides, sides: [{emoji: '🍚', name: 'Reis', amount: '75 g'}]}};
+const two = new Demo({en: rec, de}, texts, new Date(rec.built + 'T12:00'));
+const id = two.handle('POST', 'course', {date: rec.built, kind: 'side', text: 'Reis'}, 'de')[1].id;
+const day = two.handle('GET', 'plan?days=1', null, 'en')[1].days[0];
+console.log(JSON.stringify(day.courses.find((x) => x.id === id).emoji));""")
+        self.assertEqual(r, "🍚")
+
     def test_vote_poll_and_reload(self):
         r = self.run_js("""
 const day = d.handle('GET', 'plan?days=7', null, 'en')[1].days[3];
@@ -209,6 +228,17 @@ console.log(JSON.stringify({step1: step1.days.map((t) => t.title), recipes: [...
         self.assertNotIn("salt", r["pantry"])
         self.assertTrue(r["out"]["ingredient"])
         self.assertEqual(r["ean"], [400, {"error": "Not available in the demo."}])     # no fake success for a scanned package
+
+    def test_the_list_worked_out_again(self):
+        """Another dish chosen since: offered, and the old one is forgotten with it; another period has nothing."""
+        r = self.run_js("""
+const step1 = (o) => d.handle('POST', 'shopping', {only_days: true, days: 7, ...o}, 'en')[1];
+const was = step1().again;
+d.shopped.add(rec.built + '|999');
+const changed = step1().again, later = step1({start: '2999-01-01'}).again;
+d.handle('POST', 'shopping/fill', {days: 7, classify: [], days_choice: [rec.built], new: true}, 'en');
+console.log(JSON.stringify([was, changed, later, d.shopped.has(rec.built + '|999'), step1().again]));""")
+        self.assertEqual(r, [False, True, False, False, True])
 
     def test_no_network_in_the_mock(self):
         js = pathlib.Path(os.path.join(ROOT, "demo", "mock.js")).read_text(encoding="utf-8")

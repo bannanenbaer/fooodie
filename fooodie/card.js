@@ -53,6 +53,12 @@ const FOOODIE_DE = {
 "All reviewed.": "Alles durchgesehen.",
 "All suggestions rejected": "Alle Vorschläge abgelehnt",
 "Already put on the list once": "Schon einmal auf die Liste gesetzt",
+"Plan changed?": "Plan geändert?",
+"The amounts of these dishes are replaced, not added – also one you typed yourself for the same ingredient.": "Die Mengen dieser Gerichte werden ersetzt, nicht dazugezählt – auch eine, die du für dieselbe Zutat selbst eingetragen hast.",
+"Everything else stays, also the ingredients of a side or day you removed from the plan.": "Alles andere bleibt, auch die Zutaten einer Beilage oder eines Tages, die du aus dem Plan genommen hast.",
+"Nothing to buy. Only the old amounts are taken off the list.": "Nichts zu kaufen. Es werden nur die alten Mengen von der Liste genommen.",
+"🔄 Work the list out again": "🔄 Liste neu berechnen",
+"Step 2 of 2: Ingredients – worked out again, in place of the old amounts. Untick = not this time.": "Schritt 2 von 2: Zutaten – neu berechnet, statt der alten Mengen. Häkchen weg = diesmal nicht.",
 "Already switched on when adding dishes": "Beim Hinzufügen von Gerichten schon eingeschaltet",
 "Already there: “{0}”": "Schon vorhanden: „{0}“",
 "Always at home – tap “run out”": "Immer im Haus – „ist alle“ antippen",
@@ -575,7 +581,8 @@ const FOOODIE_DE = {
 };
 Object.assign(FOOODIE_DE, {"Every user of Home Assistant can call a rest_command with any path and data, also people who may only view: a key in it gives all of them its rights. So never put a “full” key there; a “read only” key also shows the family data to people who are not listed in Fooodie.": "Jeder Benutzer von Home Assistant kann einen rest_command mit beliebigem Pfad und beliebigen Daten aufrufen, auch wer nur ansehen darf: Ein Schlüssel darin gibt allen seine Rechte. Deshalb dort nie einen Schlüssel „voll“ verwenden; ein Schlüssel „nur lesen“ zeigt die Familiendaten auch Leuten, die in Fooodie nicht eingetragen sind.", "“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.": "„Nur Einkauf“ darf nur die Einkaufsliste füllen und Strichcodes scannen – der richtige für Automationen. Einen Schlüssel nie in eine Adresse oder in die Daten schreiben.", "full, as {0}": "voll, als {0}", "shopping only, as {0}": "nur Einkauf, als {0}", "device of {0}": "Gerät von {0}", "Shopping only": "Nur Einkauf"});
 Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really clear {0}?": "Wirklich {0} leeren?", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
-Object.assign(FOOODIE_DE, {"🥗 Starter": "🥗 Vorspeise", "🍚 Side": "🍚 Beilage", "🍰 Dessert": "🍰 Nachtisch", "＋ Starter": "＋ Vorspeise", "＋ Side": "＋ Beilage", "＋ Dessert": "＋ Nachtisch", "Menu": "Menü", "Starter": "Vorspeise", "Side": "Beilage", "Dessert": "Nachtisch", "{0} for {1}": "{0} für {1}", "Search recipes or just type, e.g. rice": "Rezept suchen oder einfach eintragen, z. B. Reis", "✓ Add as text": "✓ Als Text eintragen", "today": "heute"});
+Object.assign(FOOODIE_DE, {"Menu": "Menü", "Starter": "Vorspeise", "Side": "Beilage", "Dessert": "Nachtisch", "{0} for {1}": "{0} für {1}", "Search recipes or just type, e.g. rice": "Rezept suchen oder einfach eintragen, z. B. Reis", "✓ Add as text": "✓ Als Text eintragen", "today": "heute"});
+Object.assign(FOOODIE_DE, {"Side dishes": "Beilagen", "Offered as buttons for a side. The shopping list multiplies the amount per person by the day's servings.": "Erscheinen als Knöpfe, wenn du eine Beilage hinzufügst. Mit einer Menge pro Person rechnet die Einkaufsliste sie mal die Portionen des Gerichts an dem Tag.", "Could not load the side dishes.": "Beilagen konnten nicht geladen werden.", "Move up": "Nach oben", "Move down": "Nach unten", "e.g. rice": "z. B. Reis", "Amount per person": "Menge pro Person", "e.g. 75 g": "z. B. 75 g"});
 Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"});
 Object.assign(FOOODIE_DE, {"lupin": "Lupinen", "sulphites": "Sulfite", "Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.": "Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und der Schritte und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung."});
 Object.assign(FOOODIE_DE, {"Integration: links are read as the site delivers them (recipe data), without the import browser of the app. If a site only shows its recipe with JavaScript, use the bookmarklet or paste the text. Photos and PDFs are read by the AI.": "Integration: Links werden so gelesen, wie die Seite sie ausliefert (Rezeptdaten) – ohne den Import-Browser der App. Zeigt eine Seite ihr Rezept nur per JavaScript, nimm das Lesezeichen oder füge den Text ein. Fotos und PDFs liest die KI.", "Fooodie runs as a Home Assistant integration – what only the app has": "Fooodie läuft als Home-Assistant-Integration – was nur die App hat", "A few things only the Fooodie app can do: open recipe sites that build their recipe only in the browser (use the bookmarklet or paste the text instead), recognise the text in photos itself (here the AI has to read the photo), and keep pictures on a network drive.": "Ein paar Dinge kann nur die Fooodie-App: Rezeptseiten öffnen, die ihr Rezept erst im Browser aufbauen (nimm stattdessen das Lesezeichen oder füge den Text ein), den Text in Fotos selbst erkennen (hier muss die KI das Foto lesen) und Bilder auf einem Netzwerkspeicher ablegen."});
@@ -2759,7 +2766,7 @@ class AppleFooodieCard extends HTMLElement {
 
   // the courses of a day in one line: “🥗 Salat · 🍰 Pudding”
   _courseLine(t) {
-    return t.courses.map((x) => ({ starter: "🥗", side: "🍚", dessert: "🍰" })[x.kind] + " " + x.title).join(" · ");
+    return t.courses.map((x) => (x.emoji || "🍽️") + " " + x.title).join(" · ");
   }
   _day(t, active) {
     const box = this._el("div", "day");
@@ -3023,15 +3030,15 @@ class AppleFooodieCard extends HTMLElement {
   _menu(t) {
     const gg = t.courses || [];
     if (!gg.length && !(this._may && t.suggestions.length)) return [];
-    const NAME = { starter: T("🥗 Starter"), side: T("🍚 Side"), dessert: T("🍰 Dessert") };
-    const BUTTON = { starter: T("＋ Starter"), side: T("＋ Side"), dessert: T("＋ Dessert") };
+    const NAME = { starter: T("Starter"), side: T("Side"), dessert: T("Dessert") };
+    const SIGN = { starter: "🥗", side: "🍽️", dessert: "🍰" };
     const m = this._el("div", "menu");
     m.append(this._el("h4", null, T("Menu")));
     for (const g of gg) {
       const z = this._el("div", "course");
       const n = this._el(g.recipe_id ? "button" : "span", "g-name", `${NAME[g.kind] || g.kind}: ${g.title}`);
       if (g.recipe_id) n.addEventListener("click", () => this._show("recipe", { id: g.recipe_id }));
-      z.append(n);
+      z.append(this._imageBox(g, "mini"), n);
       if (this._may) { const x = this._button("✕", () => this._run(() => this._api("course/away", { id: g.id }))); x.className = "g-away"; x.title = T("Remove"); z.append(x); }
       n.append(...this._dishWarnings(g));
       m.append(z);
@@ -3040,7 +3047,7 @@ class AppleFooodieCard extends HTMLElement {
       const k = this._el("div", "row course-buttons");
       for (const kind of ["starter", "side", "dessert"]) {
         if (kind !== "side" && gg.some((g) => g.kind === kind)) continue;
-        k.append(this._button(BUTTON[kind], () => this._courseChoose(t, kind), "button small"));
+        k.append(this._button(`＋ ${SIGN[kind]} ${NAME[kind]}`, () => this._courseChoose(t, kind), "button small"));
       }
       m.append(k);
     }
@@ -3051,12 +3058,21 @@ class AppleFooodieCard extends HTMLElement {
     const title = { starter: T("Starter"), side: T("Side"), dessert: T("Dessert") }[kind];
     const f = this._window(T`${title} for ${this._courseDay(t.date)}`);
     const search = Object.assign(this._el("input", "input"), { placeholder: kind === "side" ? T("Search recipes or just type, e.g. rice") : T("Search recipes …") });
-    const free = this._button(T("✓ Add as text"), async () => {
-      const v = search.value.trim(); if (!v) return;
-      if (await this._run(() => this._api("course", { date: t.date, kind, text: v }))) this._to();
+    let adding = false;
+    const add = async (what) => {
+      if (adding) return;                                  // a second tap, also on another dish
+      adding = true;
+      const done = await this._run(() => this._api("course", { date: t.date, kind, ...what }));
+      adding = false;
+      if (done && this.shadowRoot.querySelector(".level").contains(f)) this._to();      // not a window opened meanwhile
+    };
+    const free = this._button(T("✓ Add as text"), () => {
+      const v = search.value.trim(); return v && add({ text: v });
     }, "button blue");
-    const items = this._el("div", "course-list");
-    f.append(search, free, items);
+    const hint = this._el("div", "small filter-hint"), items = this._el("div", "course-list");
+    f.append(search);
+    if (kind === "side") f.append(this._readySides(search, (name) => add({ text: name })));
+    f.append(free, hint, items);
     const all = await this._recipes();
     // matching kind first: dessert -> cake/dessert, side -> sides, starter -> soups/salads/snacks
     const fits = (r) => kind === "dessert" ? r.kind === "sweet"
@@ -3065,18 +3081,32 @@ class AppleFooodieCard extends HTMLElement {
     const render_view = () => {
       const q = search.value.trim().toLowerCase();
       const hits = all.filter((r) => !q || r.title.toLowerCase().includes(q))
-        .sort((a, b) => (fits(b) - fits(a)) || a.title.localeCompare(b.title)).slice(0, 40);
+        .sort((a, b) => (fits(b) - fits(a)) || a.title.localeCompare(b.title));
+      hint.textContent = this._recipeCount(hits.length);
       items.replaceChildren(...hits.map((r) => {
         const b = this._el("button", "course-hits" + (fits(r) ? " fits" : ""));
         b.append(this._imageBox(r, "mini"), this._el("span", null, r.title));
-        b.addEventListener("click", async () => { if (await this._run(() => this._api("course", { date: t.date, kind, recipe_id: r.id }))) this._to(); });
+        b.addEventListener("click", () => add({ recipe_id: r.id }));
         return b;
       }));
-      free.style.display = q ? "" : "none";
+      free.hidden = !q;
     };
     search.addEventListener("input", render_view);
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") free.click(); });
     render_view(); search.focus();
+  }
+  // the ready side dishes as buttons, fewer while something is typed
+  _readySides(search, add) {
+    const box = this._el("div", "ready-sides");
+    this._api("sides").then((r) => {
+      const draw = () => {
+        const term = search.value.trim().toLowerCase();
+        box.replaceChildren(...r.sides.filter((s) => s.name.toLowerCase().includes(term))
+          .map((s) => this._button(`${s.emoji || "🍽️"} ${s.name}`, () => add(s.name), "button")));
+      };
+      search.addEventListener("input", draw); draw();
+    }).catch(() => {});             // without them: recipes and own text as before
+    return box;
   }
   _leadText(lead) {
     // “⏳ Marinate 3–5 days ahead – for Friday, 25.12.: from Sunday, 20.12., at the latest Tuesday, 22.12.”
@@ -6468,6 +6498,8 @@ class AppleFooodieCard extends HTMLElement {
         items.append(allS);
         for (const t of already) items.append(line(t, st.retry.has(tok(t)), (isOn) => { if (isOn) st.retry.add(tok(t)); else st.retry.delete(tok(t)); }));
       }
+      const allDishes = () => [...new Set([...chosen(), ...already.map(tok)])];
+      if (ans.again) this._shoppingAgain(items, allDishes);
       if (atHome.length) {
         items.append(this._el("h4", null, T("Everything at home")));
         for (const t of atHome) {
@@ -6486,11 +6518,27 @@ class AppleFooodieCard extends HTMLElement {
     f.append(next);
   }
 
-  async _f_shopping2({ days_choice }) {
+  // the plan was changed after the list was made: its amounts are replaced, a tick above would add them once more
+  _shoppingAgain(box, dishes) {
+    const go = () => this._show("shopping2", { days_choice: dishes(), again: true });
+    const said = [
+      T("The amounts of these dishes are replaced, not added – also one you typed yourself for the same ingredient."),
+      T("Everything else stays, also the ingredients of a side or day you removed from the plan."),
+    ].join(" ");
+    box.append(this._el("h4", null, T("Plan changed?")), this._el("div", "small", said),
+      this._button(T("🔄 Work the list out again"), go, "button wide"));
+  }
+
+  async _f_shopping2({ days_choice, again = false }) {
     const f = this._window(T("Shopping list"));
     const st = this._shoppingState || { daysOff: new Set(), ingredientOff: new Set() };
     const z0 = { start: this._start || undefined, days: this._days() };
-    f.append(this._el("div", "small", T("Step 2 of 2: Ingredients – added up and sorted by supermarket section. Untick = not this time. What's already on the list stays.")));
+    if (again) {
+      f.append(this._el("div", "small",
+        T("Step 2 of 2: Ingredients – worked out again, in place of the old amounts. Untick = not this time.")));
+    } else {
+      f.append(this._el("div", "small", T("Step 2 of 2: Ingredients – added up and sorted by supermarket section. Untick = not this time. What's already on the list stays.")));
+    }
     const top = this._el("div", "row");
     top.append(this._button(T("← Dishes"), () => this._show("shopping", { back: true }), "button"));
     f.append(top);
@@ -6511,7 +6559,11 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) { meter.put(100, T("Error: ") + (e.message || e), true); return; }
     if (!f.isConnected) return;
     bottom.replaceChildren();
-    if (!fooodieToConfirm(v)) before.append(this._el("div", "small", T("Nothing new for the shopping list.")));
+    if (!fooodieToConfirm(v)) {
+      const said = again ? T("Nothing to buy. Only the old amounts are taken off the list.")
+        : T("Nothing new for the shopping list.");
+      before.append(this._el("div", "small", said));
+    }
     for (const g of v.sections) {
       before.append(this._el("div", "section", g.name));
       for (const e of g.post) {
@@ -6553,7 +6605,7 @@ class AppleFooodieCard extends HTMLElement {
     const goes = (name) => runOut.has(name)
       || [...before.querySelectorAll("input[type=checkbox]")].some((b) => b.checked && b.value === name);
     const ready = () => {
-      go.disabled = marking > 0 || !fooodieToConfirm(v) && !runOut.size;
+      go.disabled = marking > 0 || !again && !fooodieToConfirm(v) && !runOut.size;   // again: may only take off
       chips.querySelectorAll("button").forEach((b) => { b.disabled = writing; });
       for (const { x, c } of items) {
         const on = goes(x.name);
@@ -6570,7 +6622,7 @@ class AppleFooodieCard extends HTMLElement {
       classify.push(...runOut);         // tapped as “run out” below the preview: “goes on the list”
       classify.push("shown:");          // this card says which held boxes it showed – also when there were none (Codex 12)
       writing = true; ready();
-      const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
+      const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice, new: again }), false);
       writing = false; ready();
       if (r) {
         this._shoppingState = null;
@@ -7308,6 +7360,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   const f = this._window(T("Settings"));
   this._settNotifyEdited = false;                // phones changed in this dialog (see the push list)
   this._actDraft = null;                         // an unsaved activity change belongs to this opening of the dialog only
+  this._sidesDraft = null;
   this._settOpening = (this._settOpening || 0) + 1;   // (a save of an earlier opening that answers late leaves it alone)
   f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog", "sett-dialog");
   let e;
@@ -7381,7 +7434,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
     if (k === "People") content.append(this._unlistedHint(e));
-    if (k === "Planning") { const b = this._el("div"); content.append(b); this._activitiesConfigure(b); }
+    if (k === "Planning") {
+      const activities = this._el("div"), sides = this._el("div"); content.append(activities, sides);
+      this._activitiesConfigure(activities); this._sidesConfigure(sides);
+    }
     if (k === "Reminders") {
       const preview = this._el("div", "small");
       content.append(this._button(T("View reminders"), async () => {
@@ -8164,6 +8220,95 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const rowEl = this._el("div", "row"); rowEl.append(plus, save); f.append(rowEl);
 };
 
+// the ready side dishes (admins only): emoji, name, amount per person, order
+AppleFooodieCard.prototype._sidesConfigure = async function (f) {
+  f.append(this._el("h4", null, T("Side dishes")), this._el("div", "small editor-help",
+    T("Offered as buttons for a side. The shopping list multiplies the amount per person by the day's servings.")));
+  const box = this._el("div", "act-list"); f.append(box);
+  try { await this._sidesSaving; } catch (e) { /* that save reported its own error */ }
+  let list = this._sidesDraft;                    // not saved yet when the page was drawn again
+  try { list = list || await this._api("sides"); } catch (e) {
+    box.append(this._el("div", "small", T("Could not load the side dishes."))); return;
+  }
+  const fields = (row) => [...row.querySelectorAll("input, button")];
+  const show = () => {
+    const now = this.shadowRoot.activeElement, rows = [...box.children];
+    const at = rows.findIndex((row) => row.contains(now));
+    const which = at < 0 ? -1 : fields(rows[at]).indexOf(now);
+    box.replaceChildren(...list.sides.map((_side, i) => this._sideRow(list.sides, i, changed)));
+    if (at < 0) return;
+    // the focus stays in the same field, or goes to the last row, or with no row left to “＋ Side”
+    const next = box.children[Math.min(at, list.sides.length - 1)], all = next ? fields(next) : [plus];
+    // “down” is off in the last row: another button there
+    const target = [all[which], ...all.filter((x) => x.tagName === now.tagName), ...all].find((x) => x && !x.disabled);
+    target.focus({ preventScroll: true });         // somebody may have scrolled on while it was saved
+    if (target.setSelectionRange) target.setSelectionRange(now.selectionStart, now.selectionEnd);
+  };
+  // one save at a time: the next one needs the revision this one brings back
+  const changed = (redraw) => { this._sidesDraft = list; save.disabled = !!this._sidesSaving; if (redraw) show(); };
+  const send = async () => {
+    save.disabled = true;
+    const mine = list, sent = JSON.stringify(mine.sides);
+    const r = await (this._sidesSaving = this._run(() => this._api("sides", mine), false));
+    this._sidesSaving = null;
+    if (!r) { save.disabled = false; return; }
+    this._ts = 0; this._load();                    // the plan behind the settings shows the signs of the sides
+    if (!r.conflict && JSON.stringify(mine.sides) !== sent) {              // typed on meanwhile
+      mine.revision = r.revision; save.disabled = false; return;
+    }
+    if (this._sidesDraft === mine) this._sidesDraft = null;
+    list = r; show();
+    this._message(r.conflict ? T("Changed by someone else meanwhile – shown again.") : T("Saved"), !!r.conflict);
+  };
+  const save = this._button(T("Save"), async () => {
+    const focus = () => this.shadowRoot.activeElement, had = focus() === save;
+    await send();                                  // a button switched off loses the focus
+    if (had && (!focus() || focus() === save)) (save.disabled ? plus : save).focus({ preventScroll: true });
+  }, "button blue");
+  save.disabled = !this._sidesDraft;
+  const plus = this._button("＋ " + T("Side"), () => {
+    list.sides.push({ emoji: "", name: "", amount: "" }); changed(true);
+    [...box.children].at(-1).querySelector(".act-name").focus();
+  }, "button small");
+  const buttons = this._el("div", "row"); buttons.append(plus, save); f.append(buttons);
+  show();
+};
+AppleFooodieCard.prototype._sideRow = function (sides, i, changed) {
+  const row = this._el("div", "act-row side-row");
+  const field = (key, cls, label, placeholder, maxLength) => {
+    const input = Object.assign(this._el("input", "input " + cls), { value: sides[i][key], placeholder, maxLength });
+    input.setAttribute("aria-label", label);
+    input.addEventListener("input", () => { sides[i][key] = input.value; changed(); });
+    return input;
+  };
+  const button = (sign, label, act, off) => {
+    const b = this._button(sign, act, "button small"); b.disabled = off; b.title = label;
+    b.setAttribute("aria-label", sides[i].name ? `${label}: ${sides[i].name}` : label);
+    return b;
+  };
+  // all rows are drawn anew: the focus goes on to the same button of the row at “to”, or the next one that works there
+  const redraw = (to, which) => {
+    const box = row.parentNode; changed(true);
+    const next = box.children[Math.min(to, sides.length - 1)];
+    const all = next ? [...next.querySelector(".side-buttons").children] : [];
+    const target = [all[which], ...all].find((b) => b && !b.disabled);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });   // moves nothing unless the row has left the screen
+  };
+  const move = (by, which) => { sides.splice(i + by, 0, ...sides.splice(i, 1)); redraw(i + by, which); };
+  const buttons = this._el("div", "side-buttons");
+  buttons.append(
+    button("↑", T("Move up"), () => move(-1, 0), i === 0),
+    button("↓", T("Move down"), () => move(1, 1), i === sides.length - 1),
+    button("✕", T("Remove"), () => { sides.splice(i, 1); redraw(i, 2); }, false));
+  row.append(
+    field("emoji", "act-emoji", T("Icon"), "🍽️", 8),
+    field("name", "act-name", T("Name"), T("e.g. rice"), 40),
+    field("amount", "side-amount", T("Amount per person"), T("e.g. 75 g"), 20), buttons);
+  return row;
+};
+
 // filters for choosing recipes (admins only, sidebar): create, change, sort, delete. The AI assigns own filters.
 AppleFooodieCard.prototype._f_filter = async function (o = {}) {
   const f = this._window(T("Manage filters"));
@@ -8818,10 +8963,13 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .menu span.g-name { cursor:default; }
 .menu .g-away { background:none; border:0; color:var(--ef-muted, #999); font-size:15px; cursor:pointer; padding:2px 6px; }
 .course-buttons { gap:6px; flex-wrap:wrap; margin-top:6px; }
-.course-list { display:flex; flex-direction:column; gap:6px; margin-top:10px; max-height:55vh; overflow:auto; }
+.course-list { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
 .course-hits { display:flex; align-items:center; gap:10px; text-align:left; padding:6px; border-radius:12px; border:0; background:rgba(127,127,127,.10); color:inherit; font:inherit; cursor:pointer; }
 .course-hits.fits { background:rgba(10,132,255,.14); }
-.course-hits .mini { width:44px; height:44px; flex:none; }
+.course-hits .mini, .menu .mini { flex:none; }
+.ready-sides { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; margin-top:10px; }
+.ready-sides:empty { display:none; }
+.ready-sides .button { min-height:44px; padding:8px 10px; text-align:left; white-space:normal; overflow-wrap:anywhere; }
 .classification select.input { width:auto; padding:4px 8px; }
 .warning { font-size:12.5px; color:#FF9F0A; margin-top:2px; }
 .notices .confirm { margin: 6px 0 10px; } .notices .confirm .button { white-space: normal; }
@@ -9048,7 +9196,9 @@ li .brand { font-size:12px; font-weight:500; }
 .act-bottom { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
 .act-freq { width:auto; min-width:170px; }
 .act-days { flex-wrap:wrap; gap:4px; } .act-days .seg { padding:4px 9px; min-height:32px; min-width:40px; }
-.act-top .button, .act-list + .row .button { min-height:32px; min-width:32px; }
+.side-row { flex-flow:row wrap; align-items:center; } .side-row .act-name { flex:1 1 150px; min-width:0; }
+.side-row .side-amount { width:110px; flex:none; } .side-buttons { display:flex; gap:6px; margin-left:auto; }
+.side-buttons .button, .act-top .button, .act-list + .row .button { min-height:32px; min-width:32px; }
 .timeline .button.round { min-width:32px; min-height:32px; }
 .act-choice { flex-wrap:wrap; gap:6px; margin:6px 0; }
 .ingredient-list + .button.small { align-self:flex-start; width:auto; }

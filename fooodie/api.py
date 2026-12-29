@@ -31,6 +31,7 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 import activities
+import sides
 import ai
 import assist
 import bought
@@ -96,7 +97,8 @@ _AI_PLANS = runtime.Slots(2, 1)          # AI plans worked out at the same time,
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
-ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|timers/announce|learning|db)")
+ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|sides|mealie|key|duplicates|filter"
+                        r"|reminders/test|timers/announce|learning|db)")
 FREE = {"/device", "/remember", "/preferences", "/preferences/away", "/assist/cooking", "/timers"}  # every confirmed person, not only voters
 TIMER_STOP = re.compile(r"^/timers/\d+/stop$")
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
@@ -2080,6 +2082,14 @@ def route(c, method, p, q, d, own=None):
             except ValueError as e:
                 raise plan.Error(str(e)) from e
         return activities.listing()
+    if p == "/sides":
+        if method == "POST":
+            configure_check(c)
+            try:
+                return sides.save(d.get("sides"), d.get("revision"))
+            except ValueError as e:
+                raise plan.Error(str(e)) from e
+        return sides.listing()
     if p == "/setup":
         # first start: guided setup (people, AI, shopping list, recipes, storage) – HA admins only
         configure_check(c)
@@ -2739,8 +2749,11 @@ def route(c, method, p, q, d, own=None):
         tw = _days_choice(d)
         _notes_stored()
         if d.get("only_days"):
-            return shopping.compute([], d.get("start"), plan.days_limit(d.get("days")),
-                                     remember=False, only_days=True)
+            days = plan.days_limit(d.get("days"))
+            res = shopping.compute([], d.get("start"), days, remember=False, only_days=True)
+            # again: may the list be worked out anew? The shared Einkaufsliste only gets entries added
+            replaces = _items() not in (None, ha.EINKAUFSLISTE)
+            return dict(res, again=replaces and shopping.on_the_list(d.get("start"), days))
         res = shopping.compute([str(x)[:200] for x in (d.get("present") or [])[:500]], d.get("start"), plan.days_limit(d.get("days")),
                                remember=not d.get("test_run"), days_choice=tw)
         shopping.released(res)              # the caller writes the list itself: what was held back is in it now

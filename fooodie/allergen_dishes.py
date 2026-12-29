@@ -88,6 +88,12 @@ DISHES = (
     ("nuts", "romesco"),
     ("crustaceans", "kroepoek|krupuk|prawn cracker"),
     ("milk", "tzatziki|tsatsiki|zaziki|=raita"),
+    ("milk", "kartoffelpuree|kartoffelbrei|kartoffelstampf|kartoffelstock|kartoffelmus|stampfkartoffel"
+             "|kartoffel puree|kartoffel brei|kartoffel stampf|kartoffel mus|kartoffelpurree|puree aus kartoffel"
+             "|mashed sweet potato|potato mash|potato puree|puree de pommes de terre|puree de pomme de terre"
+             "|ecrase de pommes de terre|ecrase de pomme de terre|erdapfelpuree|aardappel puree"
+             "|pure de patata|pure de papa|pure de boniato|pure di patat|puree di patat"
+             "|purea di patat|aardappelpuree|stamppot"),
     ("sesame", "baba ganoush|baba ghanoush|baba ganous"),
     ("peanuts soy", "satay|=sate|satesauce|satesosse|satesaus|erdnusssauce|erdnusssosse|peanut sauce"),
     ("gluten celery", "=gravy|bratensauce|bratensosse|jus de roti"),
@@ -208,7 +214,7 @@ NOT_THE_DISH = {
         "quicheform", "quiche form", "quiche dish", "muffin tin", "muffin tray", "muffin pan", "muffin cup", "muffin case", "muffin liner",
         "cupcake liner", "cupcake case", "keksausstecher", "platzchenausstecher", "cookie cutter", "cookie sheet", "biscuit cutter", "koekjesvorm",
         "moule a muffins", "moules a muffins", "moule a tarte", "moule a cake", "moule a brioche", "stampo per muffin", "molde para muffins", "muffinvorm",
-        "pizzastein", "tortenplatte", "tortenring",
+        "pizzastein", "tortenplatte", "tortenring", "kartoffel stampfer", "potato masher",
         "pizza stone", "pizzablech", "pizzaschneider", "pizza cutter", "pizza pan", "pie dish", "pie tin", "pie plate", "pie pan",
         "brownieform", "brownie tin", "brownie pan", "donutform", "donutblech", "donut pan", "gugelhupfform", "waffelplatte",
         "pfannkuchenpfanne", "quiche tin", "flan tin", "flan dish", "flan ring", "souffle dish", "crepe maker", "pie weight", "cookie scoop",

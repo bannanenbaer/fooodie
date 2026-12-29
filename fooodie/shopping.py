@@ -24,6 +24,7 @@ import ingredients
 import ingredients_ai
 import prep
 import runtime
+import sides
 import i18n
 from i18n import _
 
@@ -92,11 +93,10 @@ def _section_name(a):
 def _day_lines(d, lines_all):
     """The ingredient lines of a day's meals into lines_all (one group per recipe, free courses together)."""
     for g in plan.courses(d):
-        large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
-        if large:
-            lines_all[ingredients_ai.recipe_scope(g["recipe_id"])] = list(large["ingredients"])
+        if g["recipe_id"]:
+            lines_all[ingredients_ai.recipe_scope(g["recipe_id"])] = plan.course_lines(g)
         else:
-            lines_all[""].append(g["text"])
+            lines_all[""] += plan.course_lines(g)
     rid = plan.winner_recipe(d)
     if rid:
         lines_all[ingredients_ai.recipe_scope(rid)] = list((db.recipe(rid) or {}).get("ingredients") or [])
@@ -200,12 +200,12 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                 continue
             if not _chosen(days_choice, d, key):
                 continue
-            large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
-            lines = large["ingredients"] if large else [g["text"]]
+            scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g["recipe_id"] else ""
             new_days.append({"date": d, "key": key, "title": "+ " + g["title"], "course": g["kind"]})
             hold = (held, classify, "+ " + g["title"]) if _hold(d, later, remember, key, release) else None
-            for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
-                for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
+            # no headings, nothing the recipe makes itself (“Sud der Marinade”)
+            for z in prep.to_buy(plan.course_lines(g)):
+                for x in ingredients_ai.split(z, scope):
                     x["recipe"] = g["title"]
                     _take(x, d, key, remember, pantry, parts, left_out, hold, classify)
             if remember:
@@ -240,6 +240,16 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     _forget([r for r in release if r["name"] not in on])
     res["release"] = [r for r in release if r["name"] in on]
     return res
+
+
+def on_the_list(start: str | None, days: int) -> bool:
+    """Is a dish of the period on the list whose amounts a rebuild replaces? One no longer planned, too: they come off.
+    Not a planned one of a day with everything at home: a rebuild leaves it alone."""
+    first = dt.date.fromisoformat(start) if start else plan.today()
+    last = first + dt.timedelta(days=days - 1)
+    homes = home_dates()
+    return any(r["date"] not in homes or _meal(r["date"], r["recipe_id"]) is None for r in db.rows(
+        "SELECT date, recipe_id FROM shopped WHERE date BETWEEN ? AND ?", first.isoformat(), last.isoformat()))
 
 
 def _entry(t):
@@ -306,9 +316,8 @@ def _meal(d, key):
     g = next((g for g in plan.courses(d) if -g["id"] == key), None)
     if g is None:
         return None
-    large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
-    return ("+ " + g["title"], large["ingredients"] if large else [g["text"]],
-            ingredients_ai.recipe_scope(g["recipe_id"]) if large else "")
+    scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g["recipe_id"] else ""
+    return "+ " + g["title"], plan.course_lines(g), scope
 
 
 def _due_rows():
@@ -737,6 +746,22 @@ def resort(pending, merge=True):
     return dict(res, items=items + rest, days=[], left_out=[])
 
 
+def _name_sides(days_list: list[str]) -> None:
+    """Let the AI name the sides taken over with the amount they have now, before the entries are looked for on
+    the list: another dish may have changed the servings, and a rewrite is remembered for the exact line. Also those
+    of later days: their share of an entry is put back (_still_needed)."""
+    taken = {(r["date"], -r["recipe_id"]) for r in db.rows("SELECT date, recipe_id FROM shopped WHERE recipe_id<0")}
+    today = plan.today().isoformat()
+    dates = sorted({*days_list, *(d for d, _key in taken if d >= today)})
+    lines = [z for d in dates for g in plan.courses(d) if not g["recipe_id"] and (d, g["id"]) in taken
+             for z in plan.course_lines(g)]
+    try:
+        if lines:
+            ingredients_ai.prepare(lines)
+    except (RuntimeError, sqlite3.Error) as e:
+        print(_("Ingredient lines via AI failed: %s") % e, flush=True)
+
+
 def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     """Rebuild the list: entries that come from the chosen meals of the period (no choice: all of them) are computed again
     (with “for …”), entries added by hand (matching no ingredient of these recipes) stay. Meals taken over that are not
@@ -747,24 +772,29 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     recipe_names: set[str] = set()
     chosen: set[tuple[str, int]] = set()
     had: list[dict[str, Any]] = []       # what the meals computed again had on the list
+    unsure: set[str] = set()             # … but nobody knows how much: a side was multiplied by the servings of then
+    _name_sides(days_list)
     for d in days_list:
         for v in db.rows("SELECT recipe_id FROM shopped WHERE date=?", d):
             key = v["recipe_id"]
             if not _chosen(days_choice, d, key) and _meal(d, key) is not None:      # one no longer planned goes, too
                 continue
             chosen.add((d, key))
-            scope = ingredients_ai.recipe_scope(key) if key > 0 else ""
+            scope, varies = ingredients_ai.recipe_scope(key) if key > 0 else "", False
             if key < 0:               # a course: its recipe or its text (Codex 8 – it was added again on top)
-                g = db.one("SELECT recipe_id, text FROM courses WHERE id=?", -key) or {}
-                scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g.get("recipe_id") else ""
-                r = db.recipe(g["recipe_id"]) if g.get("recipe_id") else {"ingredients": [g["text"]] if g.get("text") else []}
+                g = db.one("SELECT * FROM courses WHERE id=?", -key)
+                scope = ingredients_ai.recipe_scope(g["recipe_id"]) if g and g["recipe_id"] else ""
+                lines = plan.course_lines(g) if g else []
+                varies = bool(g and g["kind"] == "side" and not g["recipe_id"] and sides.amount_varies(g["text"]))
             else:
-                r = db.recipe(key)
-            lines = (r or {}).get("ingredients") or []
+                lines = (db.recipe(key) or {}).get("ingredients") or []
             had += _needs(lines, scope, d, key)
             for z in lines:
-                for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
+                for x in (*ingredients.split(z), *ingredients_ai.split(z, scope)):     # as written and as the AI put it
+                    # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
+                    if varies:
+                        unsure.add(x["name"])
     for d, key in sorted(chosen):
         _write("DELETE FROM shopped WHERE date=? AND recipe_id=?", d, key)
         _write("DELETE FROM left_out WHERE date=? AND recipe_id=?", d, key)
@@ -779,7 +809,8 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     # every day of the period is taken again, as if nothing had been taken over (the forgetting above may only be
     # stored once the list is written – deferred)
     return compute(stays, start=start, days=days, classify=classify,
-                   days_choice=days_choice if days_choice is not None else days_list, again=_that_fits(others, gone, had))
+                   days_choice=days_choice if days_choice is not None else days_list,
+                   again=_that_fits(others, gone, had, unsure))
 
 
 def _needs(lines, scope, d, key):
@@ -816,12 +847,12 @@ def _sums(parts):
     return res
 
 
-def _that_fits(others, gone, had):
+def _that_fits(others, gone, had, unsure):
     """Of what the other meals need (others) as much as the entries taken off (gone) held beside the share of the meals
     computed again (had: as they were taken over, so a new meal takes nobody's share): the rest was unticked when the
     list was made. What does not fit whole is put back in part. An entry with a “+” that is not read apart sets no
-    limit. In doubt rather too much: missing things are worse."""
-    mixed = {x["name"] for x in gone if " + " in x["original"]}
+    limit, nor does one whose share is not known (unsure). In doubt rather too much: missing things are worse."""
+    mixed = unsure | {x["name"] for x in gone if " + " in x["original"]}
     entries, own, need = (_sums(p) for p in (gone, had, others))
     room = {}
     for k, entry in entries.items():

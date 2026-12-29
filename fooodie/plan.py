@@ -19,6 +19,7 @@ import i18n
 import ingredients
 from i18n import _
 import runtime
+import sides
 
 VALUES = ("yes", "no", "must")
 HOUSEHOLD = "Voice assistant"     # speaker without a known person: may suggest and swap, never votes
@@ -425,6 +426,8 @@ def suggestion_delete(vid, who):
 
 
 COURSES = ("starter", "side", "dessert")
+# without a photo; a ready side has its own
+COURSE_EMOJI = {"starter": "🥗", "side": "🍽️", "dessert": "🍰"}
 
 
 def courses(date):
@@ -434,6 +437,8 @@ def courses(date):
                       WHERE g.date=? AND (g.recipe_id IS NULL OR r.id IS NOT NULL) ORDER BY g.ts, g.id""", date)
     for g in rows:
         g["title"] = g["title"] or g["text"]
+        ready = sides.find(g["text"]) if g["kind"] == "side" and g["text"] else None
+        g["emoji"] = ready and ready["emoji"] or COURSE_EMOJI.get(g["kind"], "🍽️")
     return sorted(rows, key=lambda g: COURSES.index(g["kind"]) if g["kind"] in COURSES else 9)
 
 
@@ -575,6 +580,21 @@ def _day(date):
         return res
     res["winner"], res["status"] = top[0]["id"], "pending"    # provisional, votes are still missing
     return res
+
+
+def persons(date: str) -> int:
+    """For how many people a day is shopped: the servings of its main dish – without one, everybody in Fooodie."""
+    r = db.recipe(winner_recipe(date) or 0)
+    if r and r["status"] != "activity":
+        return r["servings"] or 4
+    return len({*voters(), *read_only()}) or 1
+
+
+def course_lines(g: dict[str, Any]) -> list[str]:
+    """The ingredient lines of a course: those of its recipe, or its text – a ready side with its amount."""
+    if g["recipe_id"]:
+        return list((db.recipe(g["recipe_id"]) or {}).get("ingredients") or [])
+    return [sides.to_buy(g["text"], persons(g["date"])) if g["kind"] == "side" else g["text"]]
 
 
 def winner_recipe(date):
@@ -1162,7 +1182,7 @@ def overview(start=None, days=7, who=None):
             if c["recipe_id"] in partly:
                 c["read_partly"] = True
         for c in t["courses"] if entries else ():        # a starter or a dessert, by its recipe or its name
-            recipe = db.recipe(c["recipe_id"]) if c["recipe_id"] else {"ingredients": [c["text"]]}
+            recipe = db.recipe(c["recipe_id"]) if c["recipe_id"] else {"ingredients": [sides.in_full(c["text"])]}
             c["fits_not"] = bool(preferences.hits(recipe, entries)["allergy"])
         if who and _date(d) <= today():
             t["my_stars"] = preferences.my_at(who, d)

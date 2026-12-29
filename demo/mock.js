@@ -118,10 +118,16 @@
       return res;
     }
     dayCourses(lang, date) {
-      const order = ["starter", "side", "dessert"];
+      const order = ["starter", "side", "dessert"], signs = { starter: "🥗", side: "🍽️", dessert: "🍰" };
+      // in any language: the side may have been added before the language was changed
+      const ready = (text) => [lang, ...Object.keys(this.byLang)].flatMap((l) => this.rec(l).sides.sides)
+        .find((s) => s.name.toLowerCase() === text.toLowerCase());
       return this.courses.filter((c) => c.date === date).sort((a, b) => a.ts - b.ts).map((c) => {
         const r = c.recipe_id ? this.recipe(lang, c.recipe_id) : null;
-        return { id: c.id, date: c.date, kind: c.kind, recipe_id: c.recipe_id, text: c.text, who: c.who, ts: c.ts, title: (r && r.title) || c.text, image: r ? r.image : null };
+        const side = c.kind === "side" && c.text ? ready(c.text) : null;
+        return { emoji: (side && side.emoji) || signs[c.kind], id: c.id, date: c.date, kind: c.kind,
+          recipe_id: c.recipe_id, text: c.text, who: c.who, ts: c.ts,
+          title: (r && r.title) || c.text, image: r ? r.image : null };
       }).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
     }
     plan(lang, q) {
@@ -193,6 +199,11 @@
       }
       return { days: out, already, keys };
     }
+    dishesShopped(q) {                       // main dishes of the period on the list, also those no longer planned
+      const first = q.start ? parse(q.start) : new Date(this.today), end = new Date(first);
+      end.setDate(end.getDate() + (Number(q.days) || 7));
+      return [...this.shopped].filter((k) => k.includes("|") && k >= iso(first) && k < iso(end));
+    }
     shoppingPreview(lang, choice) {
       const r = clone(this.rec(lang).shopping);
       if (!choice) return r;
@@ -243,6 +254,7 @@
           }
           if (p === "filter") return [200, clone(rec.filter)];
           if (p === "activities") return [200, clone(rec.activities)];
+          if (p === "sides") return [200, clone(rec.sides)];
           if (p === "pantry") return [200, { pantry: clone(this.pantry[l2]) }];
           if (p === "stock") return [200, clone(this.stock[l2])];
           if (p === "poll") return [200, this.cards(lang, q.get("who") || who)];
@@ -376,11 +388,13 @@
           if (p === "shopping") {
             if (!d.only_days) return [200, this.shoppingPreview(lang, d.days_choice)];
             const r = this.shoppingDays(lang, d, d.days_choice || null);
-            return [200, { days: r.days, already: r.already }];
+            const again = r.already.length > 0 || this.dishesShopped(d).length > 0;
+            return [200, { days: r.days, already: r.already, again }];
           }
           if (p === "shopping/preview") { this._choice = d.days_choice || null; return [200, { job: "demo" }]; }
           if (p === "shopping/fill") {
             const r = this.shoppingDays(lang, d, d.days_choice || null);
+            if (d.new) for (const k of this.dishesShopped(d)) this.shopped.delete(k);
             for (const k of r.keys) this.shopped.add(k);
             return [200, { entries: (d.classify || []).length, days: r.days, list: null }];
           }
