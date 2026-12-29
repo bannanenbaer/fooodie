@@ -1985,7 +1985,7 @@ def off_files(paths, url=None):
                     pass
 
 
-def _off_files(paths, url, away):
+def _off_files(paths: list[str], url: str | None, away: list[str]) -> dict[str, typing.Any]:
     """Photos (cookbook) and/or PDFs -> recipe. First text recognition + AI, then the image model as a second try."""
     import read
     texts: list[str] = []
@@ -1999,17 +1999,18 @@ def _off_files(paths, url, away):
         step = _('page %d of %d') % (i + 1, len(paths)) if len(paths) > 1 else _('running')
         report(5 + int(40 * i / max(1, len(paths))), _('Text recognition %s …') % step)
         if read.is_pdf(p):
-            t, pages = read.pdf_text(p)
+            with read.one_total(1.5):           # text and photo of a PDF count together
+                t, pages = read.pdf_text(p)
+                away.extend({os.path.dirname(x) for x in pages})
+                if not pdf_photo:
+                    pdf_photo = read.pdf_image(p)
+                    if pdf_photo:
+                        away.append(pdf_photo)
             if not getattr(t, "whole", True):
                 pages_missing = True
             only_text = only_text or bool(t.strip()) and not pages
-            away.extend({os.path.dirname(x) for x in pages})
             texts.append(t)
             images += pages
-            if not pdf_photo:
-                pdf_photo = read.pdf_image(p)
-                if pdf_photo:
-                    away.append(pdf_photo)
         else:
             if read.ocr_available():          # without Tesseract (integration) the image model reads the photo
                 try:
@@ -2052,4 +2053,6 @@ def _off_files(paths, url, away):
         r["image"] = pathlib.Path(first).read_bytes()
     elif images:
         r["image"] = pathlib.Path(images[0]).read_bytes()
+    elif any(read.is_pdf(p) and read.pdf_photo_left(p) for p in paths):
+        r["hint"] += " " + _("The photo in the PDF could not be taken over – you can add one yourself.")
     return r

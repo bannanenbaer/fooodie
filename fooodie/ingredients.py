@@ -252,6 +252,12 @@ _UNIT_RE = re.compile(r"^(" + "|".join(e[0] for e in UNITS) + r")(?=\s|$|\.|,)",
 FRACTION = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125}
 _NUMBER = r"(?:\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s+\d/\d|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
 _AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:(?:\s*[-–‑‒−]\s*|\s*bis\s*|\s+(?:to|oder|or|ou|o)\s+)(" + _NUMBER + r"))?\s*", re.I)   # “1 to 2 kg”
+# “2 x 5 cm piece ginger”: the size of a piece multiplies nothing. One side: “x 5-6”, all of them: “x 5 cm x 3 cm”
+_SIDE = r"\s*[x×]\s*" + _NUMBER + r"(?:\s*(?:[-–‑‒−]|bis|to|à|a|tot)\s*" + _NUMBER + ")?"
+_LENGTH = (r"[\s-]*(?:(?:cms?|mms?|[cz]ent[ií]m\w*|mill?[ií]m\w*|"
+           r"inch(?:es)?|zoll|pouces?|pulgadas?|pollic[ei]|duim)(?!\w)"
+           r"|[\"”″](?!\w))")             # not the quote of “2 x 6 "Bio" Eier”
+_SIZE = re.compile("^(" + _NUMBER + ")(?:" + _SIDE + "(?:" + _LENGTH + ")?)*" + _SIDE + _LENGTH + r"\s*", re.I)
 WITHOUT_AMOUNT = re.compile(r"\b(etwas|n\.\s?b\.|nach belieben|nach geschmack|zum (?:bestreuen|garnieren|braten|anbraten)|"
                         + _en.WITHOUT_AMOUNT + "|" + _world.WITHOUT_AMOUNT + r")\b", re.I)
 AWAY_EN = re.compile(r"\b(" + _en.AWAY + "|" + _world.AWAY + r")\b", re.I)
@@ -263,9 +269,11 @@ AWAY = re.compile(r"\b(frische?[rsn]?|fein(?:e[rsn]?)?|grob(?:e[rsn]?)?|gehackte
 
 
 # a large unit after a dotted amount makes the dot a decimal point: “1.250 kg”
-_LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tbsps|tbs|tsp|tsps|tablespoons?|teaspoons?|cups?|"
-                         r"lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|cucharaditas?|cuillères?|cucchiai|"
-                         r"cucchiai[oa]?|cucchiain[oi]|eetlepels?|theelepels?|tazas?|tasses?|tazz[ae]|kopjes?)(?![^\W\d_])", re.I)
+LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tbsps|tbs|tsp|tsps|"
+                        r"tablespoons?|teaspoons?|cups?|lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|"
+                        r"cucharaditas?|cuillères?|cucchiai[oa]?|cucchiain[oi]|"
+                        r"eetlepels?|theelepels?|tazas?|tasses?|tazz[ae]|kopjes?)"
+                        r"(?![^\W\d_])", re.I)
 
 
 def _number(t, small=True):
@@ -645,14 +653,19 @@ def split(line):
     # “1 lb / 500g beef mince”, “800g / 28 oz can …”: the second value is the same amount
     s = _drop_second_amount(s)
     s = re.sub(r"^(?:ca\.?|circa|etwa|ungefähr)\s+(?=\d|[½⅓⅔¼¾⅛])", "", s, flags=re.I)   # “ca. 200 g”: the amount counts anyway
-    times = re.match(r"^(\d+)\s*[x×]\s*(?=\d)", s)                                        # “2 x 200 g” = 400 g
-    factor_times = int(times.group(1)) if times else 1
+    s = _SIZE.sub(r"\1 ", s)
+    times = re.match("^(" + _NUMBER + r")\s*[x×]\s*(?=\d)", s, re.I)     # “2 x 200 g” = 400 g, “1,5 x 200 g” = 300 g
+    try:
+        count = _number(times.group(1)) if times else None
+    except ZeroDivisionError:             # “1 1/0 x 400 g”: no count, and no amount either
+        times = count = None
+    factor_times = 1 if count is None else count
     if times:
         s = s[times.end():]
     m = _AMOUNT_RE.match(s)
     if m:
         try:
-            dotted = not _LARGE_UNIT.match(s[m.end():])
+            dotted = not LARGE_UNIT.match(s[m.end():])
             amount = max((_number(x, dotted) for x in m.groups() if x), default=None,     # range "2-3", “4 oder 2”: the larger
                          key=lambda x: -1 if x is None else x)
             if amount is not None:

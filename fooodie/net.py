@@ -426,8 +426,10 @@ def service(req, timeout, max_bytes=SERVICE_MAX):
         raise ValueError("only http and https")         # Python would open ftp:// and file:// too, without these limits
     end = time.monotonic() + SERVICE_DEADLINE * timeout
     socks: list[socket.socket] = []
+    broken_off = threading.Event()
 
     def cut():
+        broken_off.set()
         for s in socks:
             try:
                 s.shutdown(socket.SHUT_RDWR)
@@ -480,8 +482,11 @@ def service(req, timeout, max_bytes=SERVICE_MAX):
             finally:
                 e.close()
             raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, start) from None
-    except (OSError, http.client.HTTPException):
-        _in_time(end)                       # broken off by the watchdog: say so
+    except (OSError, http.client.HTTPException) as e:
+        # broken off by the watchdog, or by the socket's own limit, which is what was left until end: say so. Either may
+        # come a moment early; any other error, also an answer with one, keeps its reason until then
+        timed_out = broken_off.is_set() or isinstance(getattr(e, "reason", e), TimeoutError)
+        _in_time(end - 0.1 if timed_out else end)
         raise
     finally:
         watch.cancel()
