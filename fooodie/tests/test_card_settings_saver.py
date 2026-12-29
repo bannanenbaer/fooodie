@@ -92,12 +92,17 @@ const drawn = shown();
 box = null;                                              // no retailer switched on yet: the field is not shown
 const hidden = mem.listChanged(); answers[3]("todo.hidden"); await hidden;
 draw();
+const later = shown(), closed = c._newDestinations([{ ...fd }]), open = c._newDestinations([fd]);
+answers[5]("todo.open"); answers[4]("todo.closed");      // a dialog closed since is answered last
+await Promise.all([closed, open]);
 await c._newDestinations([]);                            // an app without that field asks nothing
-console.log(JSON.stringify({ before, other, after, chosen, last, drawn, later: shown(), asked: answers.length }));
+const reopened = shown(), asked = answers.length;
+console.log(JSON.stringify({ before, other, after, chosen, last, drawn, later, reopened, asked }));
 """)
         self.assertEqual(r, {"before": ["", "todo.b"], "other": ["", "todo.b"], "after": ["", "todo.a", "todo.b"],
                              "chosen": "todo.b", "last": ["", "todo.last", "todo.b"],
-                             "drawn": ["", "todo.anew", "todo.b"], "later": ["", "todo.hidden", "todo.b"], "asked": 4})
+                             "drawn": ["", "todo.anew", "todo.b"], "later": ["", "todo.hidden", "todo.b"],
+                             "reopened": ["", "todo.open", "todo.b"], "asked": 6})
 
     def test_the_real_dialog_asks_for_the_lists_anew_when_another_shopping_list_is_chosen(self):
         r = run(ELEMENT + r"""

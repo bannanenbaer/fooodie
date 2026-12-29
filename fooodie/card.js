@@ -7291,9 +7291,10 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 AppleFooodieCard.prototype._newDestinations = async function (fields) {
   const fd = fields.find((x) => x.key === "retailer_todo");
   if (!fd) return;
-  const mine = fd.asked = (fd.asked || 0) + 1;     // two saves in a row: only the answer to the last one counts
+  // two saves in a row, perhaps in a dialog closed since: only the answer to the last one counts
+  const mine = this._destinationsAsked = (this._destinationsAsked || 0) + 1;
   const form = await this._api("settings").catch(() => null);
-  const now = mine === fd.asked && form && (form.fields || []).find((x) => x.key === fd.key);
+  const now = mine === this._destinationsAsked && form && (form.fields || []).find((x) => x.key === fd.key);
   if (!now) return;
   fd.classify = now.classify || [];
   this.shadowRoot.querySelectorAll(".retailer-list").forEach((el) => el._offer(fd.classify));
