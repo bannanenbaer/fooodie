@@ -699,7 +699,10 @@ class Handler(BaseHTTPRequestHandler):
             person = (k.get("who") or "") if k else (device or {}).get("who") if device else sidebar
             access = plan.access(person) if (k or device or sidebar) else None
             writer = access == "full"
-            if sidebar and access == "none":       # shut out: refused before anything is read
+            # (locked: api.handle says so)
+            if sidebar and not plan.locked() \
+                    and api.shut_out(api.Caller(sidebar, self.headers.get("X-Remote-User-Id")), u.path):
+                # shut out: refused before anything is read
                 return self._json({"error": _('No access to Fooodie – please ask an admin.'), "code": "no_access"}, 403)
             known = bool(k or device or (internal and ip != HA_CORE))
             spoken = ip == HA_CORE and not known and re.fullmatch(r"(?:/api)?/assist/?", u.path) is not None
@@ -707,6 +710,8 @@ class Handler(BaseHTTPRequestHandler):
             if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):
                 limit = MAX_REQUEST if writer else limit
             if n > limit:
+                if said := plan.locked():       # the card takes its saved plans away when it hears this
+                    return self._json({"code": "locked", "error": said}, 503)
                 return self._json({"error": _('Request too large.')}, 413)
             if n:
                 large = n > 4 * 1024 * 1024

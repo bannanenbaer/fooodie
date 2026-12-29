@@ -9,7 +9,9 @@ no regional specialities, no brands besides Nutella.
 
 DISHES: allergens -> words, folded (allergens.fold). A word counts anywhere in a word (“Käsespätzle”), one with “=” only on its
 own (“=crepe”). NOT_THE_DISH: tools, spices and other things that only carry a dish's name.
+More words: allergen_words.py.
 """
+import allergen_words
 
 DISHES = (
     # pasta and dumplings
@@ -86,6 +88,12 @@ DISHES = (
     ("nuts", "romesco"),
     ("crustaceans", "kroepoek|krupuk|prawn cracker"),
     ("milk", "tzatziki|tsatsiki|zaziki|=raita"),
+    ("milk", "kartoffelpuree|kartoffelbrei|kartoffelstampf|kartoffelstock|kartoffelmus|stampfkartoffel"
+             "|kartoffel puree|kartoffel brei|kartoffel stampf|kartoffel mus|kartoffelpurree|puree aus kartoffel"
+             "|mashed sweet potato|potato mash|potato puree|puree de pommes de terre|puree de pomme de terre"
+             "|ecrase de pommes de terre|ecrase de pomme de terre|erdapfelpuree|aardappel puree"
+             "|pure de patata|pure de papa|pure de boniato|pure di patat|puree di patat"
+             "|purea di patat|aardappelpuree|stamppot"),
     ("sesame", "baba ganoush|baba ghanoush|baba ganous"),
     ("peanuts soy", "satay|=sate|satesauce|satesosse|satesaus|erdnusssauce|erdnusssosse|peanut sauce"),
     ("gluten celery", "=gravy|bratensauce|bratensosse|jus de roti"),
@@ -206,7 +214,7 @@ NOT_THE_DISH = {
         "quicheform", "quiche form", "quiche dish", "muffin tin", "muffin tray", "muffin pan", "muffin cup", "muffin case", "muffin liner",
         "cupcake liner", "cupcake case", "keksausstecher", "platzchenausstecher", "cookie cutter", "cookie sheet", "biscuit cutter", "koekjesvorm",
         "moule a muffins", "moules a muffins", "moule a tarte", "moule a cake", "moule a brioche", "stampo per muffin", "molde para muffins", "muffinvorm",
-        "pizzastein", "tortenplatte", "tortenring",
+        "pizzastein", "tortenplatte", "tortenring", "kartoffel stampfer", "potato masher",
         "pizza stone", "pizzablech", "pizzaschneider", "pizza cutter", "pizza pan", "pie dish", "pie tin", "pie plate", "pie pan",
         "brownieform", "brownie tin", "brownie pan", "donutform", "donutblech", "donut pan", "gugelhupfform", "waffelplatte",
         "pfannkuchenpfanne", "quiche tin", "flan tin", "flan dish", "flan ring", "souffle dish", "crepe maker", "pie weight", "cookie scoop",
@@ -229,7 +237,10 @@ NOT_THE_DISH = {
         "choux roux", "cheveux roux", "recept printen", "papier gaufre"),
     "a cake of rice or soap, a colour, a slice of an apple": ("rice cake", "apfel schnitzel", "cake of soap", "cake of rice", "cake of yeast",
                                                          "pastel colour", "pastel color", "pastel de jabon"),
-    "a boil, not a stock": ("gros bouillon", "petit bouillon", "premier bouillon"),
+    "a boil, not a stock": (
+        "a gros bouillon", "a petit bouillon", "a gros bouillons", "a petits bouillons", "au premier bouillon",
+        "le premier bouillon", "aux premiers bouillons"),
+    "icing sugar": ("sucre glace",),
 }
 
 # the same for one group only: a base for a pizza holds no cheese, a pasta sheet no milk, German Nougat no egg
@@ -239,7 +250,8 @@ _NO_SAUSAGE: dict[str, tuple[str, ...]] = {
     "Viennese dishes, flour and coffee, a cake, a green sauce, sweets of chocolate and marjoram are no sausage; the worst": (
         "wiener schnitzel", "schnitzel wiener art", "wiener art", "wiener backhendl", "wiener griessler", "wiener kaffee",
         "wiener kalbsschnitzel", "wiener gulasch", "wiener apfelstrudel", "wiener boden", "frankfurter sosse",
-        "frankfurter kranz", "frankfurter grune sosse", "nurnberger lebkuchen", "nurnberger elisenlebkuchen", "thuringer kloss", "thuringer klosse",
+        "frankfurter kranz", "nurnberger lebkuchen", "nurnberger elisenlebkuchen", "thuringer kloss",
+        "thuringer klosse",
         "thuringer rostkuchen", "salame al cioccolato",
         "salame di cioccolato", "saucisson au chocolat", "salchichon de chocolate", "wurstkraut", "the worst", "at worst", "worst case"),
     "curry leaves are the leaves of a tree": (
@@ -254,8 +266,16 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
         "pizzateig", "pizzaboden", "pizzamehl", "pizza dough", "pizza base", "pizza flour", "pate a pizza", "masa de pizza", "masa para pizza",
         "impasto per pizza", "pizzadeeg", "pizzabodem", "pizzastufe", "lasagneplatte", "lasagneblatter", "lasagne sheet", "lasagna sheet",
         "lasagnebladen", "lasagnenudel", "feuilles de lasagne", "placas de lasana", "cannelloni rohre", "cannelloni rohrchen", "cannellonirohre",
-        "cannellonirohrchen")},
-    "celery": {**_NO_SAUSAGE, "a pot, and what is at hand": (
+        "cannellonirohrchen"),
+        "lard and cocoa butter": ("manteca de cerdo", "manteca de cacao"),
+        "Dutch plant milk with less fat": (
+            "halfvolle kokosmelk", "halfvolle sojamelk", "halfvolle havermelk",
+            "halfvolle amandelmelk", "halfvolle rijstmelk"),
+        "a masher, browned onions, a baking dish": (
+            "*kartoffelstampfer*", "*karamellisier*", "plat a gratin", "plats a gratin", "gratin dish")},
+    "celery": {**_NO_SAUSAGE, "a sauce of herbs, no sausage (it does hold mustard)": (
+        "frankfurter grune sosse", "frankfurter gruner sosse", "frankfurter grunen sosse", "frankfurter grune sauce"),
+               "a pot, and what is at hand": (
         "the stock pot", "a stock pot", "your stock pot", "large stock pot", "big stock pot", "heavy stock pot",
         "deep stock pot", "fill stock pot", "stock up on", "keep in stock", "some in stock", "have in stock", "always in stock",
         "out of stock", "rolling stock", "stock brokkoli"),
@@ -263,32 +283,51 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
                "French fond is a bottom or a pastry case, too (in a step: allergens.NOT_FOOD)": (
                    "fond d eau", "fond d huile", "fond de tarte", "fonds de tarte",
                    "fond de tartelette", "fonds de tartelette", "fond de pate", "fonds de pate", "fond de biscuit", "fond precuit",
-                   "fond d artichaut", "fonds d artichaut", "fond of")},
+                   "fond d artichaut", "fonds d artichaut"),
+               "to like something (Dutch “fond of water” is stock or water)": (
+                   "are fond of", "is fond of", "re fond of", "m fond of", "not fond of",
+                   "very fond of", "especially fond of")},
     "mustard": {**_NO_SAUSAGE, "to pickle is a verb": ("pickle the", "to pickle", "pickle overnight")},
-    "gluten": {**_BABA, **_MINCE, **_TOFU},
+    "gluten": {**_BABA, **_MINCE, **_TOFU, "rice and glass noodles": ("rijstnoedel", "glasnoedel"),
+               "a carton, a screw top, flakes of salt, bran of rice": (
+                   "bricks de caldo", "bricks de leche", "bricks de nata", "bricks de tomate", "tapa de rosca",
+                   "tapon de rosca", "sal en copos", "copos de sal", "copos de chile", "copos de coco", "rice bran")},
+    "molluscs": {"shells of sweets and eggs": (
+        "coques de macaron", "coques de macarons", "coques de meringue", "coques de meringues", "coques en chocolat",
+        "coques de chocolat", "coquille d oeuf", "coquille de l oeuf", "coquille des oeufs")},
     "sesame": _MINCE,
-    "sulphites": {"fresh currants are berries": ("red currant", "black currant", "white currant", "redcurrant", "blackcurrant"),
+    "sulphites": {"dry white beans, rice": ("dry white bean", "dry white beans", "dry white rice"),
+                  "fresh currants are berries": (
+                      "red currant", "black currant", "white currant", "redcurrant", "blackcurrant"),
                   "fresh cranberries are not dried": (
                       "fresh cranberries", "frozen cranberries", "frische cranberries", "frische cranberrys", "frischen cranberries")},
     "soy": {"sprouts of other plants": ("alfalfa sprossen", "kresse sprossen", "brokkoli sprossen", "radieschen sprossen")},
-    "fish": {"the meat of a roe deer": ("roe deer", "roe venison")},
+    "fish": {"the meat of a roe deer": ("roe deer", "roe venison"),
+             "to fold and to grate": (
+                 "plie la pate", "plie la feuille", "plie la serviette", "plie le papier",
+                 "plie les bords", "plie le tout",
+                 "raya la zanahoria",
+                 "raya las zanahorias", "raya la cascara", "raya la piel", "raya el limon", "raya el queso",
+                 "raya el calabacin", "raya el jengibre", "raya el tomate", "raya los tomates")},
     "crustaceans": {"a vegan curry paste has no shrimps": (
         "vegane currypaste", "vegane curry paste", "vegane thai curry paste", "vegane thai currypaste", "vegane rote currypaste", "vegane rote curry paste",
         "vegane grune currypaste", "vegane gelbe currypaste", "vegan curry paste", "vegan thai curry paste", "vegan red curry paste", "vegan green curry paste",
         "pate de curry vegane", "pate de curry vegan", "pasta de curry vegana", "pasta di curry vegana", "vegan currypasta", "vegan rode currypasta")},
-    "eggs": {**_BABA, **_TOFU, **_CAKE_FLOUR, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
+    "eggs": {**_BABA, **_TOFU, **_CAKE_FLOUR, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat"),
+             "yellow peppers": tuple(f"{colour} et {n}" for colour in ("rouges", "verts")
+                                     for n in ("1 jaune", "2 jaunes", "3 jaunes"))},
 }
 
 
 # the bare name of a dish, in the ingredients only: in a step it is what the recipe makes (“Kuchen auskühlen lassen”, “Form 4 burgers”)
 LINES_ONLY = frozenset((
     "kuchen", "cake", "cakes", "gateau", "gateaux", "torta", "tarta", "tartas", "pastel", "pasteles", "schnitzel", "schnitzels", "burger", "burgers",
-    "hamburger", "hot sauce", "pide", "pasas"))
+    "hamburger", "hot sauce", "pide", "pasas", "crumble"))
 
 
 def _by_group():
     res: dict[str, tuple[set[str], set[str]]] = {}
-    for allergens, words in DISHES:
+    for allergens, words in (*DISHES, *allergen_words.WORDS):
         for key in allergens.split():
             words_, whole = res.setdefault(key, (set(), set()))
             for w in words.split("|"):

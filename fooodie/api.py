@@ -27,9 +27,11 @@ import threading
 import time
 import traceback
 import urllib.parse
+from collections.abc import Callable
 from typing import Any, TypedDict
 
 import activities
+import sides
 import ai
 import assist
 import bought
@@ -46,6 +48,7 @@ import learning
 import mealie
 import net
 import news
+import options
 import pantry
 import pathlib
 import plan
@@ -94,11 +97,15 @@ _AI_PLANS = runtime.Slots(2, 1)          # AI plans worked out at the same time,
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
-ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|timers/announce|learning|db)")
+ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|sides|mealie|key|duplicates|filter"
+                        r"|reminders/test|timers/announce|learning|db)")
 FREE = {"/device", "/remember", "/preferences", "/preferences/away", "/assist/cooking", "/timers"}  # every confirmed person, not only voters
 TIMER_STOP = re.compile(r"^/timers/\d+/stop$")
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
 OPEN_GET = re.compile(r"^/(?:api/)?(?:status|me|plan|shopping/descriptions|poll|round|activities|languages|language/[a-z]{2,3}|image64/[\d_s]+)?$")
+SETUP = ("/settings", "/settings/restore", "/setup")       # entering the people and their rights
+# answered although Fooodie is locked or this person is shut out: its texts, and whether this person may enter people
+TOLD_ALL = re.compile(r"^/(?:languages|language/[a-z]{2,3}|settings/anew)$")
 PAGES = {"": ("panel.html", "text/html; charset=utf-8"), "/index.html": ("panel.html", "text/html; charset=utf-8"),
          "/card.js": ("card.js", "application/javascript; charset=utf-8")}
 
@@ -138,6 +145,13 @@ def may_configure(c):
     return a
 
 
+def _admin_for_sure(c: Caller) -> bool:
+    """Home Assistant itself says that this person is an administrator. Never the app's own list: that was lost."""
+    if not c.sidebar_who or not c.sidebar_id:
+        return False
+    return (ha_users.is_ha_admin(c.sidebar_id) if c.admin is None else c.admin) is True
+
+
 def configure_check(c):
     if not c.sidebar_who:
         raise plan.Error(_('Settings can only be changed in the Fooodie sidebar.'))
@@ -161,20 +175,52 @@ def handle(c, method, path, q, d, own=None):
     return answer
 
 
+def _open_while_locked(c: Caller, method: str, path: str) -> bool:
+    """What still answers while Fooodie is locked (plan.locked): the page, its texts and, for somebody who is an
+    administrator for sure, the way out: new settings if none can be read, else entering the people."""
+    p = path.removeprefix("/api")
+    if path in PAGES or method == "GET" and TOLD_ALL.match(p):
+        return True
+    way_out = ("/settings/anew",) if settings.problem() == "nothing" else SETUP
+    return p in way_out and _admin_for_sure(c)
+
+
+def shut_out(c: Caller, path: str) -> bool:
+    """Whoever may neither plan nor read (setting only_listed_users) gets nothing in the sidebar. An administrator for
+    sure still reaches the people: they may have entered others and not themselves."""
+    return c.sidebar_who is not None and plan.access(c.sidebar_who) == "none" \
+        and not (path.rstrip("/").removeprefix("/api") in SETUP and _admin_for_sure(c))
+
+
+def _refused(c: Caller, method: str, path: str, d: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
+    """The answer for whoever may not ask this at all, or None."""
+    locked = plan.locked()
+    if locked:
+        if method == "POST" and path in ("/assist", "/api/assist"):    # the voice assistant only speaks an “answer”
+            i18n.apply_local(d.get("language"))
+            return 200, {"answer": plan.locked()}
+        return None if _open_while_locked(c, method, path) else (503, {"code": "locked", "error": locked})
+    # Sidebar “Fooodie”: whoever may neither plan nor read (setting only_listed_users) only gets the page
+    # itself (which then shows “No access”) – all data stays closed
+    if shut_out(c, path) and path not in ("", "/index.html", "/card.js", "/api/status", "/status", "/api/me", "/me") \
+            and not (method == "GET" and TOLD_ALL.match(path.removeprefix("/api"))):
+        return 403, {"error": _('No access to Fooodie – please ask an admin.'), "code": "no_access"}
+    # “Listed users only” also applies to dashboard cards and scripts: without a confirmed device only the plan & co.
+    if c.sidebar_who is None and not c.read and plan.access(None) == "none" \
+            and path not in PAGES and not re.match(r"^/(?:api/)?image/", path):
+        if (c.safe_who and plan.access(c.safe_who) == "none") or \
+                (not c.safe_who and method == "GET" and not OPEN_GET.match(path)):
+            return 403, {"error": _("This device is not confirmed yet: open “Fooodie” in the sidebar once – "
+                                    "then this works here too.")}
+    return None
+
+
 def _answer(c, method, path, q, d, own):
     try:
         path = path.rstrip("/")
-        # Sidebar “Fooodie”: whoever may neither plan nor read (setting only_listed_users) only gets the page
-        # itself (which then shows “No access”) – all data stays closed
-        if c.sidebar_who is not None and plan.access(c.sidebar_who) == "none" \
-                and path not in ("", "/index.html", "/card.js", "/api/status", "/status", "/api/me", "/me"):
-            return 403, {"error": _('No access to Fooodie – please ask an admin.'), "code": "no_access"}
-        # “Listed users only” also applies to dashboard cards and scripts: without a confirmed device only the plan & co. (F16)
-        if c.sidebar_who is None and not c.read and plan.access(None) == "none" \
-                and path not in PAGES and not re.match(r"^/(?:api/)?image/", path):
-            if (c.safe_who and plan.access(c.safe_who) == "none") or \
-                    (not c.safe_who and method == "GET" and not OPEN_GET.match(path)):
-                return 403, {"error": _("This device is not confirmed yet: open “Fooodie” in the sidebar once – then this works here too.")}
+        refused = _refused(c, method, path, d or {})
+        if refused:
+            return refused
         if method == "GET" and path in PAGES:  # sidebar
             return 200, ("file",) + PAGES[path]
         m = re.match(r"^/(?:api/)?image/(\d+)(?:(_small)|_s(\d+))?\.jpg$", path)
@@ -811,6 +857,8 @@ def message(names, title, text, target="vote"):
 
 
 def _setup_done():
+    if settings.problem():           # a damaged settings file is no new install
+        return True
     r = db.one("SELECT value FROM remembered WHERE who='_system' AND name='setup'")
     if r:
         return json.loads(r["value"])
@@ -928,6 +976,30 @@ def _rendered(make, who=None):
     return _in_turn(_RENDER, make, who)
 
 
+def _settings_back(do: Callable[[], None]) -> None:
+    """Bring the settings back or start with new ones; what does not work is told to the admin."""
+    try:
+        do()
+    except ValueError as e:
+        raise plan.Error(str(e)) from e
+    except OSError as e:
+        raise plan.Error(_('Could not save the settings: %s') % e) from e
+
+
+def _way_out(c: Caller) -> str | None:
+    """What this person can do while Fooodie is locked or shut for them: “anew” (new settings), “people” (enter them)
+    or None."""
+    if plan.access(c.sidebar_who) != "none" or not _admin_for_sure(c):
+        return None
+    return "anew" if settings.problem() == "nothing" else "people"
+
+
+def _printer_keep(address: str) -> None:
+    """Remember this printer. The settings cannot be saved right now (damaged file): it prints all the same."""
+    with contextlib.suppress(options.Damaged):
+        settings.apply({"printer": address})
+
+
 def _printer_for(d, admin=False):
     """Which printer prints (recipe and shopping list alike) -> (address, None) or (None, answer for the card).
     The printer of the settings; none set: an administrator's print searches the home network – exactly one found:
@@ -938,7 +1010,7 @@ def _printer_for(d, admin=False):
     if picked and admin:
         if picked not in [x["address"] for x in _FOUND["printers"]]:
             raise plan.Error(_("Please search for printers again."))
-        settings.apply({"printer": picked})
+        _printer_keep(picked)
         return picked, None
     if saved:
         return saved, None
@@ -949,7 +1021,7 @@ def _printer_for(d, admin=False):
     found = _find_printers()
     # (one of an earlier search, as this one hangs: shown, but not kept for good unasked)
     if len(found) == 1 and time.time() - _FOUND["ts"] <= FIND_AGAIN:
-        settings.apply({"printer": found[0]["address"]})
+        _printer_keep(found[0]["address"])
         return found[0]["address"], None
     if not found:
         return None, {"failed": True, "no_printer": True, "error": _("No printer found")}
@@ -1969,6 +2041,7 @@ def route(c, method, p, q, d, own=None):
                 "without_source": db.one("SELECT COUNT(*) n FROM recipes WHERE status IN ('without_source','import_error')")["n"],
                 "preview": db.one("SELECT COUNT(*) n FROM recipes WHERE status='preview'")["n"], "ai_images": image_ai.away() != "off",
                 "timers": len(timers.running()), "ai": ai.configured(),
+                "settings_damaged": bool(settings.problem()) and may_configure(c),
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
         return status_bare(res) if res["access"] == "none" else res
@@ -2009,13 +2082,22 @@ def route(c, method, p, q, d, own=None):
             except ValueError as e:
                 raise plan.Error(str(e)) from e
         return activities.listing()
+    if p == "/sides":
+        if method == "POST":
+            configure_check(c)
+            try:
+                return sides.save(d.get("sides"), d.get("revision"))
+            except ValueError as e:
+                raise plan.Error(str(e)) from e
+        return sides.listing()
     if p == "/setup":
         # first start: guided setup (people, AI, shopping list, recipes, storage) – HA admins only
         configure_check(c)
         if method == "POST":
             db.run("INSERT OR REPLACE INTO remembered VALUES ('_system', 'setup', ?)", json.dumps(bool(d.get("done", True))))
         return {"done": _setup_done(), "people": ha_users.people(), "me": c.sidebar_who,
-                "admins_ha": ha_users.admins()}
+                "admins_ha": ha_users.admins(), "nobody": settings.nobody(),
+                "close_again": settings.close_again(), "allergies_unlisted": plan.allergies_unlisted()}
     if p == "/ai/models":
         # models of an Ollama server for the provider list (address typed in by an admin)
         configure_check(c)
@@ -2145,6 +2227,8 @@ def route(c, method, p, q, d, own=None):
         if method == "POST":
             try:
                 res = settings.apply(d.get("values") or {})
+                if any(key in (d.get("values") or {}) for key in options.PEOPLE):
+                    res["allergies_unlisted"] = plan.allergies_unlisted()
                 if "voice_assistant" in (d.get("values") or {}):
                     # voice assistant on/off: create or remove the automation in HA right away
                     try:
@@ -2156,7 +2240,17 @@ def route(c, method, p, q, d, own=None):
                 raise plan.Error(str(e)) from e
             except OSError as e:          # Supervisor not reachable
                 raise plan.Error(_('Could not save the settings: %s') % e) from e
+        return {**settings.form(), "allergies_unlisted": plan.allergies_unlisted()}
+    if p == "/settings/restore" and method == "POST":
+        configure_check(c)
+        _settings_back(settings.restore)
         return settings.form()
+    if p == "/settings/anew":
+        if method == "POST":
+            if not _admin_for_sure(c):
+                raise plan.Error(_("Only Home Assistant administrators may change Fooodie's settings."))
+            _settings_back(settings.anew)
+        return {"next": _way_out(c)}
     if p == "/reminders/test" and method == "POST":
         plan.check_admin(c.sidebar_who or "")
         today = dt.date.today()
@@ -2655,8 +2749,11 @@ def route(c, method, p, q, d, own=None):
         tw = _days_choice(d)
         _notes_stored()
         if d.get("only_days"):
-            return shopping.compute([], d.get("start"), plan.days_limit(d.get("days")),
-                                     remember=False, only_days=True)
+            days = plan.days_limit(d.get("days"))
+            res = shopping.compute([], d.get("start"), days, remember=False, only_days=True)
+            # again: may the list be worked out anew? The shared Einkaufsliste only gets entries added
+            replaces = _items() not in (None, ha.EINKAUFSLISTE)
+            return dict(res, again=replaces and shopping.on_the_list(d.get("start"), days))
         res = shopping.compute([str(x)[:200] for x in (d.get("present") or [])[:500]], d.get("start"), plan.days_limit(d.get("days")),
                                remember=not d.get("test_run"), days_choice=tw)
         shopping.released(res)              # the caller writes the list itself: what was held back is in it now
