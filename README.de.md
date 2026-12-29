@@ -62,6 +62,8 @@ jeden Text kannst du danach in einem eingebauten Editor korrigieren.
   kann sie im Netz nach dem bestbewerteten Rezept suchen und es importieren.
 - **Menüs** – Vorspeise, Beilagen und Nachtisch zum Gericht jedes Tages (Rezept oder freier Text), mit auf der Einkaufsliste.
 - **Kochmodus** – Schritt für Schritt mit den Zutaten jedes Schritts, Timern, Umrechnen der Portionen, Querformat.
+  Auf einem gesperrten Handy kann eine Webseite nicht klingeln: Dafür Timer auf einem Lautsprecher ansagen oder als
+  Push-Nachricht aufs Handy schicken lassen (Einstellungen, „Erinnerungen & Timer“).
 - **Einkaufsliste** – rechnet die Zutaten der gewählten Gerichte zusammen und füllt eine To-do-Liste in Home Assistant
   (eingebaute Einkaufsliste, Bring!, Todoist …), sortiert nach Abteilungen im Supermarkt. Versteht Einheiten und Namen auf
   Englisch, Deutsch, Spanisch, Französisch, Niederländisch und Italienisch („2 Zwiebeln“ + „1 Zwiebel“, „1 lb ground beef“ +

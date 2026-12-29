@@ -62,6 +62,8 @@ corretto in un editor integrato.
   piatti poco amati meno spesso. Se non va bene niente, può cercare sul web la ricetta più votata e importarla.
 - **Menu** – antipasto, contorni e dolce per il piatto di ogni giorno (ricetta o testo libero), inclusi nella lista della spesa.
 - **Modalità cucina** – passo dopo passo con gli ingredienti di ogni passo, timer, adattamento delle porzioni, modalità orizzontale.
+  Una pagina web non può suonare su un telefono bloccato: per questo fai annunciare i timer su un altoparlante
+  o falli inviare al telefono come notifica push (impostazioni, «Promemoria e timer»).
 - **Lista della spesa** – somma gli ingredienti dei piatti scelti e riempie una lista di cose da fare di Home Assistant
   (lista della spesa integrata, Bring!, Todoist …), ordinata per reparti del supermercato. Capisce unità e nomi in inglese,
   tedesco, spagnolo, francese, olandese e italiano («2 cipolle» + «1 cipolla», «1 lb ground beef» + «500 g di carne

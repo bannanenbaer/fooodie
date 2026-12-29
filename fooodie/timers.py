@@ -110,7 +110,7 @@ def start(who, seconds, label="", recipe_id=None, step=None, every=None, times=N
         if recipe_id is not None and step is not None:
             same = db.one("SELECT * FROM timers WHERE stopped IS NULL AND recipe_id=? AND step=?", recipe_id, step)
             if same:
-                return _shown(same, now)
+                return {**_shown(same, now), "existing": True}      # the card: not begun by this start
         if db.one("SELECT COUNT(*) n FROM timers WHERE stopped IS NULL")["n"] >= MAX_RUNNING:
             raise plan.Error(_('Too many timers at once – answer some first.'))
         # started again and again, each would be spoken; the next times of a series do not count

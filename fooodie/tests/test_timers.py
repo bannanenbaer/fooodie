@@ -23,7 +23,8 @@ class Timers(unittest.TestCase):
     def test_start_run_ring_once_and_answer(self):
         t = timers.start(A, 300, "Zwiebeln wenden", recipe_id=7, step=2)
         self.assertEqual((t["label"], t["recipe_id"], t["step"], t["ringing"]), ("Zwiebeln wenden", 7, 2, False))
-        self.assertEqual(timers.start(A, 60, "", recipe_id=7, step=2)["id"], t["id"])    # same step: the same timer
+        again = timers.start(A, 60, "", recipe_id=7, step=2)                              # same step: the same timer
+        self.assertEqual((again["id"], again["existing"], "existing" in t), (t["id"], True, False))
         now = db.one("SELECT end_ts FROM timers")["end_ts"]
         heard = []
         self.assertEqual(timers.check(now - 1, heard.append), 0)                          # not yet

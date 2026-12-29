@@ -63,6 +63,8 @@ texte peut ensuite être corrigé dans un éditeur intégré.
   plats peu aimés moins souvent. Si rien ne convient, elle peut chercher sur le web la recette la mieux notée et l'importer.
 - **Menus** – entrée, accompagnements et dessert pour le plat de chaque jour (recette ou texte libre), inclus dans la liste de courses.
 - **Mode cuisine** – pas à pas avec les ingrédients de chaque étape, minuteurs, ajustement des portions, mode paysage.
+  Une page web ne peut pas sonner sur un téléphone verrouillé : pour cela, fais annoncer les minuteurs sur une enceinte ou
+  envoyer sur ton téléphone comme notification push (réglages, « Rappels et minuteurs »).
 - **Liste de courses** – additionne les ingrédients des plats choisis et remplit une liste de tâches de Home Assistant (liste
   de courses intégrée, Bring!, Todoist …), triée par rayons du supermarché. Comprend les unités et les noms en anglais,
   allemand, espagnol, français, néerlandais et italien (« 2 oignons » + « 1 oignon », « 1 lb ground beef » + « 500 g de bœuf

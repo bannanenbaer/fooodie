@@ -64,6 +64,8 @@ ingebouwde editor verbeteren.
 - **Menu's** – voorgerecht, bijgerechten en nagerecht bij het gerecht van elke dag (recept of vrije tekst), opgenomen in de
   boodschappenlijst.
 - **Kookmodus** – stap voor stap met de ingrediënten van elke stap, timers, porties omrekenen, liggende weergave.
+  Een webpagina kan op een vergrendelde telefoon niet afgaan: laat timers daarvoor op een luidspreker omroepen
+  of als pushmelding naar je telefoon sturen (instellingen, „Herinneringen & timers”).
 - **Boodschappenlijst** – telt de ingrediënten van de gekozen gerechten op en vult een takenlijst in Home Assistant
   (ingebouwde boodschappenlijst, Bring!, Todoist …), gesorteerd op afdeling in de supermarkt. Begrijpt eenheden en namen in
   het Engels, Duits, Spaans, Frans, Nederlands en Italiaans („2 uien” + „1 ui”, „1 lb ground beef” + „500 g gehakt”,
