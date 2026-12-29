@@ -219,7 +219,7 @@ def check(now: dt.datetime, send: Send, open_list: Texts, ticked: Texts | None =
         if reached == []:            # nobody reached, or it failed: made up for in the morning
             _made("thaw_missed", today.isoformat())
         _made("thaw", today.isoformat())
-    elif new_quarter and _thaw_missed(now):
+    if new_quarter and _thaw_missed(now):
         with runtime.keep_going():
             text = _("Today it's %s – take %s out of the freezer if frozen.")
             if _thaw_send(today, text, send, "thaw-today") != []:       # nobody reached: again in a quarter of an hour
