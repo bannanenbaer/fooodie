@@ -7421,6 +7421,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     f.append(this._el("div", "none-yet", String(x.message || x)));
     return;
   }
+  if (!f.isConnected) return;                    // closed or replaced while it loaded: it draws and saves nothing
   if (e.damaged) { this._damagedSettings(f); return; }
   if (this._status && this._status.variant === "integration") {
     const box = this._el("details", "small hint sett-variant");
@@ -8077,10 +8078,14 @@ AppleFooodieCard.prototype._f_setup = async function () {
   const f = this._window(T("Welcome to Fooodie"));
   f.classList.add("setup"); (f.closest(".dialog") || f).classList.add("wide-dialog");
   let e, info;
-  try { [e, info] = await Promise.all([this._settRead(), this._api("setup")]); } catch (x) {
+  try {
+    e = await this._settRead();
+    info = await this._api("setup");             // after it: who is entered may have been changed just before
+  } catch (x) {
     f.append(this._el("div", "none-yet", String(x.message || x)));
     return;
   }
+  if (!f.isConnected) return;                    // closed or replaced while it loaded: it draws and saves nothing
   if (e.damaged) { this._damagedSettings(f); return; }
   // as the server will with the first people (settings.apply)
   if (info.close_again) e.values.only_listed_users = true;

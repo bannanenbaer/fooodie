@@ -10,7 +10,7 @@ from tests.test_card_startup import NODE, run
 
 # the real settings with two lists: a server that keeps the shopping list and answers a save only when told to
 DIALOG = ELEMENT + r"""
-let window_ = new El({}), stored = "todo.a", asked = 0, read = null;
+let window_ = new El({}), stored = "todo.a", asked = 0, read = null, setupRead = null, hold = null;
 const all = [["todo.a", "A"], ["todo.b", "B"]], answers = [];
 const field = (key, classify) => ({ key, category: "Shopping", field_type: "todo", text: key, classify });
 const c = card({ _status: {}, _c: {}, _window: () => window_, _message: () => {}, _load: () => {},
@@ -18,13 +18,14 @@ const c = card({ _status: {}, _c: {}, _window: () => window_, _message: () => {}
   _el: (tag, cls, text) => new El({ tag, cls, text }),
   _gselect: () => new El({ tag: "select", _options(items, chosen) { this.kids = items; this.value = chosen; } }),
   _api: async (path, body) => {
-    if (path === "setup") return {};
+    if (path === "setup") { setupRead = stored; return {}; }
     if (body) {
       await new Promise((ok) => answers.push(ok));
       stored = body.values.shopping_list;
       return { saved: true, values: {} };
     }
     asked++; read = stored;
+    if (hold) await hold;
     return { values: { shopping_list: stored, retailer_todo: "" }, categories: [["Shopping", "Shopping"]],
       fields: [field("shopping_list", all), field("retailer_todo", all.filter(([id]) => id !== stored))] }; } });
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -140,14 +141,32 @@ console.log(JSON.stringify({ lists: lists().length, first, then: asked }));
 await c._f_settings({ category: "Shopping" });
 choose("todo.b");                                        // closed and opened again before the change is even sent
 c._window = () => (window_ = new El({}));
-const again = c._f_OPENED({ category: "Shopping" });
+const opened = "OPENED", again = c["_f_" + opened]({ category: "Shopping" });
 await wait(80);
 const early = asked, sent = answers.length;
 answers.shift()(); await again;
+if (opened === "setup") read = setupRead;
 console.log(JSON.stringify({ early, sent, read, chosen: lists().map((l) => l.value) }));
 """.replace("OPENED", opened))
                 self.assertEqual(r, {"early": 1, "sent": 1, "read": "todo.b",
                                      "chosen": ["todo.b", ""] if opened == "settings" else []})
+
+    def test_settings_closed_while_they_load_draw_and_save_nothing(self):
+        r = run(DIALOG + r"""
+const close = () => { const closed = window_; closed.isConnected = false; window_ = new El({}); return closed; };
+let release;
+hold = new Promise((ok) => { release = ok; });
+const slow = [c._f_settings({ category: "Shopping" })], closed = [close()];
+slow.push(c._f_setup()); closed.push(close());
+hold = null;
+await c._f_settings({ category: "Shopping" });
+release(); await Promise.all(slow);                      // answered after the settings that are open now
+choose("todo.b"); close();
+const again = c._f_settings({ category: "Shopping" });
+await wait(80); answers.shift()(); await again;
+console.log(JSON.stringify({ drawn: closed.map((f) => f.kids.length), chosen: lists().map((l) => l.value) }));
+""")
+        self.assertEqual(r, {"drawn": [0, 0], "chosen": ["todo.b", ""]})
 
     def test_settings_open_although_a_save_is_never_answered(self):
         r = run(DIALOG + r"""
