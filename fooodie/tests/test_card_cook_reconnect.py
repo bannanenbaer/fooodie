@@ -592,7 +592,8 @@ out.r = [see(c), said.at(-1), c._cookCleanup || null, Object.keys(store).filter(
 const freed = [], c = await start(); c._sheetInert = (_k, on) => { freed.push(on); };
 const first = c._cookCleanup; first(); out.first = freed.length;
 await c._cooking_mode({ id: 7 }, "2026-12-25", null); await settle(); first();
-out.late = freed.length; out.open = !!c._cookCleanup; out.awake = awake.at(-1); out.scroll = document.body.style.overflow;
+out.late = freed.length; out.open = !!c._cookCleanup;
+out.awake = awake.at(-1); out.scroll = document.body.style.overflow;
 """)
         self.assertEqual(r, {"first": 1, "late": 1, "open": True, "awake": "on", "scroll": "hidden"})
 

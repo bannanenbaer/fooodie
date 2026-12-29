@@ -445,7 +445,7 @@ class PdfWithoutTools(unittest.TestCase):
             self.assertEqual([left_after(*p) for p in ((few, single), (unknown,), (broken, few))], [280, 400, 240])
             # the filters before the unknown one did their work
             self.assertEqual(left_after({**unknown, "/Filter": ["/FlateDecode", "/Unknown"]}), 300)
-            self.assertRaises(errors.LimitReachedError, left_after, {"data": b"x" * 401})       # a filter without a limit
+            self.assertRaises(errors.LimitReachedError, left_after, {"data": b"x" * 401})    # a filter without limit
             self.assertEqual(library.apply_configuration.call_args.kwargs,
                              {"stream_decoding_work_maximum_length": 800,
                               **{f + "_maximum_output_length": 400 for f in read._FILTERS}})

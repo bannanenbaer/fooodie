@@ -543,7 +543,7 @@ def _stated_photo(x: typing.Any) -> bool:
         return x[name] if name in x else x.get(short)
     mask, packed = stated("/ImageMask", "/IM"), stated("/Filter", "/F")
     fax = {"/CCF", "/CCITTFaxDecode"} & {str(x) for x in (packed if isinstance(packed, list) else [packed])}
-    if getattr(mask, "value", mask) or fax or stated("/BitsPerComponent", "/BPC") == 1:     # (pypdf's own false is true)
+    if getattr(mask, "value", mask) or fax or stated("/BitsPerComponent", "/BPC") == 1:   # (pypdf's false is true)
         return False
     return _photo_sized(int(stated("/Width", "/W")), int(stated("/Height", "/H")))
 
