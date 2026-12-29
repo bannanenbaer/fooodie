@@ -6534,8 +6534,8 @@ class AppleFooodieCard extends HTMLElement {
     const st = this._shoppingState || { daysOff: new Set(), ingredientOff: new Set() };
     const z0 = { start: this._start || undefined, days: this._days() };
     if (again) {
-      const said = T("Step 2 of 2: Ingredients – worked out again, in place of the old amounts. Untick = not this time.");
-      f.append(this._el("div", "small", said));
+      f.append(this._el("div", "small",
+        T("Step 2 of 2: Ingredients – worked out again, in place of the old amounts. Untick = not this time.")));
     } else {
       f.append(this._el("div", "small", T("Step 2 of 2: Ingredients – added up and sorted by supermarket section. Untick = not this time. What's already on the list stays.")));
     }

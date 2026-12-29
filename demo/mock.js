@@ -386,7 +386,8 @@
           if (p === "shopping") {
             if (!d.only_days) return [200, this.shoppingPreview(lang, d.days_choice)];
             const r = this.shoppingDays(lang, d, d.days_choice || null);
-            return [200, { days: r.days, already: r.already, again: !!r.already.length || !!this.dishesShopped(d).length }];
+            const again = r.already.length > 0 || this.dishesShopped(d).length > 0;
+            return [200, { days: r.days, already: r.already, again }];
           }
           if (p === "shopping/preview") { this._choice = d.days_choice || null; return [200, { job: "demo" }]; }
           if (p === "shopping/fill") {
