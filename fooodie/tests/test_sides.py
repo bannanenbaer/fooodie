@@ -5,12 +5,14 @@
 """Ready side dishes: the list of the settings, their sign in the plan, the amount on the shopping list, allergies."""
 import datetime as dt
 import json
+import os
 import time
 import unittest
 from unittest import mock
 
 import activities
 import allergens
+import api
 import bought
 import db
 import ingredients
@@ -173,6 +175,50 @@ class Sides(unittest.TestCase):
             db.run("UPDATE recipes SET servings='4'")
             again = shopping.new_compute(had, start=self.d, days=1)["items"]
         self.assertEqual([t for t in again if "Reis" in t or "Arroz" in t], ["Reis: 300 g"])
+
+    def step1(self, entity="todo.shopping"):
+        me, asked = api.Caller(sidebar_who=B, safe_who=B, admin=True), {"start": self.d, "days": 1, "only_days": True}
+        with mock.patch("api._items", return_value=entity), mock.patch.dict(os.environ, {"FOOODIE_VOTERS": B}):
+            code, answer = api.handle(me, "POST", "/shopping", {}, asked)
+        self.assertEqual(code, 200, answer)
+        return answer
+
+    def test_worked_out_again_from_the_card(self):
+        """Another dish with other servings, then step 1 and 2 as the card sends them: replaced, own things stay."""
+        self.dish(2)
+        self.side("Reis")
+        self.assertFalse(self.step1()["again"])
+        had = [t.replace("150", "650") for t in self.bought()] + ["Seife"]        # half a kilo of it typed by hand
+        self.assertTrue(self.step1()["again"])
+        self.assertFalse(self.step1("einkaufsliste")["again"])                    # only added to
+        self.assertFalse(self.step1(None)["again"])
+        other = db.save_recipe({"title": "Chili", "ingredients": ["2 Paprika"], "steps": ["Kochen."], "servings": 6})
+        plan.suggest(self.d, other, B)
+        plan.fix(db.one("SELECT id FROM suggestions WHERE recipe_id=?", other)["id"], B)
+        first = self.step1()
+        chosen = ["%s|%s" % (t["date"], t["key"]) for t in first["days"] + first["already"]]
+        preview = shopping.compute([], start=self.d, days=1, days_choice=chosen, remember=False)
+        ticked = [p["name"] for g in preview["sections"] for p in g["post"]]
+        again = shopping.new_compute(had, start=self.d, days=1, days_choice=chosen,
+                                     classify=[*ticked, "shown:"])["items"]
+        self.assertEqual(sorted(again), ["2 Paprika", "Reis: 450 g", "Seife"])
+
+    def test_a_dish_no_longer_planned_can_still_come_off(self):
+        self.dish(2)
+        self.bought()
+        other = db.save_recipe({"title": "Chili", "ingredients": ["2 Paprika"], "steps": ["Kochen."]})
+        plan.suggest(self.d, other, B)
+        plan.fix(db.one("SELECT id FROM suggestions WHERE recipe_id=?", other)["id"], B)
+        self.assertEqual((self.step1()["already"], self.step1()["again"]), ([], True))
+
+    def test_nothing_to_work_out_for_a_day_with_everything_at_home(self):
+        """… while its dish is planned; another one chosen since still comes off."""
+        self.dish(2)
+        self.bought()
+        with mock.patch("shopping.home_dates", return_value={self.d}):
+            self.assertFalse(self.step1()["again"])
+            db.run("DELETE FROM suggestions")
+            self.assertTrue(self.step1()["again"])
 
     def test_computed_again_while_the_ai_is_away(self):
         self.dish(2)

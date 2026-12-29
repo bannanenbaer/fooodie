@@ -197,6 +197,11 @@
       }
       return { days: out, already, keys };
     }
+    dishesShopped(q) {                       // main dishes of the period on the list, also those no longer planned
+      const first = q.start ? parse(q.start) : new Date(this.today), end = new Date(first);
+      end.setDate(end.getDate() + (Number(q.days) || 7));
+      return [...this.shopped].filter((k) => k.includes("|") && k >= iso(first) && k < iso(end));
+    }
     shoppingPreview(lang, choice) {
       const r = clone(this.rec(lang).shopping);
       if (!choice) return r;
@@ -381,11 +386,12 @@
           if (p === "shopping") {
             if (!d.only_days) return [200, this.shoppingPreview(lang, d.days_choice)];
             const r = this.shoppingDays(lang, d, d.days_choice || null);
-            return [200, { days: r.days, already: r.already }];
+            return [200, { days: r.days, already: r.already, again: !!r.already.length || !!this.dishesShopped(d).length }];
           }
           if (p === "shopping/preview") { this._choice = d.days_choice || null; return [200, { job: "demo" }]; }
           if (p === "shopping/fill") {
             const r = this.shoppingDays(lang, d, d.days_choice || null);
+            if (d.new) for (const k of this.dishesShopped(d)) this.shopped.delete(k);
             for (const k of r.keys) this.shopped.add(k);
             return [200, { entries: (d.classify || []).length, days: r.days, list: null }];
           }

@@ -2749,8 +2749,11 @@ def route(c, method, p, q, d, own=None):
         tw = _days_choice(d)
         _notes_stored()
         if d.get("only_days"):
-            return shopping.compute([], d.get("start"), plan.days_limit(d.get("days")),
-                                     remember=False, only_days=True)
+            days = plan.days_limit(d.get("days"))
+            res = shopping.compute([], d.get("start"), days, remember=False, only_days=True)
+            # again: may the list be worked out anew? The shared Einkaufsliste only gets entries added
+            replaces = _items() not in (None, ha.EINKAUFSLISTE)
+            return dict(res, again=replaces and shopping.on_the_list(d.get("start"), days))
         res = shopping.compute([str(x)[:200] for x in (d.get("present") or [])[:500]], d.get("start"), plan.days_limit(d.get("days")),
                                remember=not d.get("test_run"), days_choice=tw)
         shopping.released(res)              # the caller writes the list itself: what was held back is in it now

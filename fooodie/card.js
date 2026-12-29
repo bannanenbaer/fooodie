@@ -53,6 +53,12 @@ const FOOODIE_DE = {
 "All reviewed.": "Alles durchgesehen.",
 "All suggestions rejected": "Alle Vorschläge abgelehnt",
 "Already put on the list once": "Schon einmal auf die Liste gesetzt",
+"Plan changed?": "Plan geändert?",
+"The amounts of these dishes are replaced, not added – also one you typed yourself for the same ingredient.": "Die Mengen dieser Gerichte werden ersetzt, nicht dazugezählt – auch eine, die du für dieselbe Zutat selbst eingetragen hast.",
+"Everything else stays, also the ingredients of a side or day you removed from the plan.": "Alles andere bleibt, auch die Zutaten einer Beilage oder eines Tages, die du aus dem Plan genommen hast.",
+"Nothing to buy. Only the old amounts are taken off the list.": "Nichts zu kaufen. Es werden nur die alten Mengen von der Liste genommen.",
+"🔄 Work the list out again": "🔄 Liste neu berechnen",
+"Step 2 of 2: Ingredients – worked out again, in place of the old amounts. Untick = not this time.": "Schritt 2 von 2: Zutaten – neu berechnet, statt der alten Mengen. Häkchen weg = diesmal nicht.",
 "Already switched on when adding dishes": "Beim Hinzufügen von Gerichten schon eingeschaltet",
 "Already there: “{0}”": "Schon vorhanden: „{0}“",
 "Always at home – tap “run out”": "Immer im Haus – „ist alle“ antippen",
@@ -6492,6 +6498,8 @@ class AppleFooodieCard extends HTMLElement {
         items.append(allS);
         for (const t of already) items.append(line(t, st.retry.has(tok(t)), (isOn) => { if (isOn) st.retry.add(tok(t)); else st.retry.delete(tok(t)); }));
       }
+      const allDishes = () => [...new Set([...chosen(), ...already.map(tok)])];
+      if (ans.again) this._shoppingAgain(items, allDishes);
       if (atHome.length) {
         items.append(this._el("h4", null, T("Everything at home")));
         for (const t of atHome) {
@@ -6510,11 +6518,27 @@ class AppleFooodieCard extends HTMLElement {
     f.append(next);
   }
 
-  async _f_shopping2({ days_choice }) {
+  // the plan was changed after the list was made: its amounts are replaced, a tick above would add them once more
+  _shoppingAgain(box, dishes) {
+    const go = () => this._show("shopping2", { days_choice: dishes(), again: true });
+    const said = [
+      T("The amounts of these dishes are replaced, not added – also one you typed yourself for the same ingredient."),
+      T("Everything else stays, also the ingredients of a side or day you removed from the plan."),
+    ].join(" ");
+    box.append(this._el("h4", null, T("Plan changed?")), this._el("div", "small", said),
+      this._button(T("🔄 Work the list out again"), go, "button wide"));
+  }
+
+  async _f_shopping2({ days_choice, again = false }) {
     const f = this._window(T("Shopping list"));
     const st = this._shoppingState || { daysOff: new Set(), ingredientOff: new Set() };
     const z0 = { start: this._start || undefined, days: this._days() };
-    f.append(this._el("div", "small", T("Step 2 of 2: Ingredients – added up and sorted by supermarket section. Untick = not this time. What's already on the list stays.")));
+    if (again) {
+      const said = T("Step 2 of 2: Ingredients – worked out again, in place of the old amounts. Untick = not this time.");
+      f.append(this._el("div", "small", said));
+    } else {
+      f.append(this._el("div", "small", T("Step 2 of 2: Ingredients – added up and sorted by supermarket section. Untick = not this time. What's already on the list stays.")));
+    }
     const top = this._el("div", "row");
     top.append(this._button(T("← Dishes"), () => this._show("shopping", { back: true }), "button"));
     f.append(top);
@@ -6535,7 +6559,11 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) { meter.put(100, T("Error: ") + (e.message || e), true); return; }
     if (!f.isConnected) return;
     bottom.replaceChildren();
-    if (!fooodieToConfirm(v)) before.append(this._el("div", "small", T("Nothing new for the shopping list.")));
+    if (!fooodieToConfirm(v)) {
+      const said = again ? T("Nothing to buy. Only the old amounts are taken off the list.")
+        : T("Nothing new for the shopping list.");
+      before.append(this._el("div", "small", said));
+    }
     for (const g of v.sections) {
       before.append(this._el("div", "section", g.name));
       for (const e of g.post) {
@@ -6577,7 +6605,7 @@ class AppleFooodieCard extends HTMLElement {
     const goes = (name) => runOut.has(name)
       || [...before.querySelectorAll("input[type=checkbox]")].some((b) => b.checked && b.value === name);
     const ready = () => {
-      go.disabled = marking > 0 || !fooodieToConfirm(v) && !runOut.size;
+      go.disabled = marking > 0 || !again && !fooodieToConfirm(v) && !runOut.size;   // again: may only take off
       chips.querySelectorAll("button").forEach((b) => { b.disabled = writing; });
       for (const { x, c } of items) {
         const on = goes(x.name);
@@ -6594,7 +6622,7 @@ class AppleFooodieCard extends HTMLElement {
       classify.push(...runOut);         // tapped as “run out” below the preview: “goes on the list”
       classify.push("shown:");          // this card says which held boxes it showed – also when there were none (Codex 12)
       writing = true; ready();
-      const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
+      const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice, new: again }), false);
       writing = false; ready();
       if (r) {
         this._shoppingState = null;

@@ -116,11 +116,36 @@ for (const [name, ans] of [["keys", { days: [{ date: D, key: -3, title: "+ Reis"
   next();
   out[name] = shown;
 }
+for (const [name, more] of [["again", { again: true }], ["changed", { already: [], again: true }],
+                           ["only added to", {}]]) {
+  const el = (tag, cls, text) => ({ tag, cls, text, on: {}, isConnected: true, append() {}, replaceChildren() {},
+    addEventListener() {} });
+  const buttons = {}, shown = [];
+  const c = card({ _c: {}, _start: null, _days: () => 7, _window: () => el("div"), _el: el,
+    _retailerBar: async () => {}, _dayName: () => ["Di", "22.12."],
+    _button: (text, fn, cls) => { buttons[text] = fn; return el("button", cls, text); },
+    _api: async () => ({ days: [{ date: D, key: 7, title: "Chili" }],
+      already: [{ date: D, key: -3, title: "+ Reis" }], ...more }),
+    _show: (view, o) => shown.push([view, o]) });
+  Object.defineProperty(c, "_may", { value: false });
+  await c._f_shopping({});
+  const again = buttons["🔄 Work the list out again"];
+  if (again) { again(); c._shoppingState.retry.add(D + "|-3"); c._shoppingState.daysOff.add(D + "|7"); again(); }
+  out[name] = shown;
+}
 console.log(JSON.stringify(out));"""
 
 
 @unittest.skipUnless(card_test.NODE, "node not installed")
 class CardStep1(unittest.TestCase):
+    def test_work_the_list_out_again(self):
+        """All dishes on the list already, once each, and the new ones that are ticked; only where there is one."""
+        r = card_test.run(STEP1)
+        both, side, dish = ["2026-12-22|7", "2026-12-22|-3"], ["2026-12-22|-3"], ["2026-12-22|7"]
+        self.assertEqual(r["again"], [["shopping2", {"days_choice": x, "again": True}] for x in (both, side)])
+        self.assertEqual(r["changed"][0], ["shopping2", {"days_choice": dish, "again": True}])
+        self.assertEqual(r["only added to"], [])         # nothing on it yet, or the shared Einkaufsliste
+
     def test_one_token_per_row_and_the_old_server(self):
         r = card_test.run(STEP1)
         self.assertEqual(r["keys"], [["2026-12-22|-3"], ["2026-12-22|-3", "2026-12-22|7"]])   # the curry only when ticked
@@ -219,8 +244,41 @@ for (const [name, held] of [["none held", []], ["run out", []], ["only run out",
 console.log(JSON.stringify(out));"""
 
 
+AGAIN = r"""
+const out = [];
+for (const again of [undefined, true]) {
+  const el = (tag, cls, text) => ({ tag, cls, text, isConnected: true, append() {}, replaceChildren() {},
+    addEventListener() {}, querySelectorAll: () => [] });
+  const said = [], sent = []; let go, press;
+  const c = card({ _c: {}, _days: () => 7, _window: () => el("div"),
+    _el: (t, k, x) => { said.push(x); return el(t, k, x); },
+    _message() {}, _to() {}, _meter: () => ({ el: el("div"), put() {} }), _run: (fn) => fn(),
+    _button: (text, fn, cls) => { const b = el("button", cls, text);
+      if (text.includes("\u{1F6D2}")) { go = b; press = fn; } return b; },
+    _api: async (path, body) => {
+      if (path === "shopping/preview") return { job: "j" };
+      if (path === "shopping/preview/j") {
+        return { done: true, result: { sections: [], items: [], left_out: [], held: [] } };
+      }
+      if (path === "shopping/fill") { sent.push(body.new); return { entries: 0, days: [] }; }
+      return { pantry: [] };
+    } });
+  Object.defineProperty(c, "_may", { value: false });
+  await c._f_shopping2({ days_choice: [], again });
+  const off = go.disabled; await press();
+  out.push([said.some((x) => /in place of the old/.test(x)), said.some((x) => /on the list stays|Nothing new/.test(x)),
+    said.some((x) => /^Nothing to buy/.test(x)), off, sent]);
+}
+console.log(JSON.stringify(out));"""
+
+
 @unittest.skipUnless(card_test.NODE, "node not installed")
 class CardStep2(unittest.TestCase):
+    def test_working_out_again_replaces(self):
+        """Also with nothing new to buy: the dish no longer planned still has to come off the list."""
+        self.assertEqual(card_test.run(AGAIN), [[False, True, False, True, [False]],
+                                                [True, False, True, False, [True]]])
+
     def test_the_confirmation_says_which_held_boxes_it_showed(self):
         r = card_test.run(STEP2)
         self.assertEqual(r["none held"], [["kartoffel", "shown:"]])

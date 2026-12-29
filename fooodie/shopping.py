@@ -241,6 +241,16 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     return res
 
 
+def on_the_list(start: str | None, days: int) -> bool:
+    """Is a dish of the period on the list whose amounts a rebuild replaces? One no longer planned, too: they come off.
+    Not a planned one of a day with everything at home: a rebuild leaves it alone."""
+    first = dt.date.fromisoformat(start) if start else plan.today()
+    last = first + dt.timedelta(days=days - 1)
+    homes = home_dates()
+    return any(r["date"] not in homes or _meal(r["date"], r["recipe_id"]) is None for r in db.rows(
+        "SELECT date, recipe_id FROM shopped WHERE date BETWEEN ? AND ?", first.isoformat(), last.isoformat()))
+
+
 def _entry(t):
     """The ingredients of an open entry of the list, each amount of “Reis: 200 g + 2 Tassen”."""
     return [x for z in ingredients.entry_lines(t) for x in ingredients_ai.split(z)]

@@ -220,6 +220,17 @@ console.log(JSON.stringify({step1: step1.days.map((t) => t.title), recipes: [...
         self.assertTrue(r["out"]["ingredient"])
         self.assertEqual(r["ean"], [400, {"error": "Not available in the demo."}])     # no fake success for a scanned package
 
+    def test_the_list_worked_out_again(self):
+        """Another dish chosen since: offered, and the old one is forgotten with it; another period has nothing."""
+        r = self.run_js("""
+const step1 = (o) => d.handle('POST', 'shopping', {only_days: true, days: 7, ...o}, 'en')[1];
+const was = step1().again;
+d.shopped.add(rec.built + '|999');
+const changed = step1().again, later = step1({start: '2999-01-01'}).again;
+d.handle('POST', 'shopping/fill', {days: 7, classify: [], days_choice: [rec.built], new: true}, 'en');
+console.log(JSON.stringify([was, changed, later, d.shopped.has(rec.built + '|999'), step1().again]));""")
+        self.assertEqual(r, [False, True, False, False, True])
+
     def test_no_network_in_the_mock(self):
         js = pathlib.Path(os.path.join(ROOT, "demo", "mock.js")).read_text(encoding="utf-8")
         urls = set(re.findall(r"https?://[^\s\"'`)>]+", js)) - {"https://github.com/bannanenbaer/fooodie"}   # minus the SPDX head
