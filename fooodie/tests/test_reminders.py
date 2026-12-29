@@ -111,7 +111,11 @@ class Reminder(unittest.TestCase):
         self.assertEqual(len(at(8)), 1)
         settings.current.update(thaw_remind=False)
         db.run("DELETE FROM reminded")
-        self.assertEqual(at(8), [])
+        self.assertEqual(at(9), [])
+        settings.current.update(thaw_remind=True)
+        with mock.patch.object(reminders, "_due", side_effect=lambda kind, now: kind == "thaw"), \
+                mock.patch.object(reminders, "thaw", return_value={"title": "Gulasch", "ingredients": ["Rindfleisch"]}):
+            self.assertEqual([x.split()[0] for x in at(11)], ["Morgen", "Heute"])          # both are due at once
 
     def test_nothing_to_thaw_in_the_evening_is_not_missed(self):
         settings.current.update(thaw_remind=True)

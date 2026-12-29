@@ -4195,6 +4195,7 @@ class AppleFooodieCard extends HTMLElement {
     const previous = roots.map((w) => w.style.overflow);
     roots.forEach((w) => { w.style.overflow = "hidden"; });
     const end_date = () => {
+      if (this._cookCleanup !== end_date) return;       // ended already: a late second call leaves the next one alone
       closed();
       clearInterval(clock); clearInterval(syncClock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
       silence();
@@ -4208,7 +4209,7 @@ class AppleFooodieCard extends HTMLElement {
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       this._sheetInert(k, false);                      // ended with the timer sheet open: the page is in reach again
-      if (this._cookCleanup === end_date) this._cookCleanup = null;
+      this._cookCleanup = null;
       const keys = k.contains(this.shadowRoot.activeElement);
       k.remove();
       hidden.forEach(([x, d]) => {

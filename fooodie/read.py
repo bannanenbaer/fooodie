@@ -22,6 +22,7 @@ import struct
 import subprocess
 import tempfile
 import threading
+import time
 import typing
 
 import pathlib
@@ -426,7 +427,7 @@ def is_pdf(path):
 # content operators and one small page tree.
 _PYPDF_LIMITS = {"stream_parsing_work_maximum_count": 500_000, "stream_decoding_work_maximum_length": 100_000_000,
                  "page_tree_maximum_entries": 5_000, "page_tree_maximum_page_entries": 100_000,
-                 "xform_maximum_invocations_per_extraction": 500}
+                 "xform_maximum_invocations_per_extraction": 500, "zlib_maximum_recovery_input_length": 1_000_000}
 
 
 PAGE_CODES = 100_000               # character codes shown on one page; a page full of small print has about 10,000
@@ -435,11 +436,19 @@ PAGE_CODES = 100_000               # character codes shown on one page; a page f
 PDF_UNPACKED = 30_000_000          # bytes that a PDF may unpack to, all together and without the pictures taken from it
 
 
-class _Total:
-    """How much of PDF_UNPACKED is left, and the parts that do not count: a picture and its mask (_pdf_picture_cost)."""
+UNPACK_SECONDS = 15                 # and so long it may take: damaged data costs much time and gives next to nothing
+PICTURE_SECONDS = 60                # the same for the pictures taken from it and their masks
 
-    def __init__(self) -> None:
-        self.left = PDF_UNPACKED
+
+_FILTERS = ("zlib", "lzw", "run_length", "jbig2", "brotli", "ascii85")       # each has a limit of its own in pypdf
+
+
+class _Total:
+    """How much of PDF_UNPACKED and of UNPACK_SECONDS is left, and the parts that do not count: a picture and its mask
+    (_pdf_picture_cost)."""
+
+    def __init__(self, most: int) -> None:
+        self.left, self.seconds, self.picture_seconds = most, float(UNPACK_SECONDS), float(PICTURE_SECONDS)
         self.free: list[typing.Any] = []
 
 
@@ -452,7 +461,7 @@ def _count_unpacked() -> None:
     long as the PDF is open. Its decoder is wrapped once so that all parts count together (_total); for anybody else in
     Home Assistant who uses pypdf nothing changes."""
     try:
-        from pypdf import apply_configuration, filters
+        from pypdf import apply_configuration, filters, get_configuration
         from pypdf.errors import LimitReachedError
     except ImportError:
         return
@@ -464,32 +473,46 @@ def _count_unpacked() -> None:
         @functools.wraps(plain)
         def counted(stream: typing.Any) -> bytes:
             total = _total.get()
-            if total is None or any(stream is x for x in total.free):
+            if total is None:
                 return plain(stream)
-            if (most := total.left) <= 0:
+            began = time.monotonic()
+            if any(stream is x for x in total.free):
+                if total.picture_seconds <= 0:
+                    raise LimitReachedError("the pictures of the PDF take too long")
+                try:
+                    return plain(stream)
+                finally:
+                    total.picture_seconds -= time.monotonic() - began
+            if (most := total.left) <= 0 or total.seconds <= 0:
                 raise LimitReachedError("the PDF unpacks to too much")
+            kind = stream.get("/Filter")
+            kind = kind.get_object() if hasattr(kind, "get_object") else kind
+            chain = isinstance(kind, list) and len(kind) > 1
             cost = PDF_UNPACKED // 4              # a part that is too much: the others still have a chance
+            known = get_configuration()
+            limits = {k: most for f in _FILTERS if hasattr(known, k := f + "_maximum_output_length")}
             try:
-                with apply_configuration(stream_decoding_work_maximum_length=2 * most, zlib_maximum_output_length=most):
+                with apply_configuration(stream_decoding_work_maximum_length=2 * most, **limits):
                     data = plain(stream)
-                kind = stream.get("/Filter")
-                kind = kind.get_object() if hasattr(kind, "get_object") else kind
-                # several filters may do much work for few bytes
-                cost = max(len(data), 100_000 if isinstance(kind, list) and len(kind) > 1 else 0)
-            except NotImplementedError:           # a filter pypdf does not know: no work was done
-                cost = 0
+                if len(data) > most:              # a filter without a limit
+                    raise LimitReachedError("the PDF unpacks to too much")
+                cost = max(len(data), 100_000 if chain else 0)      # several filters may do much work for few bytes
+            except NotImplementedError:           # a filter pypdf does not know: those before it did their work
+                cost = cost if chain else 0
                 raise
             finally:
                 total.left -= cost
+                total.seconds -= time.monotonic() - began
             return data
         counted.counts_together = True  # type: ignore[attr-defined]
         filters.decode_stream_data = counted
 
 
 @contextlib.contextmanager
-def _one_total() -> typing.Iterator[None]:
-    """What is unpacked in here counts together, also over functions within each other."""
-    token = _total.set(_total.get() or _Total())
+def one_total(steps: float = 1) -> typing.Iterator[None]:
+    """What is unpacked in here counts together, also over functions within each other. steps: so many times
+    PDF_UNPACKED, as each step unpacks the pages anew."""
+    token = _total.set(_total.get() or _Total(int(PDF_UNPACKED * steps)))
     try:
         yield
     finally:
@@ -508,28 +531,61 @@ def _pypdf_limited(fn):
             known = get_configuration()
             limits = apply_configuration(**{k: v for k, v in _PYPDF_LIMITS.items() if hasattr(known, k)})
         _count_unpacked()
-        with limits, _one_total():
+        with limits, one_total():
             return fn(*args, **kwargs)
     return run
 
 
-def _one_bit(x: typing.Any) -> bool:
-    """A mask or a scan in black and white (JPEG 2000 need not state its bits)."""
-    return "/ImageMask" in x and bool(x["/ImageMask"]) or "/BitsPerComponent" in x and x["/BitsPerComponent"] == 1
+def _stated_photo(x: typing.Any) -> bool:
+    """Does the picture state the size of a photo? No mask and no scan in black and white (JPEG 2000 need not state its
+    bits). A picture inside a page's content may use the short names."""
+    def stated(name: str, short: str) -> typing.Any:
+        return x[name] if name in x else x.get(short)
+    mask, packed = stated("/ImageMask", "/IM"), stated("/Filter", "/F")
+    fax = {"/CCF", "/CCITTFaxDecode"} & {str(x) for x in (packed if isinstance(packed, list) else [packed])}
+    if getattr(mask, "value", mask) or fax or stated("/BitsPerComponent", "/BPC") == 1:   # (pypdf's false is true)
+        return False
+    return _photo_sized(int(stated("/Width", "/W")), int(stated("/Height", "/H")))
+
+
+INLINE_CONTENT = 4_000_000          # bytes of a page's content that is parsed for a photo in it
+INLINE_SECONDS = 5                  # no further one is parsed after that: it is only for a hint
+
+
+def _inline_photo(part: typing.Any) -> bool:
+    """Is a picture the size of a photo written into the content of this page or form? pypdf's parser finds where each
+    begins and ends and reads what it states – not in a content above INLINE_CONTENT, which takes too long."""
+    if hasattr(part, "get_contents"):
+        content = part.get_contents()
+    else:
+        from pypdf.generic import ContentStream
+        content = ContentStream(part, None)
+    if len(content.get_data()) > INLINE_CONTENT:
+        return False
+    return any(operator == b"INLINE IMAGE" and _stated_photo(operands["settings"])
+               for operands, operator in content.operations)
 
 
 @_pypdf_limited
 def _photo_stated(path: str) -> bool:
     """As _photo_listed, without poppler: the pictures of each page and of the forms on it, by the size they state."""
     from pypdf import PdfReader
-    left, failed = PHOTO_LOOKS, 0                # (a form may hold itself)
+    left, failed = PHOTO_LOOKS, 0
     todo: list[typing.Any] = list(PdfReader(path).pages[:MAX_PAGES])
+    until = time.monotonic() + INLINE_SECONDS
+    forms: list[typing.Any] = []                 # each is looked at once (a form may hold itself)
     # broken or not there: the next one – but only a few times, a picture that fails may cost as much as a whole page
     errors = (KeyError, TypeError, ValueError, AttributeError, *_pypdf_errors())
     while todo and failed < PHOTO_FAILS:
         held: typing.Any = None
+        part = todo.pop(0)
         try:
-            held = todo.pop(0)["/Resources"]["/XObject"]
+            if time.monotonic() < until and _inline_pictures(part, 0) and _inline_photo(part):
+                return True
+        except errors:
+            failed += 1
+        try:
+            held = part["/Resources"]["/XObject"]
         except KeyError:
             continue                             # a page or form without pictures
         except errors:
@@ -541,8 +597,10 @@ def _photo_stated(path: str) -> bool:
             try:
                 x = held[name]
                 if x["/Subtype"] == "/Form":
-                    todo.append(x)
-                elif not _one_bit(x) and _photo_sized(int(x["/Width"]), int(x["/Height"])):
+                    if not any(x is form for form in forms):
+                        forms.append(x)
+                        todo.append(x)
+                elif _stated_photo(x):
                     return True
             except errors:
                 failed += 1
@@ -728,7 +786,7 @@ def _inline_pictures(page, stop=None):
     them. On purpose also a “BI” in a comment, a string or picture data – a scanner that skips those can be led to
     skip real pictures, so it never counts fewer than pypdf builds. With stop: counting ends once there are more."""
     get = getattr(page, "get_contents", None)           # pypdf: the page's content stream, or None without content
-    contents = get() if get else None
+    contents = get() if get else page if hasattr(page, "get_data") else None             # (a form is its own content)
     count = 0
     for _bi in _INLINE.finditer(contents.get_data() if contents is not None else b""):
         count += 1

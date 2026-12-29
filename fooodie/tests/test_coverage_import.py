@@ -20,6 +20,7 @@ from unittest import mock
 
 import db
 import pantry
+import read
 import recipe_import
 import scanner
 
@@ -348,10 +349,14 @@ class Readers(Tmp):
         self.assertIsNone(r["image"])
         self.assertEqual(r["title"], "Dal")
         self.assertNotIn("Foto im PDF", r["hint"])                  # this PDF has none
-        with mock.patch("read.pdf_text", return_value=(ocr, [])), mock.patch("read.pdf_image", return_value=None), \
+        totals = []
+        with mock.patch("read.pdf_text", side_effect=lambda p: totals.append(read._total.get()) or (ocr, [])), \
+                mock.patch("read.pdf_image", side_effect=lambda p: totals.append(read._total.get())), \
                 mock.patch("read.pdf_photo_left", return_value=True), \
                 mock.patch.object(recipe_import, "off_text_with_ai", return_value=good):
             r = recipe_import.off_files([a])
+        self.assertEqual(totals[0].left, 45_000_000)
+        self.assertIs(totals[0], totals[1])                         # text and photo count together
         self.assertIn("Das Foto im PDF konnte nicht übernommen werden – du kannst selbst eins "
                       "hinzufügen.", r["hint"])
 
