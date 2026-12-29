@@ -7288,16 +7288,27 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 
 // another shopping list was chosen: which lists are offered for retailers now – also when that field is not shown or is
 // drawn anew before the answer is there
-AppleFooodieCard.prototype._newDestinations = async function (fields) {
+AppleFooodieCard.prototype._newDestinations = async function (dialog, fields) {
   const fd = fields.find((x) => x.key === "retailer_todo");
   if (!fd) return;
-  // two saves in a row, perhaps in a dialog closed since: only the answer to the last one counts
-  const mine = this._destinationsAsked = (this._destinationsAsked || 0) + 1;
+  const mine = fd.asked = (fd.asked || 0) + 1;     // two saves in a row: only the answer to the last one counts
   const form = await this._api("settings").catch(() => null);
-  const now = mine === this._destinationsAsked && form && (form.fields || []).find((x) => x.key === fd.key);
+  const now = mine === fd.asked && form && (form.fields || []).find((x) => x.key === fd.key);
   if (!now) return;
   fd.classify = now.classify || [];
-  this.shadowRoot.querySelectorAll(".retailer-list").forEach((el) => el._offer(fd.classify));
+  dialog.querySelectorAll(".retailer-list").forEach((el) => el._offer(fd.classify));
+};
+
+// The stored settings for a dialog that opens. A change made in a dialog closed since may still be on its way: read
+// before it is stored, this one would show the old state. After ten seconds without an answer it opens anyway
+AppleFooodieCard.prototype._settRead = async function () {
+  if (this._settSaves) {
+    let clock;
+    const enough = new Promise((ok) => { clock = setTimeout(ok, 10000); });
+    await Promise.race([this._settSaves.now().catch(() => false), enough]);
+    clearTimeout(clock);
+  }
+  return this._api("settings");
 };
 
 // Saves at once (text fields after a short pause) – no “Save” button to forget
@@ -7355,6 +7366,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
   mem.sent = sent; mem.through = through;
+  this._settSaves = mem;                                 // the next dialog waits for these saves (_settRead)
   // everything shown is stored: also edits made while this flush ran (a readback redraws, a tap comes in)
   mem.now = async () => {
     let ok = await send();
@@ -7405,7 +7417,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   this._settOpening = (this._settOpening || 0) + 1;   // (a save of an earlier opening that answers late leaves it alone)
   f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog", "sett-dialog");
   let e;
-  try { e = await this._api("settings"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+  try { e = await this._settRead(); } catch (x) {
+    f.append(this._el("div", "none-yet", String(x.message || x)));
+    return;
+  }
   if (e.damaged) { this._damagedSettings(f); return; }
   if (this._status && this._status.variant === "integration") {
     const box = this._el("details", "small hint sett-variant");
@@ -7541,7 +7556,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       this._providersLost(e.fields, lost, through);
       return this._settCat ? render_view(this._settCat) : render_list();
     });   // one save queue for the whole dialog: saves never overtake
-    mem.listChanged = () => this._newDestinations(e.fields);
+    mem.listChanged = () => this._newDestinations(f, e.fields);
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
       const back = this._button(T("‹ All settings"), () => render_list(g), "button small sett-back"); back.type = "button";
@@ -8062,7 +8077,10 @@ AppleFooodieCard.prototype._f_setup = async function () {
   const f = this._window(T("Welcome to Fooodie"));
   f.classList.add("setup"); (f.closest(".dialog") || f).classList.add("wide-dialog");
   let e, info;
-  try { [e, info] = await Promise.all([this._api("settings"), this._api("setup")]); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+  try { [e, info] = await Promise.all([this._settRead(), this._api("setup")]); } catch (x) {
+    f.append(this._el("div", "none-yet", String(x.message || x)));
+    return;
+  }
   if (e.damaged) { this._damagedSettings(f); return; }
   // as the server will with the first people (settings.apply)
   if (info.close_again) e.values.only_listed_users = true;
