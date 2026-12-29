@@ -11,13 +11,16 @@ Page pictures (Pillow) also feed printers that only take raster formats (printer
 """
 import base64
 import datetime
+import decimal
 import io
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from typing import Any
 
 from i18n import _
@@ -39,13 +42,15 @@ LIST_TEXT = 300                     # characters of one shopping-list entry or n
 # ---------------------------------------------------------------- servings (the same rules as _scale in card.js)
 _FRACTIONS = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125}
 _NUMBER = r"(\d+\s+\d+\s*/\s*\d+|\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
-_AMOUNT = re.compile(r"^(\s*(?:ca\.|circa|etwa|ungefähr|ggf\.)?\s*)" + _NUMBER + r"(?:\s*(?:-|–|bis)\s*" + _NUMBER + ")?", re.I)
+_AMOUNT = re.compile(r"^(\s*(?:ca\.|circa|etwa|ungefähr|ggf\.)?\s*)" + _NUMBER
+                     + r"(?:(\s*(?:[-–‑‒−]|bis|to|oder|or|o|ou)\s*)" + _NUMBER + ")?", re.I)
 
 
-def _value(t):
+def _value(t: str, small: bool) -> float:
+    """small: the unit after it is a small one – “1.000 g” is a thousand, “1.250 kg” one and a quarter."""
     t = t.strip()
-    if re.match(r"^\d{1,3}\.\d{3}$", t):
-        t = t.replace(".", "")                       # “1.000 g” = a thousand
+    if small and re.match(r"^[1-9]\d{0,2}\.\d{3}$", t):
+        t = t.replace(".", "")
     t = t.replace(",", ".")
     m = re.match(r"^(\d+)\s*([½⅓⅔¼¾⅛])$", t)
     if m:
@@ -61,36 +66,59 @@ def _value(t):
     return float(t)
 
 
-def _format(x):
+def _round(x: float) -> int:
+    """A half goes up, as in the card: half of 45 g is 23 g on both (Python's round makes it 22)."""
+    return math.floor(x + 0.5)
+
+
+def _format(x: float) -> str:
     if x >= 20:
-        return str(round(x))
-    quarter, third = round(x * 4) / 4, round(x * 3)
+        return str(_round(x))
+    if 0 < x < 0.2:                                  # half of 0.1 g saffron: not “0”
+        digits = decimal.Context(prec=1 if x < 0.01 else 2, rounding=decimal.ROUND_HALF_UP)
+        return format(digits.create_decimal_from_float(x), "f").rstrip("0").replace(".", ",")
+    quarter, third = _round(x * 4) / 4, _round(x * 3)
     if x < 3 and third % 3 and abs(x - third / 3) < 0.02:
         return (str(third // 3) if third // 3 else "") + ("⅓" if third % 3 == 1 else "⅔")
     if abs(x - quarter) > 0.06:
-        return str(round(x * 10) / 10).replace(".", ",")
+        return ("%g" % (_round(x * 10) / 10)).replace(".", ",")
     whole = int(quarter)
     rest = {0.25: "¼", 0.5: "½", 0.75: "¾"}.get(round(quarter - whole, 2), "")
     return ((str(whole) if whole else "") + rest) or "0"
 
 
-def scale(line, f):
-    """“2 EL Öl” at factor 1.5 -> “3 EL Öl”; only the amount at the start of the line changes."""
+def _exact(x: float) -> str:
+    """The amount to buy: “0,2”, where a cook reads “¼”."""
+    if 0 < x < 0.01:                                 # three places would make it “0”
+        return format(decimal.Context(prec=3).create_decimal_from_float(x), "f").rstrip("0").replace(".", ",")
+    return ("%.3f" % x).rstrip("0").rstrip(".").replace(".", ",")
+
+
+def scale(line: str, f: float | None, number: Callable[[float], str] = _format) -> str:
+    """“2 EL Öl” at factor 1.5 -> “3 EL Öl”; only the amount at the start of the line changes, written by number."""
     line = str(line)
     same = not f or abs(f - 1) < 1e-9
     if same and not re.match(r"^\s*(?:ca\.\s*)?\d+\.\d", line, re.I):
         return line
-    f = 1 if same else f
+    factor = 1.0 if same or f is None else f
     m = _AMOUNT.match(line)
     if not m:
         return line
+    small = not ingredients.LARGE_UNIT.match(line[m.end():])
     try:
-        fresh = m.group(1) + _format(_value(m.group(2)) * f)
-        if m.group(3):
-            fresh += "–" + _format(_value(m.group(3)) * f)
+        fresh = m.group(1) + number(_value(m.group(2), small) * factor)
+        if m.group(4):                 # a range keeps its dash, a choice its word: “2 or 4 eggs” → “4 or 8”
+            between = m.group(3)
+            fresh += "–" if re.fullmatch(r"\s*(?:[-–‑‒−]|bis|to)\s*", between, re.I) else between
+            fresh += number(_value(m.group(4), small) * factor)
     except (ValueError, ZeroDivisionError, OverflowError):     # e.g. an absurdly long number
         return line
     return fresh + line[m.end():]
+
+
+def to_buy(line: str, f: float) -> str:
+    """The line at this factor for the shopping list: not rounded as for cooking."""
+    return scale(line, f, _exact)
 
 
 def _needed(mapping: list[list[int]], scaled: list[Any], marks: list[str]) -> list[list[str]]:

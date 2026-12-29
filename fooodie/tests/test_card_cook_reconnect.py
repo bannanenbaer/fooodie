@@ -587,6 +587,16 @@ out.r = [see(c), said.at(-1), c._cookCleanup || null, Object.keys(store).filter(
 """)
         self.assertEqual(r, {"r": [None, [False, 7], None, 0, "off"]})
 
+    def test_a_late_second_end_leaves_the_next_cooking_mode_alone(self):
+        r = go(r"""
+const freed = [], c = await start(); c._sheetInert = (_k, on) => { freed.push(on); };
+const first = c._cookCleanup; first(); out.first = freed.length;
+await c._cooking_mode({ id: 7 }, "2026-12-25", null); await settle(); first();
+out.late = freed.length; out.open = !!c._cookCleanup;
+out.awake = awake.at(-1); out.scroll = document.body.style.overflow;
+""")
+        self.assertEqual(r, {"first": 1, "late": 1, "open": True, "awake": "on", "scroll": "hidden"})
+
     def test_an_error_as_the_card_goes_does_not_keep_the_mark(self):
         r = go(r"""
 const c = make("c", { _awakeOff() { throw new Error("no"); } }); dash.append(c); await settle(); c.remove();
