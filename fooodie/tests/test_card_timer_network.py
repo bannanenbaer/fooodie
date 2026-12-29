@@ -201,7 +201,8 @@ await stopChip(c); out.stops = chips(c);
     def test_a_quiet_one_rings_at_its_end_after_a_clock_that_was_ahead(self):
         """Answered too early in the bar, the stop lost: the server says that it still runs."""
         r = go(r"""
-let rung = 0; const c = await cook({ _timerSound: () => ({ unlock() {}, silence() {}, ring() { rung++; }, close() {} }) });
+let rung = 0; const c = await cook({ _timerSound: () => ({ unlock() {}, silence() {}, ring() { rung++;
+}, close() {} }) });
 await step(c); server.timers[0].end = now + 600e3; await pass(6e3); await tap(c, "✕"); await pass(6e3);
 now += 700e3; server.timers[0].end += 700e3; server.down = true; await pass(1e3); out.early = rung > 0;
 c._timerStop(3, "7|0"); await pass(30e3); server.down = false; await pass(6e3);

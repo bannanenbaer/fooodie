@@ -1032,8 +1032,8 @@ class AppleFooodieCard extends HTMLElement {
     // kept for the page, so the card that watches (or takes over) knows what another card answered or is stopping;
     // sent: the last start sent for each recipe step; quiet: timers that rang and were answered, only the stop did not
     // get through – shown, but not rung again; cooking: hands a timer to the cooking mode that is open
-    return pages[src] = pages[src] || { owner: null, cards: new Set(), look: 0, answered: new Map(), stopping: new Map(),
-                                        sent: new Map(), quiet: new Set(), cooking: null };
+    return pages[src] = pages[src] || { owner: null, cards: new Set(), look: 0, answered: new Map(),
+                                        stopping: new Map(), sent: new Map(), quiet: new Set(), cooking: null };
   }
   // ---------- kitchen timers outside cooking mode: a small bar at the bottom while any runs; when one rings it turns red
   // and rings here too, until it is tapped (answered on every device). Asked every 5 s only while timers run.
@@ -1080,7 +1080,7 @@ class AppleFooodieCard extends HTMLElement {
       const asked = Date.now(); return this._api("timers").then((x) => {
       if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
       w.list = this._timersFresh(x.timers, asked);
-      w.at = page.listAt = asked;      // counted from the question: never later than the server (page: kept on handover)
+      w.at = page.listAt = asked;  // counted from the question: never later than the server (page: kept on handover)
       w.seeds = (w.seeds || []).filter((t) => t.at > asked);   // handed over after this list was asked for: kept
       for (const t of this._timersFresh(w.seeds)) {
         if (!w.list.some((o) => o.id === t.id)) w.list.push({ id: t.id, key: t.key, label: t.label, rest: Math.max(0, Math.ceil((t.end - asked) / 1000)) });
