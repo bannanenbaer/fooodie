@@ -521,7 +521,8 @@ class Pantry(Data):
             def service(_domain, name, data, answer=False, there=there, calls=calls):
                 return {"items": there} if answer else calls.append((name, data["name"]))
             with self.subTest(entries=entries), mock.patch.object(ha, "EINKAUFSLISTE", "own"), \
-                    mock.patch.object(api, "_items", return_value="own"), mock.patch.object(ha, "call_service", service):
+                    mock.patch.object(api, "_items", return_value="own"), \
+                    mock.patch.object(ha, "call_service", service):
                 entry = api._list_rename(unnamed, "Milch")
                 self.assertEqual(entry, added[0] if added else "")
             self.assertEqual(calls, [*(("add_item", x) for x in added), ("check_item", unnamed)])
