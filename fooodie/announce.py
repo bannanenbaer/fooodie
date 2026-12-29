@@ -41,6 +41,10 @@ _WAIT = 0.5
 # announcements one speaker has before it (spoken or waiting); a phone or script has room for all timers
 WAITING_AT_MOST = 5
 _waiting: dict[str, int] = {}
+_ending = threading.Event()     # Fooodie is being stopped (ending)
+_ended = [0.0]                  # … since when
+_loud: dict[str, float] = {}    # speakers at our volume, and the one they had before
+RESET_AT_MOST = 1               # seconds stop() gives Home Assistant to set back the speakers still loud
 
 
 def _pairs(values, low=1, high=100):
@@ -159,10 +163,48 @@ def _turned(ours, heard, now):
     return heard is not None and now is not None and abs(heard - ours) < 0.101 and abs(now - ours) > 0.051 and abs(now - heard) > 0.02
 
 
-def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monotonic):
+def ending() -> None:
+    """Fooodie begins to end: a speaker that speaks gets its volume back now, while Home Assistant still hears it, and
+    one that waits is left alone."""
+    if not _ending.is_set():
+        _ended[0] = time.monotonic()
+        _ending.set()
+
+
+def _set_back(entity: str, before: float) -> None:
+    ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": before})
+
+
+def _set_back_late(entity: str, before: float) -> None:
+    with runtime.keep_going():
+        _set_back(entity, before)
+
+
+def stop(seconds: float) -> None:
+    """Fooodie ends: waits for the announcements, but not longer than these seconds after ending(). A speaker still loud
+    then (Home Assistant takes its time with the speech) gets its volume back from here."""
+    ending()
+    while any(_waiting.values()) and time.monotonic() < _ended[0] + seconds:
+        time.sleep(0.05)
+    resets = [threading.Thread(target=_set_back_late, args=x, daemon=True) for x in list(_loud.items())]
+    for t in resets:
+        t.start()
+    end = time.monotonic() + RESET_AT_MOST
+    for t in resets:
+        t.join(max(0.0, end - time.monotonic()))
+
+
+def begin() -> None:
+    """Fooodie starts, in the integration perhaps again."""
+    _ending.clear()
+
+
+def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.monotonic):
     """One speaker: remember its volume, set ours, speak, wait until it is done, set the old volume back.
     Two timers at once on one speaker queue up: the second one would otherwise remember the raised volume."""
     with _lock(entity):
+        if _ending.is_set():
+            return False
         tts = tts or engine()                            # asked here, in this thread: never holds up the timers
         if not tts or not reachable(entity):            # nothing to speak with, or the speaker is away: left alone
             return False                                 # (“Try” reports it as not announced)
@@ -172,6 +214,10 @@ def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monoto
         # resume the music – the announcement is over when that is back)
         music = (was.get("attributes") or {}).get("media_content_id") if was.get("state") in _PLAYING else None
         if before is not None:                           # a speaker that is off has no volume: it keeps its own
+            _loud[entity] = before                       # (noted first: stop() sees it, or is seen here)
+            if _ending.is_set():
+                _loud.pop(entity)
+                return False
             with runtime.keep_going():                   # one without volume control still speaks
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
         seen: list[float | None] = [None]                # the volumes it reports
@@ -185,7 +231,7 @@ def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monoto
                 return z.get("state") in _PLAYING and (music is None or (content is not None and content != music))
             start = clock() + STARTING_AT_MOST           # a speaker may take a while to start: the volume waits for it
             started = False
-            while clock() < start:
+            while clock() < start and not _ending.is_set():
                 if playing():
                     started, heard = True, seen[-1]
                     break
@@ -195,11 +241,12 @@ def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monoto
                 # while it plays, as for any speaker (louder music for a moment rather than an announcement cut short)
                 music = None
             end = clock() + SPEAKING_AT_MOST
-            while clock() < end and playing():
+            while clock() < end and not _ending.is_set() and playing():
                 sleep(_WAIT)
         finally:
             if before is not None and not _turned(volume, heard, seen[-1]):
-                ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": before})
+                _set_back(entity, before)
+            _loud.pop(entity, None)
     return True
 
 

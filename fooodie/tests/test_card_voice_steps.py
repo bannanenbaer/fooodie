@@ -216,6 +216,29 @@ for (const f of ready) f(); await settle(); out.ago = ago;                    //
         self.assertEqual(r["at"], "Step 2 of 3")
         self.assertLess(r["ago"], 3)
 
+    def test_when_a_step_was_tapped_is_said_by_the_clock_of_fooodie(self):
+        """However long a report takes; a slow answer says nothing about the clock. One name for a cooking mode."""
+        r = go(SAID + r"""
+const told = []; let wait = 0;
+const c = make("first", { _api: async (p, b) => {
+  const x = { ...await fooodie(p, b), now: now / 1000 - 5000 };
+  if (b) told.push([b.action, b.at === undefined ? null : Math.round((now / 1000 - 5000 - b.at) * 10) / 10, b.session]);
+  if (wait) await later(wait);
+  return x;
+} });
+c._h.user.is_admin = false; dash.append(c); await settle();
+wait = 5000; c._cooking_mode({ id: 7 }, "2026-12-25", null); await settle();
+await pass(5100);                                                              // the first answers are slow
+c.tree.querySelector(".cook").all().find((b) => b.act && b.textContent.startsWith("Next")).act(); await pass(6e3);
+wait = 0; await pass(12e3); await tap(c, "Next"); await pass(100);
+clockMoved = -600e3; await tap(c, "‹ Back"); await pass(100);                  // the tablet's clock is set back
+await tap(c, "✕"); await settle();
+out.told = told.map(([action, late]) => [action, late]);
+out.names = new Set(told.map((x) => x[2])).size; out.name = typeof told[0][2];
+""")
+        self.assertEqual(r["told"], [["open", None], ["step", None], ["step", 0], ["step", None], ["close", None]])
+        self.assertEqual((r["names"], r["name"]), (1, "string"))
+
     def test_one_question_at_a_time(self):
         """Also if the connection comes back several times, during a question, or while questions fail."""
         r = go(SAID + r"""

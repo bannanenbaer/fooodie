@@ -70,6 +70,35 @@ const page = () => stars({ kids: [e.c._doneStars(done, null)] }), first = page()
 out.done = [first.map((k) => k.text).join("")]; first[4].press(); await settle(); out.done.push(page().map((k) => k.text).join(""));
 e.c._plan = { days: [{ date: "2026-12-20", my_stars: { 7: 2 } }] };
 out.done.push(stars({ kids: [e.c._doneStars(done, "2026-12-20")] }).map((k) => k.text).join(""));
+// a second tap that is refused: its error stays, the first one counts
+const f = make(true, [x(3, 2)]); root.replaceChildren(); root.append(f.c._rating({ id: 7, rating: mine }));
+const fb = stars(root); fb[2].press(); fb[1].press(); await settle(); out.failed = [f.log, look(root)];
+// a second card of the same person has the recipe open, the end of its cooking mode and the plan;
+// another person's card stays
+const cards = ["Alex", "Alex", "Sam"].map((who) => {
+  const tree = node("tree"), y = make(true, [x(4, 2)]); Object.assign(y.c, { _h: {}, shadowRoot: tree });
+  Object.defineProperty(y.c, "_who", { value: who });
+  Object.defineProperty(y.c, "isConnected", { value: true }); y.c._timerPage().cards.add(y.c);
+  const open = { id: 7, rating: mine }; y.c._cookRecipe = { id: 7, rating: mine };
+  tree.append(y.c._rating(open), y.c._doneStars(y.c._cookRecipe, "2026-12-01"),
+    y.c._stars(7, "2026-12-02", 1), y.c._stars(8, "2026-12-01", 1));
+  tree.activeElement = null; return { ...y, tree, open };
+});
+stars(cards[0].tree)[1].press(); await settle();
+out.others = cards.map((y) => [stars(y.tree).map((k) => k.text).join("").match(/.{5}/g),
+  y.log.at(-1) || "", y.c._cookRecipe.rating.average]);
+for (const y of cards) y.c._timerPage().cards.delete(y.c);
+// two cards of one person: the answer to the first rating comes after the one to the second
+const slow = {}, both = ["first", "second"].map((which) => {
+  const tree = node("tree"), y = make(true, []); Object.assign(y.c, { _h: {}, shadowRoot: tree });
+  Object.defineProperty(y.c, "isConnected", { value: true }); y.c._timerPage().cards.add(y.c);
+  y.c._api = () => new Promise((ok) => { slow[which] = ok; });
+  tree.append(y.c._stars(9, "2026-12-03", 0)); tree.activeElement = null; return { ...y, tree };
+});
+stars(both[0].tree)[1].press(); await settle(); stars(both[1].tree)[4].press(); await settle();
+slow.second(x(5, 1)); await settle(); slow.first(x(2, 1)); await settle();
+out.late = both.map((y) => [stars(y.tree).map((k) => k.text).join(""), y.log.filter((l) => l !== "load")]);
+for (const y of both) y.c._timerPage().cards.delete(y.c);
 out.label = make(true, []).c._stars(7, "2026-12-23", 0).kids[2].attr["aria-label"];
 console.log(JSON.stringify(out));"""
 
@@ -107,6 +136,12 @@ class RatingInTheRecipe(unittest.TestCase):
         self.assertEqual(r["corrected at once"][1], ["Your rating", "Average: 2.5 ★ (2)", "★★☆☆☆"])
         self.assertEqual(r["corrected at once"][3], 1)                       # the focus stays on the star tapped last
         self.assertEqual(r["no longer allowed"][1], "gone")
+        self.assertEqual(r["failed"], [[["rating", day, 3], ["rating", day, 2], "load"],
+                                       ["Your rating", "Average: 3 ★ (2)", "★★★☆☆"]])
+        self.assertEqual(r["late"], [["★★★★★", []], ["★★★★★", ["5 ★ saved"]]])
+        two, one, four = "★★☆☆☆", "★☆☆☆☆", "★★★★☆"
+        self.assertEqual(r["others"], [[[two, two, one, one], "load", 4], [[two, two, one, one], "load", 4],
+                                       [[four, four, one, one], "", 3.5]])
         self.assertEqual(r["given with two taps"][0], [["rating", "2026-12-23", 5], "5 ★ saved", "load"])
         self.assertEqual(r["taken back with two taps"][0], [["rating", day, 0], "Rating removed", "load"])
         self.assertEqual(r["done"], ["☆☆☆☆☆", "★★★★★", "★★☆☆☆"])

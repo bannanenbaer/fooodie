@@ -377,7 +377,7 @@ def heard(who: str, since: str | None) -> dict[str, Any]:
     started = {data["recipe_id"]: number for number, data, _at in said if data["action"] == "start"}
     events = [data for number, data, _at in said if number > after and number >= started.get(data["recipe_id"], 0)
               and (number > page["paged"] or data["recipe_id"] != page["recipe_id"])]
-    return {"last": _place(said[-1][0] if said else 0), "events": events}
+    return {"last": _place(said[-1][0] if said else 0), "events": events, "now": time.monotonic()}
 
 
 def _ui_key(who):
@@ -401,18 +401,22 @@ def ui_cooking(who, data):
         recipe_id = int(data.get("recipe_id"))
         step_index = int(data.get("step", 0))
         ago = float(data.get("ago") or 0)
+        at = data.get("at") and float(data["at"])     # when the step was tapped, by this clock (“now” of the answers)
     except (TypeError, ValueError):
         raise Error(_("Invalid cooking page.")) from None
     r = _as_shown(db.recipe(recipe_id))
     if not r or not r.get("steps") or not 0 <= step_index <= len(r["steps"]):
         raise Error(_("Invalid cooking page."))
     key = _ui_key(who)
+    session = str(data.get("session") or "")[:40]     # one cooking mode of a card, also after its page was loaded anew
     with _lock:
         if action == "close":
             current = _cook.get(key)
             # a close can come late (tried again after a lost connection): it ends nothing that was opened or turned
             # after it. A few seconds to spare: a step sent just before the close may have been slow
             later = current and current["ts"] > time.time() - max(0.0, ago) + 5
+            # another cooking mode has opened the recipe since, however shortly after
+            later = later or current and session and current.get("session") and current["session"] != session
             if current and not later and current.get("ui") and current.get("recipe_id") == recipe_id:
                 _cook.pop(key, None)
             return {"ok": True}
@@ -420,22 +424,26 @@ def ui_cooking(who, data):
             raise Error(_("Invalid cooking page action."))
         said = _said_to(who)
         heard_to, last = _last_said(), said[-1][0] if said else 0
-        # told late (the answer to the first report was lost): what was said after the tap counts, and the card hears it
-        later = [entry for entry in said if entry[1]["recipe_id"] == recipe_id and entry[2] > time.monotonic() - ago]
+        # told late (a slow request, or the answer to the first one was lost): what was said after the tap counts, and
+        # the card hears it. A card that does not know this clock yet, or knows the one of before a restart, says how
+        # long ago it was
+        now = time.monotonic()
+        tapped = min(now, at) if at and at <= now + 2 else now - ago
+        later = [entry for entry in said if entry[1]["recipe_id"] == recipe_id and entry[2] > tapped]
         if later:
             heard_to = last = later[0][0] - 1
             step_index = later[-1][1]["step"]
             if later[-1][1]["action"] == "end":
-                return {"ok": True, "last": _place(last)}
+                return {"ok": True, "last": _place(last), "now": now}
         before = _cook.get(key) or {}
         _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who,
-                      "paged": heard_to, "told": set()}
+                      "paged": heard_to, "told": set(), "session": session}
         if action == "step" and before.get("recipe_id") == recipe_id and time.time() - before["ts"] <= COOK_APPLIES:
             # what the voice has said about allergies (_allergy_words) is not said again
             _cook[key]["told"] = before["told"]     # the same set: a check under way still writes to it
         for _voice_key, voice in _voice_sessions(recipe_id, who, plan.access(who) == "full"):
             voice.update(step=step_index, ts=time.time())
-        return {"ok": True, "last": _place(last)}          # from here on the card asks (heard)
+        return {"ok": True, "last": _place(last), "now": now}          # from here on the card asks (heard)
 
 
 def _page_of(person: str | None, now: float) -> dict[str, Any] | None:

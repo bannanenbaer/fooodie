@@ -15,6 +15,7 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, callback
 
 from custom_components.fooodie import views
@@ -65,8 +66,19 @@ async def test_ai_rounds_only_do_what_was_triggered(hass: HomeAssistant, setup_f
     assert not core.filters.wake.is_set()
 
 
+async def test_no_speaker_stays_loud_when_home_assistant_stops(hass: HomeAssistant,
+                                                               setup_fooodie: MockConfigEntry) -> None:
+    """Home Assistant does not unload integrations when it stops: Fooodie hears of it itself."""
+    announce = hass.data[DOMAIN].core.announce
+    with patch.object(announce, "stop") as stop:
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+        await hass.async_block_till_done()
+    stop.assert_called_once_with(5)
+
+
 async def test_a_fooodie_that_never_started_stops_quietly(hass: HomeAssistant) -> None:
     f = Fooodie(hass, "1")
+    await f.async_quiet()                        # nothing loaded: nothing to end
     assert f.spawn(print) is None                # no pool: nothing runs
     f.pool = ThreadPoolExecutor(1)
     f.pool.shutdown()

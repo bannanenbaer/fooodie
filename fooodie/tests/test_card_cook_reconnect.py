@@ -10,7 +10,7 @@ from tests.test_card_startup import NODE, run
 from tests.test_card_timer_sheet import DOM
 
 PAGE = DOM + r"""
-let now = 1e12; Date.now = () => now;
+let now = 1e12, clockMoved = 0; Date.now = () => now + clockMoved; performance.now = () => now - 1e12;
 let jobs = [], no = 0;
 globalThis.setTimeout = (f, ms = 0, ...a) => { jobs.push({ no: ++no, at: now + ms, f: () => f(...a) }); return no; };
 globalThis.setInterval = (f, ms) => { const j = { no: ++no, every: ms, at: now + ms, f }; jobs.push(j); return j.no; };
@@ -291,6 +291,17 @@ await again(7); answer = {}; got.length = 0; await tap(c, "✕"); await pass(360
 await pass(6 * 3600e3); got.length = 0; await pass(3600e3); agos.length = 2; out.over = [got.length, left(), Object.values(window.__fooodieCook.sent)[0].end];
 """)
         self.assertEqual(r, {"two": [[7, 8], 0, [65, 5]], "busy": 1, "later": 0, "refused": 0, "hour": True, "over": [0, 0, None]})
+
+    def test_the_end_after_a_reload_names_the_same_cooking_mode(self):
+        r = go(r"""
+const names = [], _api = (p, b) => { if (b && b.session) names.push([b.action, b.session]); return api(p, b); };
+const c = make("first", { _api }); dash.append(c); await settle();
+await c._cooking_mode({ id: 7 }, "2026-12-25", null); await settle();
+const d = await reload({ card: { _api } });
+await tap(d, "✕"); await settle();
+out.said = names.map((x) => x[0]); out.names = new Set(names.map((x) => x[1])).size;
+""")
+        self.assertEqual((r["said"][0], r["said"][-1], r["names"]), ("open", "close", 1))
 
     def test_an_end_said_late_closes_nothing_opened_again(self):
         r = go(r"""

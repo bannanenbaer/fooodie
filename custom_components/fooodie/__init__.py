@@ -23,6 +23,7 @@ import time
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.loader import async_get_integration
@@ -56,6 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_create_background_task(hass, fooodie.async_prepare(), "fooodie: migrations and jobs")
     check_app(hass)
     entry.async_on_unload(async_track_time_interval(hass, _check_app(hass), timedelta(minutes=30), name="fooodie app check"))
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, fooodie.async_quiet))
     fooodie.timings["setup_ms"] = round((time.perf_counter() - start) * 1000, 1)
     _LOGGER.debug("Fooodie set up in %.1f ms (core import %.1f ms)", fooodie.timings["setup_ms"], fooodie.timings["load_ms"])
     return True

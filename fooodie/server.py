@@ -897,6 +897,7 @@ class Server(ThreadingHTTPServer):
     def stop(self, *_signal):
         """Home Assistant stops the app (SIGTERM; killed about 10 s later): no new changes; serve() then ends."""
         self._stopping = True
+        announce.ending()              # the speakers get their volume back while the rest of the work ends
         threading.Thread(target=self.shutdown, daemon=True).start()        # (not from the thread that serves)
 
     def serve(self):
@@ -1039,8 +1040,9 @@ def main():
 
 def run():
     """The app until it is stopped – then it ends at once, not held up by announcements still being spoken (Python would
-    wait for their threads)."""
+    wait for their threads): these are cut short, and the speakers get their volume back."""
     main()
+    announce.stop(5)
     sys.stdout.flush()
     os._exit(0)
 

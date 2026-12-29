@@ -125,6 +125,7 @@ class Fooodie:
         # a job that outlived the last unloading may have stored “language not known” for five minutes
         mods.i18n.ha_language_forget()
         mods.api.ha_language_forget()
+        mods.announce.begin()
         return mods
 
     # ------------------------------------------------------------------ background work
@@ -374,8 +375,15 @@ class Fooodie:
         if self.voice is not None and not (self.stopping and triggers):
             self.voice.set(triggers)
 
+    async def async_quiet(self, _event: object = None) -> None:
+        """Home Assistant itself stops, without unloading the integration: no speaker stays loud."""
+        if self.core is not None:
+            await self.hass.async_add_executor_job(self.core.announce.stop, 5)
+
     async def async_stop(self) -> None:
         self.stopping = True
+        if self.core is not None:
+            self.core.announce.ending()        # the speakers get their volume back while the rest of the work ends
         self.settled.set()                     # requests waiting for the start are answered now
         for u in self._unsubs:
             u()
@@ -394,6 +402,7 @@ class Fooodie:
         if self.api_pool is not None:
             pool, self.api_pool = self.api_pool, None
             await self.hass.async_add_executor_job(_shutdown, pool)
+        await self.async_quiet()                 # needs the bridge
         if self.core is not None:
             self.core.ha.bridge = Stopped()      # a job that outlived the shutdown fails as the core expects
 

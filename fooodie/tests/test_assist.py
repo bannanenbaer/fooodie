@@ -117,6 +117,32 @@ class Answer(Reason):
         with self.assertRaises(A.Error):
             A.ui_cooking(P, dict(close, ago="x"))
 
+    def test_a_late_close_ends_only_the_cooking_mode_it_belongs_to(self):
+        """Opened on another card two seconds after the close: by the time alone the two cannot be told apart."""
+        page = {"recipe_id": self.lasagne, "step": 0}
+        for opened, closed, stays in (("b", "a", True), ("a", "a", False), ("", "a", False), ("b", "", False)):
+            with self.subTest(opened=opened, closed=closed):
+                A.ui_cooking(P, {**page, "action": "open", "session": opened})
+                A._cook["ui:" + P]["ts"] -= 28
+                A.ui_cooking(P, {**page, "action": "close", "session": closed, "ago": 30})
+                self.assertEqual("ui:" + P in A._cook, stays)
+
+    def test_a_slow_report_does_not_undo_what_was_said_after_the_tap(self):
+        """The card says when it was tapped by the clock of the answers: the way of the request does not count."""
+        page = {"action": "step", "recipe_id": self.lasagne, "step": 0}
+        A._said.clear()
+        tapped = A.ui_cooking(P, {**page, "action": "open"})["now"]
+        A._keep_said("step", self.lasagne, 1, P)
+        # (the clock of before a restart may be far ahead: then only “ago” counts)
+        for at, ago, step in ((tapped, 0, 1), (time.monotonic() + 900, 30, 1), (time.monotonic() + 0.001, 0, 0),
+                              (time.monotonic() + 900, 0, 0)):
+            with self.subTest(at=at):
+                time.sleep(0.02)
+                A.ui_cooking(P, {**page, "at": at - 0.0001, "ago": ago})
+                self.assertEqual(A._cook["ui:" + P]["step"], step)
+        with self.assertRaises(A.Error):
+            A.ui_cooking(P, {**page, "at": "x"})
+
     def test_a_card_asks_what_was_said(self):
         """Home Assistant lets only administrators follow the event: everybody else's card asks, and hears only its
         own person."""
@@ -133,7 +159,7 @@ class Answer(Reason):
         self.ask(intent="next", device="kitchen", language="en")          # (kept without Home Assistant, too)
         said = {"action": "step", "recipe_id": self.lasagne, "step": 1, "who": P}
         _status, now = heard(first["last"])
-        self.assertEqual(now, {"on": True, "last": A._place(A._last_said()), "events": [said]})
+        self.assertEqual(now, {"on": True, "last": A._place(A._last_said()), "events": [said], "now": mock.ANY})
         self.assertEqual(heard()[1]["events"], [said])                           # asked late: all since it was opened
         self.assertEqual(heard(now["last"])[1]["events"], [])
         self.assertEqual(heard(first["last"], "Sam")[1]["events"], [])       # somebody else's page

@@ -1033,7 +1033,8 @@ class AppleFooodieCard extends HTMLElement {
     // sent: the last start sent for each recipe step; quiet: timers that rang and were answered, only the stop did not
     // get through – shown, but not rung again; cooking: hands a timer to the cooking mode that is open
     return pages[src] = pages[src] || { owner: null, cards: new Set(), look: 0, answered: new Map(),
-                                        stopping: new Map(), sent: new Map(), quiet: new Set(), cooking: null };
+                                        stopping: new Map(), sent: new Map(), quiet: new Set(), cooking: null,
+                                        rated: new Map() };
   }
   // ---------- kitchen timers outside cooking mode: a small bar at the bottom while any runs; when one rings it turns red
   // and rings here too, until it is tapped (answered on every device). Asked every 5 s only while timers run.
@@ -2111,26 +2112,32 @@ class AppleFooodieCard extends HTMLElement {
     const send = async (n) => {
       if (busy) { wanted = n === sent ? null : n; return; }      // tapped twice: the star being saved is not taken back
       busy = true; wanted = n;
-      let last = null;
+      // shared by the cards of the page: an answer that comes late does not replace the one to a later rating
+      const page = this._timerPage(), source = this._snapSource(), key = [source, recipeId, date].join("|");
+      const newest = page.rated.get(key) || { sent: 0, heard: 0 };
+      page.rated.set(key, newest);
+      let last = null, failed = false, turn = 0;
       while (wanted !== null) {
         const stars = wanted === mine ? 0 : wanted;
-        sent = wanted; wanted = null;
+        sent = wanted; wanted = null; turn = newest.sent += 1;
         const x = await this._run(() => this._api("rating", { recipe_id: recipeId, date, stars }), false);
-        if (x) { last = x; mine = stars; paint(); } else wanted = null;
+        failed = !x;
+        if (x && turn > newest.heard) Object.assign(newest, { heard: turn, rating: x, stars });
+        if (x) { last = newest.rating; mine = newest.stars; paint(); } else wanted = null;
       }
       busy = false;
       if (!last) return;
-      this._message(mine ? T`${mine} ★ saved` : T("Rating removed"));
+      // (else the error is shown, or the other card says it)
+      if (!failed && turn === newest.heard) this._message(mine ? T`${mine} ★ saved` : T("Rating removed"));
       if (afterwards) afterwards(last);
-      // the row in a recipe open here or below this view: on the same day, also when it was just taken back
       const star = all.indexOf(this.shadowRoot.activeElement) + 1;
-      this.shadowRoot.querySelectorAll(".rate").forEach((row) => {
-        if (row.fooodieRated) row.fooodieRated(recipeId, { ...last, mine: { stars: mine, date } }, star);
-      });
-      this._rz = null; this._dataState = null;             // the average on the tile, too
-      this._recipeChanged(recipeId);
-      this._ts = 0; this._load();
+      this._rated(recipeId, last, { stars: mine, date }, star);
+      for (const c of page.cards) {                           // the other cards of this person on the page
+        if (c === this || !c.isConnected || !c._h || c._snapSource() !== source) continue;
+        c._rated(recipeId, last, { stars: mine, date });
+      }
     };
+    w.fooodieRated = (id, now) => { if (id === recipeId && now.date === date && !busy) { mine = now.stars; paint(); } };
     for (let n = 1; n <= 5; n++) {
       const b = this._button("☆", () => { send(n); }, "star");
       b.title = T("{0} of 5 stars", n); b.setAttribute("aria-label", b.title);
@@ -2138,6 +2145,17 @@ class AppleFooodieCard extends HTMLElement {
     }
     paint();
     return w;
+  }
+  // a rating was saved, here or in another card of the page: every view that shows it. rating: the recipe's as Fooodie
+  // answered it, mine: the stars just given and their day, star: which of them has the keyboard
+  _rated(recipeId, rating, mine, star = 0) {
+    if (this._cookRecipe && this._cookRecipe.id === recipeId) this._cookRecipe.rating = rating;
+    // the row in a recipe open here or below this view: on the same day, also when it was just taken back
+    this.shadowRoot.querySelectorAll(".rate").forEach((row) => row.fooodieRated?.(recipeId, { ...rating, mine }, star));
+    this.shadowRoot.querySelectorAll(".stars").forEach((w) => w.fooodieRated?.(recipeId, mine));
+    this._rz = null; this._dataState = null;             // the average on the tile, too
+    this._recipeChanged(recipeId);
+    this._ts = 0; this._load();
   }
   // the stars at the end of the cooking mode: for the day it is cooked for, otherwise today; r keeps them when the page is drawn again
   _doneStars(r, date) {
@@ -3941,7 +3959,8 @@ class AppleFooodieCard extends HTMLElement {
     if (!x || this._cookOut) return;
     this._cookWaits = null;
     if (fooodieCook().card !== this) return;
-    this._cookKeep(null); this._cookEnded(x.recipe.id, x.step || 0);       // Fooodie knows it from before the reload
+    // Fooodie knows it from before the reload
+    this._cookKeep(null); this._cookEnded(x.recipe.id, x.step || 0, x.session);
   }
   // for anything around the card (a wall tablet that hides its bars, another card): “fooodie-cooking” on the window when
   // cooking mode opens and closes; also on the page around the frame Home Assistant shows Fooodie in
@@ -3994,9 +4013,12 @@ class AppleFooodieCard extends HTMLElement {
   // closed: Fooodie hears of it (voice: “next step” no longer means this recipe). Without a connection, later: tried
   // again until it is there, also by a page loaded anew – every recipe closed meanwhile. While cooking here again it
   // waits: Fooodie is told what is open now.
-  _cookEnded(recipe_id, step) {
+  _cookEnded(recipe_id, step, session) {
     const page = fooodieCook(), sent = this._cookSent();
-    if (recipe_id) this._cookEnds((all) => [...all.filter((r) => r.recipe_id !== recipe_id), { recipe_id, step, at: Date.now() }].slice(-5));
+    if (recipe_id) {
+      this._cookEnds((all) => [...all.filter((r) => r.recipe_id !== recipe_id),
+        { recipe_id, step, session, at: Date.now() }].slice(-5));
+    }
     if (!this._cookEnds().length) return;
     let clock = null, pause = 30e3;
     const x = sent.end = {};
@@ -4006,9 +4028,10 @@ class AppleFooodieCard extends HTMLElement {
         if (sent.end !== x || sent.sync) return;                         // asked anew each time: opened here again meanwhile?
         if (!this._cookEnds().some((o) => o.recipe_id === r.recipe_id && o.at === r.at)) continue;      // or in another tab
         const heard = Date.now() - r.at >= 6 * 3600e3                    // Fooodie itself forgets it after 6 hours
-          // ago (seconds): opened since then, by whichever card or device of this person, it stays open
+          // ago (seconds), session: opened since then, by whichever card or device of this person, it stays open
           || await this._api("assist/cooking", { action: "close", recipe_id: r.recipe_id, step: r.step,
-            ago: Math.max(0, Math.round((Date.now() - r.at) / 1000)) }).then(() => true, fooodieSaidNo);
+            session: r.session, ago: Math.max(0, Math.round((Date.now() - r.at) / 1000)) })
+            .then(() => true, fooodieSaidNo);
         // started again before this was answered: it may have got there after the start, so that is said once more
         if (heard && sent.sync && page.said.recipe_id === r.recipe_id) sent.sync();
         if (heard) this._cookEnds((all) => all.filter((o) => !(o.recipe_id === r.recipe_id && o.at === r.at)));
@@ -4181,14 +4204,14 @@ class AppleFooodieCard extends HTMLElement {
       }
       this._swipeLater(); return;
     }
-    page.card = this; this._cookTops = null;
+    page.card = this; this._cookTops = null; this._cookRecipe = r;
     if (!kept) this._cookTouched = Date.now();
     else {                                           // a window opened in the meantime: underneath, too, and back afterwards
       under = [...e.children]; from = under.length ? this.shadowRoot.activeElement : null;
     }
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
-    const back = from;                               // the cooking button: focus goes back there afterwards
+    const back = this._placed(from);                 // the cooking button: focus goes back there afterwards
     hidden.forEach(([x]) => { x.style.display = "none"; });
     e.append(k);
     k.tabIndex = -1; k.focus({ preventScroll: true });
@@ -4199,6 +4222,17 @@ class AppleFooodieCard extends HTMLElement {
     let turns = 0, telling = null, untold = false;
     let since = "", moved = 0;                         // how far it has heard; when somebody tapped, or said a step
     let settled = 0;                                   // when the step shown was tapped, or compared with what was said
+    const session = (kept && kept.session) || Math.random().toString(36).slice(2);    // this cooking mode, for Fooodie
+    // how far Fooodie's clock is ahead of this one (seconds): it hears by it when a step was tapped, however long the
+    // request takes. Only from an answer that came quickly, so it is right to a fraction of a second – and only until
+    // this clock is set (it then moves against the time since the page was opened)
+    let ahead = null, setAt = 0;
+    const clockSet = () => Date.now() - performance.now();
+    const hearClock = (x, asked) => {
+      const took = Date.now() - asked;
+      if (!x || typeof x.now !== "number" || took < 0 || took > 500) return;
+      ahead = x.now - (asked + took / 2) / 1000; setAt = clockSet();
+    };
     // a page left open for an hour (the screen stays on) asks less often until somebody goes on
     const idle = () => Date.now() - moved > 3600e3;
     const active = () => {
@@ -4209,11 +4243,17 @@ class AppleFooodieCard extends HTMLElement {
     // at: since when the step shown counts, if it is told late or again: it then does not undo what was said after it
     // (ago, in seconds). Without it somebody has just opened or turned the page
     const syncCooking = (action, at) => {
-      const turn = turns += 1, ago = at === undefined ? 0 : Math.max(0, Date.now() - at) / 1000;
+      const turn = turns += 1, asked = Date.now(), ago = at === undefined ? 0 : Math.max(0, asked - at) / 1000;
+      if (Math.abs(clockSet() - setAt) > 1000) ahead = null;
+      const tapped = ahead === null ? undefined : ahead + (at === undefined ? asked : at) / 1000;
       if (at === undefined) { settled = Date.now(); active(); }
       const done = (failed) => { if (turn === turns) { telling = null; untold = failed; } };
-      telling = _withDeadline(this._api("assist/cooking", { action, recipe_id: r.id, step: i, ago }), 10000)
-        .then((x) => { if (turn === turns && x && typeof x.last === "string") since = x.last; done(false); },
+      const report = { action, recipe_id: r.id, step: i, ago, at: tapped, session };
+      telling = _withDeadline(this._api("assist/cooking", report), 10000).then((x) => {
+        hearClock(x, asked);
+        if (turn === turns && x && typeof x.last === "string") since = x.last;
+        done(false);
+      },
           (e) => done(!fooodieSaidNo(e)));
       return telling;
     };
@@ -4226,7 +4266,7 @@ class AppleFooodieCard extends HTMLElement {
       clearTimeout(askClock);
       sent.sync = null;
       if (page.card === this) page.card = null;
-      this._cookEnded(r.id, i);
+      this._cookEnded(r.id, i, session);
     };
     this._awakeOn(k);
     // hold the page behind while the cooking mode is open (otherwise the plan scrolls along on the iPad)
@@ -4248,14 +4288,15 @@ class AppleFooodieCard extends HTMLElement {
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       this._sheetInert(k, false);                      // ended with the timer sheet open: the page is in reach again
-      this._cookCleanup = null;
+      this._cookCleanup = null; this._cookRecipe = null;
       const keys = k.contains(this.shadowRoot.activeElement);
       k.remove();
       hidden.forEach(([x, d]) => {
         if (!x.isConnected) return;
         x.style.display = d;
       });
-      if (keys && back && back.isConnected && back.getClientRects().length) back.focus({ preventScroll: true });
+      const button = keys && this._nowThere(back);
+      if (button && button.getClientRects().length) button.focus({ preventScroll: true });
       // a message said at the end stays to be read
       if (this._cookSpot !== undefined) setTimeout(() => this._cookRelease(), this.shadowRoot.querySelector(".toast") ? 4000 : 0);
       this._swipeLater();
@@ -4264,7 +4305,8 @@ class AppleFooodieCard extends HTMLElement {
     this._cookCleanup = end_date;
     const began = Date.now();
     // (not after a refusal, counted, too: the clock may have been set back)
-    const keep = (left) => fooodieRefusals(source) === refusals && this._cookKeep({ began, recipe: r, date, step: i, all: allIngredients,
+    const keep = (left) => fooodieRefusals(source) === refusals && this._cookKeep({
+      began, session, recipe: r, date, step: i, all: allIngredients,
       timers: timers.filter((t) => t.id).map((t) => ({ id: t.id, key: t.key, label: t.label, seconds: t.min * 60, end: t.end })) }, left);
     const told = (open) => {                         // Fooodie: this recipe is open – or no longer
       sent.sync = !open ? null : () => {
@@ -4272,7 +4314,7 @@ class AppleFooodieCard extends HTMLElement {
         reopen = true;                                 // first what was said meanwhile, then the step
         if (askClock) { clearTimeout(askClock); ask(); }
       };
-      if (!open) { this._cookEnded(r.id, i); return; }
+      if (!open) { this._cookEnded(r.id, i, session); return; }
       this._cookEnds((all) => all.filter((x) => x.recipe_id !== r.id));       // open again: its end is no longer true
       sent.sync();
     };
@@ -4689,6 +4731,7 @@ class AppleFooodieCard extends HTMLElement {
       const x = await _withDeadline(this._api(`assist/cooking?since=${since}`), 10000);
       if (x && x.on === false) return false;                           // no voice assistant: nothing to wait for
       if (!x || typeof x.last !== "string") throw new Error("no answer");
+      hearClock(x, asked);
       if (!sessionOpen || turn !== turns) return true;                 // turned here meanwhile: asked again
       since = x.last; settled = Math.max(settled, asked);
       (x.events || []).forEach(follow);
@@ -5045,8 +5088,36 @@ class AppleFooodieCard extends HTMLElement {
     if (this._roundActive && this._status.round.recipe_id) this._focus({ recipe_id: null });
     // keyboard and screen reader: back to the button that opened the dialog, if it is still there
     const from = this._opener; this._opener = null;
-    if (inside && from && from.isConnected) from.focus({ preventScroll: true });
+    if (inside) this._nowThere(from)?.focus({ preventScroll: true });
     this._swipeLater();
+  }
+  // a control that opens something remembers its place on the page (for _nowThere)
+  _placed(x) {
+    const card = this.shadowRoot.querySelector(".card");
+    if (!x || !card || !card.contains(x)) return x;
+    x.fooodieAt = [];
+    for (let y = x; y !== card; y = y.parentElement) x.fooodieAt.unshift([...y.parentElement.children].indexOf(y));
+    return x;
+  }
+  // the same control if the page was drawn anew meanwhile: named alike and with the most alike around it, of several
+  // the one at its place. That one, too, if none has anything alike around it (its day or product was changed)
+  _nowThere(x) {
+    if (!x || x.isConnected) return x;
+    const card = this.shadowRoot.querySelector(".card"), name = (y) => y.getAttribute("aria-label") || y.textContent;
+    if (!card) return null;
+    const at = (x.fooodieAt || []).reduce((y, n) => y && y.children[n], card);
+    const there = at && at.tagName === x.tagName ? at : null;
+    let best = null, most = -1;
+    for (const y of [there, ...card.querySelectorAll(x.tagName)].filter(Boolean)) {
+      if (name(y) !== name(x)) continue;
+      let alike = 0;
+      for (let a = x.parentElement, b = y.parentElement; a && b && a.textContent === b.textContent;) {
+        if (a.textContent !== x.textContent) alike++;          // (a frame around nothing but itself says nothing)
+        a = a.parentElement; b = b.parentElement;
+      }
+      if (alike > most) { best = y; most = alike; }
+    }
+    return most > 0 ? best : there || best;
   }
   // the cards that waited for a dialog or the cooking mode to close (_show closes, too: then they wait on)
   _swipeLater() {
@@ -5079,7 +5150,8 @@ class AppleFooodieCard extends HTMLElement {
   _window(title, o = {}) {
     const e = this.shadowRoot.querySelector(".level");
     const now = this.shadowRoot.activeElement;
-    if (!e.children.length && now && !e.contains(now)) this._opener = now;     // a dialog that follows another keeps the first opener
+    // (a dialog that follows another keeps the first opener)
+    if (!e.children.length && now && !e.contains(now)) this._opener = this._placed(now);
     this._windows = (this._windows || 0) + 1;
     this._cookCleanup?.();                           // a window that was slow to come: cooking mode opened meanwhile ends properly
     e.replaceChildren();
@@ -5202,11 +5274,12 @@ class AppleFooodieCard extends HTMLElement {
     // (that one's dialog is the one open then) and this call did open a dialog where none was open before
     const level = this.shadowRoot.querySelector(".level"), now = this.shadowRoot.activeElement;
     const from = level && !level.children.length && now && !level.contains(now) ? now : null;
+    this._placed(from);                              // (before the page is drawn anew)
     const call = this._showCall = (this._showCall || 0) + 1, windows = this._windows || 0;
     this._viewAsked();
     try { await this["_f_" + kind](o); }
     catch (e) { this._message(this._locked ? this._error : String(e.message || e), true); }   // locked: no plan to show
-    if (from && from.isConnected && call === this._showCall && (this._windows || 0) > windows && level.children.length) this._opener = from;
+    if (from && call === this._showCall && (this._windows || 0) > windows && level.children.length) this._opener = from;
   }
 
   // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
@@ -5390,7 +5463,7 @@ class AppleFooodieCard extends HTMLElement {
       const reason = (note.value.trim() || this._searchUnderstand(term.value).wish.join(", ")) || null;
       const r = await this._run(() => this._api("plan/ai_day", { date, reason, fixed: sameFixed }));
       if (!r) return;
-      this._pending = date; this._to(); this._render();
+      this._pending = date; this._render(); this._to();       // (drawn first: the keyboard goes back into the new page)
       if (r.days && r.days.length) {
         const t = r.day && r.day.suggestions.find((v) => v.id === r.days[0].suggestion_id);
         this._message(T`🤖 Suggestion for ${name}: ${t ? t.title : T("new dish")}`);
@@ -5402,7 +5475,7 @@ class AppleFooodieCard extends HTMLElement {
         if (sameFixed) await this._api("suggestion/fixed", { id: v.id });
         return v;
       });
-      if (ok) { this._pending = date; this._to(); this._render(); }
+      if (ok) { this._pending = date; this._render(); this._to(); }
     };
     // enter activities (leftovers, eating out …) with one tap
     const actRow = this._el("div", "row act-choice"); f.append(actRow);
