@@ -411,7 +411,7 @@ SERVICE_DEADLINE = 4                # the whole request may take this many times
 
 
 LOOKUP_WAIT = 10                                # seconds for the name of a web page, picture …
-_silent: set[str] = set()                       # names whose last lookup gave no address: no answer in time, or no such name
+_silent: set[str] = set()                       # names whose last lookup gave no address (no answer or no such name)
 _lookups = threading.BoundedSemaphore(8)        # name lookups of services running at once, given up ones too
 _page_lookups = threading.BoundedSemaphore(8)   # those of web pages: names that hang do not hold up the services
 
