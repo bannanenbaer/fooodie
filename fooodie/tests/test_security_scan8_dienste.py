@@ -161,13 +161,18 @@ class Services(unittest.TestCase):
                 net.service(urllib.request.Request("http://ai.example/"), 60)
 
     def test_an_error_answer_just_before_the_deadline_stays_one(self):
-        def refused(*_a, **_kw):
-            time.sleep(0.25)                                    # of 0.3 s
-            raise urllib.error.HTTPError("http://ai.example/", 429, "slow down", {}, io.BytesIO(b"later"))
-        with mock.patch.object(net, "SERVICE_DEADLINE", 0.005), \
-                mock.patch.object(urllib.request.OpenerDirector, "open", refused), \
-                self.assertRaisesRegex(urllib.error.HTTPError, "slow down"):
-            net.service(urllib.request.Request("http://ai.example/"), 60)
+        clock = mock.Mock()
+        for now, error, said in ((29.95, urllib.error.HTTPError, "slow down"),
+                                 (30.0, TimeoutError, "too long")):               # its body was still being read
+            def refused(*_a, now=now, **_kw):
+                clock.monotonic.return_value = now              # of 30 s
+                raise urllib.error.HTTPError("http://ai.example/", 429, "slow down", {}, io.BytesIO(b"later"))
+            clock.monotonic.return_value = 0.0
+            with self.subTest(said), mock.patch.object(net, "SERVICE_DEADLINE", 0.5), \
+                    mock.patch.object(net, "time", clock), \
+                    mock.patch.object(urllib.request.OpenerDirector, "open", refused), \
+                    self.assertRaisesRegex(error, said):
+                net.service(urllib.request.Request("http://ai.example/"), 60)
 
     def test_a_name_lookup_that_hangs_ends(self):
         go_on = threading.Event()

@@ -482,11 +482,9 @@ def service(req, timeout, max_bytes=SERVICE_MAX):
             finally:
                 e.close()
             raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, start) from None
-    except urllib.error.HTTPError:          # an answer, not a broken connection
-        raise
     except (OSError, http.client.HTTPException) as e:
         # broken off by the watchdog, or by the socket's own limit, which is what was left until end: say so. Either may
-        # come a moment early; any other error keeps its own reason until then
+        # come a moment early; any other error, also an answer with one, keeps its reason until then
         timed_out = broken_off.is_set() or isinstance(getattr(e, "reason", e), TimeoutError)
         _in_time(end - 0.1 if timed_out else end)
         raise
