@@ -143,12 +143,22 @@ class Services(unittest.TestCase):
             net.service(urllib.request.Request("http://ai.example/"), 60)
 
     def test_another_error_just_before_the_deadline_keeps_its_reason(self):
+        clock, watchdog = mock.Mock(**{"monotonic.return_value": 0.0}), mock.Mock()
+
         def unknown(*_a):
-            time.sleep(0.25)                                    # of 0.3 s
+            clock.monotonic.return_value = 29.95                # of 30 s
             raise socket.gaierror("unknown name")
-        with mock.patch.object(net, "SERVICE_DEADLINE", 0.005), mock.patch.object(net, "_look_up", unknown), \
-                self.assertRaisesRegex(urllib.error.URLError, "unknown name"):
-            net.service(urllib.request.Request("http://ai.example/"), 60)
+
+        def cut(*_a):                                           # the watchdog came a moment early
+            watchdog.call_args.args[1]()
+            clock.monotonic.return_value = 29.95
+            raise ConnectionResetError("reset")
+        for look_up, error, said in ((unknown, urllib.error.URLError, "unknown name"), (cut, TimeoutError, "too long")):
+            with self.subTest(said), mock.patch.object(net, "SERVICE_DEADLINE", 0.5), \
+                    mock.patch.object(net, "time", clock), mock.patch.object(net.threading, "Timer", watchdog), \
+                    mock.patch.object(net, "_look_up", look_up), self.assertRaisesRegex(error, said):
+                clock.monotonic.return_value = 0.0
+                net.service(urllib.request.Request("http://ai.example/"), 60)
 
     def test_an_error_answer_just_before_the_deadline_stays_one(self):
         def refused(*_a, **_kw):
