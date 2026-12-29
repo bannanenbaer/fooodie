@@ -181,13 +181,14 @@ def resolve(host, end=None):
         try:
             addresses = sorted(_look_up(host, None, latest if end is None else min(end, latest), _page_lookups))
         except (TimeoutError, RuntimeError):       # no answer in time, or no thread to be had for the question
-            if len(_silent) > 2000:
-                _silent.clear()
-            _silent.add(host)
+            _no_address(host)
             raise Internal(host) from None         # not remembered as internal: the next try may get an answer
         except (OSError, UnicodeError):
             addresses = []
-        _silent.discard(host)
+        if addresses:
+            _silent.discard(host)
+        else:
+            _no_address(host)                      # there is no such name
         with _lock:
             if len(_cache) > 2000:
                 _cache.clear()
@@ -202,6 +203,12 @@ def resolve(host, end=None):
     return v4
 
 
+def _no_address(host: str) -> None:
+    if len(_silent) > 2000:
+        _silent.clear()
+    _silent.add(host)
+
+
 def _host_internal(host, end=None):
     try:
         resolve(host, end)
@@ -211,8 +218,8 @@ def _host_internal(host, end=None):
 
 
 def unanswered(place: str) -> bool:
-    """Did the last lookup of this name (or of an address's name) get no answer? Then internal says nothing about where
-    it leads."""
+    """Did the last lookup of this name (or of an address's name) give no address – no answer, or no such name? Then
+    internal says nothing about where it leads."""
     try:
         name = urllib.parse.urlsplit(place).hostname if "://" in place else place
     except ValueError:                             # no address at all
@@ -404,7 +411,7 @@ SERVICE_DEADLINE = 4                # the whole request may take this many times
 
 
 LOOKUP_WAIT = 10                                # seconds for the name of a web page, picture …
-_silent: set[str] = set()                       # names whose last lookup got no answer in time
+_silent: set[str] = set()                       # names whose last lookup gave no address (no answer or no such name)
 _lookups = threading.BoundedSemaphore(8)        # name lookups of services running at once, given up ones too
 _page_lookups = threading.BoundedSemaphore(8)   # those of web pages: names that hang do not hold up the services
 

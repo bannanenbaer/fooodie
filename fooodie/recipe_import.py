@@ -1655,7 +1655,7 @@ def not_loaded():
 
 
 def _refused(url: str) -> RuntimeError:
-    """Why an address is not opened: it leads into the local network – or its name got no answer."""
+    """Why an address is not opened: it leads into the local network – or its name gave no address."""
     return not_loaded() if net.unanswered(url) else RuntimeError(_('Addresses in the local network are not imported.'))
 
 

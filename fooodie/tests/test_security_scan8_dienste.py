@@ -204,6 +204,10 @@ class Services(unittest.TestCase):
         self.assertNotEqual(str(recipe_import._refused("https://192.168.1.2/")), str(recipe_import.not_loaded()))
         self.assertEqual(net._silent, {"slow.example"})
         self.assertFalse(net.unanswered("http://[bad/"))
+        for answer, said in ((socket.gaierror("unknown"), True), ([(2, 1, 6, "", ("192.168.1.2", 0))], False)):
+            with self.subTest(said=said), mock.patch("socket.getaddrinfo", side_effect=[answer]):
+                self.assertTrue(net.internal(f"https://named-{said}.example/"))       # nothing is fetched either way
+                self.assertEqual(net.unanswered(f"https://named-{said}.example/"), said)
         self.assertNotIn("slow.example", net._cache)                   # the next try may get an answer
 
     def test_hanging_name_lookups_do_not_pile_up(self):
