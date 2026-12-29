@@ -171,6 +171,9 @@ def ending() -> None:
         _ending.set()
 
 
+is_ending = _ending.is_set
+
+
 def _set_back(entity: str, before: float) -> None:
     ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": before})
 

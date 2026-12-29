@@ -2116,6 +2116,7 @@ class AppleFooodieCard extends HTMLElement {
       const page = this._timerPage(), source = this._snapSource(), key = [source, recipeId, date].join("|");
       const newest = page.rated.get(key) || { sent: 0, heard: 0 };
       page.rated.set(key, newest);
+      const heard = newest.heard;
       let last = null, failed = false, turn = 0;
       while (wanted !== null) {
         const stars = wanted === mine ? 0 : wanted;
@@ -2123,10 +2124,11 @@ class AppleFooodieCard extends HTMLElement {
         const x = await this._run(() => this._api("rating", { recipe_id: recipeId, date, stars }), false);
         failed = !x;
         if (x && turn > newest.heard) Object.assign(newest, { heard: turn, rating: x, stars });
-        if (x) { last = newest.rating; mine = newest.stars; paint(); } else wanted = null;
+        if (x) { last = x; mine = newest.stars; paint(); } else wanted = null;
       }
       busy = false;
-      if (!last) return;
+      if (!last && newest.heard === heard) return;
+      last = newest.rating; mine = newest.stars; paint();     // (another card may have saved one meanwhile)
       // (else the error is shown, or the other card says it)
       if (!failed && turn === newest.heard) this._message(mine ? T`${mine} ★ saved` : T("Rating removed"));
       if (afterwards) afterwards(last);
@@ -5095,18 +5097,25 @@ class AppleFooodieCard extends HTMLElement {
   _placed(x) {
     const card = this.shadowRoot.querySelector(".card");
     if (!x || !card || !card.contains(x)) return x;
-    x.fooodieAt = [];
-    for (let y = x; y !== card; y = y.parentElement) x.fooodieAt.unshift([...y.parentElement.children].indexOf(y));
+    // within its day, if it is in one: hints above the days come and go
+    const path = [], at = x.fooodieAt = { path };
+    let y = x;
+    for (; y !== card && !(y.dataset && y.dataset.date); y = y.parentElement) {
+      path.unshift([...y.parentElement.children].indexOf(y));
+    }
+    if (y !== card) { at.date = y.dataset.date; at.nth = this._ofDay(card, at.date).indexOf(y); }
     return x;
   }
+  _ofDay(card, date) { return [...card.querySelectorAll("[data-date]")].filter((x) => x.dataset.date === date); }
   // the same control if the page was drawn anew meanwhile: named alike and with the most alike around it, of several
   // the one at its place. That one, too, if none has anything alike around it (its day or product was changed)
   _nowThere(x) {
     if (!x || x.isConnected) return x;
     const card = this.shadowRoot.querySelector(".card"), name = (y) => y.getAttribute("aria-label") || y.textContent;
     if (!card) return null;
-    const at = (x.fooodieAt || []).reduce((y, n) => y && y.children[n], card);
-    const there = at && at.tagName === x.tagName ? at : null;
+    const { path, date, nth } = x.fooodieAt || { path: [] }, days = date ? this._ofDay(card, date) : [card];
+    const at = path.reduce((y, n) => y && y.children[n], days[nth] || days[0]);
+    const there = at && x.fooodieAt && at.tagName === x.tagName ? at : null;
     let best = null, most = -1;
     for (const y of [there, ...card.querySelectorAll(x.tagName)].filter(Boolean)) {
       if (name(y) !== name(x)) continue;

@@ -98,6 +98,18 @@ const slow = {}, both = ["first", "second"].map((which) => {
 stars(both[0].tree)[1].press(); await settle(); stars(both[1].tree)[4].press(); await settle();
 slow.second(x(5, 1)); await settle(); slow.first(x(2, 1)); await settle();
 out.late = both.map((y) => [stars(y.tree).map((k) => k.text).join(""), y.log.filter((l) => l !== "load")]);
+// the second card saves one while the first is busy, whose own is then refused: both show what is saved
+out.busy = [];
+for (const first of [true, false]) {
+  const answers = [];
+  for (const y of both) y.c._api = () => new Promise((ok, no) => { answers.push([ok, no]); });
+  if (first) { stars(both[0].tree)[0].press(); await settle(); }
+  stars(both[0].tree)[2].press(); await settle();
+  stars(both[1].tree)[1].press(); await settle(); if (first) { answers[0][0](x(1, 1)); await settle(); }
+  answers[1][0](x(2, 1)); await settle();
+  answers[first ? 2 : 0][1](new Error("no")); await settle();
+  out.busy.push(both.map((y) => stars(y.tree).map((k) => k.text).join("")));
+}
 for (const y of both) y.c._timerPage().cards.delete(y.c);
 out.label = make(true, []).c._stars(7, "2026-12-23", 0).kids[2].attr["aria-label"];
 console.log(JSON.stringify(out));"""
@@ -139,6 +151,7 @@ class RatingInTheRecipe(unittest.TestCase):
         self.assertEqual(r["failed"], [[["rating", day, 3], ["rating", day, 2], "load"],
                                        ["Your rating", "Average: 3 ★ (2)", "★★★☆☆"]])
         self.assertEqual(r["late"], [["★★★★★", []], ["★★★★★", ["5 ★ saved"]]])
+        self.assertEqual(r["busy"], [["★★☆☆☆"] * 2, ["☆☆☆☆☆"] * 2])        # (the same star again: taken back)
         two, one, four = "★★☆☆☆", "★☆☆☆☆", "★★★★☆"
         self.assertEqual(r["others"], [[[two, two, one, one], "load", 4], [[two, two, one, one], "load", 4],
                                        [[four, four, one, one], "", 3.5]])

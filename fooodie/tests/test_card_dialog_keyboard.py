@@ -18,7 +18,7 @@ class Node {
   getAttribute() { return this.label; }
   all() { return this.children.flatMap((k) => [k, ...k.all()]); }
   contains(x) { return x === this || this.all().includes(x); }
-  querySelectorAll(tag) { return this.all().filter((k) => k.tagName === tag); }
+  querySelectorAll(s) { return this.all().filter((k) => (s === "[data-date]" ? k.dataset : k.tagName === s)); }
   replaceChildren(...kids) {
     for (const k of this.children) k.parentElement = null;
     this.children = kids; for (const k of kids) k.parentElement = this;
@@ -48,6 +48,17 @@ const out = {
 box.replaceChildren(...page(["Dal", "Dal", "Soup"])); out.changed = closed(pick(1, 2), ["Dal", "Curry", "Soup"]);
 box.replaceChildren(...page(["Dal", "Dal", "Soup"])); out.vote = closed(pick(1, 0), ["Dal", "Curry", "Soup"]);
 box.replaceChildren(...page(["Dal", "Dal", "Soup"]));
+// a hint above the days that comes or goes, while the day was given another dish
+const dated = (dishes, hint) => [...(hint ? [new Node("DIV", "1 hint")] : []), ...page(dishes)].map((k) => {
+  if (k.own !== "1 hint") k.dataset = { date: k.own };
+  return k;
+});
+box.replaceChildren(...dated(["Dal", "Soup", "Rice"]));
+const more = pick(1, 2); c._opener = c._placed(more); box.replaceChildren(...dated(["Dal", "Curry", "Rice"], true));
+focused = null; c._to(); out.hint = at(focused);
+const less = pick(2, 2); c._opener = c._placed(less); box.replaceChildren(...dated(["Dal", "Pie", "Rice"]));
+focused = null; c._to(); out.gone = at(focused);
+box.replaceChildren(...page(["Dal", "Dal", "Soup"]));
 const last = pick(2, 2); c._opener = c._placed(last); box.replaceChildren(day("Mon", "Dal"));
 focused = null; c._to(); out.shorter = at(focused);
 c._opener = null; focused = null; c._to(); out.nothing = at(focused);
@@ -62,4 +73,5 @@ class KeyboardAfterADialog(unittest.TestCase):
             "same": [1, "Dal"], "redrawn": [1, "Vote"], "second": [1, "Dal"],        # not the one of another day
             "renamed": [2, "Curry"],                                                 # another dish was chosen there
             "changed": [1, "Curry"], "vote": [1, "Vote"],
+            "hint": [2, "Curry"], "gone": [1, "Pie"],
             "shorter": None, "nothing": None, "elsewhere": None})

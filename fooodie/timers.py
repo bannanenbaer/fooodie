@@ -204,9 +204,10 @@ def _next(r, now, quiet=True, gone=None):
            r["end_ts"] + k * every, now, every, times - k, r.get("remind"), series)
 
 
-def loop(rung=None, every=2.0, sleep=time.sleep):
-    """The app's thread: check() every two seconds, for good."""
-    while True:
+def loop(rung=None, every=2.0, sleep=time.sleep, ended=lambda: False):
+    """The app's thread: check() every two seconds, until the app ends – a timer that rings then is announced (late)
+    after the next start, as nobody would speak it any more."""
+    while not ended():
         with runtime.keep_going():      # one round that fails (a locked database …) is logged, the timers go on
             check(rung=rung)
         sleep(every)

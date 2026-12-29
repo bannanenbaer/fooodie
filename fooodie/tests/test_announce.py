@@ -117,6 +117,12 @@ class Announce(unittest.TestCase):
             t.join(5)
         self.assertEqual((calls[3:], announce._loud), ([("volume_set", 0.2)], {}))
 
+    def test_no_timer_rings_unheard_while_fooodie_ends(self):
+        self.addCleanup(announce.begin)
+        with mock.patch.object(announce.timers, "check") as check:
+            announce.timers.loop(sleep=lambda _s: announce.ending(), ended=announce.is_ending)
+        self.assertEqual(check.call_count, 1)
+
     def test_fooodie_ends_just_before_a_speaker_gets_louder(self):
         self.addCleanup(announce.begin)
 
