@@ -89,6 +89,8 @@ def _format(x: float) -> str:
 
 def _exact(x: float) -> str:
     """The amount to buy: “0,2”, where a cook reads “¼”."""
+    if 0 < x < 0.01:                                 # three places would make it “0”
+        return format(decimal.Context(prec=3).create_decimal_from_float(x), "f").rstrip("0").replace(".", ",")
     return ("%.3f" % x).rstrip("0").rstrip(".").replace(".", ",")
 
 

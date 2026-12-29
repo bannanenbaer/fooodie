@@ -142,6 +142,14 @@ class Services(unittest.TestCase):
                 self.assertRaisesRegex(urllib.error.URLError, "timed out"):          # long before it: as it was
             net.service(urllib.request.Request("http://ai.example/"), 60)
 
+    def test_another_error_just_before_the_deadline_keeps_its_reason(self):
+        def unknown(*_a):
+            time.sleep(0.25)                                    # of 0.3 s
+            raise socket.gaierror("unknown name")
+        with mock.patch.object(net, "SERVICE_DEADLINE", 0.005), mock.patch.object(net, "_look_up", unknown), \
+                self.assertRaisesRegex(urllib.error.URLError, "unknown name"):
+            net.service(urllib.request.Request("http://ai.example/"), 60)
+
     def test_an_error_answer_just_before_the_deadline_stays_one(self):
         def refused(*_a, **_kw):
             time.sleep(0.25)                                    # of 0.3 s

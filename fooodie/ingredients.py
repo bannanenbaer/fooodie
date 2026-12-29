@@ -655,7 +655,10 @@ def split(line):
     s = re.sub(r"^(?:ca\.?|circa|etwa|ungefähr)\s+(?=\d|[½⅓⅔¼¾⅛])", "", s, flags=re.I)   # “ca. 200 g”: the amount counts anyway
     s = _SIZE.sub(r"\1 ", s)
     times = re.match("^(" + _NUMBER + r")\s*[x×]\s*(?=\d)", s, re.I)     # “2 x 200 g” = 400 g, “1,5 x 200 g” = 300 g
-    count = _number(times.group(1)) if times else None
+    try:
+        count = _number(times.group(1)) if times else None
+    except ZeroDivisionError:             # “1 1/0 x 400 g”: no count, and no amount either
+        times = count = None
     factor_times = 1 if count is None else count
     if times:
         s = s[times.end():]
