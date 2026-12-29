@@ -76,6 +76,16 @@ class Mock(unittest.TestCase):
         self.assertEqual(normal(mock), normal(json.loads(json.dumps(self.en["plan"]))))
         self.assertEqual([t["status"] for t in mock["days"]], ["majority", "fixed", "listed", "pending", "pending", "majority", "empty"])
 
+    def test_the_sign_of_a_side_in_any_case(self):
+        r = self.run_js("""
+const seen = [];
+for (const text of ['Rice', 'rice', 'Dumplings']) {
+  const c = d.handle('POST', 'course', {date: rec.built, kind: 'side', text}, 'en')[1];
+  seen.push(c.courses.find((x) => x.id === c.id).emoji);
+}
+console.log(JSON.stringify(seen));""")
+        self.assertEqual(r, ["🍚", "🍚", "🍽️"])
+
     def test_vote_poll_and_reload(self):
         r = self.run_js("""
 const day = d.handle('GET', 'plan?days=7', null, 'en')[1].days[3];

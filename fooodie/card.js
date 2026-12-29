@@ -3052,11 +3052,16 @@ class AppleFooodieCard extends HTMLElement {
     const title = { starter: T("Starter"), side: T("Side"), dessert: T("Dessert") }[kind];
     const f = this._window(T`${title} for ${this._courseDay(t.date)}`);
     const search = Object.assign(this._el("input", "input"), { placeholder: kind === "side" ? T("Search recipes or just type, e.g. rice") : T("Search recipes …") });
+    let adding = false;
     const add = async (what) => {
-      if (await this._run(() => this._api("course", { date: t.date, kind, ...what }))) this._to();
+      if (adding) return;                                  // a second tap, also on another dish
+      adding = true;
+      const done = await this._run(() => this._api("course", { date: t.date, kind, ...what }));
+      adding = false;
+      if (done && this.shadowRoot.querySelector(".level").contains(f)) this._to();      // not a window opened meanwhile
     };
     const free = this._button(T("✓ Add as text"), () => {
-      const v = search.value.trim(); if (v) add({ text: v });
+      const v = search.value.trim(); return v && add({ text: v });
     }, "button blue");
     const hint = this._el("div", "small filter-hint"), items = this._el("div", "course-list");
     f.append(search);
@@ -8197,7 +8202,17 @@ AppleFooodieCard.prototype._sidesConfigure = async function (f) {
   try { list = list || await this._api("sides"); } catch (e) {
     box.append(this._el("div", "small", T("Could not load the side dishes."))); return;
   }
-  const show = () => box.replaceChildren(...list.sides.map((_side, i) => this._sideRow(list.sides, i, changed)));
+  const fields = (row) => [...row.querySelectorAll("input, button")];
+  const show = () => {
+    const now = this.shadowRoot.activeElement, rows = [...box.children], at = rows.findIndex((row) => row.contains(now));
+    const which = at < 0 ? -1 : fields(rows[at]).indexOf(now);
+    box.replaceChildren(...list.sides.map((_side, i) => this._sideRow(list.sides, i, changed)));
+    if (at < 0) return;
+    // the focus stays in the same field, or goes to the last row, or with no row left to “＋ Side”
+    const next = box.children[Math.min(at, list.sides.length - 1)], target = next ? fields(next)[which] : plus;
+    target.focus();
+    if (target.setSelectionRange) target.setSelectionRange(now.selectionStart, now.selectionEnd);
+  };
   // one save at a time: the next one needs the revision this one brings back
   const changed = (redraw) => { this._sidesDraft = list; save.disabled = !!this._sidesSaving; if (redraw) show(); };
   const save = this._button(T("Save"), async () => {
@@ -8206,6 +8221,7 @@ AppleFooodieCard.prototype._sidesConfigure = async function (f) {
     const r = await (this._sidesSaving = this._run(() => this._api("sides", mine), false));
     this._sidesSaving = null;
     if (!r) { save.disabled = false; return; }
+    this._ts = 0; this._load();                    // the plan behind the settings shows the signs of the sides
     if (!r.conflict && JSON.stringify(mine.sides) !== sent) {              // typed on meanwhile
       mine.revision = r.revision; save.disabled = false; return;
     }

@@ -23,6 +23,7 @@ const open = (o = {}) => {
     _run: (act) => act().catch(() => null), answer: () => ({}),
     _api: async function (path, data) { if (!data) { if (this.down) throw new Error("down"); return list(); }
       this.sent.push([path, JSON.parse(JSON.stringify(data))]); return this.answer(data); }, ...o });
+  const level = el("div", "level"); level.append(c.dialog); top.append(level);
   return c;
 };
 const texts = (c, box) => c.dialog.querySelector(box).children.map((x) => x.textContent);
@@ -41,7 +42,8 @@ const c = open(); await c._courseChoose({ date: "d" }, "side"); await settle();
 const all = texts(c, ".ready-sides"), shown = c.dialog.querySelector(".course-list").children.length;
 const hint = c.dialog.querySelector(".filter-hint").textContent;
 type(c.dialog.querySelector("input"), "SAL"); const some = texts(c, ".ready-sides");
-c.dialog.querySelector(".ready-sides").children[0].act(); press(c, "✓ Add as text"); await settle();
+c.dialog.querySelector(".ready-sides").children[0].act(); await settle();
+press(c, "✓ Add as text"); await settle();
 const starter = open(); await starter._courseChoose({ date: "d" }, "starter");
 const off = open({ down: true }); await off._courseChoose({ date: "d" }, "side"); await settle();
 console.log(JSON.stringify([all, some, shown, hint, c.sent, !!starter.dialog.querySelector(".ready-sides"),
@@ -51,6 +53,26 @@ console.log(JSON.stringify([all, some, shown, hint, c.sent, !!starter.dialog.que
         self.assertEqual(r[4], [["course", {"date": "d", "kind": "side", "text": "Salad"}],
                                 ["course", {"date": "d", "kind": "side", "text": "SAL"}]])
         self.assertEqual(r[5:], [False, [], 124])
+
+    def test_one_side_for_two_taps(self):
+        """Also on two different buttons – and a window opened while the first is under way stays open."""
+        r = go(SIDES + r"""
+const res = []; let done;
+for (const other of [false, true]) {
+  const c = open({ closed: 0, _to() { this.closed += 1; }, answer: () => new Promise((ok) => { done = () => ok({}); }) });
+  await c._courseChoose({ date: "d" }, "side"); await settle();
+  type(c.dialog.querySelector("input"), " "); const nothing = press(c, "✓ Add as text");
+  type(c.dialog.querySelector("input"), "Rice"); const first = press(c, "✓ Add as text");
+  press(c, "✓ Add as text"); c.dialog.querySelector(".ready-sides").children[0].act();
+  await settle();
+  if (other) top.querySelector(".level").replaceChildren(el("div", "f-content"));
+  done(); await first; res.push([!!nothing, typeof first.then, c.sent.length, c.closed]);
+}
+const c = open({ answer: () => { throw new Error("away"); } }); await c._courseChoose({ date: "d" }, "side"); await settle();
+for (let i = 0; i < 2; i++) await c.dialog.querySelector(".ready-sides").children[0].act();
+console.log(JSON.stringify([...res, c.sent.length]));
+""")
+        self.assertEqual(r, [[False, "function", 1, 1], [False, "function", 1, 0], 2])     # failed: may be tried again
 
     def test_the_editor(self):
         r = go(SIDES + r"""
@@ -104,14 +126,33 @@ console.log(JSON.stringify(res));
     def test_the_focus_stays_with_the_side(self):
         r = go(SIDES + r"""
 const c = open(), seen = []; await c._sidesConfigure(c.dialog);
-const on = () => seen.push(root.activeElement.attrs["aria-label"]);
+const on = () => seen.push(root.activeElement.attrs["aria-label"] || root.activeElement.textContent);
 press(c, "↓", 0); on(); root.activeElement.act(); on();
 press(c, "✕", 0); on(); press(c, "✕", 1); on(); press(c, "✕", 0); on();
 console.log(JSON.stringify([seen, names(c)]));
 """)
-        # at the end “down” has nowhere to go: the button beside it; the last row removed: nothing to go to
+        # at the end “down” has nowhere to go: the button beside it; the last row removed: “＋ Side”
         self.assertEqual(r, [["Move down: Rice", "Move up: Rice", "Remove: Potatoes", "Remove: Potatoes",
-                              "Remove: Potatoes"], []])
+                              "＋ Side"], []])
+
+    def test_the_focus_stays_when_the_list_comes_back(self):
+        r = go(SIDES + r"""
+El.prototype.setSelectionRange = function (...at) { this.at = at; };
+const seen = [], c = open({ loads: 0, _load() { this.loads += 1; } }); await c._sidesConfigure(c.dialog);
+const on = () => { const a = root.activeElement; seen.push([a.attrs["aria-label"] || a.textContent, a.value,
+  a.at || null, a.isConnected]); };
+const back = async (sides, conflict) => {
+  c.answer = () => ({ revision: "2", sides, conflict }); press(c, "Save"); await settle(); on(); };
+const third = c.dialog.querySelectorAll(".act-name")[2];
+Object.assign(third, { selectionStart: 2, selectionEnd: 3 }).focus();
+await back(list().sides); await back(list().sides.slice(0, 2), true); await back([], true);
+const save = c.dialog.querySelectorAll("button").find((b) => b.textContent === "Save"); save.focus();
+await back(list().sides); c.answer = () => { throw new Error("away"); }; press(c, "Save"); await settle();
+console.log(JSON.stringify([seen, c.loads]));
+""")
+        self.assertEqual(r[0], [["Name", "Potatoes", [2, 3], True], ["Name", "Salad", [None, None], True],
+                                ["＋ Side", "", [None, None], True], ["Save", "", None, True]])
+        self.assertEqual(r[1], 4)        # the plan with the signs comes anew after every save, not after a failed one
 
     def test_the_editor_without_the_list(self):
         r = go(SIDES + r"""
