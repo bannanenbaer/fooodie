@@ -112,7 +112,8 @@ const c = card({ _status: {}, _c: {}, _window: () => window_, _message: () => {}
     if (body) return { saved: true, values: {} };
     asked++;
     return { values: { shopping_list: "todo.a", retailer_todo: "" }, categories: [["Shopping", "Shopping"]],
-      fields: [field("shopping_list", [["todo.a", "A"], ["todo.b", "B"]]), field("retailer_todo", offered.todo)] }; } });
+      fields: [field("shopping_list", [["todo.a", "A"], ["todo.b", "B"]]),
+        field("retailer_todo", offered.todo)] }; } });
 const wait = () => new Promise((ok) => setTimeout(ok, 80));
 await c._f_settings({ category: "Shopping" });
 const list = () => window_.all().filter((e) => e.tag === "select");
