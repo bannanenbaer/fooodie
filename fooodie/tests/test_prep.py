@@ -96,8 +96,8 @@ class LoneHeading(unittest.TestCase):
                "2 Tage vorher", "5-Minuten-Soße", "1. Schritt", "Für die helle Soße", "Für die Nudeln", "Toppings",
                "Außerdem", "Optional", "Tipp", "Nährwerte", "Steps", "To serve", "Préparation", "Preparación",
                "Elaboración", "Preparazione", "Bereiding", "12 Muffins", "16 Stück", "4 bis 6 Personen",
-               "24 cm Springform", "180 °C Ofen", "½ Stunde vorher", "1. Eier trennen", "Kartoffelsalat", "Nudeln mit Soße", "Ohne Ei",
-               "Tomato sauce", "Apple pie", "Tarte aux pommes", "Salsa de tomate", "Torta di mele")
+               "24 cm Springform", "180 °C Ofen", "½ Stunde vorher", "1. Eier trennen", "Kartoffelsalat",
+               "Nudeln mit Soße", "Ohne Ei", "Tomato sauce", "Apple pie", "Tarte aux pommes", "Salsa de tomate", "Torta di mele")
 
     def test_no_food_stays_a_heading(self):
         for name in self.NO_FOOD:

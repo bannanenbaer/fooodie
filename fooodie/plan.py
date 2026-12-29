@@ -1083,8 +1083,8 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
                                                   "minutes") % ", ".join(DAY_NAME[_date(d).weekday()] for d in busy)}]
             if rest:
                 names = ", ".join(DAY_NAME[_date(d).weekday()] for d in rest)
-                text = _("No matching recipe for %s – and no web search for now: enough of them are running, or were made "
-                         "in the last 24 hours. Please try again later.") % names
+                text = _("No matching recipe for %s – and no web search for now: enough of them are running, or were "
+                         "made in the last 24 hours. Please try again later.") % names
                 hints.append({"days": rest, "text": text})
         else:
             search(0, False, skip=True)

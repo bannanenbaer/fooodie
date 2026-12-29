@@ -127,7 +127,7 @@ def watch(now, ticked, open_list):
         _scans_seen(still - skip)
 
 
-def _scans_seen(still):
+def _scans_seen(still: set[str]) -> None:
     """A scan noted (scanned) that this look has seen, and no line of its ingredient is open any more: ticked off, or
     deleted. What is ticked off from now on was bought later."""
     noted = db.rows("SELECT rowid, ingredient FROM scan_recent WHERE ts<?", time.time() - NOTED_MINUTES * 60)
@@ -145,7 +145,7 @@ def forget(text):
         db.run("INSERT OR IGNORE INTO list_skip VALUES (?)", text)
 
 
-def _packages(line, unsaid):
+def _packages(line: str, unsaid: tuple[float, str]) -> list[tuple[float, str]]:
     """The amounts of a line in the units of the pantry; unsaid for one it does not say (“Reis”)."""
     amounts = [ingredients.in_base(t) for t in ingredients.split(line)]
     return [unsaid if dim is None or value is None else (value, "stk" if dim.startswith("stk") else dim)
