@@ -83,7 +83,7 @@ def in_tests(path: str) -> bool:
 
 
 def bodies(path: str, text: str) -> list[Counter[str]]:
-    """The lines of every function of a file, without their indentation; of tests only the length of the lines counts."""
+    """The lines of every function of a file, without their indentation. Those of tests do not count."""
     if in_tests(path):
         return []
     lines = [line.strip() for line in text.split("\n")]

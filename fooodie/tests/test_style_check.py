@@ -119,7 +119,8 @@ class StyleOfNewCode(unittest.TestCase):
                 "x = { catch(error) {": "catch", "x = class { #secret(a) {": "x.#secret",
                 "x = class { static async *all(a) {": "x.all", "x = class { get size() {": "x.size",
                 "x = class { field = () => {": "x.field", "function short(a = () => 1) {": "short",
-                "each(a, () => {": "a function", "(function () {": "a function", "x = (() => {": "a function"}
+                "each(a, () => {": "a function", "(function () {": "a function",
+                "x = (() => {": "a function"}
         ends = {"x = {": "    } };\n", "each(": "    });\n", "(func": "    })();\n", "x = (": "    })();\n", "x = c": "    } };\n"}
         text, expected = "(function () {\n", []
         for start, name in ways.items():
