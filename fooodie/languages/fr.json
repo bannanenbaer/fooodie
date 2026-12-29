@@ -633,6 +633,7 @@
 "No links given.": "Aucun lien indiqué.",
 "No matching recipe (allergies, main dishes only).": "Aucune recette adaptée (allergies, plats principaux seulement).",
 "No matching recipe for %s": "Aucune recette adaptée pour %s",
+"No matching recipe for %s – and no web search for now: enough of them are running, or were made in the last 24 hours. Please try again later.": "Aucune recette adaptée pour %s, et pas de recherche sur le web pour l’instant : assez de recherches sont en cours ou ont été faites ces dernières 24 heures. Réessaie plus tard.",
 "No matching recipe found": "Aucune recette adaptée trouvée",
 "No meat twice in a row": "Jamais de viande deux fois d'affilée",
 "No new dishes.": "Pas de nouveaux plats.",

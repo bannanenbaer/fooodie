@@ -145,7 +145,8 @@
         }
         out.push(t);
       }
-      return { days: out, plans: [], hints: [], voters: this.people, admins: this.admins, allergies: this.rec(lang).plan.allergies };
+      return { days: out, plans: [], hints: [], voters: this.people, admins: this.admins, allergies: this.rec(lang).plan.allergies,
+        utc_offset: -new Date().getTimezoneOffset() };       // the demo runs where its visitor is
     }
     cards(lang, who) {
       if (!this.poll || !this.people.includes(who)) return { cards: [] };

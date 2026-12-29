@@ -12,7 +12,7 @@ import functools
 import os
 import math
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from typing import Any
 
 import allergens
@@ -422,6 +422,33 @@ def named_parts(lines):
             direct = not heading
             any_below = any_below or direct
     return parts[::-1]
+
+
+def with_lone_headings(lines: Iterable[Any] | None) -> list[str]:
+    """The lines with every heading that is an ingredient itself (“## Erdnüsse”) as one – for shopping and reading out,
+    so it has to name a known food or an amount (the allergy marks take any heading named_parts leaves open)."""
+    texts = [str(z or "") for z in lines or []]
+    names = [None if part or not is_heading(z) else z.strip("#: ")
+             for z, part in zip(texts, named_parts(texts), strict=True)]
+    return [name if name and _an_ingredient(name) else z for z, name in zip(texts, names, strict=True)]
+
+
+_STEP = re.compile(r"\d+[.)]\s")
+_A_DISH = re.compile(r"\w*(?:teig|lasagne)", re.I)              # in the catalogue, too
+_IN_JARS = re.compile(r"kapern?|capers?|alcaparras?|câpres?|capperi|kappertjes|"             # food it does not know
+                      r"oliven?|olives?|aceitunas?|olijven", re.I)
+_AND = re.compile(r"\s*(?:[,/&+]|\b(?:und|oder|and|or|y|o|et|ou|e|en|of)\b)\s*", re.I)
+
+
+def _an_ingredient(name: str) -> bool:
+    """An amount of something (“50 g Mandelstifte”, “2 Eier”, but not “12 Muffins”), or nothing but known foods (“Salz
+    und Pfeffer”, but not “Tomato sauce”)?"""
+    number = None if _STEP.match(name) else _AMOUNT_RE.match(name)
+    if number:
+        rest = name[number.end():]
+        unit = _UNIT_RE.match(rest)
+        return bool(rest[unit.end():].strip(" .") if unit else len(rest.split()) < 3 and catalog_hits(rest.lower()))
+    return all(_IN_JARS.fullmatch(x) or entry(x.lower()) and not _A_DISH.fullmatch(x) for x in _AND.split(name))
 
 
 _PART = re.compile(r"(?:zutaten|ingr[eé]d\w*)(?: (?:für|for|pour|para|per|voor) .*)?|"

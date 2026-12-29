@@ -1699,9 +1699,16 @@ class AppleFooodieCard extends HTMLElement {
     const c = this._c || {};
     return `fooodie_snapshot:${this._who || ""}:${[this._int ? "integration" : "app", c.ingress === false ? "no-ingress" : "", c.direct, c.get, c.post, c.base].map((x) => x || "").join("|")}:`;
   }
+  // the day it is where Fooodie runs, as far as this browser knows from the last plan: the plan begins there
+  _todayThere() {
+    let offset = null;
+    try { offset = JSON.parse(localStorage.getItem("fooodie_utc_offset")); } catch (e) { /* no storage */ }
+    if (typeof offset !== "number" || Math.abs(offset) > 840) return this._iso(new Date());
+    return new Date(Date.now() + offset * 60e3).toISOString().slice(0, 10);
+  }
   _snapKey() {
-    const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-    return `${this._snapSource()}${this._days()}:${this._start || today}:${FOOODIE_LANGUAGE}`;   // texts in that language
+    const start = this._start || this._todayThere();
+    return `${this._snapSource()}${this._days()}:${start}:${FOOODIE_LANGUAGE}`;   // texts in that language
   }
   _snapshot(key, state, began = Date.now()) {
     try {
@@ -1752,7 +1759,9 @@ class AppleFooodieCard extends HTMLElement {
     let over = false, shut = null;       // over: this load has failed, a slower request of it may still say “locked”
     const refusals = fooodieShuts(snapSource);     // refusals on this page so far (does not depend on the clock)
     const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
-    let stockFailed = false;                       // the pantry could not be read: this load is not saved as the last one
+    const today = this._todayThere();
+    // the pantry could not be read: this load is not saved as the last one
+    let stockFailed = false, stockRefused = false;
     // a refusal is no missing pantry: no access (any more) – handled below like a refused plan
     // no access (any more): every saved period of this source goes – at once for each request (a refusal is never
     // hidden behind another request failing first)
@@ -1779,6 +1788,7 @@ class AppleFooodieCard extends HTMLElement {
     // pantry from an earlier load) – also when the plan fails this time; a complete load saves it again without the pantry
     const stockMissing = (e) => {
       if (locked(e) || ![401, 403].includes(Number(e && e.status))) { stockFailed = true; return null; }
+      stockRefused = true;
       this._snapshot(snapSource, null);
       if (this._pantry) { this._pantry = null; this._render(); }
       return null;
@@ -1804,6 +1814,10 @@ class AppleFooodieCard extends HTMLElement {
         this._status && this._status.pantry === false ? null : this._api("stock").catch(stockMissing)]);   // pantry off: not asked
       if (s && s.pantry === false) { v = null; stockFailed = false; }   // no pantry at all: nothing is missing      // pantry switched off in the app settings
       else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(stockMissing);   // switched on meanwhile
+      if (!(s && s.pantry === false) && (!v || typeof v !== "object")) {       // an empty answer: no pantry read
+        v = null;
+        stockFailed = stockFailed || !stockRefused;
+      }
       // a refusal of this source that came later than this load began (another card's answer): this answer may be from
       // before access ended – neither shown nor saved; the next load asks again
       if (fooodieShuts(snapSource) !== refusals || fooodieShutAt(snapSource) >= loadStart) {
@@ -1816,7 +1830,15 @@ class AppleFooodieCard extends HTMLElement {
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       this._loadedFrom = { at: loadStart, locks: fooodieRefusals("locked:" + snapSource) };        // (a lock does)
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
-      if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
+      // an incomplete load keeps the saved copy, and a plan that begins on another day is not saved under this one
+      const first = !start && p && p.days && p.days[0] ? p.days[0].date : today;
+      if (!stockFailed && first === today && snapSource === this._snapSource() && snapKey === this._snapKey()) {
+        this._snapshot(snapKey, state, loadStart);
+      }
+      if (p) {                                   // (an older Fooodie does not say it: this browser's own day again)
+        const offset = JSON.stringify(p.utc_offset ?? null);
+        try { localStorage.setItem("fooodie_utc_offset", offset); } catch (e) { /* no storage */ }
+      }
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();

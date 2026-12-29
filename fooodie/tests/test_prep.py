@@ -10,6 +10,7 @@ from unittest import mock
 
 import ai
 import api
+import assist
 import db as db
 import ingredients
 import plan
@@ -80,6 +81,41 @@ class Lead(unittest.TestCase):
         lead = {"min": 3, "max": 5}
         self.assertEqual(prep.start_days(CHRISTMAS, lead), (dt.date(2026, 12, 20), dt.date(2026, 12, 22)))
         self.assertEqual(prep.start_days("2026-12-25", lead), (dt.date(2026, 12, 20), dt.date(2026, 12, 22)))
+
+
+class LoneHeading(unittest.TestCase):
+    """An ingredient written as a heading is bought and read out, the name of a part is not – the rule of the marks."""
+    CASES = ((["## Erdnüsse", "", "## Für den Teig", "200 g Mehl"], ["Erdnüsse", "", "200 g Mehl"]),
+             (["## Für den Kuchen", "## Teig", "200 g Mehl", "## 50 g Erdnüsse"], ["200 g Mehl", "50 g Erdnüsse"]),
+             (["## Kuchen", "200 g Mehl"], ["200 g Mehl"]), (["## Kapern:"], ["Kapern"]), ([], []), (None, []),
+             (["## Zutaten für 4 Personen", "## Teig", "1 Ei", "## Zubereitung"], ["1 Ei"]),
+             (["## 200 g Salz", "## 2 Eier", "## Capers", "## Salz und Pfeffer"],
+              ["200 g Salz", "2 Eier", "Capers", "Salz und Pfeffer"]))
+    # titles, parts of the dish and notes: no food, or only its name
+    NO_FOOD = ("Kuchen", "Lasagne für 4 Personen", "Lasagne", "Mürbeteig", "Für 4 Personen", "4 Portionen", "Marinade",
+               "2 Tage vorher", "5-Minuten-Soße", "1. Schritt", "Für die helle Soße", "Für die Nudeln", "Toppings",
+               "Außerdem", "Optional", "Tipp", "Nährwerte", "Steps", "To serve", "Préparation", "Preparación",
+               "Elaboración", "Preparazione", "Bereiding", "12 Muffins", "16 Stück", "4 bis 6 Personen",
+               "24 cm Springform", "180 °C Ofen", "½ Stunde vorher", "1. Eier trennen", "Kartoffelsalat", "Nudeln mit Soße", "Ohne Ei",
+               "Tomato sauce", "Apple pie", "Tarte aux pommes", "Salsa de tomate", "Torta di mele")
+
+    def test_no_food_stays_a_heading(self):
+        for name in self.NO_FOOD:
+            for lines in (["## " + name, "## Boden", "200 g Mehl"], ["200 g Mehl", "## " + name]):
+                self.assertEqual(prep.to_buy(lines), ["200 g Mehl"], name)
+
+    def test_on_the_list(self):
+        for lines, bought in self.CASES:
+            self.assertEqual(prep.to_buy(lines), bought, lines)
+
+    def test_read_out(self):
+        for lines, bought in self.CASES:
+            recipe = {"title": "T", "ingredients": lines}
+            with mock.patch.object(assist, "_recipe_off", return_value=recipe), \
+                    mock.patch.object(assist, "_enumerate", side_effect=" | ".join) as said:
+                assist.ingredients("T", None, "de")
+            spoken = [z.replace(" g ", " Gramm ") for z in bought if z]
+            self.assertEqual([x.args[0] for x in said.call_args_list], [spoken] if spoken else [], lines)
 
 
 class Made(unittest.TestCase):

@@ -633,6 +633,7 @@
 "No links given.": "Geen links opgegeven.",
 "No matching recipe (allergies, main dishes only).": "Geen passend recept (allergieën, alleen hoofdgerechten).",
 "No matching recipe for %s": "Geen passend recept voor %s",
+"No matching recipe for %s – and no web search for now: enough of them are running, or were made in the last 24 hours. Please try again later.": "Geen passend recept voor %s, en nu even geen zoekopdracht op het web: er lopen er al genoeg, of er waren er genoeg in de afgelopen 24 uur. Probeer het later opnieuw.",
 "No matching recipe found": "Geen passend recept gevonden",
 "No meat twice in a row": "Nooit twee keer achter elkaar vlees",
 "No new dishes.": "Geen nieuwe gerechten.",

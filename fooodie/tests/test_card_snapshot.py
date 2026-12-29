@@ -100,6 +100,51 @@ console.log(JSON.stringify(out));
         # pantry away a moment: the plan is shown, the saved copy kept as it was (this load is incomplete)
         self.assertEqual(r[1], {"status": 500, "kept": "as before", "refused": False, "error": None, "plan": True, "pantry": None})
 
+    def test_an_empty_pantry_answer_keeps_the_saved_copy(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:", out = [];
+const before = JSON.stringify({ at: Date.now(), began: 1, state: JSON.stringify([{ days: [] }, {}, { items: [1] }]) });
+for (const [answer, wasOff] of [[null], [""], ["<html>", true], [{ items: [2] }]]) {      // (or switched on just now)
+  localStorage.setItem(src + "days", before);
+  const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+    _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+    _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+    _status: wasOff ? { pantry: false } : null,
+    _api: async (p) => p === "stock" ? answer : p === "status" ? {} : { days: [] } });
+  await c._load();
+  out.push([localStorage.getItem(src + "days") === before, c._pantry]);
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [[True, None], [True, None], [True, None], [False, {"items": [2]}]])
+
+    def test_the_saved_plan_is_the_one_of_the_day_where_fooodie_runs(self):
+        r = run(r"""
+const NOW = Date.UTC(2026, 11, 11, 23, 30);         // half past eleven in the evening (UTC)
+Date.now = () => NOW;
+const out = [];
+const make = (day, offset) => card({
+  _h: { user: { name: "Anna" } }, _snapSource: () => "fooodie_snapshot:Anna:src:", _days: () => 7,
+  _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+  _api: async (p) => p === "stock" ? { items: [] } : p === "status" ? {}
+    : { days: [{ date: day }], utc_offset: offset } });
+const saved = () => Object.keys(store).filter((k) => k.startsWith("fooodie_snapshot:")).map((k) => k.split(":")[4]);
+localStorage.setItem("fooodie_utc_offset", "0");
+await make("2026-12-12", 60)._load();               // this browser took it for the 11th: not saved under that day …
+out.push(saved(), make("", 0)._todayThere());       // … and now it knows that it is the 12th there
+await make("2026-12-12", 60)._load();
+out.push(saved());
+const chosen = make("2026-12-20", 60); chosen._start = "2026-12-20"; await chosen._load(); out.push(saved());
+await make("2026-12-12")._load();                   // an older Fooodie does not say it
+for (const left of [localStorage.getItem("fooodie_utc_offset"), "{", "1e300"]) {      // this browser's own day
+  localStorage.setItem("fooodie_utc_offset", left);
+  out.push(make("", 0)._todayThere() === make("", 0)._iso(new Date()));
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [[], "2026-12-12", ["2026-12-12"], ["2026-12-12", "2026-12-20"], True, True, True])
+
     def test_a_language_changed_while_loading_saves_nothing(self):
         r = run(r"""
 let lang = "en";

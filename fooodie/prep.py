@@ -419,7 +419,7 @@ def _bought(lines):
     """The lines a recipe buys before looking at jar liquids: no headings, nothing it makes itself (“200 g Kichererbsen
     aus der Marinade” brings no can)."""
     seen = []
-    for z in lines or []:
+    for z in ingredients.with_lone_headings(lines):
         if ingredients.is_heading(z):
             seen.append(z)
         elif not made_here(z, seen[:-1]):    # a part made earlier – the group a line is in is still being made
