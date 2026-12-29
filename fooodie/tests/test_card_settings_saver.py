@@ -5,6 +5,7 @@
 """card.js: the settings saver – what the dialog shows after a save that failed (run in node with stand-ins)."""
 import unittest
 
+from tests.test_card_negated_wish import ELEMENT
 from tests.test_card_startup import NODE, run
 
 
@@ -66,24 +67,61 @@ const el = (text) => ({ text, kids: [], dataset: {}, classList: { add(k) { this.
   append(...x) { this.kids.push(...x); }, get firstChild() { return this.kids[0]; } });
 c._el = (_tag, _cls, text) => el(text);
 c._gselect = () => Object.assign(el(), { _options(items, chosen) { this.kids = items; this.value = chosen; } });
-const box = c._settField({ ...field, classify: offered }, "todo.b", {}, () => {}).kids[1];
-const list = box.kids[0], shown = () => list.kids.map((o) => o.value);
-c.shadowRoot = { querySelectorAll: (s) => (s === "." + box.classList.has ? [box] : []) };
+const fd = { ...field, classify: offered };
+let box, list;
+const draw = () => { box = c._settField(fd, "todo.b", {}, () => {}).kids[1]; list = box.kids[0]; };
+const shown = () => list.kids.map((o) => o.value);
+c.shadowRoot = { querySelectorAll: (s) => (box && s === "." + box.classList.has ? [box] : []) };
+draw();
 const before = shown();
 offered = [["todo.a", "A"], ["todo.b", "B"]];
 const mem = c._settSaver({}, { textContent: "" });
+mem.listChanged = () => c._newDestinations([fd]);
 mem("days", 5, true); await mem.now(); await new Promise((x) => setTimeout(x, 5));
 const other = shown();
 mem("shopping_list", "todo.c", true); await mem.now(); await new Promise((x) => setTimeout(x, 5));
 const after = shown(), answers = [];
 c._api = () => new Promise((done) => answers.push((id) => done({ fields: [{ ...field, classify: [[id, id]] }] })));
-const both = [box._refresh(), box._refresh()];
+const both = [mem.listChanged(), mem.listChanged()];
 answers[1]("todo.last"); answers[0]("todo.first");       // the older question is answered last
 await Promise.all(both);
-console.log(JSON.stringify({ before, other, after, chosen: list.value, last: shown() }));
+const chosen = list.value, last = shown(), anew = mem.listChanged();
+draw();                                                  // “More settings” while the answer is on its way
+answers[2]("todo.anew"); await anew;
+const drawn = shown();
+box = null;                                              // no retailer switched on yet: the field is not shown
+const hidden = mem.listChanged(); answers[3]("todo.hidden"); await hidden;
+draw();
+await c._newDestinations([]);                            // an app without that field asks nothing
+console.log(JSON.stringify({ before, other, after, chosen, last, drawn, later: shown(), asked: answers.length }));
 """)
         self.assertEqual(r, {"before": ["", "todo.b"], "other": ["", "todo.b"], "after": ["", "todo.a", "todo.b"],
-                             "chosen": "todo.b", "last": ["", "todo.last", "todo.b"]})
+                             "chosen": "todo.b", "last": ["", "todo.last", "todo.b"],
+                             "drawn": ["", "todo.anew", "todo.b"], "later": ["", "todo.hidden", "todo.b"], "asked": 4})
+
+    def test_the_real_dialog_asks_for_the_lists_anew_when_another_shopping_list_is_chosen(self):
+        r = run(ELEMENT + r"""
+const window_ = new El({}), offered = { todo: [["todo.b", "B"]] };
+const field = (key, classify) => ({ key, category: "Shopping", field_type: "todo", text: key, classify });
+let asked = 0;
+const c = card({ _status: {}, _c: {}, _window: () => window_, _message: () => {}, _load: () => {},
+  shadowRoot: new El({}), _run: async (go) => go(), _button: (text, tap) => new El({ tag: "button", text, tap }),
+  _el: (tag, cls, text) => new El({ tag, cls, text }),
+  _gselect: () => new El({ tag: "select", _options(items, chosen) { this.kids = items; this.value = chosen; } }),
+  _api: async (path, body) => {
+    if (body) return { saved: true, values: {} };
+    asked++;
+    return { values: { shopping_list: "todo.a", retailer_todo: "" }, categories: [["Shopping", "Shopping"]],
+      fields: [field("shopping_list", [["todo.a", "A"], ["todo.b", "B"]]), field("retailer_todo", offered.todo)] }; } });
+const wait = () => new Promise((ok) => setTimeout(ok, 80));
+await c._f_settings({ category: "Shopping" });
+const list = () => window_.all().filter((e) => e.tag === "select");
+const before = asked;
+offered.todo = [["todo.a", "A"]];
+list()[0].value = "todo.b"; list()[0].on.change(); await wait();
+console.log(JSON.stringify({ lists: list().length, before, after: asked }));
+""")
+        self.assertEqual(r, {"lists": 2, "before": 1, "after": 2})
 
 
 if __name__ == "__main__":

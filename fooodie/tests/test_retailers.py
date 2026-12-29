@@ -326,6 +326,12 @@ class Send(unittest.TestCase):
         self.look(5, ["milch", "2 Eier"], ["Milch", "2  Eier"])
         self.assertEqual(retailers.sent_items("picnic"), {"milch", "2 eier"})
 
+    def test_a_line_open_and_sent_between_two_looks_is_forgotten_when_ticked_off_again(self):
+        self.look(0, [], ["Milch"])
+        self.send("picnic", [("milch", "Milch")])                       # unticked, sent and ticked off again
+        self.look(5, [], ["Milch"])
+        self.assertEqual(retailers.sent_items("picnic"), set())
+
     def test_a_look_that_began_before_the_send_keeps_the_mark(self):
         self.look(0, ["Milch"])
         self.send("picnic", [("milch", "Milch")])

@@ -7073,13 +7073,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     if (fd.key === "retailer_todo") {              // the shopping list itself is not offered: another was chosen
       const list = el.firstChild;
       el.classList.add("retailer-list");
-      let asked = 0;
-      el._refresh = async () => {
-        const mine = ++asked;                      // two saves in a row: only the answer to the last one counts
-        const form = await this._api("settings").catch(() => null);
-        const now = mine === asked && form && (form.fields || []).find((x) => x.key === fd.key);
-        if (now) list._offer(now.classify || [], list.value);
-      };
+      el._offer = (found) => list._offer(found, list.value);
     }
     if (fd.info_url) {
       const link = this._el("a", "small", T("Open Einkaufsliste in HACS ↗"));
@@ -7292,6 +7286,19 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   return z;
 };
 
+// another shopping list was chosen: which lists are offered for retailers now – also when that field is not shown, or is
+// drawn anew before the answer is there
+AppleFooodieCard.prototype._newDestinations = async function (fields) {
+  const fd = fields.find((x) => x.key === "retailer_todo");
+  if (!fd) return;
+  const mine = fd.asked = (fd.asked || 0) + 1;     // two saves in a row: only the answer to the last one counts
+  const form = await this._api("settings").catch(() => null);
+  const now = mine === fd.asked && form && (form.fields || []).find((x) => x.key === fd.key);
+  if (!now) return;
+  fd.classify = now.classify || [];
+  this.shadowRoot.querySelectorAll(".retailer-list").forEach((el) => el._offer(fd.classify));
+};
+
 // Saves at once (text fields after a short pause) – no “Save” button to forget
 // onRefused: a save that did not go through – the dialog shows what the server holds again (what you see is what applies);
 // it gets what was not saved, without what was changed again meanwhile, and what did go through before
@@ -7332,9 +7339,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
     }
-    if (r && "shopping_list" in fresh) {
-      this.shadowRoot.querySelectorAll(".retailer-list").forEach((e) => e._refresh());
-    }
+    if (r && "shopping_list" in fresh && mem.listChanged) mem.listChanged();
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
@@ -7535,6 +7540,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       this._providersLost(e.fields, lost, through);
       return this._settCat ? render_view(this._settCat) : render_list();
     });   // one save queue for the whole dialog: saves never overtake
+    mem.listChanged = () => this._newDestinations(e.fields);
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
       const back = this._button(T("‹ All settings"), () => render_list(g), "button small sett-back"); back.type = "button";

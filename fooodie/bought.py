@@ -117,8 +117,9 @@ def watch(now, ticked, open_list):
         if LOOKED in before:             # not the first look: whatever is ticked off now and was not before is new
             for t in sorted(done - before - skip):
                 note(t, now.date())
-            # also one ticked off by a scan; not while the same line, perhaps written “milch”, is still open
-            for line in {retailers.line_key(t) for t in done - before} - {retailers.line_key(t) for t in still}:
+            # every one, not only the new: it may have been open and sent between two looks. Also one ticked off by a
+            # scan; not while the same line, perhaps written “milch”, is still open
+            for line in {retailers.line_key(t) for t in done} - {retailers.line_key(t) for t in still}:
                 retailers.ticked(line, looked)
         db.run("DELETE FROM list_done")
         for t in done | {LOOKED}:
