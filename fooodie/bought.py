@@ -19,6 +19,7 @@ import ingredients
 import ingredients_ai
 import plan
 import prep
+import retailers
 import runtime
 
 LASTING_DAYS = 60
@@ -106,6 +107,7 @@ def watch(now, ticked, open_list):
     ticked off already (that is from before)."""
     if now.minute % WATCH_MINUTES:
         return
+    looked = time.time()
     still = set(open_list())             # read first: a failed read changes nothing (and loses no tick)
     # the same text open again (a new line): not bought yet; one too long to be read is nobody's product (ha.too_long)
     done = {t for t in ticked() if not ha.too_long(t)} - still
@@ -115,6 +117,10 @@ def watch(now, ticked, open_list):
         if LOOKED in before:             # not the first look: whatever is ticked off now and was not before is new
             for t in sorted(done - before - skip):
                 note(t, now.date())
+            # every one, not only the new: it may have been open and sent between two looks. Also one ticked off by a
+            # scan; not while the same line, perhaps written “milch”, is still open
+            for line in {retailers.line_key(t) for t in done} - {retailers.line_key(t) for t in still}:
+                retailers.ticked(line, looked)
         db.run("DELETE FROM list_done")
         for t in done | {LOOKED}:
             db.run("INSERT OR IGNORE INTO list_done VALUES (?)", t)

@@ -1094,8 +1094,10 @@ def _pdf_name(title):
 def open_shopping_entries():
     """The open lines of the shopping list with a key each: [(key, text)]. The key is the line's text (case and spaces
     ignored), not the entry's id: filling or sorting the list writes its entries anew with new ids, and an unchanged
-    line must not go into the cart again. A line ticked off is forgotten at the next press, so bought again it is new.
+    line must not go into the cart again. A line ticked off is forgotten at the next press or when bought.watch sees it,
+    so bought again it is new.
     The same line twice counts twice (numbered)."""
+    import retailers
     entity = _items()
     if not entity:
         return []
@@ -1116,7 +1118,7 @@ def open_shopping_entries():
     out = []
     for text in (t.strip() for t in lines):
         if text:
-            key = " ".join(text.split()).casefold()
+            key = retailers.line_key(text)
             seen[key] = seen.get(key, 0) + 1
             out.append((key if seen[key] == 1 else f"{key}\n{seen[key]}", text))
     return out
