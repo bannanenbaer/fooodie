@@ -516,9 +516,12 @@ class Pantry(Data):
     def test_on_the_einkaufsliste_the_placeholder_goes_too(self):
         for entries, added in ((["Milch 1,5 %"], []), ([], ["Milch"])):
             calls, unnamed = [], "Unbekannt"
-            with self.subTest(entries=entries), mock.patch.object(ha, "EINKAUFSLISTE", "own"), mock.patch.object(api, "_items", return_value="own"), \
-                    mock.patch.object(ha, "external_items", return_value=[{"name": x} for x in [*entries, unnamed]]), \
-                    mock.patch.object(ha, "call_service", side_effect=lambda _d, service, data, c=calls: c.append((service, data["name"]))):
+            there = [{"name": x} for x in [*entries, unnamed]]
+
+            def service(_domain, name, data, answer=False, there=there, calls=calls):
+                return {"items": there} if answer else calls.append((name, data["name"]))
+            with self.subTest(entries=entries), mock.patch.object(ha, "EINKAUFSLISTE", "own"), \
+                    mock.patch.object(api, "_items", return_value="own"), mock.patch.object(ha, "call_service", service):
                 entry = api._list_rename(unnamed, "Milch")
                 self.assertEqual(entry, added[0] if added else "")
             self.assertEqual(calls, [*(("add_item", x) for x in added), ("check_item", unnamed)])

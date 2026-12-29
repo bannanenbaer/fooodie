@@ -12,6 +12,7 @@ from unittest import mock
 import api
 import bought
 import ha
+import plan
 import retailers
 import settings
 import shopping
@@ -533,7 +534,7 @@ class Entries(Base):
             self.assertEqual(api.open_shopping_entries(), [("1 l milch", "1 l Milch"), ("1 l milch\n2", "1 L Milch")])   # twice: both
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "einkaufsliste"}):
             for answer in ({"service_response": {"items": None}}, {}, "odd"):       # no list in the answer: not empty
-                with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(ValueError):
+                with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(plan.Unavailable):
                     api.open_shopping_entries()
             with mock.patch.object(ha, "call_service", return_value={"service_response": {"items": []}}):
                 self.assertEqual(api.open_shopping_entries(), [])                      # all ticked off: really empty
@@ -542,7 +543,7 @@ class Entries(Base):
         import api
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}):
             for answer in ({"service_response": {}}, [], {"service_response": {"todo.shopping_list": {"items": "x"}}}):
-                with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(ValueError):
+                with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(plan.Unavailable):
                     api.open_shopping_entries()
             fine = {"service_response": {"todo.shopping_list": {"items": [{"summary": " Grobes  Salz", "uid": "u"}, "odd", {}]}}}
             with mock.patch.object(ha, "call_service", return_value=fine):

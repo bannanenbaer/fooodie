@@ -191,7 +191,7 @@ class Ticked(Base):
         entity = {"FOOODIE_LIST": "todo.einkaufsliste"}
         with mock.patch.dict(os.environ, entity), mock.patch.object(ha, "available", return_value=True), \
                 mock.patch.object(ha, "call_service", return_value={"service_response": {}}):
-            self.assertRaises(ValueError, api.ticked_shopping_list)
+            self.assertRaises(plan.Unavailable, api.ticked_shopping_list)
 
     def test_added_and_ticked_off_between_two_looks(self):
         self.watch(dt.datetime(2026, 12, 11, 9, 0), [], ["Altes"])                    # first look: from before

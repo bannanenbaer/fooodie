@@ -177,9 +177,9 @@ class ShoppingAndScanner(Base):
         new.assert_not_called()
 
     def test_open_shopping_list_of_the_own_integration(self):
-        items = [{"n": "Milch"}, {"n": ""}, {"n": "Brot"}]
+        answer = {"service_response": {"items": [{"name": "Milch"}, {"name": ""}, {"name": "Brot"}]}}
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": ha.EINKAUFSLISTE}), \
-                mock.patch("ha.external_items", return_value=items), mock.patch("ha.external_label", side_effect=lambda x: x["n"]):
+                mock.patch("ha.call_service", return_value=answer):
             self.assertEqual(api.open_shopping_list(), ["Milch", "Brot"])
 
 

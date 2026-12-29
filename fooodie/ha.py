@@ -260,13 +260,13 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
         time.sleep(LOOK_WAIT)
         pending = _pending(entity)
     if not pending and str(z.get("state")).isdigit() and int(z["state"]):         # its state is the number of open entries
-        raise _not_written()
+        raise no_list()
     old = dict(shopping.for_remembered())                      # do not lose the “for …” of entries that are already on it
     old.update({e["summary"]: e.get("description") for e in pending if e.get("description")})
     features = int((z.get("attributes") or {}).get("supported_features") or 0)
     can_description = bool(features & 64)                # TodoListEntityFeature.SET_DESCRIPTION
     if pending and features and not features & 2:        # TodoListEntityFeature.DELETE_TODO_ITEM: every write would only add
-        raise _not_written()
+        raise no_list()
     # an entry of the app that someone gave words of their own (“Ingwer” -> “Ingwer (Bio)”) is theirs: it stays as it is
     # – and so is one typed by hand with a note in brackets that the app would not write (“Ginger (organic)”)
     known = _written(entity)
@@ -415,11 +415,11 @@ def _pending(entity):
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     there = (r.get("service_response") or {}).get(entity)
     if there is None:                    # not loaded: its entries would turn up later and count as new ones
-        raise _not_written()
+        raise no_list()
     return there.get("items", [])
 
 
-def _not_written():
+def no_list():
     import plan
     return plan.Unavailable(_("The shopping list in Home Assistant does not answer as it should – please try again in a "
                               "moment."))
@@ -917,7 +917,7 @@ class _Write:
                 if done(now, passed >= min(LATE, LOOK_TIME)):
                     return now
             if passed >= LOOK_TIME:
-                raise _not_written()
+                raise no_list()
             time.sleep(LOOK_WAIT)
 
     def _all_there(self, now, late):

@@ -1098,25 +1098,9 @@ def open_shopping_entries():
     so bought again it is new.
     The same line twice counts twice (numbered)."""
     import retailers
-    entity = _items()
-    if not entity:
-        return []
-    if entity == ha.EINKAUFSLISTE:
-        r = ha.call_service(ha.EINKAUFSLISTE, "get_items", {"status": "open"}, answer=True)
-        r = (r.get("service_response") or r) if isinstance(r, dict) else None
-        lines = r.get("items") if isinstance(r, dict) else None
-        lines = [ha.external_label(i) for i in lines if isinstance(i, dict)] if isinstance(lines, list) else None
-    else:
-        r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-        found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
-        lines = found.get("items") if isinstance(found, dict) else None
-        lines = ha.counted(entity, lines) if isinstance(lines, list) else None
-    if lines is None:
-        # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
-        raise ValueError("shopping list: no items in the answer")
     seen: dict[str, int] = {}                  # the same line twice: “milch”, “milch” + line break + “2” (a text never holds a line break) – both go
     out = []
-    for text in (t.strip() for t in lines):
+    for text in (t.strip() for t in open_shopping_list()):
         if text:
             key = retailers.line_key(text)
             seen[key] = seen.get(key, 0) + 1
@@ -1124,14 +1108,29 @@ def open_shopping_entries():
     return out
 
 
-def open_shopping_list():
+def _list_entries(entity: str, status: str) -> list[dict]:
+    """The entries of the shopping list with this status (of the integration “einkaufsliste”: “open”). No list in the
+    answer is not an empty list: plan.Unavailable – else what is on it would be added or sent again."""
+    if entity == ha.EINKAUFSLISTE:
+        r = ha.call_service(ha.EINKAUFSLISTE, "get_items", {"status": status}, answer=True)
+        found = (r.get("service_response") or r) if isinstance(r, dict) else None
+    else:
+        r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": status}, answer=True)
+        found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
+    entries = found.get("items") if isinstance(found, dict) else None
+    if not isinstance(entries, list):
+        raise ha.no_list()
+    return [e for e in entries if isinstance(e, dict)]
+
+
+def open_shopping_list() -> list[str]:
+    """The texts of the open lines; none when no list is chosen."""
     entity = _items()
     if not entity:                 # shopping list switched off (option shopping_list empty)
         return []
     if entity == ha.EINKAUFSLISTE:
-        return [ha.external_label(item) for item in ha.external_items() if ha.external_label(item)]
-    r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    return ha.counted(entity, (r.get("service_response") or {}).get(entity, {}).get("items", []))
+        return [text for item in _list_entries(entity, "open") if (text := ha.external_label(item))]
+    return ha.counted(entity, _list_entries(entity, "needs_action"))
 
 
 def ticked_shopping_list():
@@ -1140,12 +1139,7 @@ def ticked_shopping_list():
     entity = _items()
     if not entity or entity == ha.EINKAUFSLISTE or not ha.available():
         return []
-    r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "completed"}, answer=True)
-    found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
-    if not isinstance(found, dict) or not isinstance(found.get("items"), list):
-        # no list in the answer is not an empty list: the watch keeps what it knew (else every old tick would be new)
-        raise ValueError("shopping list: no ticked items in the answer")
-    return [str(e.get("summary") or "") for e in found["items"] if isinstance(e, dict)]
+    return [str(e.get("summary") or "") for e in _list_entries(entity, "completed")]
 
 
 def poll_send(who, start, days, test=False):
@@ -2700,7 +2694,7 @@ def route(c, method, p, q, d, own=None):
         found = retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")}, only_enabled=True)
         try:
             entries = open_shopping_entries() if found else []
-        except ha.ERRORS:
+        except (plan.Unavailable, *ha.ERRORS):
             entries = []
         values = {x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")}
         for r in found:                         # “im Warenkorb bei …”: the open lines already sent there
