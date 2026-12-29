@@ -121,7 +121,8 @@ class StyleOfNewCode(unittest.TestCase):
                 "x = class { field = () => {": "x.field", "function short(a = () => 1) {": "short",
                 "each(a, () => {": "a function", "(function () {": "a function",
                 "x = (() => {": "a function"}
-        ends = {"x = {": "    } };\n", "each(": "    });\n", "(func": "    })();\n", "x = (": "    })();\n", "x = c": "    } };\n"}
+        ends = {"x = {": "    } };\n", "each(": "    });\n", "(func": "    })();\n", "x = (": "    })();\n",
+                "x = c": "    } };\n"}
         text, expected = "(function () {\n", []
         for start, name in ways.items():
             if name:
