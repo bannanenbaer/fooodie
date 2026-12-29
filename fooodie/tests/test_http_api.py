@@ -740,7 +740,7 @@ class Settings(Base):
     def test_settings(self):
         self.assertEqual(self.as_device(A, "/api/settings")[0], 400)
         with mock.patch("settings.form", return_value={"x": 1}):
-            self.assertEqual(self.ingress(A, "/api/settings")[1], {"x": 1})
+            self.assertEqual(self.ingress(A, "/api/settings")[1], {"x": 1, "allergies_unlisted": []})
         with mock.patch("settings.apply", return_value={"ok": True}):
             self.assertEqual(self.ingress(A, "/api/settings", {"values": {"days": 7}})[1], {"ok": True})
         with mock.patch("settings.apply", return_value={"ok": True}), \

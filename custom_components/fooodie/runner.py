@@ -350,6 +350,14 @@ class Fooodie:
         """Executor: may this Home Assistant user plan in Fooodie (large uploads, F9)?"""
         return bool(name) and self.core is not None and self.core.plan.access(name) == "full"
 
+    def locked(self, language: str) -> str | None:
+        """Executor: why Fooodie answers nothing at all just now (nobody's rights are known), or None."""
+        if self.core is None:
+            return None
+        self.core.i18n.apply(language)
+        locked: str | None = self.core.plan.locked()
+        return locked
+
     def assist_answer(self, d: dict[str, Any], user_id: str | None) -> str:
         """Voice assistant (worker thread): answer a recognised sentence. Who speaks comes from the conversation."""
         c = self.core

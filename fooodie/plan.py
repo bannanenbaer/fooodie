@@ -63,8 +63,22 @@ def read_only():
     return [w.strip() for w in raw.split(",") if w.strip()]
 
 
+def locked() -> str | None:
+    """Nobody's rights are known: no settings that can be read, not even a copy, or nobody is entered. The
+    sentence that says so, or None."""
+    if settings.problem() == "nothing":
+        return _("Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It opens by "
+                 "itself as soon as the file is repaired or a backup is restored.")
+    if settings.nobody():
+        return _("Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a "
+                 "Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.")
+    return None
+
+
 def access(who):
     """full = plan and vote (voters), read = view only, none = “Fooodie” stays closed (only if only_listed_users is on)."""
+    if locked():           # nobody's rights are known: closed until the settings are back
+        return "none"
     if who in voters():
         return "full"
     if who in read_only() or runtime.get("FOOODIE_ONLY_LISTED_USERS", "false").lower() != "true":
@@ -1084,6 +1098,13 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     info["hints"] = sorted(left_out + hints, key=lambda h: str((h.get("days") or [""])[0]))       # by date, like in the week view
     info["searched"] = searched
     return info
+
+
+def allergies_unlisted() -> list[str]:
+    """Names with a stored allergy that are not entered in Fooodie (any more) – for the admin; never what it is."""
+    listed = {*voters(), *read_only(), *admins()}
+    return [r["who"] for r in db.rows("SELECT DISTINCT who FROM preferences WHERE kind IS NOT 'dislike' ORDER BY who")
+            if r["who"] not in listed]
 
 
 def allergy_entries():

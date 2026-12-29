@@ -675,5 +675,8 @@
  "incomplete: %s": "unvollständig: %s",
  "no JSON in the answer": "kein JSON in der Antwort",
  "“no recipe”, although the text lists ingredients": "„kein Rezept“, obwohl der Text Zutaten auflistet",
- "This recipe has no web address to import from again.": "Dieses Rezept hat keine Webadresse, von der neu importiert werden kann."
+ "This recipe has no web address to import from again.": "Dieses Rezept hat keine Webadresse, von der neu importiert werden kann.",
+ "The settings file cannot be read, so nothing is saved. An admin can bring back the last good state in the settings.": "Die Einstellungsdatei lässt sich nicht lesen, deshalb wird nichts gespeichert. Ein Admin kann in den Einstellungen den letzten guten Stand wiederherstellen.",
+ "Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It opens by itself as soon as the file is repaired or a backup is restored.": "Fooodie ist gesperrt: Die Einstellungsdatei lässt sich nicht lesen. Rezepte und Allergien sind noch da. Fooodie öffnet sich von selbst, sobald die Datei repariert oder ein Backup eingespielt ist.",
+ "Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.": "Fooodie ist gesperrt: Es ist niemand eingetragen. Rezepte und Allergien sind noch da. Fooodie öffnet, sobald ein Home-Assistant-Admin die Personen eingetragen hat, in „Fooodie“ in der Seitenleiste."
 }

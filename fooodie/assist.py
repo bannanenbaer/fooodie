@@ -700,6 +700,9 @@ def answer(d, fill, speaker=None, changed=None):
     try:
         if a not in S.INTENTS:
             raise Error(_("Fooodie can't do that yet."))
+        locked = plan.locked()                   # the integration asks here directly, not through the API
+        if locked:
+            raise Error(locked)
         kind, name = speaker or who_speaks(d)
         if kind == "no":
             raise Error(_("Fooodie only answers its voice assistant – and only people who may use Fooodie."))

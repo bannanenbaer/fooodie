@@ -3,12 +3,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import unittest
+from unittest import mock
 
 import db as db
 import server
 
 
 class ImportList(unittest.TestCase):
+    def instead(self, target, name, new):
+        """Only for this test: the ones after it see the real one again."""
+        patch = mock.patch.object(target, name, new)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_list(self):
         db.reconnect(":memory:")
         db.run("INSERT INTO imports (url, who, status, ts, auto) VALUES (?,?,?,?,?)", "https://a", "Alex Example", "done", 1.0, 0)
@@ -29,7 +36,7 @@ class ImportList(unittest.TestCase):
         db.run("INSERT INTO recipes (title, source, status) VALUES (?,?,?)", "Pfeffer", "https://x.de/r", "ok")
         cls = [c for c in vars(server).values() if isinstance(c, type) and hasattr(c, "_api")][0]
         h = cls.__new__(cls)
-        server.api.import_queue.put = lambda j: None
+        self.instead(server.api.import_queue, "put", lambda j: None)
         h._safe_who = "Alex Example"
         r = h._api("POST", "/import", {}, {"url": "https://x.de/r", "who": "Alex Example"})
         self.assertEqual(r["already_there"]["title"], "Pfeffer")
@@ -44,7 +51,7 @@ class ImportList(unittest.TestCase):
         db.run("INSERT INTO ratings (recipe_id, who, date, stars, ts) VALUES (?,?,?,?,?)", rid, "Alex Example", "2026-01-01", 5, 1.0)
         cls = [c for c in vars(server).values() if isinstance(c, type) and hasattr(c, "_api")][0]
         h = cls.__new__(cls)
-        plan.admins = lambda: ["Alex Example"]
+        self.instead(plan, "admins", lambda: ["Alex Example"])
         with self.assertRaises(plan.Error):
             h._safe_who = "Sam Example"
             h._api("POST", "/recipe/%d/delete" % rid, {}, {"who": "Sam Example"})

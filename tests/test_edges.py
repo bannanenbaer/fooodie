@@ -75,7 +75,7 @@ async def test_a_fooodie_that_never_started_stops_quietly(hass: HomeAssistant) -
     f._voice_set({"x": 1})                       # no voice assistant wired: nothing to tell
     await f.async_stop()
     assert f.pool is None
-    assert f.core is None
+    assert f.core is None and f.locked("en") is None
 
 
 async def test_a_picture_that_cannot_be_read_is_not_found(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
@@ -111,6 +111,22 @@ async def test_bodies_without_length_stalled_or_empty(hass: HomeAssistant, setup
         r = await c.post("/api/fooodie/remember")
     assert r.status == 200
     assert handle.call_args.args[4] == {}            # the core gets an empty object
+
+
+async def test_too_large_while_locked_says_locked(hass: HomeAssistant, setup_fooodie: MockConfigEntry,
+                                                  hass_client) -> None:
+    """The card takes its saved plans away when it hears that: said before “too large”."""
+    c = await hass_client()
+
+    async def chunks():
+        for _n in range(MAX_BODY // (256 * 1024) + 1):
+            yield b"a" * (256 * 1024)
+    # the length announced only comes last: this connection is of no use afterwards
+    announced = {"Content-Type": "application/json", "Content-Length": str(MAX_BODY + 1), "Connection": "close"}
+    with patch.object(hass.data[DOMAIN].core.plan, "locked", return_value="It is locked."):
+        for body, headers in ((chunks(), {"Content-Type": "application/json"}), (b"{}", announced)):
+            r = await c.post("/api/fooodie/rating", data=body, headers=headers)
+            assert (r.status, await r.json()) == (503, {"error": "It is locked.", "code": "locked"})
 
 
 async def test_a_cancelled_large_upload_frees_its_slot() -> None:

@@ -1581,5 +1581,19 @@
 "no JSON in the answer": "geen JSON in het antwoord",
 "{0} of 5 stars": "{0} van 5 sterren",
 "“no recipe”, although the text lists ingredients": "‘geen recept’, terwijl de tekst ingrediënten opsomt",
-"This recipe has no web address to import from again.": "Dit recept heeft geen webadres om opnieuw te importeren."
+"This recipe has no web address to import from again.": "Dit recept heeft geen webadres om opnieuw te importeren.",
+"⚠ The settings file cannot be read. Fooodie uses the last good state, changed settings are not saved.": "⚠ Het instellingenbestand is niet leesbaar. Fooodie gaat verder met de laatste goede stand; gewijzigde instellingen worden niet opgeslagen.",
+"Bring back the last good state": "Laatste goede stand terugzetten",
+"The damaged file is kept beside it, unchanged, with any keys in it.": "Het beschadigde bestand blijft er ongewijzigd naast staan, met eventuele sleutels erin.",
+"The settings are back.": "De instellingen zijn terug.",
+"The settings file cannot be read, so nothing is saved. An admin can bring back the last good state in the settings.": "Het instellingenbestand is niet leesbaar, dus er wordt niets opgeslagen. Een beheerder kan in de instellingen de laatste goede stand terugzetten.",
+"Fooodie is locked: its settings file cannot be read. Recipes and allergies are kept. It opens by itself as soon as the file is repaired or a backup is restored.": "Fooodie is vergrendeld: het instellingenbestand is niet leesbaar. Recepten en allergieën blijven bewaard. Het gaat vanzelf open zodra het bestand is hersteld of een back-up is teruggezet.",
+"Set up the settings anew": "Instellingen opnieuw instellen",
+"Set up the settings anew?": "Instellingen opnieuw instellen?",
+"Yes, set up anew": "Ja, opnieuw instellen",
+"Enter the people": "Personen toevoegen",
+"If you have a backup of Home Assistant, restore that instead: all settings are in it.": "Heb je een back-up van Home Assistant, zet dan liever die terug: daar staan alle instellingen in.",
+"All settings start empty: people and rights, AI keys, shopping list, reminders. Recipes, plan and allergies stay. Fooodie opens again as soon as people are entered.": "Alle instellingen beginnen leeg: personen en rechten, AI-sleutels, boodschappenlijst, herinneringen. Recepten, planning en allergieën blijven. Fooodie gaat weer open zodra er personen zijn toegevoegd.",
+"⚠ Allergies are stored for names that are not entered here: {0}. They still count. Whoever has a new name has to enter their allergies again under it.": "⚠ Er zijn allergieën opgeslagen voor namen die hier niet zijn toegevoegd: {0}. Ze tellen nog steeds mee. Wie een nieuwe naam heeft, moet zijn allergieën onder die naam opnieuw invoeren.",
+"Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.": "Fooodie is vergrendeld: er is niemand toegevoegd. Recepten en allergieën blijven bewaard. Het gaat open zodra een beheerder van Home Assistant de personen heeft toegevoegd, in ‘Fooodie’ in de zijbalk."
 }

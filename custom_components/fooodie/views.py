@@ -37,9 +37,20 @@ JSON_ITEMS = 200_000                   # commas, brackets and braces of one body
 READ_TIME = 120                         # seconds for the whole body – a stalled client must not hold the lock for ever
 
 
-def _error(message: str, status: int) -> web.Response:
-    return web.Response(body=json.dumps({"error": message}).encode(), status=status, content_type="application/json",
-                        charset="utf-8")
+def _error(message: str, status: int, code: str | None = None) -> web.Response:
+    body = {"error": message, "code": code} if code else {"error": message}
+    return web.Response(body=json.dumps(body).encode(), status=status, content_type="application/json", charset="utf-8")
+
+
+def _language(request: web.Request) -> str:
+    return (request.headers.get("X-Language") or request.query.get("lang")
+            or (request.headers.get("Accept-Language") or "")[:2])
+
+
+async def _too_large(request: web.Request, fooodie: Any) -> web.Response:
+    """Too large – or Fooodie is locked: that comes first, the card takes its saved plans away when it hears it."""
+    said = await request.app[KEY_HASS].async_add_executor_job(fooodie.locked, _language(request))
+    return _error(said, 503, "locked") if said else _error("Request too large.", 413)
 
 
 async def _read(request: web.Request, limit: int) -> bytes | None:
@@ -131,7 +142,7 @@ class FooodieApiView(HomeAssistantView):
             may = UPLOAD_PATH.match(p) and await hass.async_add_executor_job(fooodie.may_plan, getattr(user, "name", None))
             limit = MAX_UPLOAD if may else MAX_BODY
             if (request.content_length or 0) > limit:
-                return _error("Request too large.", 413)
+                return await _too_large(request, fooodie)
             # large by the declared size, not by the path: a small URL import never waits for a photo upload
             large = limit > MAX_BODY and (request.content_length is None or request.content_length > MAX_BODY)
             if large:
@@ -155,7 +166,7 @@ class FooodieApiView(HomeAssistantView):
             except asyncio.TimeoutError:
                 return _error("The upload took too long.", 408)
             if raw is None:
-                return _error("Request too large.", 413)
+                return await _too_large(request, fooodie)
             if raw:
                 try:
                     data = await _parse(hass, raw)
@@ -166,8 +177,7 @@ class FooodieApiView(HomeAssistantView):
             if not isinstance(data, dict):
                 return _error("JSON object expected.", 400)
         q = dict(request.query.items())
-        language = request.headers.get("X-Language") or q.get("lang") or (request.headers.get("Accept-Language") or "")[:2]
-        code, body, kind = await fooodie.async_api(request[KEY_HASS_USER], method, p, q, data, language)
+        code, body, kind = await fooodie.async_api(request[KEY_HASS_USER], method, p, q, data, _language(request))
         if kind == "image":          # bytes, read by the core without following links
             return web.Response(body=body, content_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
         if kind == "file":
