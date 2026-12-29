@@ -12,6 +12,7 @@ import re
 import threading
 import time
 import urllib.parse
+from typing import Any
 
 import ai
 import db as db
@@ -166,16 +167,14 @@ def site_of(source):
     return host.removeprefix("www.") or "?" + text
 
 
-def _group(r):
-    """The AI request a recipe may share: its web site – if Fooodie loaded that page itself. Without an address only
-    the family's own recipes go together; pasted text, a photo or a PDF (whatever address it names) goes alone, and so
-    does a recipe whose source is only a label (“Grandma's cookbook”): a label is no web site (F20)."""
-    if r["origin"] == "pasted":
-        return "#%d" % r["id"]
-    site = site_of(r["source"])
-    if site.startswith("?"):              # a label, not an address
-        site = ""
-    return site or ("" if r["origin"] == "self" else "#%d" % r["id"])
+def _group(r: dict[str, Any]) -> str:
+    """The AI request a recipe may share: its web site – if Fooodie loaded that page itself. The family's own recipes go
+    together, whatever source they name, and never with imported ones. Pasted text, a photo or a PDF (whatever address
+    it names) goes alone, and so does a recipe without an address or with a label (“Grandma's cookbook”)."""
+    if r["origin"] == "self":
+        return ""
+    site = "" if r["origin"] == "pasted" else site_of(r["source"])
+    return site if site and not site.startswith("?") else "#%d" % r["id"]
 
 
 def batches(rids, size):
