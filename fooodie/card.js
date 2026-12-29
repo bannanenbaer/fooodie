@@ -7286,7 +7286,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   return z;
 };
 
-// another shopping list was chosen: which lists are offered for retailers now – also when that field is not shown, or is
+// another shopping list was chosen: which lists are offered for retailers now – also when that field is not shown or is
 // drawn anew before the answer is there
 AppleFooodieCard.prototype._newDestinations = async function (fields) {
   const fd = fields.find((x) => x.key === "retailer_todo");
