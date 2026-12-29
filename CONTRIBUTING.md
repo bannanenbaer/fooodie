@@ -34,7 +34,8 @@ does and how to install it.
    **Patch coverage 100 %** checks that every changed line, and every branch on it, is covered by a test
    (`tools/patch_coverage.py`). Codecov's statuses (`codecov/patch`, `codecov/project`) are for information only.
    The check **Style of new code** looks only at what a pull request adds: lines of at most 120 characters, functions of
-   at most 80 lines, type annotations on Python functions (`python tools/style_check.py --base origin/main`).
+   at most 80 lines, type annotations on Python functions (`python tools/style_check.py --base origin/main`; for
+   JavaScript it needs Node.js and once `npm ci --ignore-scripts --prefix tools/eslint`).
    Home Assistant, the AI services and the network are always mocked in tests; nothing leaves the machine.
    Inline `# noqa` comments are not honoured (CI runs ruff with `--ignore-noqa`): fix the finding, and put a deliberate
    exception into `ruff.toml` with its reason. Catch the exceptions a block can really raise; for work that must go on

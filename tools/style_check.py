@@ -3,16 +3,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Style gate for CI, for what a pull request adds: lines of at most 120 characters, functions of at most 80 lines, and
-type annotations on Python functions (read by ruff). Code that was there before does not fail it, nor does a line that
-was only moved or indented anew; an old line that is edited counts as new. Translations and long links are left out; in
-tests only the length of the lines counts.
+type annotations on Python functions. ruff finds the missing annotations, ESLint the functions of JavaScript. Code that
+was there before does not fail it, nor does a line that was only moved or indented anew; an old line that is edited
+counts as new. Translations and long links are left out; in tests only the length of the lines counts.
+
+ESLint is installed once with: npm ci --ignore-scripts --prefix tools/eslint
 
     python tools/style_check.py --base <commit>
 """
 import argparse
 import ast
+import functools
 import json
+import pathlib
 import re
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -24,11 +29,7 @@ ANNOTATIONS = "ANN001,ANN002,ANN003,ANN201,ANN202,ANN205,ANN206"   # not ANN204:
 LINK = re.compile(r"https?://\S+")
 # card.js: entries of the German texts, “"English": "German",”, one or several on a line
 TRANSLATION = re.compile(r'\s*(?:Object\.assign\(FOOODIE_DE, \{)?\s*"(?:[^"\\]|\\.)*":(?:\s*".*"[,\s]*(?:\}\);)?|\s*)')
-# a method, a function of the file or one assigned to a name (“Card.prototype.x = function”), at any depth; a block
-# (“if(a) {”) and a call that is given an object (“register({”) are none
-JS_FUNCTION = re.compile(r"( *)(?:[\w$]+\.(?=[\w$.]+ = )|static |async |function |const |let |[gs]et )*"
-                         r"(?!(?:if|for|while|switch|catch|with)\()([\w$]+)"
-                         r"(?: = (?:async )?(?:function )?)?\(.*(?:\)|=>) ?\{(?:\s*//.*)?")
+ESLINT = pathlib.Path(__file__).with_name("eslint")
 Function = tuple[str, int, int]        # name, first and last line
 
 
@@ -50,22 +51,30 @@ def removed_lines(diff: str) -> set[str]:
     return out
 
 
+@functools.cache
+def js_functions(text: str) -> list[Function]:
+    """Read by ESLint; one that is neither a method nor assigned to a name has an empty name."""
+    node, program = shutil.which("node"), ESLINT / "node_modules" / "eslint" / "bin" / "eslint.js"
+    if not node or not program.exists():
+        raise SystemExit("ESLint needs Node.js and once: npm ci --ignore-scripts --prefix tools/eslint")
+    run = subprocess.run([node, str(program), "--stdin", "--stdin-filename", "code.js", "--format", "json"],
+                         input=text, capture_output=True, encoding="utf-8", cwd=ESLINT)
+    if run.returncode not in (0, 1):
+        raise SystemExit("ESLint failed: " + run.stderr.strip())
+    found = json.loads(run.stdout)[0]["messages"]
+    for message in found:
+        if message.get("fatal"):
+            raise SystemExit("ESLint cannot read line %s: %s" % (message.get("line"), message["message"]))
+    return [(message["message"], message["line"], message["endLine"]) for message in found]
+
+
 def functions(path: str, text: str) -> list[Function]:
     if path.endswith(".py"):
         nodes = list(ast.walk(ast.parse(text)))
         owner = {part: node.name + "." for node in nodes if isinstance(node, ast.ClassDef) for part in node.body}
         return [(owner.get(node, "") + node.name, node.lineno, node.end_lineno or node.lineno) for node in nodes
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
-    lines, out, covered = text.split("\n"), [], 0
-    for first, line in enumerate(lines, 1):
-        found = JS_FUNCTION.fullmatch(line)
-        # deeper than a method of a class of the file, one inside another function belongs to that one
-        if found and (len(found[1]) <= 2 or first > covered):
-            ends = (n for n, later in enumerate(lines[first:], first + 1) if later.startswith(found[1] + "}"))
-            last = next(ends, len(lines))         # the first line that closes it at the same depth
-            out.append((found[2], first, last))
-            covered = max(covered, last)
-    return out
+    return js_functions(text)
 
 
 def bodies(path: str, text: str) -> list[Counter[str]]:
@@ -103,14 +112,14 @@ def findings(path: str, text: str, added: set[int], removed: set[str], known: se
     if "tests" in path.split("/"):
         return sorted(out)
     everything = functions(path, text)
-    new = {first: (name, last - first + 1)
+    new = [(name, first, last - first + 1)
            for (name, first, last), body in zip(everything, bodies(path, text), strict=True)
-           if first in fresh and name not in known and not renamed(body, old)}
-    out += [(first, "%s has %d lines, at most %d" % (name, size, FUNCTION_MAX)) for first, (name, size) in new.items()
-            if size > FUNCTION_MAX]
+           if first in fresh and (not name or name not in known) and not renamed(body, old)]
+    out += [(first, "%s has %d lines, at most %d" % (name or "a function", size, FUNCTION_MAX))
+            for name, first, size in new if size > FUNCTION_MAX]
     if new and path.endswith(".py"):
-        starts = [first for _name, first, _last in everything]
-        out += [(n, message) for n, message in not_annotated(text) if max(s for s in starts if s <= n) in new]
+        starts, own = [first for _name, first, _last in everything], {first for _name, first, _size in new}
+        out += [(n, message) for n, message in not_annotated(text) if max(s for s in starts if s <= n) in own]
     return sorted(out)
 
 
