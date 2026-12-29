@@ -480,8 +480,11 @@ def service(req, timeout, max_bytes=SERVICE_MAX):
             finally:
                 e.close()
             raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, start) from None
+    except urllib.error.HTTPError:          # an answer, not a broken connection
+        raise
     except (OSError, http.client.HTTPException):
-        _in_time(end)                       # broken off by the watchdog: say so
+        # broken off by the watchdog, or by the socket's own limit, which is what was left until end: say so
+        _in_time(end - 0.1)
         raise
     finally:
         watch.cancel()
