@@ -779,6 +779,7 @@ class CookingText(unittest.TestCase):
 
     def test_the_recipe_sheet_shows_the_same_amounts_as_the_card(self):
         numbers = ["0,0001", "0,01", "0,1", "0.125", "¼", "0,5", "⅔", "1 1/2", "3/4", "1/0", "1½", "2-3",
+                   "1 1/16", "1 11 / 16", "1 15/16", "1 5/12", "1 14/15", "12 16/20", "2 8/10",
                    "2 or 4", "2 to 4", "2,5", "7", "45", "125", "1.000", "1.250", "ca. 200"]
         lines = [[number + unit, factor] for number in numbers
                  for unit in (" g Mehl", " kg Mehl", " cups flour", " Eier")
@@ -788,6 +789,21 @@ const c = card({});
 console.log(JSON.stringify(%s.map(([line, f]) => c._scale(line, f))));
 """ % json.dumps(lines, ensure_ascii=False))
         self.assertEqual(got, [recipe_print.scale(line, f) for line, f in lines])
+
+    def test_a_size_after_the_count_is_not_scaled(self):
+        lines = ["1 14/15 oz can beans", "12 16/20 prawns", "2 1/16 kg flour", "1 15/16 oz can beans",
+                 "1 15/16 cups flour"]
+        steps = ["Add 1 14/15 oz can beans.", "Fry 12  16/20 prawns.", "Mix 2 1/16 kg flour."]
+        got = run("""
+const c = card({}), [lines, steps] = %s;
+console.log(JSON.stringify([...lines.map((z) => c._scale(z, 2)), ...steps.map((t) => c._scaleText(t, 2, lines))]));
+""" % json.dumps([lines, steps]))
+        self.assertEqual(got, ["2 14/15 oz can beans", "24 16/20 prawns", "4,1 kg flour", "2 15/16 oz can beans",
+                               "3,9 cups flour",
+                               # in a step the size and its count stay as they are
+                               "Add 1 14/15 oz can beans.", "Fry 12  16/20 prawns.", "Mix 4,1 kg flour."])
+
+
 NEWS = r"""
 const made = [];
 globalThis.document = { createElement: (t) => ({ tag: t, children: [], append(...x) { this.children.push(...x); }, set className(v) {} }),

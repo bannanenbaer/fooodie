@@ -185,14 +185,14 @@ def resolve(host, end=None):
             raise Internal(host) from None         # not remembered as internal: the next try may get an answer
         except (OSError, UnicodeError):
             addresses = []
-        if addresses:
-            _silent.discard(host)
-        else:
-            _no_address(host)                      # there is no such name
         with _lock:
             if len(_cache) > 2000:
                 _cache.clear()
             _cache[host] = (now, addresses)
+    if addresses:
+        _silent.discard(host)
+    else:
+        _no_address(host)                          # there is no such name (known from the last lookup, too)
     if not addresses or any(_ip_internal(a) for a in addresses):
         raise Internal(host)                       # not resolvable counts as internal (Chromium resolves e.g. *.localhost itself)
     # IPv4 only: in a home network with native IPv6 every device has a worldwide address of the home's prefix, which

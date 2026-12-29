@@ -250,7 +250,11 @@ UNITS = [
 ] + _en.UNITS + _world.UNITS
 _UNIT_RE = re.compile(r"^(" + "|".join(e[0] for e in UNITS) + r")(?=\s|$|\.|,)", re.I)
 FRACTION = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125}
-_NUMBER = r"(?:\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s+\d/\d|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
+# a mixed fraction: “1 1/2”, “1 1/16”, “2 3/16” – but “1 14/15 oz can”, “12 16/20 prawns” and “2 10/12 inch tortillas”
+# give a size after the count (“1 15/16 oz can” as well: a common tin); card.js has the same rule (_mixed)
+MIXED = (r"\d+\s+(?:\d\s*/\s*\d|1\s*/\s*\d\d|[57]\s*/\s*12|(?:[3579]|1[13])\s*/\s*16|"
+         r"15\s*/\s*16(?!\s*-?\s*(?:oz|ounces?)(?![a-z])))(?!\d)")
+_NUMBER = "(?:" + MIXED + r"|\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
 _AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:(?:\s*[-–‑‒−]\s*|\s*bis\s*|\s+(?:to|oder|or|ou|o)\s+)(" + _NUMBER + r"))?\s*", re.I)   # “1 to 2 kg”
 # “2 x 5 cm piece ginger”: the size of a piece multiplies nothing. One side: “x 5-6”, all of them: “x 5 cm x 3 cm”
 _SIDE = r"\s*[x×]\s*" + _NUMBER + r"(?:\s*(?:[-–‑‒−]|bis|to|à|a|tot)\s*" + _NUMBER + ")?"
@@ -288,7 +292,7 @@ def _number(t, small=True):
         return int(m.group(1)) + FRACTION[m.group(2)]
     if t in FRACTION:
         return FRACTION[t]
-    m = re.match(r"^(\d+)\s+(\d)/(\d)$", t)
+    m = re.match(r"^(\d+)\s+(\d+)\s*/\s*(\d+)$", t)
     if m:
         return int(m.group(1)) + int(m.group(2)) / int(m.group(3))
     if "/" in t:
@@ -514,8 +518,9 @@ def _same_amount(m: re.Match[str]) -> str:
         amount = None
     if amount is None:                       # “1/0”
         return t
-    thirds = round(amount * 3)
-    return "%.10g" % (thirds / 3 if thirds % 3 and abs(amount - thirds / 3) < 0.004 else amount)
+    if re.search(r"[.,](?:33+|6+[67])$", t):  # a third written as a decimal number: “0.33”, “0,667” – not “0.337”
+        amount = round(amount * 3) / 3
+    return f"{amount:.10g}"
 
 
 def _same_key(z):

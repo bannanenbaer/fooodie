@@ -351,6 +351,8 @@ class Headings(unittest.TestCase):
         for one, other, same in (("0.5 Bund", "½ Bund", True), ("0,5 Bund", "1/2 Bund", True),
                                  ("1.5 kg", "1 ½ kg", True),
                                  ("1½ kg", "1 1/2 kg", True), ("0.33 l", "⅓ l", True),
+                                 ("0,667 l", "2/3 l", True), ("0.337 l", "⅓ l", False), ("0.3 l", "⅓ l", False),
+                                 ("1 1/16 kg", "26 kg", False), ("1 1 / 16 kg", "1 1/16 kg", True),
                                  ("½-1 Bund", "0.5 – 1 Bund", True),
                                  ("0.4 Bund", "½ Bund", False), ("1.250 g", "1,25 g", False),
                                  ("1/0 Bund", "1 Bund", False),

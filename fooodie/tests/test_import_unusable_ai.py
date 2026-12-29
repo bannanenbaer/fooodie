@@ -500,6 +500,7 @@ class WriteItYourself(unittest.TestCase):
     def test_data_is_no_text(self):
         for text, data in (('{"@type": "Recipe"}', True), ('[{"@type": "Recipe"}]', True), ("[Familienrezept] Dal", False),
                            ("[Dal](https://x.y) kochen", False), ("[2026]", False), ('{"Omas" Dal} für 4', False),
+                           ('[{}, {"@type": "Recipe"}]', True), ('[[ { } , {"a": 1}]]', True), ('[{}, "Dal"]', False),
                            ('[{Omas Dal}]', False), ('{"a \\"b\\"": 1}', True), ("[{\"a\": 1},", True), ("Dal", False)):
             with self.subTest(text[:30]):
                 self.assertIs(recipe_text.is_data(text), data)
