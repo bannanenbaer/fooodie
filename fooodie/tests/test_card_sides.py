@@ -15,6 +15,10 @@ El.prototype.addEventListener = function (ev, fn) {         // several listeners
   const before = this.on[ev]; this.on[ev] = before ? (e) => { before(e); fn(e); } : fn;
 };
 Object.defineProperty(El.prototype, "parentNode", { get() { return this.parent; } });
+let active = null;        // like a browser: nothing switched off or taken out has the focus
+Object.defineProperty(root, "activeElement", {
+  get: () => (active && !active.disabled && active.isConnected ? active : null),
+  set(x) { if (!x.disabled) active = x; } });
 const list = () => ({ revision: "1", sides: [
   { emoji: "🍚", name: "Rice", amount: "75 g" }, { emoji: "", name: "Salad", amount: "" },
   { emoji: "🥔", name: "Potatoes", amount: "250 g" }] });
@@ -59,7 +63,8 @@ console.log(JSON.stringify([all, some, shown, hint, c.sent, !!starter.dialog.que
         r = go(SIDES + r"""
 const res = []; let done;
 for (const other of [false, true]) {
-  const c = open({ closed: 0, _to() { this.closed += 1; }, answer: () => new Promise((ok) => { done = () => ok({}); }) });
+  const c = open({ closed: 0, _to() { this.closed += 1; },
+    answer: () => new Promise((ok) => { done = () => ok({}); }) });
   await c._courseChoose({ date: "d" }, "side"); await settle();
   type(c.dialog.querySelector("input"), " "); const nothing = press(c, "✓ Add as text");
   type(c.dialog.querySelector("input"), "Rice"); const first = press(c, "✓ Add as text");
@@ -68,7 +73,8 @@ for (const other of [false, true]) {
   if (other) top.querySelector(".level").replaceChildren(el("div", "f-content"));
   done(); await first; res.push([!!nothing, typeof first.then, c.sent.length, c.closed]);
 }
-const c = open({ answer: () => { throw new Error("away"); } }); await c._courseChoose({ date: "d" }, "side"); await settle();
+const c = open({ answer: () => { throw new Error("away"); } });
+await c._courseChoose({ date: "d" }, "side"); await settle();
 for (let i = 0; i < 2; i++) await c.dialog.querySelector(".ready-sides").children[0].act();
 console.log(JSON.stringify([...res, c.sent.length]));
 """)
@@ -146,13 +152,27 @@ const back = async (sides, conflict) => {
 const third = c.dialog.querySelectorAll(".act-name")[2];
 Object.assign(third, { selectionStart: 2, selectionEnd: 3 }).focus();
 await back(list().sides); await back(list().sides.slice(0, 2), true); await back([], true);
-const save = c.dialog.querySelectorAll("button").find((b) => b.textContent === "Save"); save.focus();
-await back(list().sides); c.answer = () => { throw new Error("away"); }; press(c, "Save"); await settle();
-console.log(JSON.stringify([seen, c.loads]));
+const save = c.dialog.querySelectorAll("button").find((b) => b.textContent === "Save");
+save.disabled = false; save.focus(); await back(list().sides);                            // saved: “Save” is off
+save.disabled = false; save.focus(); c.answer = () => { throw new Error("away"); };
+press(c, "Save"); await settle(); on();
+c.dialog.querySelectorAll("button").filter((b) => b.textContent === "↓")[1].focus();      // off in the last row
+await back(list().sides.slice(0, 2), true);
+// somebody who has gone on to a field, or tapped “Save” without a focus, is not taken away from there
+const first = c.dialog.querySelectorAll(".act-name")[0], kept = []; let done;
+c.answer = () => new Promise((ok) => { done = () => ok({ conflict: true, ...list() }); });
+for (const start of [save, null]) {
+  active = null; save.disabled = false; if (start) start.focus();
+  press(c, "Save"); if (start) first.focus(); done(); await settle();
+  const a = root.activeElement; kept.push(a && (a.attrs["aria-label"] || a.textContent));
+}
+console.log(JSON.stringify([seen, c.loads, kept]));
 """)
         self.assertEqual(r[0], [["Name", "Potatoes", [2, 3], True], ["Name", "Salad", [None, None], True],
-                                ["＋ Side", "", [None, None], True], ["Save", "", None, True]])
-        self.assertEqual(r[1], 4)        # the plan with the signs comes anew after every save, not after a failed one
+                                ["＋ Side", "", [None, None], True], ["＋ Side", "", [None, None], True],
+                                ["Save", "", None, True], ["Move up: Salad", "", [None, None], True]])
+        self.assertEqual(r[2], ["Name", None])
+        self.assertEqual(r[1], 5 + 2)        # the plan with the signs comes anew after every save that worked
 
     def test_the_editor_without_the_list(self):
         r = go(SIDES + r"""

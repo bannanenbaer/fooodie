@@ -249,6 +249,8 @@ class ForeignLinesMore(unittest.TestCase):
         self.assertIsNone(db.one("SELECT 1 FROM ingredient_line_cache WHERE raw IN ('old 0', 'old 1')"))     # the oldest went
         self.assertEqual(db.one("SELECT new FROM ingredient_line_cache WHERE raw='2 oignons'")["new"], "2 onions")
         self.assertEqual(ingredients_ai._cache, {})
+        [x] = ingredients_ai.split("2 oignons")              # read again from the database
+        self.assertEqual(x["name"], ingredients.split("2 onions")[0]["name"])
 
 
 # ---------------------------------------------------------------- net

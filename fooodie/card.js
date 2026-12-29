@@ -8204,18 +8204,21 @@ AppleFooodieCard.prototype._sidesConfigure = async function (f) {
   }
   const fields = (row) => [...row.querySelectorAll("input, button")];
   const show = () => {
-    const now = this.shadowRoot.activeElement, rows = [...box.children], at = rows.findIndex((row) => row.contains(now));
+    const now = this.shadowRoot.activeElement, rows = [...box.children];
+    const at = rows.findIndex((row) => row.contains(now));
     const which = at < 0 ? -1 : fields(rows[at]).indexOf(now);
     box.replaceChildren(...list.sides.map((_side, i) => this._sideRow(list.sides, i, changed)));
     if (at < 0) return;
     // the focus stays in the same field, or goes to the last row, or with no row left to “＋ Side”
-    const next = box.children[Math.min(at, list.sides.length - 1)], target = next ? fields(next)[which] : plus;
+    const next = box.children[Math.min(at, list.sides.length - 1)], all = next ? fields(next) : [plus];
+    // “down” is off in the last row: another button there
+    const target = [all[which], ...all.filter((x) => x.tagName === now.tagName), ...all].find((x) => x && !x.disabled);
     target.focus();
     if (target.setSelectionRange) target.setSelectionRange(now.selectionStart, now.selectionEnd);
   };
   // one save at a time: the next one needs the revision this one brings back
   const changed = (redraw) => { this._sidesDraft = list; save.disabled = !!this._sidesSaving; if (redraw) show(); };
-  const save = this._button(T("Save"), async () => {
+  const send = async () => {
     save.disabled = true;
     const mine = list, sent = JSON.stringify(mine.sides);
     const r = await (this._sidesSaving = this._run(() => this._api("sides", mine), false));
@@ -8228,6 +8231,11 @@ AppleFooodieCard.prototype._sidesConfigure = async function (f) {
     if (this._sidesDraft === mine) this._sidesDraft = null;
     list = r; show();
     this._message(r.conflict ? T("Changed by someone else meanwhile – shown again.") : T("Saved"), !!r.conflict);
+  };
+  const save = this._button(T("Save"), async () => {
+    const focus = () => this.shadowRoot.activeElement, had = focus() === save;
+    await send();                                  // a button switched off loses the focus
+    if (had && (!focus() || focus() === save)) (save.disabled ? plus : save).focus();
   }, "button blue");
   save.disabled = !this._sidesDraft;
   const plus = this._button("＋ " + T("Side"), () => {

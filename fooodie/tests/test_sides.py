@@ -5,6 +5,7 @@
 """Ready side dishes: the list of the settings, their sign in the plan, the amount on the shopping list, allergies."""
 import datetime as dt
 import json
+import time
 import unittest
 from unittest import mock
 
@@ -210,30 +211,50 @@ class Sides(unittest.TestCase):
         key = ingredients_ai._target()
         ingredients_ai._loaded.add(key)
         ingredients_ai._cache.update({("2 kg Zxq", key): "2 kg Reis", ("2 Zxr", key): "Reis", ("2 Zxs", key): "2 Zxs",
-                                      ("ca. Zxt", key): "Reis", ("2 g Zxu", "other"): "2 g Reis"})
+                                      ("ca. Zxt", key): "Reis", ("0 Zxv", key): "2 Reis",
+                                      ("2 x 200 g Zxw", key): "2 x 200 g Reis",
+                                      ("2 g Zxu", "other"): "2 g Reis"})
         for line, name, amount in (("500 g Zxq", "zxq", 500), ("3 kg Zxq", "reis", 3000), ("3 Zxr", "zxr", 3),
-                                   ("3 Zxs", "zxs", 3), ("Zxt", "zxt", None), ("3 g Zxu", "zxu", 3),
+                                   ("3 Zxs", "zxs", 3), ("Zxt", "zxt", None), ("3 Zxv", "zxv", 3),
+                                   ("3 x 200 g Zxw", "reis", 600),
+                                   ("3 g Zxu", "zxu", 3),
                                    ("3 kg rote Zxq", "rote zxq", 3000), ("## 3 kg Zxq", None, None)):
             with self.subTest(line):
                 found = [(x["name"], x["amount"], x["original"]) for x in ingredients_ai.split(line)]
                 self.assertEqual(found, [(name, amount, line)] if name else [])
-        self.assertEqual(ingredients_ai.split("3 kg Zxq", "r1")[0]["name"], "zxq")     # another recipe: its own answer
+        self.assertNotEqual(ingredients_ai.split("1,5 x 200 g Zxw")[0]["name"], "reis")   # an amount not understood
+        ingredients_ai._cache[("2 kg Zxq", key + "|r1")] = "2 kg Reis"
+        self.assertEqual(ingredients_ai.split("3 kg Zxq", "r1")[0]["name"], "zxq")     # a recipe: only its own line
+        # an answer that left the line as it was says nothing about another amount: the AI is asked
+        db.run("INSERT INTO ingredient_line_cache (raw, language, new, ts) VALUES (?,?,?,?)", "2 Zxs", key, "2 Zxs",
+               time.time())
+        with mock.patch("ai.question_json", side_effect=german) as ai:
+            ingredients_ai.prepare(["3 Zxs"])
+        self.assertEqual(ai.call_count, 1)
 
     def test_another_day_computed_again(self):
-        """The side of a later day keeps its share, though its servings and its amount per person have changed."""
+        """The side of a later day keeps its share, though its amount per person has changed."""
         later = (plan.today() + dt.timedelta(days=2)).isoformat()
-        self.dish(2)
-        self.side("Arroz")
-        rid = db.save_recipe({"title": "Braten", "ingredients": ["500 g Rindergulasch"], "steps": ["Kochen."], "servings": 2})
-        plan.suggest(later, rid, B)
+        for day, title, line in ((self.d, "Milchreis", "100 g Reis"), (later, "Gulasch", "500 g Rindergulasch")):
+            plan.suggest(day, db.save_recipe({"title": title, "ingredients": [line], "steps": ["Kochen."],
+                                              "servings": 2}), B)
         plan.course_add(later, "side", B, text="Arroz")
         with mock.patch("ai.question_json", side_effect=german):
             had = shopping.compute([], start=self.d, days=2)["items"]
-            self.assertIn("Reis: 300 g", had)
-            db.run("UPDATE recipes SET servings='4' WHERE id=?", rid)
+            self.assertIn("Reis: 250 g", had)
             self.save(("🍚", "Arroz", "0,125 kg"))        # in another unit: only the AI knows the name
             again = shopping.new_compute(had, start=self.d, days=1)["items"]
-        self.assertEqual([t for t in again if "Reis" in t or "Arroz" in t], ["Reis: 750 g"])
+        self.assertEqual([t for t in again if "Reis" in t or "Arroz" in t], ["Reis: 350 g"])
+
+    def test_past_days_are_not_asked_for(self):
+        past = (plan.today() - dt.timedelta(days=1)).isoformat()
+        for day in (past, self.d):
+            plan.course_add(day, "side", B, text="Arroz " + ("alt" if day == past else "neu"))
+            key = db.one("SELECT MAX(id) n FROM courses")["n"]
+            db.run("INSERT INTO shopped VALUES (?,?,0)", day, -key)
+        with mock.patch("ingredients_ai.prepare") as prepare:
+            shopping._name_sides([])
+        prepare.assert_called_once_with(["Arroz neu"])
 
     def test_mashed_potatoes_hold_milk_in_every_language(self):
         mash = [names for emoji, _amount, names in sides.DEFAULT if emoji == "🥣"][0]
