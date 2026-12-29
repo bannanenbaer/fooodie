@@ -1221,7 +1221,7 @@ def _split(url):
     return here, fragment
 
 
-def _settle(p, moved, answer):
+def _settle(p, moved, answer, until=None):
     """The page answered with a redirect (_awake): open the checked next address, as often as this chain goes on –
     at most REDIRECTS steps, as many as Chromium follows itself. -> the answer of the page now shown."""
     steps = 0
@@ -1237,8 +1237,8 @@ def _settle(p, moved, answer):
         # or #, spaces around the value) – then checked again before anything is asked from it
         step = p.evaluate("([t, b]) => new URL(t, b).href", [target, here])
         # (the page may have replaced URL: no text, or one of any length; net.internal: http and https only)
-        if not isinstance(step, str) or len(step) > URL_MAX or net.internal(step):
-            raise RuntimeError(_('Addresses in the local network are not imported.'))
+        if not isinstance(step, str) or len(step) > URL_MAX or net.internal(step, until):
+            raise _refused(str(step))
         if "#" not in target and fragment:
             step += "#" + fragment               # a target without a fragment keeps the old one (RFC 9110 10.2.2)
         answer = p.goto(step, wait_until="domcontentloaded", timeout=45000)
@@ -1283,7 +1283,8 @@ def _awake(route, until=None, moved=None):
     if u.startswith(("data:", "blob:")):
         return route.continue_()
     try:
-        if req.resource_type in ("media", "font") or net.internal(u):
+        left = (until - time.monotonic()) if until is not None else 90.0     # never past the end of the import
+        if left <= 0 or req.resource_type in ("media", "font") or net.internal(u, until):
             return route.abort()
         # http and https alike through net.request: the checked address, no compression (a gzip bomb stays a few MB),
         # at most 20 MB a response (route.fetch had no limit and unpacked whatever came, F6)
@@ -1294,16 +1295,14 @@ def _awake(route, until=None, moved=None):
             moved.pop(u, None)               # a new answer for this address: an older next step no longer counts
         # all_headers(): with the cookies the browser would send for this address (request.headers leaves them out)
         header = {k: v for k, v in req.all_headers().items() if k.lower() in ("accept", "accept-language", "referer", "cookie", "user-agent")}
-        left = (until - time.monotonic()) if until is not None else 90.0     # never past the end of the import
-        if left <= 0:
-            return route.abort()
+        left = (until - time.monotonic()) if until is not None else 90.0
         status, abbr, content = net.request(u, header, timeout=min(30.0, max(1.0, left)), max_bytes=20 * 1024 * 1024,
                                             until=until)
         target = next((b for a, b in abbr if a.lower() == "location"), None)
         if 300 <= status < 400 and target:
             target = target.strip(" \t")        # HTTP allows spaces and tabs around the value
             step = urllib.parse.urljoin(u, target)              # a first check; _settle checks what the browser resolves
-            if not page or urllib.parse.urlsplit(step).scheme not in ("http", "https") or net.internal(step):
+            if not page or urllib.parse.urlsplit(step).scheme not in ("http", "https") or net.internal(step, until):
                 return route.abort()
             moved[u] = target
             kept = {k: v for k, v in _browser_headers(abbr).items() if k == "set-cookie"}
@@ -1480,8 +1479,8 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
             # SharedWorker: its requests are not routed through _awake (F9)
             ctx.add_init_script("delete window.WebTransport; delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;"
                                 " delete window.SharedWorker;")
-            if net.internal(url):
-                raise RuntimeError(_('Addresses in the local network are not imported.'))
+            if net.internal(url, until):
+                raise _refused(url)
             p = ctx.new_page()
             moved.page = p
             if not still:
@@ -1493,13 +1492,13 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                     raise
                 time.sleep(3)
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
-            answer = _settle(p, moved, answer)            # the page redirected: the next, checked address
+            answer = _settle(p, moved, answer, until)            # the page redirected: the next, checked address
             for _round in range(ROUNDS):         # a page that keeps going on to redirecting addresses is read as it is
                 try:
                     p.wait_for_load_state("networkidle", timeout=12000)
                 except PlaywrightError:          # some pages keep loading forever
                     pass
-                later = _settle(p, moved, answer)         # the page went on to an address that redirects, own chain
+                later = _settle(p, moved, answer, until)         # the page went on to an address that redirects, own chain
                 if later is answer:
                     break
                 answer = later                   # the page now shown gets its own wait before it is read
@@ -1655,12 +1654,17 @@ def not_loaded():
         _('The page could not be loaded (no answer, or the connection broke off) – please try again later.'))
 
 
+def _refused(url: str) -> RuntimeError:
+    """Why an address is not opened: it leads into the local network – or its name got no answer."""
+    return not_loaded() if net.unanswered(url) else RuntimeError(_('Addresses in the local network are not imported.'))
+
+
 def page_load_plain(url, steps=None, still=False, only_page=False):
     """Integration (no import browser): fetch the page as the server delivers it – through the network guard – and read
     the recipe data (schema.org JSON-LD), og:image and the text. Pages that only build their recipe with JavaScript
     are not found this way; then the bookmarklet or “Paste text” remain."""
     if net.internal(url):
-        raise RuntimeError(_('Addresses in the local network are not imported.'))
+        raise _refused(url)
     if only_page:
         return {"page": {}}              # subheadings come from the page's DOM – only the import browser sees that
     if not still:
@@ -1676,7 +1680,7 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
                            'copy and paste it under “Paste text”.')) from None
         raise RuntimeError(_('Page not found (HTTP %d) – check the link.') % e.code) from None
     except net.Internal as e:                       # (a page that goes on to one)
-        raise RuntimeError(_('Addresses in the local network are not imported.')) from e
+        raise _refused(str(e)) from e
     except net.TooLarge as e:
         raise RuntimeError(_('The page is too large to be read – please copy the text of the recipe and paste it.')) from e
     except (OSError, ValueError, http.client.HTTPException) as e:

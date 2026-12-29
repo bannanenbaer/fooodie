@@ -494,6 +494,22 @@ def _cmp(z):
 _RANGE = "\ue000"            # the mark of a range of amounts in _same_key: a character no text has (a private one)
 
 
+def _same_amount(m: re.Match[str]) -> str:
+    """One form for an amount: “½”, “1/2” and “0,5”, also “⅓” and “0.33”. “1.250” may be 1250: as it is written."""
+    t = m.group()
+    # whole numbers too: “tipo 00” is not “tipo 0”
+    if len(t) > 12 or t.isdecimal() or re.fullmatch(r"[1-9]\d*[.,]\d{3,}", t):
+        return t
+    try:
+        amount = _number(t)
+    except ZeroDivisionError:                # “3 1/0”
+        amount = None
+    if amount is None:                       # “1/0”
+        return t
+    thirds = round(amount * 3)
+    return "%.10g" % (thirds / 3 if thirds % 3 and abs(amount - thirds / 3) < 0.004 else amount)
+
+
 def _same_key(z):
     """A line as the page and the stored recipe both write it: letters and digits only (“▢ 250 ml Rotwein”, “250 ml
     Rotwein”), the amount kept."""
@@ -501,6 +517,7 @@ def _same_key(z):
     # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
     # and a range of amounts (“1-2 Eier” is not “12 Eier”); a dash in the text (“- z. B. Rolle”) does not count
     t = unicodedata.normalize("NFC", str(z).replace(_RANGE, "").lower())
+    t = re.sub(_NUMBER, _same_amount, re.sub(r"(?<=\d)\s*/\s*(?=\d)", "/", t))
     # any dash between two numbers (Unicode “Pd”, and the minus sign) marks a range
     t = re.sub(r"(?<=\d)\s*([^\w\s])\s*(?=\d)",
                lambda m: _RANGE if unicodedata.category(m.group(1)) == "Pd" or m.group(1) == "−" else m.group(0), t)

@@ -1742,6 +1742,8 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._fromSnap) return;
     this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._dataState = null; this._render();
   }
+  // hides the controls for AI pictures (they are always built), also in a recipe that is open already
+  _aiImagesMark() { this.classList.toggle("no-ai-images", !!this._status && this._status.ai_images === false); }
   async _load() {
     if (!this._h) return;
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
@@ -1791,6 +1793,7 @@ class AppleFooodieCard extends HTMLElement {
           // when it is put on screen, and after how many refusals on this page
           [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap;
           this._fromSnap = Date.now(); this._snapRefusals = fooodieShuts(snapSource);
+          this._aiImagesMark();
           this._render();
         }
         catch (e) {                                       // a saved plan this version cannot show: forgotten, loaded fresh
@@ -1817,6 +1820,7 @@ class AppleFooodieCard extends HTMLElement {
       this._loadedFrom = { at: loadStart, locks: fooodieRefusals("locked:" + snapSource) };        // (a lock does)
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
       if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
+      this._aiImagesMark();
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
@@ -3664,7 +3668,25 @@ class AppleFooodieCard extends HTMLElement {
     const SIZE = /^(?:groß|gross|klein|mittel|mittelgroß|frisch)(?:e[nmrs]?)?$|^(?:large|small|medium|big|fresh)$/;   // “4 große Stücke”, not “Frischkäse”
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
-    const CUT = /^(?:stück(?:e|en)?|scheiben?|streifen|teil(?:e|en)?|hälften?|viertel|kugeln?|pieces?|chunks?|slices?|cubes?|strips?|half|halves|quarters?|balls?)$/;   // “in 4 Stücke schneiden”
+    // “Roll chocolate, nuts and the dough into”: things joined by “and” – not a second action (“… and stir into”)
+    const ARTICLE = "(?:(?:the|an?|die|den|das|de|het)\\s+)?", THING = ARTICLE + "\\p{L}+";
+    const JOINED = THING + "(?:\\s+\\p{L}+)?(?:,\\s+" + THING + ")*,?\\s+(?:and|und|en)\\s+" + ARTICLE;
+    // (an instruction, not “rolled oats”; the last thing is an ingredient or the dough, else it is a second action)
+    const INTO = new RegExp("(?:^|[^\\p{L}])(?:rolle?|shape|forme?|divide|teile|rol|vorm|verdeel|(?:rollen|formen|teilen)\\s+sie)\\s+" + JOINED
+      + "(\\p{L}+)\\s+(?:into|to|zu|in|tot)\\s+$", "iu");
+    const DOUGH = /^(?:doughs?|teig|mass[ea]?|mixture|mischung|deeg|mengsel|nuts|nüsse|noten|herbs|kräuter|kruiden)$/;
+    // German names the action last: “Die Schokolade und den Teig zu 20 g Schokolade Kugeln rollen”
+    const SHAPING = /^(?:rollen|formen|teilen|drehen)$/;
+    // “façonner en boules de 20 g”, “bolas de 20 g”, “palline da 20 g”, “balletjes van 20 g”
+    const PIECES_OF = new RegExp("(?:^|[^\\p{L}])(?:en|in|into|zu|tot|form|shape|form(?:e[rz]?|a|are?|ate)|vorm|maak|haz|fai|rolle?|(?:rollen|formen)\\s+sie)\\s+(?:des\\s+)?"
+      + "(?:boules?|boulettes?|bolas?|bolitas?|albóndigas?|pallin[ae]|polpett[ae]|balletjes?|bolletjes?|balls?|kugeln?|bällchen)"
+      + "\\s+(?:(?:de|da|di|van|of|von|à|zu)\\s+|d['’])(?:(?:je|ca\\.?|circa|etwa|about|environ|un[oa]s|ongeveer)\\s+)?$", "iu");
+    const joined = (text) => {
+      const said = text.replace(/(die|der|einer?|the|a)\s+form(?=\s)/giu, "$1");       // “die Form”: a tin
+      const last = ((INTO.exec(said) || [])[1] || "").toLowerCase();
+      return DOUGH.test(last) || isName(last);
+    };
+    const CUT = /^(?:stück(?:e|en)?|scheiben?|streifen|teil(?:e|en)?|hälften?|viertel|kugeln?|pieces?|chunks?|slices?|cubes?|strips?|half|halves|quarters?|balls?|balletjes?|bolletjes?)$/;   // “in 4 Stücke schneiden”
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|gramos?|grammes?|grammi|grammo|kilos?|litros?|litri|mililitros?|millilitres?|millilitri|cucharadas?|cucharaditas?|cuillères?|cucchiai|cucchiaini|eetlepels?|theelepels?|tazze|tazas?|tasses?|kopjes?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
@@ -3751,6 +3773,11 @@ class AppleFooodieCard extends HTMLElement {
       const at2 = ahead.findIndex((x) => isName(x));                                 // “20 g chocolate balls”: the size of one ball
       if (counted && at2 >= 0 && CUT.test(ahead[at2 + 1] || "")
         && /(?:^|[^\p{L}])(?:roll|shape|form|formen|rollen|forme|façonner|formar|formare|vormen|rollen|divide|teilen)[\p{L}]*\s+(?:(?!(?:and|und|then|dann|et|puis|y|luego|e|poi|en|dan)\s)\p{L}+\s+){0,5}$/iu.test(lead.slice(-80))) return all;   // a shaping verb before it
+      if (counted && at2 >= 0 && CUT.test(ahead[at2 + 1] || "")
+        && (joined(lead.slice(-120)) || (SHAPING.test(ahead[at2 + 2] || "") && /\szu\s+$/iu.test(lead)))) return all;
+      if (counted && PIECES_OF.test(lead.slice(-60))) return all;
+      // “Kugeln von 20 g Schokolade formen”
+      if (counted && at2 >= 0 && SHAPING.test(ahead[at2 + 1] || "") && /(?:kugeln|bällchen)\s+von\s+$/iu.test(lead)) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? two[2] + this._scale(two[3], f) : "");
     }) + tail;
   }
@@ -5953,7 +5980,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     // one change at a time: until it is through nothing else here can be pressed (status stays outside, it is read out)
     const change = async (path, data, message, note = "") => {
-      const was = r.image || 0, from = focused(), painting = !ai || ai.disabled;
+      const was = r.image || 0, from = focused(), painting = ai.disabled;
       form.inert = true; if (!painting) ai.disabled = true; status.textContent = note;
       const x = await this._run(() => this._api(`recipe/${r.id}/${path}`, data), false);
       form.inert = false; if (!painting) ai.disabled = false;
@@ -5979,35 +6006,33 @@ class AppleFooodieCard extends HTMLElement {
       this._button(T("Accept"), () => { if (link.value.trim()) send({ url: link.value.trim() }); }, "button blue"));
     form.append(z);
     // ✨ AI picture on request: for a recipe without a picture; behind “Change picture” a new one takes the old one's place
-    const aiOn = !this._status || this._status.ai_images !== false;
-    if (aiOn) {
-      const wish = this._el("input", "input"); wish.maxLength = 200; wish.placeholder = T("Wish for the new picture (optional), e.g. “with more noodles”");
-      const proposal = this._el("div", "ai-proposal"); proposal.hidden = true;
-      ai = this._button(r.image ? T("✨ New AI image") : T("✨ AI image"), async () => {
-        const from = focused(), old = ai.textContent; ai.disabled = true;     // (a disabled button loses the focus)
-        ai.textContent = T("✨ Painting image …"); const was = r.image;
-        const x = await this._run(() => this._api(`recipe/${r.id}/ai_image`, was ? { preview: true, wish: wish.value.trim(), asked: was } : { asked: 0 }), false);
-        ai.disabled = false; ai.textContent = old;
-        if (!form.isConnected && (!x || x.preview)) return;               // closed, or the picture changed: nothing to choose any more
-        if (!x) { if (idle(from)) from.focus({ preventScroll: true }); await look(was || 0); return; }
-        if (!x.preview) { changed(x.image, x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved"), idle(from) ? from : focused()); return; }
-        // shown only: the picture there stays until this one is taken over
-        const picture = this._el("img"); picture.alt = T("New picture"); picture.src = x.preview;
-        const row = this._el("div", "row"), take = this._button(T("Use this picture"), () => send({ data: x.preview, asked: was }), "button blue");
-        row.append(take, this._button(T("Keep the old one"), () => { proposal.hidden = true; proposal.replaceChildren(); ai.focus({ preventScroll: true }); }, "button"));
-        proposal.replaceChildren(picture, row); proposal.hidden = false;
-        if (idle(from)) take.focus({ preventScroll: true });
-        this._message(T("The new picture is ready – use it or keep the old one"));
-      }, "button ai ai-image");                         // its own setting (ai_images), not the text AI
-      ai.title = T("The AI paints a matching photo of the dish (takes 10 seconds to 2 minutes)");
-      if (r.image) {
-        wish.setAttribute("aria-label", wish.placeholder);
-        wish.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing && !ai.disabled) ai.click(); });
-        const row = this._el("div", "row new-ai");
-        row.append(wish, ai);
-        form.append(row, proposal);
-      } else w.append(ai);
-    }
+    // (always there: “no-ai-images” hides it, so an open recipe shows it as soon as its setting is switched on)
+    const wish = this._el("input", "input"); wish.maxLength = 200; wish.placeholder = T("Wish for the new picture (optional), e.g. “with more noodles”");
+    const proposal = this._el("div", "ai-proposal"); proposal.hidden = true;
+    ai = this._button(r.image ? T("✨ New AI image") : T("✨ AI image"), async () => {
+      const from = focused(), old = ai.textContent; ai.disabled = true;     // (a disabled button loses the focus)
+      ai.textContent = T("✨ Painting image …"); const was = r.image;
+      const x = await this._run(() => this._api(`recipe/${r.id}/ai_image`, was ? { preview: true, wish: wish.value.trim(), asked: was } : { asked: 0 }), false);
+      ai.disabled = false; ai.textContent = old;
+      if (!form.isConnected && (!x || x.preview)) return;               // closed, or the picture changed: nothing to choose any more
+      if (!x) { if (idle(from)) from.focus({ preventScroll: true }); await look(was || 0); return; }
+      if (!x.preview) { changed(x.image, x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved"), idle(from) ? from : focused()); return; }
+      // shown only: the picture there stays until this one is taken over
+      const picture = this._el("img"); picture.alt = T("New picture"); picture.src = x.preview;
+      const row = this._el("div", "row"), take = this._button(T("Use this picture"), () => send({ data: x.preview, asked: was }), "button blue");
+      row.append(take, this._button(T("Keep the old one"), () => { proposal.hidden = true; proposal.replaceChildren(); ai.focus({ preventScroll: true }); }, "button"));
+      proposal.replaceChildren(picture, row); proposal.hidden = false;
+      if (idle(from)) take.focus({ preventScroll: true });
+      this._message(T("The new picture is ready – use it or keep the old one"));
+    }, "button ai ai-image");                         // its own setting (ai_images), not the text AI
+    ai.title = T("The AI paints a matching photo of the dish (takes 10 seconds to 2 minutes)");
+    if (r.image) {
+      wish.setAttribute("aria-label", wish.placeholder);
+      wish.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing && !ai.disabled) ai.click(); });
+      const row = this._el("div", "row new-ai ai-wish");
+      row.append(wish, ai);
+      form.append(row, proposal);
+    } else w.append(ai);
     if (r.image) {
       // tap twice instead of a browser dialog (kiosk apps suppress dialogs)
       const row = this._el("div", "row new-ai");
@@ -8569,6 +8594,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-text.long { font-size: clamp(19px, 2.3vw, 28px); line-height:1.4; }
 .c-number { font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-accent); }
 .c-text { font-size: clamp(22px, 3.4vw, 40px); line-height:1.35; font-weight:550; max-width: 30em; }
+:host(.no-ai-images) .ai-image, :host(.no-ai-images) .ai-wish, :host(.no-ai-images) .ai-proposal { display:none !important; }
 :host(.no-ai) .ai:not(.ai-image) { display: none !important; }   /* the image button has its own setting */
 .timer-pill { all:unset; position:fixed; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom, 0px));
   z-index:14; box-sizing:border-box; cursor:pointer; padding:10px 16px; border-radius:999px; font: 600 15px var(--ef-font);

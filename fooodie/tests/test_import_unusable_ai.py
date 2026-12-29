@@ -275,6 +275,15 @@ class OtherPlaces(Ais):
         self.assertEqual([who for who, _prompt in self.asked], ["ollama", "gemini"] * 2)
         self.assertEqual([c.args[1] for c in write.call_args_list], [{"week": "semana"}, {"Save": "Guardar"}])
 
+    def test_a_translation_with_a_defect_goes_to_the_next_ai(self):
+        with self.ask({"%d days": "días"}, {"%d days": "%d días"}), mock.patch.object(translation, "_write") as write, \
+                mock.patch.object(translation, "_load", return_value={}), \
+                mock.patch.object(translation, "_read", return_value={"week": "semana"}), \
+                mock.patch.dict(translation._state, {"pt": {"running": True, "error": None}}):
+            translation._run("pt", ["%d days"], None)
+        self.assertEqual([who for who, _prompt in self.asked], ["ollama", "gemini"])
+        self.assertEqual([c.args[1] for c in write.call_args_list], [{"%d days": "%d días"}])
+
     def test_voice_sentences(self):
         with self.ask({"days": 1}, {"sentences": [], "days": 2}), self.assertRaises(ai.Unusable):
             assist._ai_generate("pt")
@@ -490,7 +499,8 @@ class WriteItYourself(unittest.TestCase):
 
     def test_data_is_no_text(self):
         for text, data in (('{"@type": "Recipe"}', True), ('[{"@type": "Recipe"}]', True), ("[Familienrezept] Dal", False),
-                           ("[Dal](https://x.y) kochen", False), ("[2026]", False), ("[{\"a\": 1},", True), ("Dal", False)):
+                           ("[Dal](https://x.y) kochen", False), ("[2026]", False), ('{"Omas" Dal} für 4', False),
+                           ('[{Omas Dal}]', False), ('{"a \\"b\\"": 1}', True), ("[{\"a\": 1},", True), ("Dal", False)):
             with self.subTest(text[:30]):
                 self.assertIs(recipe_text.is_data(text), data)
 

@@ -747,7 +747,7 @@ def batch_import(urls, who, report=True, review=False):
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
         if not _LINK.match(u):
-            s["error"].append(_('%s (not a link)') % u)
+            s["error"].append(_('%s (not a link)') % net.shortened(u, 200))
             continue
         old = db.one("SELECT title FROM recipes WHERE source=?", u)
         if old:
