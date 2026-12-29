@@ -107,7 +107,7 @@
 "put into the cart": "messo nel carrello",
 "not found": "non trovato",
 "unclear – please check": "incerto – controlla",
-"✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others.": "✗: non è stato trovato nulla oppure Home Assistant ha segnalato un errore. Queste righe vengono inviate di nuovo alla pressione successiva, dopo le altre.",
+"✗: nothing found, or an error from Home Assistant. These lines go again at the next press, after the others.": "✗: non è stato trovato nulla oppure Home Assistant ha segnalato un errore. Queste righe vengono inviate di nuovo alla pressione successiva, dopo le altre.",
 "?: no answer in time – the line may have arrived all the same. It counts as sent.": "?: nessuna risposta in tempo – la riga può essere arrivata comunque. Conta come inviata.",
 "not sent this time": "non inviato questa volta",
 "check the amount": "controlla la quantità",

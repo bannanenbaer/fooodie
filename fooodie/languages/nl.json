@@ -107,7 +107,7 @@
 "put into the cart": "in het winkelmandje gezet",
 "not found": "niet gevonden",
 "unclear – please check": "onduidelijk – controleer",
-"✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others.": "✗: er is niets gevonden, of Home Assistant meldde een fout. Deze regels gaan bij de volgende keer opnieuw, na de andere.",
+"✗: nothing found, or an error from Home Assistant. These lines go again at the next press, after the others.": "✗: er is niets gevonden, of Home Assistant meldde een fout. Deze regels gaan bij de volgende keer opnieuw, na de andere.",
 "?: no answer in time – the line may have arrived all the same. It counts as sent.": "?: geen antwoord op tijd – de regel kan toch zijn aangekomen. Hij telt als verstuurd.",
 "not sent this time": "deze keer niet verstuurd",
 "check the amount": "hoeveelheid controleren",

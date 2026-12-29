@@ -440,7 +440,7 @@ const FOOODIE_DE = {
 "put into the cart": "in den Warenkorb gelegt",
 "not found": "nicht gefunden",
 "unclear – please check": "unklar – bitte prüfen",
-"✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others.": "✗: Es wurde nichts gefunden, oder Home Assistant hat einen Fehler gemeldet. Diese Zeilen gehen beim nächsten Drücken nach den anderen noch einmal.",
+"✗: nothing found, or an error from Home Assistant. These lines go again at the next press, after the others.": "✗: Es wurde nichts gefunden, oder Home Assistant hat einen Fehler gemeldet. Diese Zeilen gehen beim nächsten Drücken nach den anderen noch einmal.",
 "?: no answer in time – the line may have arrived all the same. It counts as sent.": "?: Keine Antwort rechtzeitig – die Zeile kann trotzdem angekommen sein. Sie zählt als gesendet.",
 "not sent this time": "diesmal nicht gesendet",
 "check the amount": "Menge prüfen",
@@ -6705,7 +6705,7 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   if (sum) f.append(this._el("div", "small", sum));
   const explain = (text) => f.append(this._el("div", "small", text));
   if (count("not_found")) explain(
-    T("✗: nothing was found, or Home Assistant reported an error. These lines go again at the next press, after the others."));
+    T("✗: nothing found, or an error from Home Assistant. These lines go again at the next press, after the others."));
   if (count("unclear")) explain(T("?: no answer in time – the line may have arrived all the same. It counts as sent."));
   const SHOWN = { found: "✓", sent: "✓", not_found: "✗", unclear: "?", not_sent: "…" };
   const ul = this._el("ul", "retailer-result");
