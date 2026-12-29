@@ -168,7 +168,8 @@ _CANNED = re.compile(r"\b(?:canned|tinned|jarred|from (?:a|the) (?:can|tin|jar))
                      r"\b(?:oz\.?|ounces?)\)? (?:cans?|tins?)\b", re.I)
 # … at a comma, too, but not before a mere “canned” or “aus der Dose”
 _NEXT_PRODUCT = re.compile(r"\b(?:und|and|mit|with)\b|[&+]|,(?!\s*(?:canned|tinned|jarred|"
-                           r"from (?:a|the) (?:can|tin|jar)|aus (?:der|dem|einer|einem) (?:dose|glas))\s*(?:[,(]|$))", re.I)
+                           r"from (?:a|the) (?:can|tin|jar)|aus (?:der|dem|einer|einem) (?:dose|glas))"
+                           r"\s*(?:[,(]|$))", re.I)
 _NO_JAR_CORN = re.compile(r"\b(?:tk|tiefgekühlt\w*|tiefkühl\w*|gefroren\w*|frozen|frisch\w*|fresh|cream(?:ed|y)?|"
                           r"\w*kolben|cobs?|ears?|"
                           r"(?:not|never|nicht|keine?) (?:from |aus )?(?:(?:an?|the|der|dem|einer|einem) )?"
@@ -254,7 +255,7 @@ def _brings_liquid(lines):
     return [w for w, _z in wet], briny, salty, any(_is_canned_corn(w, z) for w, z in wet)
 
 
-def _is_canned_corn(product, line):
+def _is_canned_corn(product: str, line: str) -> bool:
     """Does the line (product: what it is about) buy corn that is surely from a can or jar, and so lies in brine?"""
     if _alt_free(line) != line or _NO_JAR_CORN.search(line) or not _brings_brine(product, line):
         return False
