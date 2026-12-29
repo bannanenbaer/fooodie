@@ -3618,9 +3618,10 @@ class AppleFooodieCard extends HTMLElement {
       if (small && /^[1-9]\d{0,2}\.\d{3}$/.test(t)) t = t.replace(".", "");
       t = t.replace(",", ".");
       const mm = t.match(/^(\d+)\s*([½⅓⅔¼¾⅛])$/); if (mm) return Number(mm[1]) + BR[mm[2]];
-      const gb = t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/); if (gb) return Number(gb[1]) + Number(gb[2]) / Number(gb[3]);
+      const gb = t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+      if (gb) return Number(gb[1]) + Number(gb[2]) / Math.max(1, Number(gb[3]));
       if (BR[t]) return BR[t];
-      if (t.includes("/")) { const [x, y] = t.split("/"); return Number(x) / Number(y); }
+      if (t.includes("/")) { const [x, y] = t.split("/"); return Number(x) / Math.max(1, Number(y)); }
       return Number(t);
     };
     const fmt = (x) => {

@@ -121,7 +121,7 @@ def _other_amount(raw: str, key: str) -> list[dict[str, Any]] | None:
         if not start or other[start.end():] != rest:
             continue
         before, parts = ingredients.split(other)[0], ingredients.split(new)
-        # the unit, too: “1,5 x 200 g” is read as 1.5 without one, “2 x 200 g” as 400 g
+        # the unit, too: a mistyped “1.5.2 x 200 g” is read as 1.5 without one, “2 x 200 g” as 400 g
         if before["amount"] and before["unit"] == now[0]["unit"] and all(x["amount"] for x in parts):
             return [dict(x, amount=x["amount"] * now[0]["amount"] / before["amount"]) for x in parts]
     return None

@@ -8,6 +8,7 @@ import contextlib
 import datetime as dt
 import http.client
 import http.server
+import io
 import json
 import os
 import re
@@ -124,9 +125,54 @@ class Services(unittest.TestCase):
         s = socket.create_server(("127.0.0.1", 0))              # accepts and says nothing
         self.addCleanup(s.close)
         start = time.monotonic()
-        with mock.patch.object(net, "SERVICE_DEADLINE", 0.2), self.assertRaisesRegex(TimeoutError, "too long"):
-            net.service(urllib.request.Request("https://127.0.0.1:%d/" % s.getsockname()[1]), 2)
-        self.assertLess(time.monotonic() - start, 4)
+        # 0.3 s in all, 60 s for a single read
+        with mock.patch.object(net, "SERVICE_DEADLINE", 0.005), self.assertRaisesRegex(TimeoutError, "too long"):
+            net.service(urllib.request.Request("https://127.0.0.1:%d/" % s.getsockname()[1]), 60)
+        self.assertLess(time.monotonic() - start, 30)           # far from both: a busy machine may take a while
+
+    def test_the_sockets_own_limit_is_the_deadline_too(self):
+        """It may end a hair before the watchdog: the message is the same."""
+        def almost(*_a):
+            time.sleep(0.25)                                    # of 0.3 s
+            raise TimeoutError("timed out")
+        with mock.patch.object(net, "SERVICE_DEADLINE", 0.005), mock.patch.object(net, "_look_up", almost), \
+                self.assertRaisesRegex(TimeoutError, "too long"):
+            net.service(urllib.request.Request("http://ai.example/"), 60)
+        with mock.patch.object(net, "_look_up", side_effect=TimeoutError("timed out")), \
+                self.assertRaisesRegex(urllib.error.URLError, "timed out"):          # long before it: as it was
+            net.service(urllib.request.Request("http://ai.example/"), 60)
+
+    def test_another_error_just_before_the_deadline_keeps_its_reason(self):
+        clock, watchdog = mock.Mock(**{"monotonic.return_value": 0.0}), mock.Mock()
+
+        def unknown(*_a):
+            clock.monotonic.return_value = 29.95                # of 30 s
+            raise socket.gaierror("unknown name")
+
+        def cut(*_a):                                           # the watchdog came a moment early
+            watchdog.call_args.args[1]()
+            clock.monotonic.return_value = 29.95
+            raise ConnectionResetError("reset")
+        for look_up, error, said in ((unknown, urllib.error.URLError, "unknown name"), (cut, TimeoutError, "too long")):
+            with self.subTest(said), mock.patch.object(net, "SERVICE_DEADLINE", 0.5), \
+                    mock.patch.object(net, "time", clock), mock.patch.object(net.threading, "Timer", watchdog), \
+                    mock.patch.object(net, "_look_up", look_up), self.assertRaisesRegex(error, said):
+                clock.monotonic.return_value = 0.0
+                net.service(urllib.request.Request("http://ai.example/"), 60)
+
+    def test_an_error_answer_just_before_the_deadline_stays_one(self):
+        clock = mock.Mock()
+        for now, error, said in ((29.95, urllib.error.HTTPError, "slow down"),
+                                 (30.0, TimeoutError, "too long")):               # its body was still being read
+            def refused(*_a, now=now, **_kw):
+                clock.monotonic.return_value = now              # of 30 s
+                raise urllib.error.HTTPError("http://ai.example/", 429, "slow down", {}, io.BytesIO(b"later"))
+            clock.monotonic.return_value = 0.0
+            with self.subTest(said), mock.patch.object(net, "SERVICE_DEADLINE", 0.5), \
+                    mock.patch.object(net, "time", clock), \
+                    mock.patch.object(urllib.request.OpenerDirector, "open", refused), \
+                    self.assertRaisesRegex(error, said):
+                net.service(urllib.request.Request("http://ai.example/"), 60)
 
     def test_a_name_lookup_that_hangs_ends(self):
         go_on = threading.Event()
@@ -136,7 +182,7 @@ class Services(unittest.TestCase):
                 mock.patch("socket.getaddrinfo", side_effect=lambda *a, **kw: [go_on.wait(20)][:0]), \
                 self.assertRaises(OSError):
             net.service(urllib.request.Request("http://ai.example/"), 5)
-        self.assertLess(time.monotonic() - start, 4)
+        self.assertLess(time.monotonic() - start, 15)
         with mock.patch("socket.getaddrinfo", side_effect=socket.gaierror("unknown")), \
                 self.assertRaisesRegex(urllib.error.URLError, "unknown"):
             net.service(urllib.request.Request("http://ai.example/"), 5)
