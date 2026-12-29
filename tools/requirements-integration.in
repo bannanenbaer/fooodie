@@ -13,7 +13,7 @@ pytest-cov==7.1.0
 # the hassio component, which tests/test_setup.py patches (Home Assistant itself only needs it on a Supervisor)
 aiohasupervisor==0.11.0
 # what the frontend and conversation components of this Home Assistant version need in the tests
-home-assistant-frontend==20261125.7
+home-assistant-frontend==20261223.0
 hassil==3.13.1
 home-assistant-intents==2026.12.1
 gazetteer-matcher==1.2.0
