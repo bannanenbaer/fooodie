@@ -181,7 +181,7 @@ class Sides(unittest.TestCase):
         later = (dt.date.fromisoformat(self.d) + dt.timedelta(days=2)).isoformat()
         rid = db.save_recipe({"title": "Chili", "ingredients": ["200 g Reis", "2 Paprika"], "steps": ["Kochen."]})
         plan.suggest(later, rid, B)
-        for text, again in (("150 g Reis", "Reis: 150 g"), ("Reis", "Reis: 350 g")):      # nobody knows: rather too much
+        for text, again in (("150 g Reis", "Reis: 150 g"), ("Reis", "Reis: 350 g")):   # nobody knows: rather too much
             db.run("DELETE FROM courses")
             db.run("DELETE FROM shopped")
             self.side(text)
