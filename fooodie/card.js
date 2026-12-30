@@ -1049,11 +1049,13 @@ class AppleFooodieCard extends HTMLElement {
     // kept for the page, so the card that watches (or takes over) knows what another card answered or is stopping;
     // sent: the last start sent for each recipe step; quiet: timers that rang and were answered, only the stop did not
     // get through – shown, but not rung again; cooking: hands a timer to the cooking mode that is open;
-    // rated: the newest rating saved per person, recipe and day (count, rating, stars), and the line of requests its
-    // next one waits for (here, because the cards share it)
+    // rated: the newest rating saved per person, recipe and day (number, rating, stars), and the line of requests its
+    // next one waits for (here, because the cards share it); name, ratings: what they are numbered by, so Fooodie
+    // knows which one is newer
     return pages[src] = pages[src] || { owner: null, cards: new Set(), look: 0, answered: new Map(),
                                         stopping: new Map(), sent: new Map(), quiet: new Set(), cooking: null,
-                                        rated: new Map() };
+                                        rated: new Map(), ratings: 0,
+                                        name: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}` };
   }
   // ---------- kitchen timers outside cooking mode: a small bar at the bottom while any runs; when one rings it turns red
   // and rings here too, until it is tapped (answered on every device). Asked every 5 s only while timers run.
@@ -2223,38 +2225,38 @@ class AppleFooodieCard extends HTMLElement {
       b.textContent = i < mine ? "★" : "☆"; b.className = "star" + (i < mine ? " on" : "");
       b.setAttribute("aria-pressed", String(i + 1 === mine));
     });
+    // every view of this person on the page shows what is saved now
+    const tell = (page, source, saved, loud) => {
+      const rating = saved.rating;
+      mine = saved.stars; paint();                            // (another card may have saved one meanwhile)
+      if (loud) this._message(mine ? T`${mine} ★ saved` : T("Rating removed"));
+      if (afterwards) afterwards(rating);
+      this._rated(recipeId, rating, { stars: mine, date });
+      for (const c of page.cards) {
+        if (c === this || !c.isConnected || !c._h || c._snapSource() !== source) continue;
+        c._rated(recipeId, rating, { stars: mine, date });
+      }
+    };
     // one request after the other; of taps made meanwhile the last one counts
     const send = async (n) => {
-      if (busy) { wanted = n === sent ? null : n; return; }      // tapped twice: the star being saved is not taken back
-      busy = true; wanted = n;
       const page = this._timerPage(), source = this._snapSource(), key = [source, recipeId, date].join("|");
-      const saved = page.rated.get(key) || { count: 0, line: Promise.resolve() };
+      const tap = { star: n, number: ++page.ratings };
+      if (busy) { wanted = n === sent ? null : tap; return; }    // tapped twice: the star being saved is not taken back
+      busy = true; wanted = tap;
+      const saved = page.rated.get(key) || { number: 0, line: Promise.resolve() };
       page.rated.set(key, saved);
-      const before = saved.count;
-      let failed = false;
-      while (wanted !== null) {
-        const stars = wanted === mine ? 0 : wanted;
-        sent = wanted; wanted = null;
-        // one after the other for all cards of the page, too: Fooodie keeps the one it hears last
-        const save = () => this._api("rating", { recipe_id: recipeId, date, stars });
-        const answer = saved.line.then(() => this._run(save, false));
-        saved.line = _withDeadline(answer, 20000).catch(() => null);     // one that hangs lets the next go
-        const x = await answer;
-        failed = !x;
-        if (x) { Object.assign(saved, { count: saved.count + 1, rating: x, stars }); mine = stars; paint(); }
-        else wanted = null;
+      const before = saved.number, late = () => { if (!busy) tell(page, source, saved, true); };
+      let last;
+      while (wanted) {
+        const { star, number } = wanted, stars = star === mine ? 0 : star;
+        sent = star; wanted = null;
+        const order = { page: page.name, number };
+        last = await this._rateInTurn(saved, { recipe_id: recipeId, date, stars, order }, late);
+        if (last) { mine = saved.stars; paint(); } else if (last === null) wanted = null;
       }
       busy = false;
-      if (saved.count === before) return;
-      const last = saved.rating;
-      mine = saved.stars; paint();                            // (another card may have saved one meanwhile)
-      if (!failed) this._message(mine ? T`${mine} ★ saved` : T("Rating removed"));        // (else the error is shown)
-      if (afterwards) afterwards(last);
-      this._rated(recipeId, last, { stars: mine, date });
-      for (const c of page.cards) {                           // the other cards of this person on the page
-        if (c === this || !c.isConnected || !c._h || c._snapSource() !== source) continue;
-        c._rated(recipeId, last, { stars: mine, date });
-      }
+      if (last === undefined) this._message(T("Fooodie gave no answer."), true);
+      if (saved.number !== before) tell(page, source, saved, last === saved.rating);       // (else an error is shown)
     };
     w.fooodieRated = (id, now) => { if (id === recipeId && now.date === date && !busy) { mine = now.stars; paint(); } };
     for (let n = 1; n <= 5; n++) {
@@ -2264,6 +2266,25 @@ class AppleFooodieCard extends HTMLElement {
     }
     paint();
     return w;
+  }
+  // Send a rating when those before it (saved.line, of all cards of the page) are answered, and keep it in saved
+  // unless a newer one is there. -> the recipe's rating; null: refused (the error is shown); undefined: no answer for
+  // 20 seconds – the next one goes then, and Fooodie knows by the number which is newer. late(): answered after all
+  _rateInTurn(saved, data, late) {
+    return saved.line = saved.line.then(async () => {
+      let waiting = true;
+      // refused after “no answer” was said: not reported a second time, over what was saved since
+      const ask = () => this._api("rating", data).catch((e) => { if (waiting) throw e; return null; });
+      const answer = this._run(ask, false).then((x) => {
+        if (!x || data.order.number < saved.number) return x;
+        Object.assign(saved, { number: data.order.number, rating: x, stars: x.stars ?? data.stars });
+        if (!waiting) late();
+        return x;
+      });
+      const x = await _withDeadline(answer, 20000).catch(() => undefined);
+      waiting = false;
+      return x;
+    });
   }
   // a rating was saved, here or in another card of the page: every view that shows it. rating: the recipe's as Fooodie
   // answered it, mine: the stars just given and their day

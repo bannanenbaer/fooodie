@@ -311,8 +311,13 @@ TRY_WAIT = 12                 # seconds “Try” waits for the announcements be
 
 
 def _put_back(timer: dict[str, Any], results: list[dict[str, bool]]) -> None:
-    """Fooodie ends, and no announcement of this timer got through: it is announced after the next start."""
-    if _ending.is_set() and timer.get("id") and all(r.get("ok") is False for r in results):
+    """Fooodie ends, and no announcement of this timer got through: it is announced after the next start. Asked after
+    every announcement and once all are handed out; whoever sees the last one fail puts the timer back, once."""
+    with _speakers_lock:
+        unheard = _ending.is_set() and timer.get("id") and results and all(r.get("ok") is False for r in results)
+        if unheard:
+            results.clear()
+    if unheard:
         with runtime.keep_going():
             timers.ring_again(timer["id"])
 
@@ -360,6 +365,7 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
             else:
                 done.append(name)
             running.append((name, None, result))
+    _put_back(timer, results)                            # one left out or not handed over has no worker to ask
     if failed is None:
         return done
     end = time.monotonic() + wait

@@ -116,7 +116,48 @@ const clock = globalThis.setTimeout, waits = []; globalThis.setTimeout = (f, ms)
 const hung = [];
 for (const y of both) y.c._api = (p, d) => { hung.push(d.stars); return new Promise(() => {}); };
 stars(both[0].tree)[3].press(); await settle(); stars(both[1].tree)[4].press(); await settle(); out.hung = [[...hung]];
-waits.find((w) => w[1] === 20000)[0](); await settle(); out.hung.push([...hung]); globalThis.setTimeout = clock;
+waits.find((w) => w[1] === 20000)[0](); await settle(); out.hung.push([...hung]);
+// … and when its answer comes after the next one's, the newer stars stay: in both cards, and without a message
+const sent = []; for (const y of both) y.log.length = 0;
+const rows = both.map((y) => y.c._stars(11, "2026-12-04", 0));
+rows.forEach((w, i) => both[i].tree.replaceChildren(w));
+for (const y of both) y.c._api = (p, d) => new Promise((ok) => { sent.push([d.order, ok]); });
+stars(rows[0])[1].press(); await settle(); stars(rows[1])[4].press(); await settle();
+const over = async () => { waits.filter((w) => w[1] === 20000).at(-1)[0](); await settle(); };
+await over(); await settle(); sent[1][1]({ ...x(5, 1), stars: 5 }); await settle();
+sent[0][1](x(2, 1)); await settle();
+out.overtaken = [rows.map((w) => stars(w).map((k) => k.text).join("")),
+  both.map((y) => y.log.filter((l) => l !== "load")),
+  sent[0][0].page === sent[1][0].page && sent[0][0].number < sent[1][0].number];
+// what counts is when a star was tapped, not when its turn came; the card shows the stars Fooodie names
+const row = (i, day) => {
+  const w = both[i].c._stars(12, day, 0); both[i].tree.replaceChildren(w); both[i].log.length = 0; return w;
+};
+const text = (...list) => list.map((w) => stars(w).map((k) => k.text).join(""));
+let a = row(0, "2026-12-05"), b = row(1, "2026-12-05"); sent.length = 0;
+stars(a)[1].press(); await settle(); stars(a)[4].press(); stars(b)[2].press(); await settle();
+sent[0][1](x(2, 1)); await settle(); sent[1][1](x(3, 1)); await settle();
+sent[2][1]({ ...x(3, 1), stars: 3 }); await settle();
+out.tapped = [text(a, b), sent[2][0].number < sent[1][0].number];
+// the newer one reached Fooodie, only its answer is missing: the late answer of the older one names its stars
+a = row(0, "2026-12-06"); b = row(1, "2026-12-06"); sent.length = 0;
+stars(a)[1].press(); await settle(); await over(); stars(b)[4].press(); await settle(); await over();
+out.unanswered = [text(a, b), both[0].log.at(-1)];
+sent[0][1]({ ...x(5, 1), stars: 5 }); await settle(); out.unanswered.push(text(a, b));
+// the same row: a tap waiting behind one that hangs is sent after a while, and its stars stay when that one answers
+a = row(0, "2026-12-07"); sent.length = 0;
+stars(a)[1].press(); await settle(); stars(a)[4].press(); await settle(); out.row = [sent.length]; await over();
+out.row.push(sent.length); sent[0][1](x(2, 1)); await settle(); sent[1][1](x(5, 1)); await settle();
+out.row.push(text(a)[0], both[0].log.filter((l) => l !== "load"));
+// refused in time: its error is shown; refused after "no answer": nothing more is said
+const { _run } = Object.getPrototypeOf(both[0].c); out.refusal = [];
+for (const hangs of [false, true]) {
+  a = row(0, "2026-12-08"); let refuse; both[0].c._run = _run;
+  both[0].c._api = () => new Promise((_, no) => { refuse = no; });
+  stars(a)[1].press(); await settle(); if (hangs) await over();
+  refuse(new Error("refused")); await settle(); out.refusal.push([...both[0].log]);
+}
+globalThis.setTimeout = clock;
 for (const y of both) y.c._timerPage().cards.delete(y.c);
 // a rating saved in one card draws the row of the other anew: the star with the keyboard there keeps it
 const two = [0, 1].map(() => {
@@ -174,6 +215,12 @@ class RatingInTheRecipe(unittest.TestCase):
         self.assertEqual(r["late"], [["★★★★★", ["2 ★ saved"]], ["★★★★★", ["5 ★ saved"]]])
         self.assertEqual(r["focus"], [1, 2])
         self.assertEqual(r["hung"], [[4], [4, 5]])
+        five, silent = "★★★★★", "Fooodie gave no answer."
+        self.assertEqual(r["overtaken"], [[five] * 2, [[silent], ["5 ★ saved"]], True])
+        self.assertEqual(r["tapped"], [["★★★☆☆"] * 2, True])
+        self.assertEqual(r["unanswered"], [["☆☆☆☆☆"] * 2, silent, [five] * 2])
+        self.assertEqual(r["row"], [1, 2, five, ["5 ★ saved"]])
+        self.assertEqual(r["refusal"], [["refused"], [silent]])
         self.assertEqual(r["busy"], [["★★☆☆☆"] * 2, ["☆☆☆☆☆"] * 2])        # (the same star again: taken back)
         two, one, four = "★★☆☆☆", "★☆☆☆☆", "★★★★☆"
         self.assertEqual(r["others"], [[[two, two, one, one], "load", 4], [[two, two, one, one], "load", 4],

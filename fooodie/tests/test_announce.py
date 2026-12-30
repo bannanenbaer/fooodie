@@ -220,6 +220,38 @@ class Announce(unittest.TestCase):
                 self.assertEqual(db.one("SELECT COUNT(*) n FROM timers WHERE series=?", tid)["n"], 1)
                 db.run("DELETE FROM timers")
 
+    def test_the_last_announcement_not_even_handed_over_puts_the_timer_back_once(self):
+        """The first one fails while the second is still to come, which then finds no place or no worker."""
+        self.addCleanup(announce.begin)
+
+        def none_left(_run):
+            raise RuntimeError("no thread")
+        for full in (True, False):
+            with self.subTest(full=full):
+                announce.begin()
+                tid = db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+                announce.ending()
+                starts = iter([lambda run: run(), none_left])
+                todo = [("script.a", lambda: False), ("script.b", lambda: True)]
+                waiting = {"script.b": announce.timers.MAX_RUNNING if full else 0}
+                with mock.patch.object(announce, "jobs", return_value=todo), \
+                        mock.patch.dict(announce._waiting, waiting, clear=True), \
+                        mock.patch.object(announce.timers, "ring_again", wraps=announce.timers.ring_again) as again:
+                    announce.timers.check(
+                        100, lambda timer, starts=starts: announce.rung(timer, start=lambda run: next(starts)(run)))
+                again.assert_called_once_with(tid)
+                self.assertIsNone(db.one("SELECT rang FROM timers WHERE id=?", tid)["rang"])
+                db.run("DELETE FROM timers")
+
+    def test_two_announcements_failing_at_once_put_the_timer_back_once(self):
+        self.addCleanup(announce.begin)
+        announce.ending()
+        results = [{"ok": False}, {"ok": False}]
+        with mock.patch.object(announce.timers, "ring_again") as again:
+            announce._put_back({"id": 7}, results)
+            announce._put_back({"id": 7}, results)
+        again.assert_called_once_with(7)
+
     def test_a_slow_speaker_is_waited_for_before_the_volume_goes_back(self):
         states = iter([{"state": "idle"}, {"state": "idle", "attributes": {"volume_level": 0.2}}, {"state": "idle"}, {"state": "playing"},
                        {"state": "playing"}, {"state": "idle"}])
