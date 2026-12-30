@@ -50,7 +50,13 @@ def _language(request: web.Request) -> str:
 async def _too_large(request: web.Request, fooodie: Any) -> web.Response:
     """Too large – or Fooodie is locked: that comes first, the card takes its saved plans away when it hears it."""
     said = await request.app[KEY_HASS].async_add_executor_job(fooodie.locked, _language(request))
-    return _error(said, 503, "locked") if said else _error("Request too large.", 413)
+    return _error(said, 503, "locked") if said else await _refused(request, fooodie, "Request too large.", 413)
+
+
+async def _refused(request: web.Request, fooodie: Any, message: str, status: int) -> web.Response:
+    """Refused before Fooodie itself is asked – said in the language of the person all the same."""
+    said = await request.app[KEY_HASS].async_add_executor_job(fooodie.said, message, _language(request))
+    return _error(said, status)
 
 
 async def _read(request: web.Request, limit: int) -> bytes | None:
@@ -121,7 +127,7 @@ class FooodieApiView(HomeAssistantView):
         user_id = getattr(user, "id", None) or ""
         posts = _POSTS.get(user_id, 0) if method == "POST" else 0
         if _BUSY.get(user_id, 0) >= MAX_PER_USER or (posts and sum(_POSTS.values()) >= SHARED):
-            return _error("Too many requests at once – please try again in a moment.", 429)
+            return await _refused(request, fooodie, "Too many requests at once – please try again in a moment.", 429)
         counts = (_BUSY, _POSTS) if method == "POST" else (_BUSY,)
         for count in counts:
             count[user_id] = count.get(user_id, 0) + 1
@@ -147,7 +153,8 @@ class FooodieApiView(HomeAssistantView):
             large = limit > MAX_BODY and (request.content_length is None or request.content_length > MAX_BODY)
             if large:
                 if user_id in _LARGE or len(_LARGE) >= MAX_LARGE:
-                    return _error("A large upload is already running – please try again in a moment.", 503)
+                    return await _refused(request, fooodie,
+                                          "Large uploads are already running – please try again in a moment.", 503)
                 _LARGE.add(user_id)
         if not large:
             return await self._answer(request, fooodie, method, p, limit)
@@ -164,7 +171,7 @@ class FooodieApiView(HomeAssistantView):
             try:
                 raw = await asyncio.wait_for(_read(request, limit), READ_TIME)
             except asyncio.TimeoutError:
-                return _error("The upload took too long.", 408)
+                return await _refused(request, fooodie, "The upload took too long.", 408)
             if raw is None:
                 return await _too_large(request, fooodie)
             if raw:

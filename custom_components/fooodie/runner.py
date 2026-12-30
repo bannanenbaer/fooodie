@@ -359,6 +359,14 @@ class Fooodie:
         locked: str | None = self.core.plan.locked()
         return locked
 
+    def said(self, message: str, language: str) -> str:
+        """Executor: a text of Fooodie in this language (English while Fooodie is not running)."""
+        if self.core is None:
+            return message
+        self.core.i18n.apply(language)
+        translated: str = self.core.i18n._(message)
+        return translated
+
     def assist_answer(self, d: dict[str, Any], user_id: str | None) -> str:
         """Voice assistant (worker thread): answer a recognised sentence. Who speaks comes from the conversation."""
         c = self.core

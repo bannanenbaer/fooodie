@@ -3274,7 +3274,12 @@ class AppleFooodieCard extends HTMLElement {
       wait = setTimeout(() => { if (this._rz) fill(this._rz); }, 150);
     });
     raster.append(this._el("div", "small", T("Loading recipes …")));
-    this._recipes().then(fill).catch((e) => raster.replaceChildren(this._el("div", "hint", e.message)));
+    const load = (again) => this._recipes().then(fill).catch((e) => {
+      raster.replaceChildren(this._el("div", "hint", e.message));
+      // too many requests at once: again in a moment, as for the plan (_loadLater)
+      if (again && Number(e.status) === 429) setTimeout(() => { if (w.isConnected) load(again - 1); }, 3e3);
+    });
+    load(3);
     return w;
   }
 

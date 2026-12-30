@@ -120,6 +120,20 @@ console.log(JSON.stringify([before, tiles(c, ".choice-grid").length, tiles(away,
 """)
         self.assertEqual(r, [0, 31, 124, 0])       # nothing said before they are there, nothing drawn once it is closed
 
+    def test_the_recipes_page_asks_again_after_too_many_requests(self):
+        r = go(STAGE + r"""
+const res = [], real = setTimeout; setTimeout = (f, ms) => real(f, ms === 3e3 ? 1 : ms);
+for (const [status, answers] of [[429, 2], [429, 9], [500, 1]]) {
+  let asked = 0; const c = stage({ _recipes: async () => {
+    if (asked++ < answers) throw Object.assign(new Error("busy"), { status });
+    return recipes; } });
+  c.dialog.append(c._recipesView()); await wait(60);
+  res.push([asked, tiles(c, ".raster").filter((t) => t.children.length).length]);
+}
+console.log(JSON.stringify(res));
+""")
+        self.assertEqual(r, [[3, 124], [4, 0], [1, 0]])                  # three times again, and only after a 429
+
     def test_the_recipes_page_sorts_as_well(self):
         r = go(STAGE + r"""
 const c = stage({ _rsort: "often", _rz: recipes }); c.dialog.append(c._recipesView()); await wait(5);

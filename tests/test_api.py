@@ -263,7 +263,8 @@ async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooo
     c = await hass_client()
     views._BUSY[hass_admin_user.id] = views.MAX_PER_USER
     try:
-        assert (await c.get("/api/fooodie/status")).status == 429
+        r = await c.get("/api/fooodie/status", headers={"X-Language": "de"})
+        assert (r.status, (await r.json())["error"][:13]) == (429, "Zu viele Anfr")     # in the language of the card
     finally:
         views._BUSY.pop(hass_admin_user.id, None)
     assert (await c.get("/api/fooodie/status")).status == 200
