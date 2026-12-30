@@ -13,6 +13,7 @@ import os
 import math
 import re
 from collections.abc import Collection, Iterable
+from fractions import Fraction
 from typing import Any
 
 import allergens
@@ -250,7 +251,12 @@ UNITS = [
 ] + _en.UNITS + _world.UNITS
 _UNIT_RE = re.compile(r"^(" + "|".join(e[0] for e in UNITS) + r")(?=\s|$|\.|,)", re.I)
 FRACTION = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125}
-_NUMBER = r"(?:\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s+\d/\d|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
+# a mixed fraction: “1 1/2”, “1 1/16”, “2 3/16” – but “1 14/15 oz can”, “12 16/20 prawns” and “2 10/12 inch tortillas”
+# give a size after the count (“1 15/16 oz can” as well, but not “1 15/16 oz flour”); card.js has the same rule (_mixed)
+MIXED = (r"\d+\s+(?:\d\s*/\s*\d|1\s*/\s*\d\d|[57]\s*/\s*12|(?:[3579]|1[13])\s*/\s*16|"
+         r"15\s*/\s*16(?!\s*(?:-\s*(?:oz|ounces?)(?![a-z])|(?:oz|ounces?)\.?[\s-]+(?:cans?|tins?|jars?|bottles?|bags?|"
+         r"box(?:es)?|cartons?|containers?|pack(?:s|ets?|ages?)?|pkgs?|tubs?)(?![a-z]))))(?!\d)")
+_NUMBER = "(?:" + MIXED + r"|\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
 _AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:(?:\s*[-–‑‒−]\s*|\s*bis\s*|\s+(?:to|oder|or|ou|o)\s+)(" + _NUMBER + r"))?\s*", re.I)   # “1 to 2 kg”
 # “2 x 5 cm piece ginger”: the size of a piece multiplies nothing. One side: “x 5-6”, all of them: “x 5 cm x 3 cm”
 _SIDE = r"\s*[x×]\s*" + _NUMBER + r"(?:\s*(?:[-–‑‒−]|bis|to|à|a|tot)\s*" + _NUMBER + ")?"
@@ -288,7 +294,7 @@ def _number(t, small=True):
         return int(m.group(1)) + FRACTION[m.group(2)]
     if t in FRACTION:
         return FRACTION[t]
-    m = re.match(r"^(\d+)\s+(\d)/(\d)$", t)
+    m = re.match(r"^(\d+)\s+(\d+)\s*/\s*(\d+)$", t)
     if m:
         return int(m.group(1)) + int(m.group(2)) / int(m.group(3))
     if "/" in t:
@@ -526,37 +532,46 @@ def _cmp(z):
     return re.sub(r"[^a-zäöüß]", "", str(z).lower())
 
 
-_RANGE = "\ue000"            # the mark of a range of amounts in _same_key: a character no text has (a private one)
+# marks between two numbers in _same_key, characters no text has (private ones): a range, and any other gap
+_RANGE, _GAP = "\ue000", "\ue001"
 
 
-def _same_amount(m: re.Match[str]) -> str:
-    """One form for an amount: “½”, “1/2” and “0,5”, also “⅓” and “0.33”. “1.250” may be 1250: as it is written."""
-    t = m.group()
+def _one_form(t: str) -> str:
+    """One form for an amount, by its exact value: “½”, “1/2” and “0,5”, also “⅓” and “0.33”. “1.250” may be 1250: as it
+    is written."""
     # whole numbers too: “tipo 00” is not “tipo 0”
-    if len(t) > 12 or t.isdecimal() or re.fullmatch(r"[1-9]\d*[.,]\d{3,}", t):
+    if len(t) > 12 or t.isdecimal() or re.fullmatch(r"[1-9]\d*[.,]\d{3}", t):
         return t
+    parts = re.sub(r"[½⅓⅔¼¾⅛]", lambda m: f" {Fraction(FRACTION[m[0]]).limit_denominator(8)}", t.replace(",", "."))
     try:
-        amount = _number(t)
-    except ZeroDivisionError:                # “3 1/0”
-        amount = None
-    if amount is None:                       # “1/0”
+        amount = sum((Fraction(part) for part in parts.split()), Fraction())
+    except ZeroDivisionError:                 # “1/0”, “3 1/0”
         return t
-    thirds = round(amount * 3)
-    return "%.10g" % (thirds / 3 if thirds % 3 and abs(amount - thirds / 3) < 0.004 else amount)
+    if re.search(r"[.,](?:33+|6+[67])$", t):  # a third written as a decimal number: “0.33”, “0,667” – not “0.337”
+        amount = Fraction(round(amount * 3), 3)
+    return str(amount)
 
 
-def _same_key(z):
+def _same_key(z: object) -> str:
     """A line as the page and the stored recipe both write it: letters and digits only (“▢ 250 ml Rotwein”, “250 ml
-    Rotwein”), the amount kept."""
+    Rotwein”), the amounts in one form and apart from each other."""
     import unicodedata
-    # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
-    # and a range of amounts (“1-2 Eier” is not “12 Eier”); a dash in the text (“- z. B. Rolle”) does not count
-    t = unicodedata.normalize("NFC", str(z).replace(_RANGE, "").lower())
-    t = re.sub(_NUMBER, _same_amount, re.sub(r"(?<=\d)\s*/\s*(?=\d)", "/", t))
-    # any dash between two numbers (Unicode “Pd”, and the minus sign) marks a range
-    t = re.sub(r"(?<=\d)\s*([^\w\s])\s*(?=\d)",
-               lambda m: _RANGE if unicodedata.category(m.group(1)) == "Pd" or m.group(1) == "−" else m.group(0), t)
-    return "".join(c for c in t if unicodedata.category(c)[0] in "LMN" or c in ",./" + _RANGE)
+
+    def kept(text: str) -> str:
+        # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
+        return "".join(c for c in text if unicodedata.category(c)[0] in "LMN" or c in ",./")
+    t = unicodedata.normalize("NFC", re.sub(f"[{_RANGE}{_GAP}]", "", str(z)).lower())
+    t = re.sub(r"(?<=\d) ?/ ?(?=\d)", "/", re.sub(r"\s+", " ", t))
+    out, end = "", 0
+    for m in re.finditer(_NUMBER, t):
+        between = t[end:m.start()]
+        there = kept(between)
+        if end and not there.strip(",./"):                # no word between two numbers
+            # any dash: “1-2 Eier” is not “12 Eier”; anything else: “1 (400 g)” and “1 400 g can” are not “1400 g”
+            there = _RANGE if any(unicodedata.category(c) == "Pd" or c == "−" for c in between) else _GAP
+        out += there + _one_form(m.group())
+        end = m.end()
+    return out + kept(t[end:])
 
 
 def groups_insert(ingr, page, same=False):

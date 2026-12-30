@@ -1752,7 +1752,15 @@ class AppleFooodieCard extends HTMLElement {
     this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._dataState = null; this._render();
   }
   // hides the controls for AI pictures (they are always built), also in a recipe that is open already
-  _aiImagesMark() { this.classList.toggle("no-ai-images", !!this._status && this._status.ai_images === false); }
+  _aiImagesMark() {
+    const off = !!this._status && this._status.ai_images === false;
+    const ai = ".ai-image, .ai-wish, .ai-proposal", at = off && this.shadowRoot && this.shadowRoot.activeElement;
+    this.classList.toggle("no-ai-images", off);
+    // what had the focus is hidden now: on to the next button for the picture that is shown
+    const field = at && at.closest(ai) && at.closest(".image-field");
+    const next = field && [...field.querySelectorAll("button")].find((b) => !b.closest(`[hidden], ${ai}`));
+    if (next) next.focus({ preventScroll: true });
+  }
   async _load() {
     if (!this._h) return;
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
@@ -3631,6 +3639,13 @@ class AppleFooodieCard extends HTMLElement {
       li.append(this._el("span", "brand", T(" · you don't like this")));
     }
   }
+  // a mixed fraction (“1 1/2”, “1 1/16”) – “1 14/15 oz can” and “12 16/20 prawns” give a size (ingredients.py: MIXED)
+  get _mixed() {
+    return "\\d+\\s+(?:\\d\\s*\\/\\s*\\d|1\\s*\\/\\s*\\d\\d|[57]\\s*\\/\\s*12|(?:[3579]|1[13])\\s*\\/\\s*16|"
+      + "15\\s*\\/\\s*16(?!\\s*(?:-\\s*(?:oz|ounces?)(?![a-z])|(?:oz|ounces?)\\.?[\\s-]+(?:cans?|tins?|jars?|bottles?|"
+      + "bags?|box(?:es)?|cartons?|containers?|pack(?:s|ets?|ages?)?|pkgs?|tubs?)(?![a-z]))))(?!\\d)";
+  }
+
   // ---------- servings: convert amounts at the start of the line (“2 EL”, “½ Bund”, “2-3 Zwiebeln”, “1,5 l”)
   _scale(line, f) {
     const same = !f || Math.abs(f - 1) < 1e-9;
@@ -3638,7 +3653,7 @@ class AppleFooodieCard extends HTMLElement {
     if (same) f = 1;
     const BR = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125 };
     // mixed fractions (“1 1/2”) before simple numbers; “ca.”/“etwa” in front stays
-    const number = "(\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
+    const number = "(" + this._mixed + "|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:(\\s*(?:[-–‑‒−]|bis|to|oder|or|o|ou)\\s*)" + number + ")?", "i"));
     if (!m) return line;
     // “1.000 g” is a thousand grams, “1.250 kg” one and a quarter kilos: a dot before three digits groups thousands except
@@ -3721,7 +3736,7 @@ class AppleFooodieCard extends HTMLElement {
     const CUT = new RegExp("^(?:stück(?:e|en)?|scheiben?|streifen|teil(?:e|en)?|hälften?|viertel|kugeln?|pieces?|"
       + "chunks?|slices?|cubes?|strips?|half|halves|quarters?|balls?|balletjes?|bolletjes?)$");
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
-    const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
+    const num = "(?:" + this._mixed + "|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|gramos?|grammes?|grammi|grammo|kilos?|litros?|litri|mililitros?|millilitres?|millilitri|cucharadas?|cucharaditas?|cuillères?|cucchiai|cucchiaini|eetlepels?|theelepels?|tazze|tazas?|tasses?|kopjes?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
     const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:[-–‑‒−]|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}\\.?(?:\\s*\\/\\s*${num}\\s*${unit}\\.?)?(?!\\p{L})|\\p{L}+|×)`, "giu");   // “100g/3.5oz”: one amount, two units
     const isUnit = new RegExp(`^${unit}$`, "iu");                       // “Tbsp”, “EL”, “Ml”
@@ -3760,7 +3775,7 @@ class AppleFooodieCard extends HTMLElement {
       // only the text right before the amount: every check looks at its end, and a whole long step before each amount
       // let the patterns with spaces backtrack for seconds (F16)
       const lead = whole.slice(Math.max(0, at + before.length - 200), at + before.length);
-      if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
+      if (/\d(?:\s|[ \u00a0]{2,})$/.test(lead)) return all;   // “1 500 g”: part of a bigger number
       if (new RegExp(`\\d\\s*${unit}\\.?\\s+$`, "iu").test(lead)) return all;           // “1 lb 8 oz”: the second part of one amount
       if (/\d\s*[:⁄/]\s*$/.test(lead) || /^\s*[:⁄]\s*\d/.test(whole.slice(at + before.length + amount.length))) return all;   // “2 : 1”
       if (/\d\s*\p{L}{0,12}\.?\s*(?:[-–‑‒−]|\s(?:bis|to|oder|or|ou|o))\s*$/iu.test(lead)) return all;            // “100 g–200 g”: the end of a range, kept with its start

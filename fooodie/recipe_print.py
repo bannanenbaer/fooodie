@@ -41,7 +41,7 @@ LIST_TEXT = 300                     # characters of one shopping-list entry or n
 
 # ---------------------------------------------------------------- servings (the same rules as _scale in card.js)
 _FRACTIONS = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125}
-_NUMBER = r"(\d+\s+\d+\s*/\s*\d+|\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
+_NUMBER = "(" + ingredients.MIXED + r"|\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
 _AMOUNT = re.compile(r"^(\s*(?:ca\.|circa|etwa|ungefähr|ggf\.)?\s*)" + _NUMBER
                      + r"(?:(\s*(?:[-–‑‒−]|bis|to|oder|or|o|ou)\s*)" + _NUMBER + ")?", re.I)
 

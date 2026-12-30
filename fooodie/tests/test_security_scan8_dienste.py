@@ -208,6 +208,9 @@ class Services(unittest.TestCase):
             with self.subTest(said=said), mock.patch("socket.getaddrinfo", side_effect=[answer]):
                 self.assertTrue(net.internal(f"https://named-{said}.example/"))       # nothing is fetched either way
                 self.assertEqual(net.unanswered(f"https://named-{said}.example/"), said)
+        net._silent.clear()                                            # too many names meanwhile
+        self.assertTrue(net.internal("https://named-True.example/"))   # known from the last lookup, not asked again
+        self.assertTrue(net.unanswered("https://named-true.example/"))
         self.assertNotIn("slow.example", net._cache)                   # the next try may get an answer
 
     def test_hanging_name_lookups_do_not_pile_up(self):

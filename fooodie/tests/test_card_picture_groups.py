@@ -160,6 +160,28 @@ class Groups(unittest.TestCase):
             self.assertEqual(bool(classes & set(name.split())), not kept, name)      # deleting a picture stays possible
 
     @unittest.skipUnless(NODE, "node not installed")
+    def test_ai_images_switched_off_under_the_keyboard(self):
+        """The focus goes on to a button of the same field that is still shown; anything else keeps it."""
+        got = run("""const at = [];
+          // a stand-in for an element: the classes and attributes on its way up to the field
+          const el = (name, way, field) => ({ name, focus() { at.push(name); },
+            closest: (s) => s === ".image-field" ? field : s.split(", ").some((x) => way.includes(x)) || null });
+          for (const open of [true, false]) {
+            const field = {}, form = open ? [] : ["[hidden]"];
+            const wish = el("wish", [".ai-wish", ...form], field), ai = el("ai", [".ai-image", ...form], field);
+            const photo = el("photo", form, field), change = el("change", open ? ["[hidden]"] : [], field);
+            field.querySelectorAll = () => [change, ai, photo];
+            for (const [now, on] of [[wish, false], [ai, false], [photo, false], [wish, true], [null, false]]) {
+              at.push(open ? "open" : "closed");
+              const root = { activeElement: now };
+              card({ _status: { ai_images: on }, shadowRoot: root, classList: { toggle() {} } })._aiImagesMark();
+            }
+          }
+          console.log(JSON.stringify(at));""")
+        self.assertEqual(got, ["open", "photo", "open", "photo", "open", "open", "open",
+                               "closed", "change", "closed", "change", "closed", "closed", "closed"])
+
+    @unittest.skipUnless(NODE, "node not installed")
     def test_the_old_picture_stays_until_the_new_one_is_taken(self):
         ready = "The new picture is ready – use it or keep the old one"
         with_ai = run(FIELD)[1]
