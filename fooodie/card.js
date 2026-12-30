@@ -453,6 +453,7 @@ const FOOODIE_DE = {
 "integration not installed": "Integration nicht installiert",
 "installed, but not signed in": "installiert, aber nicht angemeldet",
 "choose the list or script below": "Liste oder Skript unten auswählen",
+"Fooodie gave no answer.": "Fooodie hat nicht geantwortet.",
 "Home Assistant not reachable": "Home Assistant nicht erreichbar",
 "install ↗": "installieren ↗",
 "Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app.": "Fooodie legt nur in den Warenkorb – bestellen und bezahlen bleibt bei dir, in der App des Händlers.",
@@ -767,13 +768,14 @@ function fooodieParamPage(value) {
     try { return new URL(page.location.href).searchParams.get("fooodie") === value; } catch (e) { return false; }
   });
 }
-// true once, and the parameter is taken out of the address
+// true once, and the parameter is taken out of the address; false when the browser refuses that (Safari and Firefox
+// allow only so many changes in a row): the next look tries again
 function fooodieTakeParam(value) {
   const page = fooodieParamPage(value);
   if (!page) return false;
   const u = new URL(page.location.href);
   u.searchParams.delete("fooodie");
-  page.history.replaceState(page.history.state, "", u.pathname + u.search + u.hash);
+  try { page.history.replaceState(page.history.state, "", u.pathname + u.search + u.hash); } catch (e) { return false; }
   return true;
 }
 // Fooodie itself said no for good – not: no session, too slow, too many at once, or Home Assistant without its Fooodie
@@ -1092,7 +1094,7 @@ class AppleFooodieCard extends HTMLElement {
     const ask = () => {
       if (w.asking) return;                             // the last answer is not back yet (slow network): no second one
       w.asking = true;
-      const asked = Date.now(); return this._api("timers").then((x) => {
+      const asked = Date.now(); return this._timerList().then((x) => {
       if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
       w.list = this._timersFresh(x.timers, asked);
       w.at = page.listAt = asked;  // counted from the question: never later than the server (page: kept on handover)
@@ -1154,7 +1156,7 @@ class AppleFooodieCard extends HTMLElement {
     if (now - page.look < 15e3) return;                       // another card of this page asked just now
     page.look = now;
     // what was found is handed to the watcher: shown at once, and kept if its next question does not get through
-    this._api("timers").then((x) => {
+    this._timerList().then((x) => {
       if (now < (page.lookSeen || 0)) return;                 // a newer look answered first: this older list is out of date
       if (now < (page.listAt || 0)) return;                   // a bar's list of this page is newer (and says what still runs)
       page.lookSeen = now;
@@ -1214,11 +1216,17 @@ class AppleFooodieCard extends HTMLElement {
     stopping.set(id, { p, key });                       // key: recipe|step – only a start of that step waits for it
     return p;
   }
+  // the timers of the server; an answer without a list (a proxy's page) is none, like a request that failed
+  async _timerList() {
+    const x = await this._api("timers");
+    if (!x || !Array.isArray(x.timers)) throw new Error(T("Fooodie gave no answer."));
+    return x;
+  }
   // a start (t: key, asked) stopped before its answer came, and that answer was lost: the server may run it all the
   // same. The list says so, and _timersFresh stops it; a new start of that step waits for this as for any other stop
   _timerStopLost(t) {
     const stopping = this._timerPage().stopping, mark = Symbol(t.key);
-    const look = (tries, asked = Date.now()) => this._api("timers").then((x) => {
+    const look = (tries, asked = Date.now()) => this._timerList().then((x) => {
       this._timersFresh(x.timers, asked);
       return t.id ? stopping.get(t.id)?.p : null;
     }, () => (tries > 1 ? new Promise((ok) => setTimeout(ok, 5000)).then(() => look(tries - 1)) : null));
@@ -4547,7 +4555,8 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
     };
     let syncing = null;                                // one question at a time: a slow answer is not asked for again
-    const sync = () => syncing || (syncing = (() => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); })()
+    const look = (asked = Date.now()) => this._timerList().then((x) => fromServer(x.timers, asked));
+    const sync = () => syncing || (syncing = look().catch(() => { /* offline a moment: next round */ })
       .finally(() => { syncing = null; }));
     const pageOwner = this._timerPage().owner;
     const bar = this._tw || (pageOwner && pageOwner._tw);   // the page's bar (maybe in another card)
@@ -5370,7 +5379,10 @@ class AppleFooodieCard extends HTMLElement {
     let data;
     this._timerDialog = f;
     const firstAsked = Date.now();                       // the rest the answer reports counts from here
-    try { data = await this._api("timers"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+    try { data = await this._timerList(); } catch (x) {
+      f.append(this._el("div", "none-yet", String(x.message || x)));
+      return;
+    }
     if (this._timerDialog !== f || !this.shadowRoot.contains(f)) return;   // closed (or another one opened) meanwhile
     const num = (max, v, name) => {
       const i = this._el("input", "input timer-num"); i.type = "number"; i.min = "0"; i.max = String(max); i.value = String(v);
@@ -5495,7 +5507,8 @@ class AppleFooodieCard extends HTMLElement {
       list.querySelectorAll(".text").forEach((el) => { const t = shown.find((x) => String(x.id) === el.dataset.id); if (t) el.textContent = line(t); });
       if (++ticks % 5) return;
       const asked = Date.now();                          // new timers, answered ones, the next time of a series
-      this._api("timers").then((x) => { if (f.isConnected) fill(x.timers || [], asked); }).catch(() => { /* offline a moment */ });
+      this._timerList().then((x) => { if (f.isConnected) fill(x.timers, asked); })
+        .catch(() => { /* offline a moment */ });
     }, 1000);
   }
 

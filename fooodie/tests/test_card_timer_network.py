@@ -75,6 +75,17 @@ await pass(7e3); server.down = false; await pass(7e3); out.end = [ids(), chips(c
 """)
         self.assertEqual(r, {"away": [3], "end": [[], []]})
 
+    def test_an_answer_without_a_list_is_asked_again(self):
+        """A proxy's page instead of the list: neither the stop nor a new start of the step is lost."""
+        r = go(r"""
+let pages = 0; const told = [], proxied = async (p, b) => (p === "timers" && pages && pages-- ? null : answer(p, b));
+const c = await cook({ _api: proxied, _message(m) { told.push(m); } });
+const answered = holdBack("start", true); server.lose.add("start");
+await step(c); await stopChip(c); pages = 2; answered(); await settle(); await step(c); out.waits = chips(c);
+await pass(12e3); out.end = [ids(), chips(c).length, told];
+""")
+        self.assertEqual(r, {"waits": ["⏱ 1 · …"], "end": [[4], 1, ["no answer"]]})   # told once: of the lost start
+
     def test_started_anew_after_a_lost_answer_it_begins_at_the_full_time(self):
         r = go(r"""
 const c = await cook(); const answered = holdBack("start", true); server.lose.add("start");
