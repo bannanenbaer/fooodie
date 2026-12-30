@@ -165,18 +165,29 @@ def _packages(line: str, unsaid: tuple[float, str] | None) -> list[tuple[float, 
             for dim, value in amounts]
 
 
-def scanned(ingredient, package, now=None, struck=None):
+def newest_row() -> int:
+    """The number of the newest row of the pantry: a later one came after this moment (the clock may stand still)."""
+    return db.one("SELECT COALESCE(MAX(id), 0) AS id FROM stock")["id"]
+
+
+def scanned(ingredient, package, now=None, struck=None, newest=None):
     """A package checked in by a scan: the row the list watch added for it (ticked off shortly before the scan) goes, so
     one package is one row. Only a row of the last SCAN_HOURS – an older purchase of the same ingredient is another
     package and stays. A tick the watch has not seen yet is noted: for a line that was open at the last look as long as
     such a row, otherwise only for a moment – what is ticked off later was bought later. package: its amount and unit
     (told, not looked up: another scan may have come in between). struck: the line the scan ticked off itself. It was
     its own unless it has another amount, or the watch has just seen a line of the same amount ticked by hand
-    (NOTED_MINUTES; one ticked longer ago was a purchase before this one)."""
+    (NOTED_MINUTES; one ticked longer ago was a purchase before this one). newest: newest_row() before the scan ticked
+    off. A later row of the struck line is the scan's own tick, seen before forget(), whatever its amount."""
     now = now if now is not None else time.time()
     with db.transaction():               # one unit: a look of the watch cannot come in between (it is one too)
         ticked = db.rows("SELECT * FROM stock WHERE ingredient=? AND who='shopping list' AND ts>=?"
                          " ORDER BY ts DESC, id DESC", ingredient, now - SCAN_HOURS * 3600)
+        own = next((r for r in ticked if struck and newest is not None and r["id"] > newest
+                    and (r["amount"], r["unit"]) in _packages(struck, None)), None)
+        if own:
+            db.run("DELETE FROM stock WHERE id=?", own["id"])
+            ticked.remove(own)
         same = [r for r in ticked if (r["amount"], r["unit"]) == package]
         if struck and package in _packages(struck, package):
             same = [r for r in same if r["ts"] >= now - NOTED_MINUTES * 60]

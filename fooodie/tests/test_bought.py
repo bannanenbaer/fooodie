@@ -220,6 +220,23 @@ class Ticked(Base):
         self.assertEqual([(r["amount"], r["who"]) for r in db.rows("SELECT * FROM stock ORDER BY amount")],
                          [(500, B), (750, "shopping list"), (1000, B)])
 
+    def test_the_watch_looks_while_the_scan_ticks_its_line_off(self):
+        """The look sees the tick before the scan says it was its own: the line adds no second package."""
+        pantry.setup()
+        for line, amount in (("1 kg Reis", 500), ("500 g Reis", 500), ("Reis", 500)):
+            def tick_off(*_args, struck=line):
+                self.watch(dt.datetime(2026, 12, 11, 9, 5), [], [struck])
+                return struck
+
+            for t in ("stock", "scan_recent", "list_open", "list_done", "list_skip"):
+                db.run("DELETE FROM " + t)
+            with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}), \
+                    mock.patch.object(api, "shopping_tick_off", side_effect=tick_off):
+                self.watch(dt.datetime(2026, 12, 11, 9, 0), [line], [])
+                api.route(api.Caller(None, None, B), "POST", "/stock", {}, {"name": "Reis", "amount": amount,
+                                                                           "unit": "g"})
+            self.assertEqual([(r["amount"], r["who"]) for r in db.rows("SELECT * FROM stock")], [(500, B)], line)
+
     def test_a_scan_is_forgotten_with_its_line(self):
         """Ticked off without an amount, deleted, or still open: only then does the scan still stand for it."""
         with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}):

@@ -170,6 +170,19 @@ _NO_JAR_CORN = re.compile(r"\b(?:tk|tiefgekühlt\w*|tiefkühl\w*|gefroren\w*|fro
                           r"(?:not|never|nicht|keine?) (?:from |aus )?(?:(?:an?|the|der|dem|einer|einem) )?"
                           r"(?:canned|tinned|jarred|cans?|tins?|jars?|dosen?|glas))\b", re.I)
 _ANY_CORN = re.compile(r"mais|corn", re.I)                       # also “Mais-Körner”, which _CORN leaves out
+# the only words beside the corn that say nothing against its brine
+_CORN_WORDS = re.compile(r"(?:(?:gemüse|zucker|dosen)?mais|(?:sweet)?corn|kernels?|niblets|"
+                         r"canned|tinned|jarred|cans?|tins?|jars?|dosen?|konserven?|gl(?:a|ä)s(?:ern?)?|"
+                         r"cups?|oz|ounces?|gr?|ml|about|etwa|ca|à|je|from|of|the|an?|in|its|own|aus|der|dem|"
+                         r"einer|einem|im|no|salt|added|n|kl|"
+                         r"light|salted|leicht\w*|gesalzen\w*|brine|water|liquid|salzlake|lake|salzwasser|wasser|"
+                         r"flüssigkeit|(?:un)?drained|rinsed|reserved|and|und|(?:gut )?abgetropft\w*|gut|well|"
+                         r"abgespült\w*|abgegossen\w*|abtropfen|abtropfgewicht|"
+                         r"small|large|big|medium|klein\w*|groß\w*|mittelgroß\w*|whole|ganze[rns]?|"
+                         r"yellow|white|golden|gelbe[rns]?|sweet|süße[rns]?|organic|bio)", re.I)
+# … but not together: “in 1 can of water” is no can of corn, “no water added” is vacuum packed
+_NOT_THE_CORNS_CAN = re.compile(r"\bin\s+\d|\bno\b(?!\s+(?:added\s+)?salt)|"
+                                r"\b(?:cans?|tins?|jars?|dosen?|glas)\s+(?:of\s+)?(?:water|wasser|brine|\w*lake)", re.I)
 _COBS = re.compile(r"kolben|\b(?:cobs?|ears?)\b", re.I)
 # the only words a jar may have that brings brine: anything else (“in oil”, “salted”, “dressing”, a second product) may
 # mean there is none in it, and then the brine is bought – one line too many, never one too few (Copilot on #192)
@@ -254,11 +267,21 @@ def _brings_liquid(lines):
 
 def _is_canned_corn(product: str, line: str) -> bool:
     """Does the line (product: what it is about) buy corn that is surely from a can or jar, and so lies in brine?"""
-    if _alt_free(line) != line or _fresh_or_frozen_corn(line) or not _brings_brine(product, line):
+    if (_alt_free(line) != line or _fresh_or_frozen_corn(line) or not _only_corn(line)
+            or not _brings_brine(product, line)):
         return False
     # the can is the corn's own: not “200 g corn and 1 can of beans”
     return any(_CORN.search(p) and (_packed(p) or _CANNED.search(p))
                for item in _items(product) for p in _NEXT_PRODUCT.split(item))
+
+
+def _only_corn(line: str) -> bool:
+    """Does the line say nothing but plain corn, beside other products with their own amount? Any word not known to be
+    harmless (“vacuum packed”, “in butter sauce”, “200 g corn in canned tomato sauce”) may mean there is no brine."""
+    if _NOT_THE_CORNS_CAN.search(line):
+        return False
+    parts = [p for item in _items(line) for p in _NEXT_PRODUCT.split(item) if not _is_other_than_corn(p)]
+    return all(_CORN_WORDS.fullmatch(w) for part in parts for w in _words(part))
 
 
 def _fresh_or_frozen_corn(line: str) -> bool:
