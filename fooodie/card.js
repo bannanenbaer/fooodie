@@ -378,6 +378,7 @@ const FOOODIE_DE = {
 "never": "nie",
 "tap to stop": "antippen zum Beenden",
 "tap twice to stop": "zweimal antippen zum Beenden",
+"It is running. To stop it, tap twice on the small timer at the bottom.": "Er läuft. Zum Beenden unten zweimal auf den kleinen Timer tippen.",
 "Timers": "Timer",
 "⏱ Timers": "⏱ Timer",
 "⏱ Timer": "⏱ Timer",
@@ -4520,6 +4521,7 @@ class AppleFooodieCard extends HTMLElement {
         const t = timers.find((x) => x.step === stepTimer.step);
         stepTimer.button.textContent = !t ? T`⏱ Timer ${stepTimer.min} min` : t.alarm ? T("⏰ Time's up!") : `⏱ ${clockOf(t)}`;
         stepTimer.button.classList.toggle("alarm", !!(t && t.alarm));
+        stepTimer.hint.hidden = !t || t.alarm || t.waits;   // this button starts it, but never stops a running one
       }
       // a red, pulsing edge around the cooking mode while a timer rings – until its button is tapped
       k.classList.toggle("alarming", timers.some(rings));
@@ -4700,8 +4702,11 @@ class AppleFooodieCard extends HTMLElement {
         const min = fooodieStepMinutes(steps[i]);
         if (min) {
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
-          stepTimer = { button: tk, step: i, min };
-          sheet.append(tk);
+          const hint = this._el("div", "small c-timer-hint",
+            T("It is running. To stop it, tap twice on the small timer at the bottom."));
+          hint.hidden = true;
+          stepTimer = { button: tk, hint, step: i, min };
+          sheet.append(tk, hint);
         }
         sheet.append(this._notes(r, origin[i], draw, note));
       } else {
@@ -8818,6 +8823,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .cook.alarming { box-shadow: inset 0 0 0 6px rgba(255,59,48,.9), inset 0 0 140px rgba(255,59,48,.35); animation: fooodie-alarm 1.2s ease-in-out infinite; }
 @keyframes fooodie-alarm { 50% { box-shadow: inset 0 0 0 3px rgba(255,59,48,.45), inset 0 0 60px rgba(255,59,48,.15); } }
 @media (prefers-reduced-motion: reduce) { .cook.alarming { animation:none; } }
+.c-timer-hint { font-size:15px; }
 .c-timer { font-size:18px; padding:12px 20px; } .c-timer.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
