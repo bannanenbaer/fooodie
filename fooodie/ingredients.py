@@ -443,7 +443,7 @@ def with_lone_headings(lines: Iterable[Any] | None) -> list[str]:
         elif _AMOUNT_RE.match(name):
             res.append(name)
         else:                                       # “Salz, Pfeffer”: a line is read only up to its comma
-            res += [food for food in re.split(r"\s*[,+]\s*", name) if food]
+            res += [food for food in re.split(r"\s*[,+&]\s*", name) if food]
     return res
 
 

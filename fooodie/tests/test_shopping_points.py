@@ -417,6 +417,8 @@ class Jars(unittest.TestCase):
                               ("300 g TK-Mais", False), ("1 bag frozen corn", False), ("2 Maiskolben", False),
                               ("2 ears of corn", False), ("200 g Mais", False), ("200 g corn", False),
                               ("canned or frozen corn", False), ("1 Dose Mais oder 300 g TK-Mais", False),
+                              ("1 Dose Mais und 200 g TK-Mais-Körner", False),
+                              ("1 can corn and 200 g frozen corn-kernels", False),
                               ("1 can corn and 1 fresh tomato", True), ("1 can corn, 300 g frozen peas", True),
                               ("1 can corn and 1 tomato (fresh)", True), ("1 can corn, frozen", False),
                               ("1 can corn (creamed, sweet)", False), ("1 can corn and 2 ears of corn", False),

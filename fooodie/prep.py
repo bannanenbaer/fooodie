@@ -169,6 +169,7 @@ _NO_JAR_CORN = re.compile(r"\b(?:tk|tiefgekühlt\w*|tiefkühl\w*|gefroren\w*|fro
                           r"\w*kolben|cobs?|ears?|"
                           r"(?:not|never|nicht|keine?) (?:from |aus )?(?:(?:an?|the|der|dem|einer|einem) )?"
                           r"(?:canned|tinned|jarred|cans?|tins?|jars?|dosen?|glas))\b", re.I)
+_ANY_CORN = re.compile(r"mais|corn", re.I)                       # also “Mais-Körner”, which _CORN leaves out
 _COBS = re.compile(r"kolben|\b(?:cobs?|ears?)\b", re.I)
 # the only words a jar may have that brings brine: anything else (“in oil”, “salted”, “dressing”, a second product) may
 # mean there is none in it, and then the brine is bought – one line too many, never one too few (Copilot on #192)
@@ -269,7 +270,7 @@ def _fresh_or_frozen_corn(line: str) -> bool:
 
 def _is_other_than_corn(part: str) -> bool:
     """Is the part of a line surely another product: a food with its own amount, neither corn nor cobs?"""
-    return bool(re.match(r"\s*[\d½¼¾⅓⅔]", part) and not _CORN.search(part) and not _COBS.search(part)
+    return bool(re.match(r"\s*[\d½¼¾⅓⅔]", part) and not _ANY_CORN.search(part) and not _COBS.search(part)
                 and ingredients.catalog_hits(part))
 
 

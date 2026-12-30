@@ -165,18 +165,18 @@ def _packages(line: str, unsaid: tuple[float, str] | None) -> list[tuple[float, 
             for dim, value in amounts]
 
 
-def scanned(ingredient, now=None, struck=None):
+def scanned(ingredient, package, now=None, struck=None):
     """A package checked in by a scan: the row the list watch added for it (ticked off shortly before the scan) goes, so
     one package is one row. Only a row of the last SCAN_HOURS – an older purchase of the same ingredient is another
     package and stays. A tick the watch has not seen yet is noted: for a line that was open at the last look as long as
-    such a row, otherwise only for a moment – what is ticked off later was bought later. struck: the line the scan
-    ticked off itself. It was its own unless it has another amount, or the watch has just seen a line of the same amount
-    ticked by hand (NOTED_MINUTES; one ticked longer ago was a purchase before this one)."""
+    such a row, otherwise only for a moment – what is ticked off later was bought later. package: its amount and unit
+    (told, not looked up: another scan may have come in between). struck: the line the scan ticked off itself. It was
+    its own unless it has another amount, or the watch has just seen a line of the same amount ticked by hand
+    (NOTED_MINUTES; one ticked longer ago was a purchase before this one)."""
     now = now if now is not None else time.time()
     with db.transaction():               # one unit: a look of the watch cannot come in between (it is one too)
-        rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY ts DESC, id DESC", ingredient)
-        package = next(((r["amount"], r["unit"]) for r in rows if r["who"] != "shopping list"), None)
-        ticked = [r for r in rows if r["who"] == "shopping list" and r["ts"] >= now - SCAN_HOURS * 3600]
+        ticked = db.rows("SELECT * FROM stock WHERE ingredient=? AND who='shopping list' AND ts>=?"
+                         " ORDER BY ts DESC, id DESC", ingredient, now - SCAN_HOURS * 3600)
         same = [r for r in ticked if (r["amount"], r["unit"]) == package]
         if struck and package in _packages(struck, package):
             same = [r for r in same if r["ts"] >= now - NOTED_MINUTES * 60]

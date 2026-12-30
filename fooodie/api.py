@@ -2667,7 +2667,7 @@ def route(c, method, p, q, d, own=None):
             if res["struck"]:
                 bought.forget(res["struck"])         # in the pantry already: the list watch must not add it again
             # ticked off earlier (a row from the list watch): one package, one row
-            bought.scanned(res["ingredient"], struck=res["struck"])
+            bought.scanned(res["ingredient"], (res["amount"], res["unit"]), struck=res["struck"])
             return res
         return dict(pantry.overview(), unknown=scanner.unknown())
     if p == "/stock/out" and method == "POST":
