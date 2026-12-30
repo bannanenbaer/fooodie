@@ -64,7 +64,7 @@
 - **«Se acabó»:** lo que tocas debajo de la vista previa ahora sí va a la lista.
 - **Nuevo, desactivado de inicio – «Productos frescos poco antes»:** carne, pescado, pan, ensalada y similares entran en la lista solo 1–4 días (a elegir) antes de cocinar o preparar.
 - **Nuevo, desactivado de inicio – «Día completo en casa»:** un botón indica que está todo para un día.
-- **Más preciso:** cada plato y cada parte del menú se elige por separado, y lo que se prepara en la propia receta, como «400 ml Marinade», no va a la lista si la receta tiene una parte propia para ello («Para la marinada»). «2 pan» pasa a ser «2 panes».
+- **Más preciso:** cada plato y cada parte del menú se elige por separado, y lo que se prepara en la propia receta, como «400 ml Marinade», no va a la lista si la receta, en alemán o inglés, tiene una parte propia para ello («Für die Marinade»). «2 pan» pasa a ser «2 panes».
 
 ### Alergias
 - **Se reconoce más, en los seis idiomas:** tipos de pescado, pasta y queso, platos, productos preparados y condimentos (por ejemplo, salchichas y curry en polvo para el apio y la mostaza), así como ingredientes que solo aparecen en un paso. En caso de duda Fooodie avisa, y si tus alergias no se pueden leer, la IA no planifica nada.

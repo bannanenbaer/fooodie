@@ -434,9 +434,15 @@ class Jars(unittest.TestCase):
                     mock.patch.object(ingredients, "_language", return_value=language):
                 (entry,) = ingredients.summarize([z for line in lines for z in ingredients.split(line)])
                 self.assertEqual((entry["text"], ingredients.section(entry["name"])), (text, "Tiefkühl"))
-        for line in ("300 g maíz congelado", "300 g maïs surgelé", "300 g mais surgelato", "300 g diepvriesmaïs"):
+        for line in ("300 g maíz congelado", "300 g maïs surgelé", "300 g mais surgelato", "300 g diepvriesmaïs",
+                     "maíz (congelado)", "maïs (surgelé)", "mais (surgelato)", "maïs (diepvries)",
+                     "diepvries maïskorrels",
+                     "corn kernels, frozen", "1 cup frozen white corn", "corn, frozen and thawed", "Zuckermais, TK"):
             self.assertEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
-        for line in ("1 can corn", "corn, frozen or canned", "1 Dose Mais oder 300 g TK-Mais", "300 g Mais"):
+        for line in ("1 can corn", "corn, frozen or canned", "1 Dose Mais oder 300 g TK-Mais", "300 g Mais",
+                     "1 cup corn, frozen peas and carrots", "300 g Mais, TK-Erbsen", "frozen corn tortillas",
+                     "1 lb frozen corn bread", "4 frozen corn dogs", "frozen corn flour tortillas",
+                     "poulet de maïs surgelé"):
             self.assertNotEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
 
     def test_a_note_about_the_can_of_another_product_brings_no_liquid(self):

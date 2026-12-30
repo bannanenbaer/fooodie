@@ -639,11 +639,30 @@ _LIES_IN_IT = re.compile(r"\b(?:in|with|mit|and|und|aus|from|samt|inkl\w*|incl\w
 _NAMES_ITS_SOURCE = re.compile(r"\s*$|\s+(?:von|vom|aus|der|des|from|of)\b", re.I)     # not “lake trout”
 
 
-# frozen corn by one name, also where it is said behind (“corn, frozen”, “Mais (TK)”) – not “corn, frozen or canned”
-_CORN_FROZEN = re.compile(r"\b(?:((?:sweet ?)?corn)(?:,\s*|\s*\()frozen|"
-                          r"(?:tk[ -]|tiefkühl[ -]?|(?:gefroren|tiefgekühlt|tiefgefroren)e[rn]? )mais|"
-                          r"mais(?:,\s*|\s*\()(?:tk|gefroren|tiefgekühlt|tiefgefroren))\b"
-                          r"(?!\s*(?:/|or\b|oder\b))\)?", re.I)
+# frozen corn by one name per language, also where it is said behind (“corn, frozen”, “Mais (TK)”): only at the end of
+# that part, as “corn, frozen peas” are two products and “corn, frozen or canned” is either
+_BEHIND, _END = r"(?:,\s*|\s*\()", r"\b(?=\s*(?:$|[,;()]|and thawed|und aufgetaut))\)?"
+_CORN_FROZEN = tuple((re.compile(pattern, re.I), name) for pattern, name in (
+    # a dish of corn is none (“frozen corn tortillas”)
+    (r"\bfrozen (?=(?:sweet ?)?corn[ -]?(?:(?:flour )?tortillas?|bread|chips?|dogs?|chowder|"
+     r"fritters?|muffins?)\b)", ""),
+    (r"\b((?:poulet|pain|galettes?) de maïs) surgelée?s?\b", r"\1"),
+    (r"\bfrozen (?:white|yellow) (?=(?:sweet ?)?corn\b)", "frozen "),
+    (r"\b((?:sweet ?)?corn)(?: kernels)?" + _BEHIND + "frozen" + _END, r"frozen \1"),
+    (r"\b(?:tk[ -]|tiefkühl[ -]?|(?:gefroren|tiefgekühlt|tiefgefroren)e[rn]? )mais\b(?!-)", "TK-Mais"),
+    (r"\b(?:zucker|gemüse)?mais" + _BEHIND + "(?:tk|gefroren|tiefgekühlt|tiefgefroren)" + _END, "TK-Mais"),
+    (r"\bmaíz(?: dulce)?" + _BEHIND + "congelado" + _END, "maíz congelado"),
+    (r"\bmaïs(?: doux)?" + _BEHIND + "surgelé" + _END, "maïs surgelé"),
+    (r"\bmais(?: dolce)?" + _BEHIND + "surgelato" + _END, "mais surgelato"),
+    (r"\bmaïs(?:korrels)?" + _BEHIND + "diepvries" + _END, "diepvriesmaïs"),
+    (r"\bdiepvries[ -]?maïs(?:korrels)?\b", "diepvriesmaïs")))
+
+
+def _frozen_corn(s: str) -> str:
+    """A line about frozen corn with the name the catalogue knows; any other line as it is."""
+    for pattern, name in _CORN_FROZEN:
+        s = pattern.sub(name, s)
+    return s
 
 
 def _is_jar_liquid(name: str) -> bool:
@@ -740,7 +759,7 @@ def split(line):
     rest = rest.lstrip()
     if colon and name_ and rest and not any(c.isdigit() for c in name_) and _AMOUNT_RE.match(rest):
         s = rest + " " + name_
-    s = _CORN_FROZEN.sub(lambda m: "frozen " + m.group(1) if m.group(1) else "TK-Mais", s)
+    s = _frozen_corn(s)
     amount, unit = None, None
     # “1 lb / 500g beef mince”, “800g / 28 oz can …”: the second value is the same amount
     s = _drop_second_amount(s)
