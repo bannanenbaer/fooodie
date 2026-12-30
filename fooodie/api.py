@@ -387,6 +387,24 @@ def min_check():
 
 
 # ---------------------------------------------------------------- barcode scanner (wall tablet)
+def _scan_on_list(ean: str, info: dict) -> tuple[bool, bool]:
+    """The scanned product goes on the shopping list. -> (added, it was on it already)"""
+    entity, pending = _items(), open_shopping_list()
+    unnamed = scanner.unnamed_on(pending, ean)
+    if info["known"] and unnamed:
+        # on the list since a scan that could not look it up: that entry gets the name, no second one is added
+        # (in the language of the scan: the whole list is written anew)
+        _scanned_names[ean] = unnamed
+        runtime.spawn_or(lambda: None, _scanned_rename)
+        return False, True
+    if unnamed or scanner.already_on_it(pending, info["text"]):
+        return False, True
+    # added right away (instant feedback on the tablet); sorting it into its shop section (asks the AI for new items –
+    # takes a while) runs in the background afterwards
+    ha.add_shopping_item(entity, info["text"])
+    return True, False
+
+
 def barcode_scan(code, source="", turn=None):
     """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”.
     turn: see pantry.product; none free for a while (Open Food Facts hangs): as without network, the package is not lost."""
@@ -402,27 +420,19 @@ def barcode_scan(code, source="", turn=None):
             return pantry.product(code, turn=turn)
         except plan.Unavailable as e:
             raise OSError(str(e)) from e
-    info = scanner.detect(ean, look_up)
-    info["pantry"] = scanner.off_pantry(ean, info["ingredient"])
-    info["on_list"], info["already_on_it"] = False, False
-    if ha.available():
-        if _items():
-            entity, pending = _items(), open_shopping_list()
-            unnamed = scanner.unnamed_on(pending, ean)
-            if info["known"] and unnamed:
-                # on the list since a scan that could not look it up: that entry gets the name, no second one is added
-                # (in the language of the scan: the whole list is written anew)
-                _scanned_names[ean] = unnamed
-                runtime.spawn_or(lambda: None, _scanned_rename)
-                info["already_on_it"] = True
-            elif unnamed or scanner.already_on_it(pending, info["text"]):
-                info["already_on_it"] = True
-            else:
-                # Add it right away (instant feedback on the tablet); sorting it into its shop section
-                # (asks the AI for new items – takes a while) runs in the background afterwards.
-                ha.add_shopping_item(entity, info["text"])
-                info["on_list"] = True
-                runtime.spawn(_resort)
+    done = False
+    try:
+        info = scanner.detect(ean, look_up)
+        info["on_list"] = info["already_on_it"] = False
+        if ha.available() and _items():
+            info["on_list"], info["already_on_it"] = _scan_on_list(ean, info)
+        info["pantry"] = scanner.off_pantry(ean, info["ingredient"])      # last: a scan that failed took nothing out
+        done = True
+    finally:
+        if not done:
+            scanner.forget(ean)          # the same package again at once is no second look at the same scan
+    if info["on_list"]:
+        runtime.spawn(_resort)
     parts = [_('%s is already on the shopping list') % info["text"] if info["already_on_it"] else
              _('%s added to the shopping list') % info["text"] if info["on_list"] else info["text"]]
     if info["pantry"]:
@@ -747,7 +757,7 @@ def batch_import(urls, who, report=True, review=False):
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
         if not _LINK.match(u):
-            s["error"].append(_('%s (not a link)') % u)
+            s["error"].append(_('%s (not a link)') % net.shortened(u, 200))
             continue
         old = db.one("SELECT title FROM recipes WHERE source=?", u)
         if old:
@@ -1094,42 +1104,28 @@ def _pdf_name(title):
 def open_shopping_entries():
     """The open lines of the shopping list with a key each: [(key, text)]. The key is the line's text (case and spaces
     ignored), not the entry's id: filling or sorting the list writes its entries anew with new ids, and an unchanged
-    line must not go into the cart again. A line ticked off is forgotten at the next press, so bought again it is new.
+    line must not go into the cart again. A line ticked off is forgotten at the next press or when bought.watch sees it,
+    so bought again it is new.
     The same line twice counts twice (numbered)."""
-    entity = _items()
-    if not entity:
-        return []
-    if entity == ha.EINKAUFSLISTE:
-        r = ha.call_service(ha.EINKAUFSLISTE, "get_items", {"status": "open"}, answer=True)
-        r = (r.get("service_response") or r) if isinstance(r, dict) else None
-        lines = r.get("items") if isinstance(r, dict) else None
-        lines = [ha.external_label(i) for i in lines if isinstance(i, dict)] if isinstance(lines, list) else None
-    else:
-        r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-        found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
-        lines = found.get("items") if isinstance(found, dict) else None
-        lines = ha.counted(entity, lines) if isinstance(lines, list) else None
-    if lines is None:
-        # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
-        raise ValueError("shopping list: no items in the answer")
+    import retailers
     seen: dict[str, int] = {}                  # the same line twice: “milch”, “milch” + line break + “2” (a text never holds a line break) – both go
     out = []
-    for text in (t.strip() for t in lines):
+    for text in (t.strip() for t in open_shopping_list()):
         if text:
-            key = " ".join(text.split()).casefold()
+            key = retailers.line_key(text)
             seen[key] = seen.get(key, 0) + 1
             out.append((key if seen[key] == 1 else f"{key}\n{seen[key]}", text))
     return out
 
 
-def open_shopping_list():
+def open_shopping_list() -> list[str]:
+    """The texts of the open lines; none when no list is chosen."""
     entity = _items()
     if not entity:                 # shopping list switched off (option shopping_list empty)
         return []
     if entity == ha.EINKAUFSLISTE:
-        return [ha.external_label(item) for item in ha.external_items() if ha.external_label(item)]
-    r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    return ha.counted(entity, (r.get("service_response") or {}).get(entity, {}).get("items", []))
+        return [text for item in ha.external_items() if (text := ha.external_label(item))]
+    return ha.counted(entity, ha.list_entries(entity, "needs_action"))
 
 
 def ticked_shopping_list():
@@ -1138,12 +1134,7 @@ def ticked_shopping_list():
     entity = _items()
     if not entity or entity == ha.EINKAUFSLISTE or not ha.available():
         return []
-    r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "completed"}, answer=True)
-    found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
-    if not isinstance(found, dict) or not isinstance(found.get("items"), list):
-        # no list in the answer is not an empty list: the watch keeps what it knew (else every old tick would be new)
-        raise ValueError("shopping list: no ticked items in the answer")
-    return [str(e.get("summary") or "") for e in found["items"] if isinstance(e, dict)]
+    return [str(e.get("summary") or "") for e in ha.list_entries(entity, "completed")]
 
 
 def poll_send(who, start, days, test=False):
@@ -2674,7 +2665,8 @@ def route(c, method, p, q, d, own=None):
             res["struck"] = shopping_tick_off(res["ingredient"], d.get("name"))
             if res["struck"]:
                 bought.forget(res["struck"])         # in the pantry already: the list watch must not add it again
-            bought.scanned(res["ingredient"])        # ticked off earlier (a row from the list watch): one package, one row
+            # ticked off earlier (a row from the list watch): one package, one row
+            bought.scanned(res["ingredient"], struck=res["struck"])
             return res
         return dict(pantry.overview(), unknown=scanner.unknown())
     if p == "/stock/out" and method == "POST":
@@ -2697,7 +2689,7 @@ def route(c, method, p, q, d, own=None):
         found = retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")}, only_enabled=True)
         try:
             entries = open_shopping_entries() if found else []
-        except ha.ERRORS:
+        except (plan.Unavailable, *ha.ERRORS):
             entries = []
         values = {x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")}
         for r in found:                         # “im Warenkorb bei …”: the open lines already sent there

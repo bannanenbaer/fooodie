@@ -215,7 +215,7 @@ class AiPlan(Base):
         self.assertTrue(search.call_args[0][3][0]["replace"])
         self.assertEqual((info["id"], info["days"]), (None, []))
         self.assertEqual([h["days"] for h in info["hints"]], [[d]])
-        self.assertNotIn("web", info["hints"][0]["text"].lower())
+        self.assertIn("24", info["hints"][0]["text"])      # why nothing is searched: the limit, not the recipes
 
     def test_activities_failing_do_not_stop_the_plan(self):
         dal = recipe("Dal", ["200 g Linsen"])

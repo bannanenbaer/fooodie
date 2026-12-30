@@ -207,14 +207,18 @@ class NegatedWish(unittest.TestCase):
             self.assertEqual(got[text], want, text)
 
 
-# the real dialog, its save queue and its provider list: only the elements and the server are stand-ins
-DIALOG = r"""
+# a stand-in for the elements of a page
+ELEMENT = r"""
 class El { constructor(o) { Object.assign(this, { kids: [], on: {}, value: "", dataset: {}, style: {}, isConnected: true,
     classList: { add() {}, toggle() {}, remove() {}, contains() { return false; } } }, o); }
   append(...x) { this.kids.push(...x); } replaceChildren(...x) { this.kids = x; } before() {} setAttribute() {} contains() { return false; }
   get children() { return this.kids; } closest() { return null; } querySelector() { return null; }
   querySelectorAll() { return []; } addEventListener(n, f) { this.on[n] = f; }
   all() { return [this, ...this.kids.flatMap((k) => (k instanceof El ? k.all() : []))]; } }
+"""
+
+# the real dialog, its save queue and its provider list: only the elements and the server are stand-ins
+DIALOG = ELEMENT + r"""
 const out = [], comp = { id: "c", kind: "compatible", url: "https://a.example/v1", model: "m", is_set: true };
 const fd = { key: "ai_providers", category: "AI", field_type: "providers", text: "Providers",
   kinds: { compatible: ["Compatible", true, false, "", "http://x/v1"] } };

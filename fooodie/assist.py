@@ -242,7 +242,9 @@ def _ingredient_speak(z):
 
 def ingredients(dish, day, code):
     r = _recipe_off(dish, day, code)
-    z = [x for x in (_ingredient_speak(z) for z in r.get("ingredients") or []) if x]
+    from ingredients import with_lone_headings
+    lines = with_lone_headings(r.get("ingredients"))
+    z = [x for x in map(_ingredient_speak, lines) if x]
     partly = " " + _partly_read() if r.get("read_partly") else ""
     if not z:
         return _("No ingredients are saved for %s.") % _speakable(r["title"]) + partly

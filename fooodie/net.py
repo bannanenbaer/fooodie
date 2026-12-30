@@ -165,8 +165,9 @@ def _ip_internal(a):
     return not ip.is_global or ip.is_multicast
 
 
-def resolve(host):
-    """Public addresses of a name. Internal if even one address is internal or the name cannot be resolved."""
+def resolve(host, end=None):
+    """Public addresses of a name. Internal if even one address is internal or the name cannot be resolved – also not
+    within LOOKUP_WAIT seconds or until end (time.monotonic()): a hanging name lookup holds nobody."""
     host = (host or "").strip("[]").lower().rstrip(".")
     if not host or host in _NAMES or host.endswith(_END) or "." not in host and ":" not in host:
         raise Internal(host)
@@ -176,14 +177,22 @@ def resolve(host):
     if c and now - c[0] < _CACHE_S:
         addresses = c[1]
     else:
+        latest = time.monotonic() + LOOKUP_WAIT
         try:
-            addresses = sorted({str(i[4][0]) for i in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})
+            addresses = sorted(_look_up(host, None, latest if end is None else min(end, latest), _page_lookups))
+        except (TimeoutError, RuntimeError):       # no answer in time, or no thread to be had for the question
+            _no_address(host)
+            raise Internal(host) from None         # not remembered as internal: the next try may get an answer
         except (OSError, UnicodeError):
             addresses = []
         with _lock:
             if len(_cache) > 2000:
                 _cache.clear()
             _cache[host] = (now, addresses)
+    if addresses:
+        _silent.discard(host)
+    else:
+        _no_address(host)                          # there is no such name (known from the last lookup, too)
     if not addresses or any(_ip_internal(a) for a in addresses):
         raise Internal(host)                       # not resolvable counts as internal (Chromium resolves e.g. *.localhost itself)
     # IPv4 only: in a home network with native IPv6 every device has a worldwide address of the home's prefix, which
@@ -194,21 +203,38 @@ def resolve(host):
     return v4
 
 
-def _host_internal(host):
+def _no_address(host: str) -> None:
+    if len(_silent) > 2000:
+        _silent.clear()
+    _silent.add(host)
+
+
+def _host_internal(host, end=None):
     try:
-        resolve(host)
+        resolve(host, end)
         return False
     except Internal:
         return True
 
 
-def internal(url):
-    """True if the address is not a public http(s) target (file://, data:, local network, not resolvable …)."""
+def unanswered(place: str) -> bool:
+    """Did the last lookup of this name (or of an address's name) give no address – no answer, or no such name? Then
+    internal says nothing about where it leads."""
+    try:
+        name = urllib.parse.urlsplit(place).hostname if "://" in place else place
+    except ValueError:                             # no address at all
+        return False
+    return (name or "").rstrip(".") in _silent
+
+
+def internal(url, end=None):
+    """True if the address is not a public http(s) target (file://, data:, local network, not resolvable …). end: the
+    name is not waited for any longer (time.monotonic())."""
     try:
         u = urllib.parse.urlsplit(str(url or ""))
         if u.scheme not in ("http", "https"):
             return True
-        return _host_internal(u.hostname)
+        return _host_internal(u.hostname, end)
     except ValueError:
         return True
 
@@ -287,7 +313,12 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
     end = time.monotonic() + (deadline or max(60, 3 * (timeout or 20)))
     if until is not None:
         end = min(end, until)
-    ips = resolve(u.hostname)                     # every address is checked; tried in order until one answers
+    try:
+        ips = resolve(u.hostname, end)            # every address is checked; tried in order until one answers
+    except Internal:
+        if time.monotonic() >= end - 0.05:        # no answer in time says nothing about the address
+            raise TimeoutError("request took too long") from None
+        raise
     total = end - time.monotonic()
     if total <= 0:
         raise TimeoutError("request took too long")
@@ -379,18 +410,22 @@ SERVICE_DEADLINE = 4                # the whole request may take this many times
                                     # sends nothing meanwhile (timeout), but a server that drips bytes must end some time
 
 
+LOOKUP_WAIT = 10                                # seconds for the name of a web page, picture …
+_silent: set[str] = set()                       # names whose last lookup gave no address (no answer or no such name)
 _lookups = threading.BoundedSemaphore(8)        # name lookups of services running at once, given up ones too
+_page_lookups = threading.BoundedSemaphore(8)   # those of web pages: names that hang do not hold up the services
 
 
-def _look_up(host, port, end):
-    """The addresses of a service's name. The system's lookup knows no time limit: it runs on a thread of its own, and
-    nobody waits for it longer than until end. One that hangs keeps its place in _lookups until it returns."""
+def _look_up(host, port, end, places=None):
+    """The addresses of a name. The system's lookup knows no time limit: it runs on a thread of its own, and
+    nobody waits for it longer than until end. One that hangs keeps its place until it returns."""
     try:
         ipaddress.ip_address(host)
         return [host]                           # an address already: it must not wait behind names that hang
     except ValueError:
         pass
     found: queue.SimpleQueue = queue.SimpleQueue()
+    places = places or _lookups
 
     def look():
         try:
@@ -398,13 +433,13 @@ def _look_up(host, port, end):
         except (OSError, UnicodeError) as e:
             found.put(e)
         finally:
-            _lookups.release()
-    if not _lookups.acquire(timeout=max(0.0, end - time.monotonic())):
+            places.release()
+    if not places.acquire(timeout=max(0.0, end - time.monotonic())):
         raise TimeoutError("request took too long")
     try:
         threading.Thread(target=look, name="service-address", daemon=True).start()
     except RuntimeError:                        # no thread to be had: look() will not free the place
-        _lookups.release()
+        places.release()
         raise
     try:
         answer = found.get(timeout=max(0.0, end - time.monotonic()))
@@ -426,8 +461,10 @@ def service(req, timeout, max_bytes=SERVICE_MAX):
         raise ValueError("only http and https")         # Python would open ftp:// and file:// too, without these limits
     end = time.monotonic() + SERVICE_DEADLINE * timeout
     socks: list[socket.socket] = []
+    broken_off = threading.Event()
 
     def cut():
+        broken_off.set()
         for s in socks:
             try:
                 s.shutdown(socket.SHUT_RDWR)
@@ -480,8 +517,11 @@ def service(req, timeout, max_bytes=SERVICE_MAX):
             finally:
                 e.close()
             raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, start) from None
-    except (OSError, http.client.HTTPException):
-        _in_time(end)                       # broken off by the watchdog: say so
+    except (OSError, http.client.HTTPException) as e:
+        # broken off by the watchdog, or by the socket's own limit, which is what was left until end: say so. Either may
+        # come a moment early; any other error, also an answer with one, keeps its reason until then
+        timed_out = broken_off.is_set() or isinstance(getattr(e, "reason", e), TimeoutError)
+        _in_time(end - 0.1 if timed_out else end)
         raise
     finally:
         watch.cancel()
@@ -522,8 +562,13 @@ def md_text(t, length=120):
     return re.sub(r"\s+", " ", t).strip()[:length]
 
 
+def shortened(t: str, length: int) -> str:
+    """At most length characters; the sign at the end says that something is missing."""
+    return t if len(t) <= length else t[:length - 1] + "…"
+
+
 def md_code(t, length=200):
     """A web address shown as it is, to copy, but never as a link: an inline code span (Markdown makes nothing of its
-    content). Backticks, braces (HA templates) and line breaks are taken out."""
-    t = re.sub(r"\s+", " ", re.sub(r"[`{}]", " ", str(t or ""))).strip()[:length]
+    content). Backticks, braces (HA templates) and line breaks are taken out. A long one ends with “…”."""
+    t = shortened(re.sub(r"\s+", " ", re.sub(r"[`{}]", " ", str(t or ""))).strip(), length)
     return "`%s`" % t if t else ""

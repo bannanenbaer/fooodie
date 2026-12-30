@@ -43,6 +43,13 @@ class LenFont:
 class Scale(unittest.TestCase):
     def test_amount_forms(self):
         self.assertEqual(recipe_print.scale("1.000 g Mehl", 2), "2000 g Mehl")           # thousands point
+        for line, f, scaled in (("1.250 kg Mehl", 2, "2½ kg Mehl"), ("0.125 l Milch", 4, "½ l Milch"),
+                                ("0,1 g Safran", 0.5, "0,05 g Safran"), ("0,01 g Safran", 0.5, "0,005 g Safran"),
+                                ("0.125 g Safran", 2, "¼ g Safran"), ("45 g Butter", 0.5, "23 g Butter"),
+                                ("125 g Mehl", 0.5, "63 g Mehl"), ("0,5 l Milch", 0.25, "0,13 l Milch"),
+                                ("0,0001 g Safran", 0.5, "0,00005 g Safran"), ("2 or 4 eggs", 2, "4 or 8 eggs"),
+                                ("2 to 4 eggs", 2, "4–8 eggs")):
+            self.assertEqual(recipe_print.scale(line, f), scaled)
         self.assertEqual(recipe_print.scale("1½ EL Öl", 2), "3 EL Öl")                     # number with fraction sign
         self.assertEqual(recipe_print.scale("1 1/2 Tassen Milch", 2), "3 Tassen Milch")    # mixed number
         self.assertEqual(recipe_print.scale("½ TL Salz", 2), "1 TL Salz")                  # only a fraction sign
@@ -307,31 +314,6 @@ class Ipp(unittest.TestCase):
              only_for(printer, "time", "monotonic", side_effect=[0, 1, 100]), self.assertRaises(printer.Error):
             printer._ipp("192.168.1.20", 631, "/", b"", timeout=10)
 
-    def test_a_printer_that_drips_its_headers_is_cut_off(self):
-        import socket
-        import threading
-        import time
-        server = socket.socket()
-        server.bind(("127.0.0.1", 0))
-        server.listen(1)
-        self.addCleanup(server.close)
-
-        def drip():
-            c, _ = server.accept()
-            with c:
-                try:
-                    c.recv(65536)
-                    for b in b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\n":
-                        c.sendall(bytes([b]))         # each byte in time for the per-read timeout, never finished
-                        time.sleep(0.05)
-                except OSError:
-                    pass
-        threading.Thread(target=drip, daemon=True).start()
-        start = time.monotonic()
-        with self.assertRaisesRegex(printer.Error, "too slow"):
-            printer._ipp("127.0.0.1", server.getsockname()[1], "/", b"x", timeout=0.3)
-        self.assertLess(time.monotonic() - start, 2)                  # F27: one deadline, the headers included
-
     def test_other_connection_errors_stay_what_they_are(self):
         with mock.patch.object(printer._OPENER, "open", side_effect=ConnectionRefusedError()), \
                 self.assertRaises(ConnectionRefusedError):
@@ -366,14 +348,26 @@ class Ipp(unittest.TestCase):
         threading.Thread(target=drip, daemon=True).start()
         return server.getsockname()[1]
 
-    def test_a_printer_that_drips_its_body_is_cut_off(self):
+    def test_a_printer_that_drips_its_answer_is_cut_off(self):
+        """F27: one deadline for headers and body, however slowly each byte comes."""
+        import threading
         import time
-        # headers at once, then a chunk size that never ends: the cut comes while the body is read
-        port = self.server(b"0" * 200, head=b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
-        start = time.monotonic()
-        with self.assertRaisesRegex(printer.Error, "too slow"):
-            printer._ipp("127.0.0.1", port, "/", b"x", timeout=1)
-        self.assertLess(time.monotonic() - start, 4)                  # cut at 2 s, not when the printer stops
+        timer = threading.Timer
+        waits = []
+
+        def soon(wait, cut, args):                 # the watchdog comes after 0.5 s, so no limit is close to another
+            waits.append(wait)
+            return timer(0.5, cut, args)
+        ok = b"HTTP/1.1 200 OK\r\n"
+        for part, head, dripped in (("headers", b"", ok + b"X: " + b"x" * 600),
+                                    ("body", ok + b"Transfer-Encoding: chunked\r\n\r\n", b"0" * 600)):
+            port = self.server(dripped, head=head)
+            start = time.monotonic()
+            with self.subTest(part), mock.patch.object(printer.threading, "Timer", soon), \
+                    self.assertRaisesRegex(printer.Error, "too slow"):
+                printer._ipp("127.0.0.1", port, "/", b"x", timeout=20)
+            self.assertLess(time.monotonic() - start, 15)      # the printer itself would go on for 30 s
+        self.assertEqual(waits, [40, 40])
 
     def test_an_empty_read_after_the_cut_is_no_answer(self):
         """Linux: a cut socket ends read1 with nothing. A success header before the stall must not count as success."""

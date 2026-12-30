@@ -12,7 +12,8 @@ import functools
 import os
 import math
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
+from fractions import Fraction
 from typing import Any
 
 import allergens
@@ -250,8 +251,19 @@ UNITS = [
 ] + _en.UNITS + _world.UNITS
 _UNIT_RE = re.compile(r"^(" + "|".join(e[0] for e in UNITS) + r")(?=\s|$|\.|,)", re.I)
 FRACTION = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125}
-_NUMBER = r"(?:\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s+\d/\d|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
+# a mixed fraction: “1 1/2”, “1 1/16”, “2 3/16” – but “1 14/15 oz can”, “12 16/20 prawns” and “2 10/12 inch tortillas”
+# give a size after the count (“1 15/16 oz can” as well, but not “1 15/16 oz flour”); card.js has the same rule (_mixed)
+MIXED = (r"\d+\s+(?:\d\s*/\s*\d|1\s*/\s*\d\d|[57]\s*/\s*12|(?:[3579]|1[13])\s*/\s*16|"
+         r"15\s*/\s*16(?!\s*(?:-\s*(?:oz|ounces?)(?![a-z])|(?:oz|ounces?)\.?[\s-]+(?:cans?|tins?|jars?|bottles?|bags?|"
+         r"box(?:es)?|cartons?|containers?|pack(?:s|ets?|ages?)?|pkgs?|tubs?)(?![a-z]))))(?!\d)")
+_NUMBER = "(?:" + MIXED + r"|\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
 _AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:(?:\s*[-–‑‒−]\s*|\s*bis\s*|\s+(?:to|oder|or|ou|o)\s+)(" + _NUMBER + r"))?\s*", re.I)   # “1 to 2 kg”
+# “2 x 5 cm piece ginger”: the size of a piece multiplies nothing. One side: “x 5-6”, all of them: “x 5 cm x 3 cm”
+_SIDE = r"\s*[x×]\s*" + _NUMBER + r"(?:\s*(?:[-–‑‒−]|bis|to|à|a|tot)\s*" + _NUMBER + ")?"
+_LENGTH = (r"[\s-]*(?:(?:cms?|mms?|[cz]ent[ií]m\w*|mill?[ií]m\w*|"
+           r"inch(?:es)?|zoll|pouces?|pulgadas?|pollic[ei]|duim)(?!\w)"
+           r"|[\"”″](?!\w))")             # not the quote of “2 x 6 "Bio" Eier”
+_SIZE = re.compile("^(" + _NUMBER + ")(?:" + _SIDE + "(?:" + _LENGTH + ")?)*" + _SIDE + _LENGTH + r"\s*", re.I)
 WITHOUT_AMOUNT = re.compile(r"\b(etwas|n\.\s?b\.|nach belieben|nach geschmack|zum (?:bestreuen|garnieren|braten|anbraten)|"
                         + _en.WITHOUT_AMOUNT + "|" + _world.WITHOUT_AMOUNT + r")\b", re.I)
 AWAY_EN = re.compile(r"\b(" + _en.AWAY + "|" + _world.AWAY + r")\b", re.I)
@@ -263,9 +275,11 @@ AWAY = re.compile(r"\b(frische?[rsn]?|fein(?:e[rsn]?)?|grob(?:e[rsn]?)?|gehackte
 
 
 # a large unit after a dotted amount makes the dot a decimal point: “1.250 kg”
-_LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tbsps|tbs|tsp|tsps|tablespoons?|teaspoons?|cups?|"
-                         r"lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|cucharaditas?|cuillères?|cucchiai|"
-                         r"cucchiai[oa]?|cucchiain[oi]|eetlepels?|theelepels?|tazas?|tasses?|tazz[ae]|kopjes?)(?![^\W\d_])", re.I)
+LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tbsps|tbs|tsp|tsps|"
+                        r"tablespoons?|teaspoons?|cups?|lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|"
+                        r"cucharaditas?|cuillères?|cucchiai[oa]?|cucchiain[oi]|"
+                        r"eetlepels?|theelepels?|tazas?|tasses?|tazz[ae]|kopjes?)"
+                        r"(?![^\W\d_])", re.I)
 
 
 def _number(t, small=True):
@@ -280,7 +294,7 @@ def _number(t, small=True):
         return int(m.group(1)) + FRACTION[m.group(2)]
     if t in FRACTION:
         return FRACTION[t]
-    m = re.match(r"^(\d+)\s+(\d)/(\d)$", t)
+    m = re.match(r"^(\d+)\s+(\d+)\s*/\s*(\d+)$", t)
     if m:
         return int(m.group(1)) + int(m.group(2)) / int(m.group(3))
     if "/" in t:
@@ -416,6 +430,33 @@ def named_parts(lines):
     return parts[::-1]
 
 
+def with_lone_headings(lines: Iterable[Any] | None) -> list[str]:
+    """The lines with every heading that is an ingredient itself (“## Erdnüsse”) as one – for shopping and reading out,
+    so it has to name a known food or an amount (the allergy marks take any heading named_parts leaves open)."""
+    texts = [str(z or "") for z in lines or []]
+    names = [None if part or not is_heading(z) else z.strip("#: ")
+             for z, part in zip(texts, named_parts(texts), strict=True)]
+    return [name if name and _an_ingredient(name) else z for z, name in zip(texts, names, strict=True)]
+
+
+_STEP = re.compile(r"\d+[.)]\s")
+_A_DISH = re.compile(r"\w*(?:teig|lasagne)", re.I)              # in the catalogue, too
+_IN_JARS = re.compile(r"kapern?|capers?|alcaparras?|câpres?|capperi|kappertjes|"             # food it does not know
+                      r"oliven?|olives?|aceitunas?|olijven", re.I)
+_AND = re.compile(r"\s*(?:[,/&+]|\b(?:und|oder|and|or|y|o|et|ou|e|en|of)\b)\s*", re.I)
+
+
+def _an_ingredient(name: str) -> bool:
+    """An amount of something (“50 g Mandelstifte”, “2 Eier”, but not “12 Muffins”), or nothing but known foods (“Salz
+    und Pfeffer”, but not “Tomato sauce”)?"""
+    number = None if _STEP.match(name) else _AMOUNT_RE.match(name)
+    if number:
+        rest = name[number.end():]
+        unit = _UNIT_RE.match(rest)
+        return bool(rest[unit.end():].strip(" .") if unit else len(rest.split()) < 3 and catalog_hits(rest.lower()))
+    return all(_IN_JARS.fullmatch(x) or entry(x.lower()) and not _A_DISH.fullmatch(x) for x in _AND.split(name))
+
+
 _PART = re.compile(r"(?:zutaten|ingr[eé]d\w*)(?: (?:für|for|pour|para|per|voor) .*)?|"
                    r"(?:für|zum|zur|for|pour|para|per|voor) %s?\w+" % _ARTICLE, re.I)
 
@@ -491,20 +532,46 @@ def _cmp(z):
     return re.sub(r"[^a-zäöüß]", "", str(z).lower())
 
 
-_RANGE = "\ue000"            # the mark of a range of amounts in _same_key: a character no text has (a private one)
+# marks between two numbers in _same_key, characters no text has (private ones): a range, and any other gap
+_RANGE, _GAP = "\ue000", "\ue001"
 
 
-def _same_key(z):
+def _one_form(t: str) -> str:
+    """One form for an amount, by its exact value: “½”, “1/2” and “0,5”, also “⅓” and “0.33”. “1.250” may be 1250: as it
+    is written."""
+    # whole numbers too: “tipo 00” is not “tipo 0”
+    if len(t) > 12 or t.isdecimal() or re.fullmatch(r"[1-9]\d*[.,]\d{3}", t):
+        return t
+    parts = re.sub(r"[½⅓⅔¼¾⅛]", lambda m: f" {Fraction(FRACTION[m[0]]).limit_denominator(8)}", t.replace(",", "."))
+    try:
+        amount = sum((Fraction(part) for part in parts.split()), Fraction())
+    except ZeroDivisionError:                 # “1/0”, “3 1/0”
+        return t
+    if re.search(r"[.,](?:33+|6+[67])$", t):  # a third written as a decimal number: “0.33”, “0,667” – not “0.337”
+        amount = Fraction(round(amount * 3), 3)
+    return str(amount)
+
+
+def _same_key(z: object) -> str:
     """A line as the page and the stored recipe both write it: letters and digits only (“▢ 250 ml Rotwein”, “250 ml
-    Rotwein”), the amount kept."""
+    Rotwein”), the amounts in one form and apart from each other."""
     import unicodedata
-    # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
-    # and a range of amounts (“1-2 Eier” is not “12 Eier”); a dash in the text (“- z. B. Rolle”) does not count
-    t = unicodedata.normalize("NFC", str(z).replace(_RANGE, "").lower())
-    # any dash between two numbers (Unicode “Pd”, and the minus sign) marks a range
-    t = re.sub(r"(?<=\d)\s*([^\w\s])\s*(?=\d)",
-               lambda m: _RANGE if unicodedata.category(m.group(1)) == "Pd" or m.group(1) == "−" else m.group(0), t)
-    return "".join(c for c in t if unicodedata.category(c)[0] in "LMN" or c in ",./" + _RANGE)
+
+    def kept(text: str) -> str:
+        # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
+        return "".join(c for c in text if unicodedata.category(c)[0] in "LMN" or c in ",./")
+    t = unicodedata.normalize("NFC", re.sub(f"[{_RANGE}{_GAP}]", "", str(z)).lower())
+    t = re.sub(r"(?<=\d) ?/ ?(?=\d)", "/", re.sub(r"\s+", " ", t))
+    out, end = "", 0
+    for m in re.finditer(_NUMBER, t):
+        between = t[end:m.start()]
+        there = kept(between)
+        if end and not there.strip(",./"):                # no word between two numbers
+            # any dash: “1-2 Eier” is not “12 Eier”; anything else: “1 (400 g)” and “1 400 g can” are not “1400 g”
+            there = _RANGE if any(unicodedata.category(c) == "Pd" or c == "−" for c in between) else _GAP
+        out += there + _one_form(m.group())
+        end = m.end()
+    return out + kept(t[end:])
 
 
 def groups_insert(ingr, page, same=False):
@@ -558,6 +625,30 @@ _VARIETY = ("chili", "curry", "kräuter", "knoblauch", "ziegen", "schafs", "büf
 
 
 VARIETY_BASE: dict[str, str] = {}      # “chili bohnen” -> “bohnen”: section of the base ingredient (canned goods), but its own product
+
+
+# the liquid a bought product comes in (“40 ml Gewürzgurkenfond” next to “4 Gewürzgurke”): it comes with the jar or can
+# when the recipe buys that product too (pickle water alone for a brine, aquafaba alone for meringue are bought)
+JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|kichererbsenwasser|einlegeflüssigkeit|einlegesud|"
+                        r"abtropfflüssigkeit|abtropfwasser|aquafaba|"
+                        r"(?:(?:kosher )?(?:dill|sweet|sour) )?(?:pickle|gherkin) (?:juice|brine)|"
+                        r"brine from the jar|(?:(?:sweet ?)?corn )?brine|(?:mais-?)?lake)\b", re.I)
+# “pickles in brine”, “Feta aus der Lake”, “1 can chickpeas plus aquafaba”: the product
+_LIES_IN_IT = re.compile(r"\b(?:in|with|mit|and|und|aus|from|samt|inkl\w*|incl\w*|plus|ohne|without)\b|[+&]", re.I)
+_NAMES_ITS_SOURCE = re.compile(r"\s*$|\s+(?:von|vom|aus|der|des|from|of)\b", re.I)     # not “lake trout”
+
+
+def _is_jar_liquid(name: str) -> bool:
+    """Is it the liquid itself (“brine from the corn”, “olive brine”), not what lies in it?"""
+    m = JAR_LIQUID.search(name)
+    return m is not None and not _LIES_IN_IT.search(name[:m.start()]) and bool(_NAMES_ITS_SOURCE.match(name[m.end():]))
+
+
+def _own_product(name: str, base: str) -> None:
+    """Remember the base ingredient of a product that keeps its own name: the two share a section."""
+    if len(VARIETY_BASE) > 5000:
+        VARIETY_BASE.clear()
+    VARIETY_BASE[name.lower()[:80]] = base
 
 
 def _variety_before(text, word):
@@ -645,14 +736,19 @@ def split(line):
     # “1 lb / 500g beef mince”, “800g / 28 oz can …”: the second value is the same amount
     s = _drop_second_amount(s)
     s = re.sub(r"^(?:ca\.?|circa|etwa|ungefähr)\s+(?=\d|[½⅓⅔¼¾⅛])", "", s, flags=re.I)   # “ca. 200 g”: the amount counts anyway
-    times = re.match(r"^(\d+)\s*[x×]\s*(?=\d)", s)                                        # “2 x 200 g” = 400 g
-    factor_times = int(times.group(1)) if times else 1
+    s = _SIZE.sub(r"\1 ", s)
+    times = re.match("^(" + _NUMBER + r")\s*[x×]\s*(?=\d)", s, re.I)     # “2 x 200 g” = 400 g, “1,5 x 200 g” = 300 g
+    try:
+        count = _number(times.group(1)) if times else None
+    except ZeroDivisionError:             # “1 1/0 x 400 g”: no count, and no amount either
+        times = count = None
+    factor_times = 1 if count is None else count
     if times:
         s = s[times.end():]
     m = _AMOUNT_RE.match(s)
     if m:
         try:
-            dotted = not _LARGE_UNIT.match(s[m.end():])
+            dotted = not LARGE_UNIT.match(s[m.end():])
             amount = max((_number(x, dotted) for x in m.groups() if x), default=None,     # range "2-3", “4 oder 2”: the larger
                          key=lambda x: -1 if x is None else x)
             if amount is not None:
@@ -716,9 +812,7 @@ def split(line):
                 base = key
                 key, mz = None, None                # “Chili Bohnen” are not kidney beans
                 t = "-".join(w[:1].upper() + w[1:] for w in sd[1].split())     # “Chili-Bohnen”
-                if len(VARIETY_BASE) > 5000:
-                    VARIETY_BASE.clear()
-                VARIETY_BASE[t.lower()[:80]] = base
+                _own_product(t, base)
         if key in _en.SYNONYMS:
             key, mz = _en.SYNONYMS[key], None
         if key in _world.SYNONYMS.get(list_language(), {}):   # only those of the language of the list (German groups stay as they are)
@@ -726,11 +820,16 @@ def split(line):
         if key in ("gewürz", "gewürze") and len(t.split()) > 1:
             key, mz = None, None                    # “Chili con Carne Gewürz”: its own product, not “spice”
             t = re.sub(r"\s+", "-", t.strip()) if not re.search(r"-", t) else t.strip()
-        if not key and amount is None:
+        liquid_of = key if key and _is_jar_liquid(t) else None
+        if liquid_of:                               # “Lake vom Mais” is no corn
+            _own_product(t, catalog_search(JAR_LIQUID.sub(" ", t)) or liquid_of)
+            key, mz = None, None
+        if not key and amount is None and not liquid_of:
             t = brands.plain(raw, list_language())   # unknown and without an amount (e.g. "Geschenk für Oma"): as it is
         res.append({"original": raw, "amount": None if without or len(parts) > 1 else amount,
                         "unit": None if without or len(parts) > 1 else unit,
                         "name": key or t.lower(), "display": display(key, t), "known": bool(key),
+                        "liquid_of": liquid_of,     # the product a brine is named after
                         "mz": display(mz, mz) if mz else None})
     return res
 

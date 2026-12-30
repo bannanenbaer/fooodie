@@ -10,6 +10,8 @@ import subprocess  # nosec B404 – runs node on our own card.js
 import tempfile
 import unittest
 
+import recipe_print
+
 CARD = os.path.join(os.path.dirname(__file__), "..", "card.js")
 NODE = shutil.which("node")
 
@@ -680,7 +682,7 @@ OTHER = ["butter", "pasta", "salt to taste", "water", "pork", "Fleisch", "2 eggs
          "200 g Frischkäse", "Rindfleisch", "1 can of chopped tomatoes", "flour", "Salz", "Mehl", "200 g Parmesan gerieben",
          "200 g Weizenmehl Type 405", "2 Hühnereier Größe M", "500 g azúcar", "200 ml Milch", "2 huevos", "2 oeufs", "2 uova",
          "2 eieren", "4 EL Olivenöl", "100 g d’huile", "flour", "water", "harina", "aceite", "## Cake tins", "100 g Scheibenkäse",
-         "2 tbsp oil", "200 g chocolate", "chicken"]
+         "2 tbsp oil", "200 g chocolate", "chicken", "Schokolade", "chocolat", "cioccolato", "chocolade"]
 SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a listed ingredient right after the number only
     ("Bake at 180 degrees until the butter browns.", None), ("Cook pasta 8 to 10 mins in salted water.", None),
     ("Mit 2 Gabeln das Fleisch zerpflücken.", None), ("Use 2 forks to shred the pork", None),
@@ -712,6 +714,46 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Roll into 20 g chocolate balls, melt 200 g chocolate", "Roll into 20 g chocolate balls, melt 400 g chocolate"),
     ("Melt 200 g chocolate pieces", "Melt 400 g chocolate pieces"),
     ("Roll the dough into 20 g chocolate balls", None),
+    ("Roll the chocolate and dough into 20 g chocolate balls", None),
+    ("Roll the chocolate and flour into 20 g chocolate balls", None),
+    ("Roll the dough and stir into 200 g chocolate pieces", "Roll the dough and stir into 400 g chocolate pieces"),
+    ("Roll the chocolate and nuts into 20 g chocolate balls", None),
+    ("Roll chocolate, dough and nuts into 20 g chocolate balls", None),
+    ("Form a dough and add the sugar to 100 g butter cubes", "Form a dough and add the sugar to 200 g butter cubes"),
+    ("Roll out the dough and add the butter to 200 g chocolate slices",
+     "Roll out the dough and add the butter to 400 g chocolate slices"),
+    ("Roll the flour and stir them into 200 g chocolate chunks",
+     "Roll the flour and stir them into 400 g chocolate chunks"),
+    ("Divide the dough and fold the flour into 200 g chocolate pieces",
+     "Divide the dough and fold the flour into 400 g chocolate pieces"),
+    ("Add the rolled oats and sugar to 100 g butter cubes", "Add the rolled oats and sugar to 200 g butter cubes"),
+    ("Stir rolled oats and flour into 200 g chocolate chunks",
+     "Stir rolled oats and flour into 400 g chocolate chunks"),
+    ("Form balls and dip in 200 g chocolate pieces", "Form balls and dip in 400 g chocolate pieces"),
+    ("Divide the dough and beat into 100 g butter pieces", "Divide the dough and beat into 200 g butter pieces"),
+    ("Shape the mixture and coat in 100 g chocolate pieces", "Shape the mixture and coat in 200 g chocolate pieces"),
+    ("Add 2 balls of 100 g chocolate", "Add 2 balls of 200 g chocolate"),
+    ("Añadir 2 bolas de 100 g de chocolate", "Añadir 2 bolas de 200 g de chocolate"),
+    ("Aggiungere 2 palline di 100 g di cioccolato", "Aggiungere 2 palline di 200 g di cioccolato"),
+    ("Ajouter 2 boules de 100 g de chocolat", "Ajouter 2 boules de 200 g de chocolat"),
+    ("Façonner en boulettes d’environ 20 g de chocolat", None),
+    ("Formare palline da circa 20 g di cioccolato", None),
+    ("Form balls of about 20 g chocolate", None),
+    ("Die Form fetten und Schokolade zu 200 g Schokolade Stücken geben",
+     "Die Form fetten und Schokolade zu 400 g Schokolade Stücken geben"),
+    ("Rolle die Schokolade und den Teig zu 20 g Schokolade Kugeln", None),
+    ("Rollen Sie die Schokolade und den Teig zu 20 g Schokolade Kugeln", None),
+    ("Formen Sie Kugeln von 20 g Schokolade", None),
+    ("Kugeln von 20 g Schokolade formen", None),
+    ("Maak balletjes van 20 g chocolade", None),
+    ("Haz bolas de 20 g de chocolate", None),
+    ("Fai palline da circa 20 g di cioccolato", None),
+    ("Die Schokolade und den Teig zu 20 g Schokolade Kugeln rollen", None),
+    ("Façonner le chocolat et la pâte en boules de 20 g de chocolat", None),
+    ("Forma el chocolate y la masa en bolas de 20 g de chocolate", None),
+    ("Formare il cioccolato e l'impasto in palline da 20 g di cioccolato", None),
+    ("Rol de chocolade en het deeg tot 20 g chocolade balletjes", None),
+    ("Shape the base and put in 200 g chocolate pieces", "Shape the base and put in 400 g chocolate pieces"),
     ("Roll the dough and melt 200 g chocolate pieces", "Roll the dough and melt 400 g chocolate pieces"),
     ("Add 1 lb 8 oz chicken, use 2 parts flour to 1 part water", None),
     ("100 g Scheibenkäse, use a 2 to 1 flour to water ratio, use 2 g. Oil the pan.",
@@ -734,6 +776,34 @@ class CookingText(unittest.TestCase):
     def test_amounts_in_a_step_follow_the_servings_times_and_sizes_do_not(self):
         got = run(SCALE_TEXT % json.dumps([[t, f, z] for t, f, z, _ in SCALED], ensure_ascii=False))
         self.assertEqual(got, [want for *_, want in SCALED])
+
+    def test_the_recipe_sheet_shows_the_same_amounts_as_the_card(self):
+        numbers = ["0,0001", "0,01", "0,1", "0.125", "¼", "0,5", "⅔", "1 1/2", "3/4", "1/0", "1½", "2-3",
+                   "1 1/16", "1 11 / 16", "1 15/16", "1 5/12", "1 14/15", "12 16/20", "2 8/10",
+                   "2 or 4", "2 to 4", "2,5", "7", "45", "125", "1.000", "1.250", "ca. 200"]
+        lines = [[number + unit, factor] for number in numbers
+                 for unit in (" g Mehl", " kg Mehl", " cups flour", " Eier")
+                 for factor in (0.25, 1 / 3, 0.5, 1, 1.5, 5 / 3, 2, 4)]
+        got = run("""
+const c = card({});
+console.log(JSON.stringify(%s.map(([line, f]) => c._scale(line, f))));
+""" % json.dumps(lines, ensure_ascii=False))
+        self.assertEqual(got, [recipe_print.scale(line, f) for line, f in lines])
+
+    def test_a_size_after_the_count_is_not_scaled(self):
+        lines = ["1 14/15 oz can beans", "12 16/20 prawns", "2 1/16 kg flour", "1 15/16 oz can beans",
+                 "1 15/16 cups flour", "1 15/16 oz flour", "1 15/16-oz steak"]
+        steps = ["Add 1 14/15 oz can beans.", "Fry 12  16/20 prawns.", "Mix 2 1/16 kg flour."]
+        got = run("""
+const c = card({}), [lines, steps] = %s;
+console.log(JSON.stringify([...lines.map((z) => c._scale(z, 2)), ...steps.map((t) => c._scaleText(t, 2, lines))]));
+""" % json.dumps([lines, steps]))
+        self.assertEqual(got, ["2 14/15 oz can beans", "24 16/20 prawns", "4,1 kg flour", "2 15/16 oz can beans",
+                               "3,9 cups flour", "3,9 oz flour", "2 15/16-oz steak",
+                               # in a step the size and its count stay as they are
+                               "Add 1 14/15 oz can beans.", "Fry 12  16/20 prawns.", "Mix 4,1 kg flour."])
+
+
 NEWS = r"""
 const made = [];
 globalThis.document = { createElement: (t) => ({ tag: t, children: [], append(...x) { this.children.push(...x); }, set className(v) {} }),

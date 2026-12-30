@@ -785,7 +785,7 @@ def _recipe_texts(recipe):
     for z in recipe.get("ingredients") or []:
         parts.add(_norm(z))
         for t in ingredients.split(z):
-            parts.add(_norm(t["name"]))
+            parts.add(_norm(t["liquid_of"] or t["name"]))        # “Lake der Cornichons” is a pickle here
     return parts
 
 

@@ -60,11 +60,24 @@ def fire_event(event_type, data=None):
 EINKAUFSLISTE = "einkaufsliste"
 
 
-def external_items():
+def list_entries(entity: str, status: str) -> list[dict]:
+    """The entries of the shopping list with this status (of the Einkaufsliste integration: “open”). No list in the
+    answer is not an empty list: plan.Unavailable – else what is on it would be added or sent again."""
+    if entity == EINKAUFSLISTE:
+        r = call_service(EINKAUFSLISTE, "get_items", {"status": status}, answer=True)
+        found = (r.get("service_response") or r) if isinstance(r, dict) else None
+    else:
+        r = call_service("todo", "get_items", {"entity_id": entity, "status": status}, answer=True)
+        found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
+    entries = found.get("items") if isinstance(found, dict) else None
+    if not isinstance(entries, list):
+        raise no_list()
+    return [e for e in entries if isinstance(e, dict)]
+
+
+def external_items() -> list[dict]:
     """Open entries exposed by the optional Einkaufsliste integration."""
-    result = call_service(EINKAUFSLISTE, "get_items", {"status": "open"}, answer=True) or {}
-    response = result.get("service_response") or result
-    return response.get("items", [])
+    return list_entries(EINKAUFSLISTE, "open")
 
 
 def external_label(item):
@@ -260,13 +273,13 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False, sort
         time.sleep(LOOK_WAIT)
         pending = _pending(entity)
     if not pending and str(z.get("state")).isdigit() and int(z["state"]):         # its state is the number of open entries
-        raise _not_written()
+        raise no_list()
     old = dict(shopping.for_remembered())                      # do not lose the “for …” of entries that are already on it
     old.update({e["summary"]: e.get("description") for e in pending if e.get("description")})
     features = int((z.get("attributes") or {}).get("supported_features") or 0)
     can_description = bool(features & 64)                # TodoListEntityFeature.SET_DESCRIPTION
     if pending and features and not features & 2:        # TodoListEntityFeature.DELETE_TODO_ITEM: every write would only add
-        raise _not_written()
+        raise no_list()
     # an entry of the app that someone gave words of their own (“Ingwer” -> “Ingwer (Bio)”) is theirs: it stays as it is
     # – and so is one typed by hand with a note in brackets that the app would not write (“Ginger (organic)”)
     known = _written(entity)
@@ -412,14 +425,11 @@ LATE = 6                  # seconds a list may take to show a change (CalDAV, Ha
 
 
 def _pending(entity):
-    r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    there = (r.get("service_response") or {}).get(entity)
-    if there is None:                    # not loaded: its entries would turn up later and count as new ones
-        raise _not_written()
-    return there.get("items", [])
+    # (a list not loaded yet raises: its entries would turn up later and count as new ones)
+    return list_entries(entity, "needs_action")
 
 
-def _not_written():
+def no_list():
     import plan
     return plan.Unavailable(_("The shopping list in Home Assistant does not answer as it should – please try again in a "
                               "moment."))
@@ -917,7 +927,7 @@ class _Write:
                 if done(now, passed >= min(LATE, LOOK_TIME)):
                     return now
             if passed >= LOOK_TIME:
-                raise _not_written()
+                raise no_list()
             time.sleep(LOOK_WAIT)
 
     def _all_there(self, now, late):
@@ -1196,9 +1206,7 @@ def shopping_tick_off(entity, ingredient, name=None):
                 call_service(EINKAUFSLISTE, "check_item", data)
                 return label
         return None
-    r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
-    for e in pending:
+    for e in list_entries(entity, "needs_action"):
         if too_long(e["summary"]):
             continue
         parts = ingredients.split(e["summary"])

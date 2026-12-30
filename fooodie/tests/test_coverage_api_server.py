@@ -150,6 +150,26 @@ class ShoppingAndScanner(Base):
         self.assertEqual(res["message"].split(" · ")[0], "Milch")
         self.assertEqual(len(res["message"].split(" · ")), 2)       # “1× taken out of the pantry”
 
+    def test_a_scan_that_failed_can_be_made_again(self):
+        milk = "4000000000001"
+        info = {"known": True, "text": "Milch", "ingredient": "milch"}
+        there = {"service_response": {"todo.einkauf": {"items": []}}}
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), \
+                mock.patch("ha.available", return_value=True), \
+                mock.patch("scanner.detect", side_effect=lambda *_a: dict(info)), \
+                mock.patch("scanner.off_pantry", return_value="Milch") as off, \
+                mock.patch("ha.add_shopping_item") as add, mock.patch("runtime.spawn"):
+            with mock.patch("scanner.detect", side_effect=OSError("locked")), self.assertRaises(OSError):
+                api.barcode_scan(milk)
+            with mock.patch("ha.call_service", return_value={}), self.assertRaises(plan.Unavailable):
+                api.barcode_scan(milk)
+            off.assert_not_called()                                                      # nothing taken out yet
+            with mock.patch("ha.call_service", return_value=there):
+                r = api.barcode_scan(milk)                                               # at once: no “duplicate”
+        self.assertEqual((r["on_list"], r["pantry"]), (True, "Milch"))
+        add.assert_called_once_with("todo.einkauf", "Milch")
+        off.assert_called_once_with(milk, "milch")
+
     def test_barcode_name_without_ha(self):
         with mock.patch("scanner.set_name", return_value="Milch"), \
                 mock.patch("scanner.unknown", return_value=[]), mock.patch.object(api, "open_shopping_list") as osl:
@@ -177,9 +197,9 @@ class ShoppingAndScanner(Base):
         new.assert_not_called()
 
     def test_open_shopping_list_of_the_own_integration(self):
-        items = [{"n": "Milch"}, {"n": ""}, {"n": "Brot"}]
+        answer = {"service_response": {"items": [{"name": "Milch"}, {"name": ""}, {"name": "Brot"}]}}
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": ha.EINKAUFSLISTE}), \
-                mock.patch("ha.external_items", return_value=items), mock.patch("ha.external_label", side_effect=lambda x: x["n"]):
+                mock.patch("ha.call_service", return_value=answer):
             self.assertEqual(api.open_shopping_list(), ["Milch", "Brot"])
 
 
