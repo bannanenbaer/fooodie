@@ -21,9 +21,18 @@ class Numbers(unittest.TestCase):
     def test_numbers(self):
         self.assertEqual(Z._number("½"), 0.5)
         self.assertEqual(Z._number("1 1/2"), 1.5)
+        self.assertEqual([(t["amount"], t["name"]) for t in Z.split("1 1/16 kg Mehl")], [(1062.5, "mehl")])   # not 2
+        self.assertEqual(Z.split("1 11/16 kg Mehl")[0]["amount"], 1687.5)
+        self.assertEqual(Z.split("1 1 / 2 kg Mehl")[0]["amount"], 1500)
         self.assertEqual(Z._number("2½"), 2.5)
         self.assertIsNone(Z._number("1/0"))
         self.assertEqual(Z._number("1.000"), 1000)
+
+    def test_a_size_after_the_count_is_no_fraction(self):
+        for line, count in (("1 14/15 oz can black beans", 1), ("1 15/16 oz can pumpkin", 1), ("12 16/20 prawns", 12),
+                            ("2 10/12 inch tortillas", 2), ("2 8/10 inch tortillas", 2)):
+            with self.subTest(line):
+                self.assertEqual(Z.split(line)[0]["amount"], count)
 
     def test_second_amount_and_odd_lines(self):
         self.assertEqual(Z._drop_second_amount("1 lb / 500g beef mince"), "1 lb beef mince")
@@ -178,9 +187,9 @@ class DishNameAndTrivia(unittest.TestCase):
     def test_a_crafted_recipe_maps_in_bounded_time(self):
         import time
         title, steps = " ".join(["aa"] * 66), [" ".join(["aa"] * 2000)] * 150
-        start = time.monotonic()
+        start = time.thread_time()                     # its own work: a busy machine does not count
         m = Z.step_mapping(["200 g aa aa Mehl", "1 aa"], steps, title)
-        self.assertLess(time.monotonic() - start, 5)
+        self.assertLess(time.thread_time() - start, 5)
         self.assertEqual(m[0], [])                     # the whole step is the dish's name
 
     def test_an_info_naming_an_ingredient_lists_it_on_the_last_step(self):
@@ -406,8 +415,8 @@ class ThousandsDot(unittest.TestCase):
         amounts = [(e["amount"], e["unit"]) for x in ["1.250 kg Rindfleisch", "1.000 g Mehl", "0.125 l Milch"] for e in Z.split(x)]
         self.assertEqual(amounts, [(1250.0, "g"), (1000.0, "g"), (125.0, "ml")])
         self.assertEqual(Z.split("1.000 gramos harina")[0]["amount"], 1000.0)
-        self.assertEqual(Z._number("1.250", not Z._LARGE_UNIT.match(" tablespoons olive oil")), 1.25)
-        self.assertTrue(all(Z._LARGE_UNIT.match(" " + u) for u in ["tbs", "tsps", "cucchiaio", "cucchiaino", "tazza"]))
+        self.assertEqual(Z._number("1.250", not Z.LARGE_UNIT.match(" tablespoons olive oil")), 1.25)
+        self.assertTrue(all(Z.LARGE_UNIT.match(" " + u) for u in ["tbs", "tsps", "cucchiaio", "cucchiaino", "tazza"]))
         self.assertEqual([(e["amount"], e["unit"]) for x in ["1 to 2 kg rice", "2 oder 3 Eier", "2 OR 3 eggs"] for e in Z.split(x)],
                          [(2000.0, "g"), (3.0, None), (3.0, None)])
         self.assertEqual(Z.step_components(["100 ml white-sauce"], ["Warm the white sauce.", "Add the white sauce."]), [[], []])

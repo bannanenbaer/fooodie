@@ -398,6 +398,93 @@ class Jars(unittest.TestCase):
             with self.subTest(liquid, jar=jar):
                 self.assertEqual(prep.to_buy([jar, liquid]), [jar])
 
+    def test_the_brine_of_corn_stays_off_only_with_corn_from_a_can_or_jar(self):
+        """The same in German and English, also mixed. When in doubt the brine is on the list."""
+        brines = ("2 EL Lake vom Mais", "2 EL Maislake", "2 EL Abtropfwasser vom Mais",
+                  "2 EL Lake vom Mais für das Dressing", "2 tbsp brine from the corn", "2 tbsp corn brine",
+                  "2 tbsp brine from the can of corn")
+        for corn, brought in (("1 Dose Mais", True), ("1 Glas Gemüsemais", True), ("200 g Mais (aus der Dose)", True),
+                              ("1 can corn", True), ("1 jar sweet corn, drained", True), ("200 g canned corn", True),
+                              ("200 g corn (canned)", True), ("200 g corn from a can", True),
+                              ("200 g corn, canned", True),
+                              ("200 g Mais, aus der Dose", True), ("corn (not canned)", False),
+                              ("200 g Mais (nicht aus der Dose)", False),
+                              ("1 15-oz can corn", True), ("1 can corn, drained and rinsed", True),
+                              ("1 Dose Mais und 1 Dose Bohnen", True),
+                              ("200 g Mais und 1 Dose Bohnen", False), ("corn and canned beans", False),
+                              ("Mais, Dosentomaten", False), ("1 can corn or 2 cups corn kernels", False),
+                              ("1 Dose Mais (oder selbst gekocht)", False), ("1 can cream corn", False),
+                              ("300 g TK-Mais", False), ("1 bag frozen corn", False), ("2 Maiskolben", False),
+                              ("2 ears of corn", False), ("200 g Mais", False), ("200 g corn", False),
+                              ("canned or frozen corn", False), ("1 Dose Mais oder 300 g TK-Mais", False),
+                              ("1 can creamed corn", False), ("1 can corn chowder", False),
+                              ("1 Dose Kichererbsen", False), ("1 Glas Gewürzgurken", False)):
+            for brine in brines:
+                with self.subTest(corn, brine=brine):
+                    self.assertEqual(prep.to_buy([corn, brine]), [corn] if brought else [corn, brine])
+        for brine in brines:                                        # no corn at all
+            self.assertEqual(prep.to_buy([brine]), [brine])
+
+    def test_a_note_about_the_can_of_another_product_brings_no_liquid(self):
+        lines = ["200 g falafel (canned chickpeas)", "100 ml aquafaba"]
+        self.assertEqual(prep.to_buy(lines), lines)
+        self.assertEqual(prep.to_buy(["200 g chickpeas (canned)", "100 ml aquafaba"]), ["200 g chickpeas (canned)"])
+
+    def test_a_brine_that_names_no_source_is_not_the_corns(self):
+        for brine in ("2 EL Lake", "2 EL Lake aus der Dose", "2 tbsp brine", "2 tbsp brine from the can"):
+            for corn in ("1 Dose Mais", "1 can corn", "1 Dose Mais in Lake", "1 can corn in brine",
+                         "1 can corn, brine reserved"):
+                self.assertEqual(prep.to_buy([corn, brine]), [corn, brine])
+            for pickles in ("1 Glas Gewürzgurken", "1 jar pickles"):          # they lie in brine
+                self.assertEqual(prep.to_buy([pickles, brine]), [pickles])
+
+    def test_a_brine_stays_a_product_of_its_own_on_the_list(self):
+        """It was added up with what lies in it (“Mais: 50 ml”), and left out when that was at home."""
+        self.addCleanup(i18n.apply, None)
+        for language, product, brine, text in (
+                ("de", "300 g TK-Mais", "50 ml Lake vom Mais", "Lake vom Mais: 50 ml"),
+                ("de", "2 Maiskolben", "50 ml Mais-Lake", "Mais-Lake: 50 ml"),
+                ("de", "300 g Gurken", "100 ml Lake der Gurken", "Lake der Gurken: 100 ml"),
+                ("en", "300 g frozen corn", "50 ml brine from the corn", "Brine from the corn: 50 ml"),
+                ("en", "300 g frozen corn", "50 ml corn brine", "Corn brine: 50 ml")):
+            with self.subTest(brine):
+                i18n.apply(language)
+                self.assertEqual(sorted(fill(*prep.to_buy([product, brine]))), sorted([*fill(product), text]))
+                self.assertEqual(fill(text), [text])                              # and read back
+
+    def test_what_lies_in_brine_is_not_the_brine(self):
+        for line, name in (("200 g Feta in Lake", "feta"), ("1 lake trout", "trout"),
+                           ("1 jar pickles in brine", "pickle"), ("200 g brine shrimp", "shrimp"),
+                           ("1 can corn, brine reserved", "corn"), ("200 g Feta aus der Lake", "feta"),
+                           ("200 g feta from the brine", "feta"), ("1 Dose Mais inkl. Lake", "mais"),
+                           ("1 Dose Kichererbsen ohne Aquafaba", "kichererbsen"),
+                           ("1 can chickpeas plus aquafaba", "chickpeas"), ("1 can corn + brine", "corn")):
+            self.assertEqual(names(line), [name])
+
+    def test_a_brine_without_an_amount_is_named_without_the_rest_of_its_line(self):
+        for line in ("Lake vom Mais, aufgefangen", "etwas Lake vom Mais"):
+            self.assertEqual(names(line), ["lake vom mais"])
+        self.assertEqual(names("Salz und Lake vom Mais"), ["salz", "lake vom mais"])
+
+    def test_the_ai_is_not_asked_for_another_name_of_a_brine(self):
+        with mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI")) as asked:
+            shopping.ingredients_ai.prepare(["50 ml Holunderlikör"])
+            asked.assert_called_once()                                            # other unknown lines still are
+            asked.reset_mock()
+            shopping.ingredients_ai.prepare(["50 ml Lake vom Mais"])
+        asked.assert_not_called()
+
+    def test_a_brine_still_counts_as_its_product_for_someones_own_word(self):
+        for line, word in (("50 ml Lake der Cornichons", "Gewürzgurken"), ("50 ml brine from the gherkins", "pickles"),
+                           ("50 ml gherkin brine", "pickle")):
+            with self.subTest(line):
+                hits = preferences.hits({"ingredients": [line]}, [("A", "allergy", preferences._matcher(word))])
+                self.assertEqual(hits["allergy"], {"A"})
+
+    def test_a_brine_stands_in_the_section_of_what_lies_in_it(self):
+        for line, product in (("50 ml Lake vom Mais", "mais"), ("50 ml pickle juice", "pickle")):
+            self.assertEqual(ingredients.section(names(line)[0]), ingredients.section(product))
+
 
 if __name__ == "__main__":
     unittest.main()

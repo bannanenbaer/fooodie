@@ -246,6 +246,7 @@
  "No links given.": "Keine Links angegeben.",
  "No matching recipe (allergies, main dishes only).": "Kein passendes Rezept (Allergien, nur Mittagsgerichte).",
  "No matching recipe for %s": "Für %s gibt es kein passendes Rezept",
+ "No matching recipe for %s – and no web search for now: enough of them are running, or were made in the last 24 hours. Please try again later.": "Für %s gibt es kein passendes Rezept – und gerade keine Suche im Netz: Es laufen schon genug, oder es waren in den letzten 24 Stunden genug. Bitte später noch einmal versuchen.",
  "No meat twice in a row": "Nicht zweimal hintereinander Fleisch",
  "No own image server set": "Kein eigener Bildserver eingetragen",
  "No print script set (app option print_script).": "Kein Druck-Skript eingestellt (App-Option print_script).",

@@ -46,7 +46,7 @@ console.log(JSON.stringify({ kept, after, fixed: JSON.parse(localStorage.getItem
 const src = "fooodie_snapshot:Anna:src:";
 localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: JSON.stringify([{ days: [] }, {}, { items: [1] }]) }));
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
-  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, classList: { toggle() {} },
   _api: async (p) => {
     if (p === "stock") throw Object.assign(new Error("no"), { status: 403 });
     if (p === "status") return {};
@@ -64,6 +64,7 @@ const src = "fooodie_snapshot:Anna:src:";
 localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: JSON.stringify([{ days: [] }, {}, { items: [1] }]) }));
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
   _plan: { days: [] }, _pantry: null, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  classList: { toggle() {} },
   _api: async (p) => {
     if (p === "stock") throw Object.assign(new Error("no"), { status: 403 });
     if (p === "status") return {};
@@ -100,6 +101,51 @@ console.log(JSON.stringify(out));
         # pantry away a moment: the plan is shown, the saved copy kept as it was (this load is incomplete)
         self.assertEqual(r[1], {"status": 500, "kept": "as before", "refused": False, "error": None, "plan": True, "pantry": None})
 
+    def test_an_empty_pantry_answer_keeps_the_saved_copy(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:", out = [];
+const before = JSON.stringify({ at: Date.now(), began: 1, state: JSON.stringify([{ days: [] }, {}, { items: [1] }]) });
+for (const [answer, wasOff] of [[null], [""], ["<html>", true], [{ items: [2] }]]) {      // (or switched on just now)
+  localStorage.setItem(src + "days", before);
+  const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+    _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+    _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+    _status: wasOff ? { pantry: false } : null,
+    _api: async (p) => p === "stock" ? answer : p === "status" ? {} : { days: [] } });
+  await c._load();
+  out.push([localStorage.getItem(src + "days") === before, c._pantry]);
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [[True, None], [True, None], [True, None], [False, {"items": [2]}]])
+
+    def test_the_saved_plan_is_the_one_of_the_day_where_fooodie_runs(self):
+        r = run(r"""
+const NOW = Date.UTC(2026, 11, 11, 23, 30);         // half past eleven in the evening (UTC)
+Date.now = () => NOW;
+const out = [];
+const make = (day, offset) => card({
+  _h: { user: { name: "Anna" } }, _snapSource: () => "fooodie_snapshot:Anna:src:", _days: () => 7,
+  _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+  _api: async (p) => p === "stock" ? { items: [] } : p === "status" ? {}
+    : { days: [{ date: day }], utc_offset: offset } });
+const saved = () => Object.keys(store).filter((k) => k.startsWith("fooodie_snapshot:")).map((k) => k.split(":")[4]);
+localStorage.setItem("fooodie_utc_offset", "0");
+await make("2026-12-12", 60)._load();               // this browser took it for the 11th: not saved under that day …
+out.push(saved(), make("", 0)._todayThere());       // … and now it knows that it is the 12th there
+await make("2026-12-12", 60)._load();
+out.push(saved());
+const chosen = make("2026-12-20", 60); chosen._start = "2026-12-20"; await chosen._load(); out.push(saved());
+await make("2026-12-12")._load();                   // an older Fooodie does not say it
+for (const left of [localStorage.getItem("fooodie_utc_offset"), "{", "1e300"]) {      // this browser's own day
+  localStorage.setItem("fooodie_utc_offset", left);
+  out.push(make("", 0)._todayThere() === make("", 0)._iso(new Date()));
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [[], "2026-12-12", ["2026-12-12"], ["2026-12-12", "2026-12-20"], True, True, True])
+
     def test_a_language_changed_while_loading_saves_nothing(self):
         r = run(r"""
 let lang = "en";
@@ -119,6 +165,7 @@ localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, st
 let refuse; const renders = [];
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
   _plan: {}, _deviceConfirm: async () => {}, _render() { renders.push(this._plan); }, _searchSoon() {}, _loadSoon() {},
+  classList: { toggle() {} },
   _api: (p) => p === "plan?days=7&who=Anna" ? Promise.reject(new Error("offline"))
     : p === "status" ? new Promise((ok, no) => { refuse = () => no(Object.assign(new Error("no"), { status: 403 })); }) : Promise.resolve({}) });
 c._fromSnap = true;                                // the saved plan is shown
@@ -157,7 +204,7 @@ console.log(JSON.stringify({ tab, afterTab, away: !!same._plan, elsewhere: elsew
         r = run(r"""
 const src = "fooodie_snapshot:Anna:src:";
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
-  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, classList: { toggle() {} },
   _api: async (p) => { localStorage.setItem("fooodie_refused:" + src, String(Date.now() + 1)); return p === "status" ? {} : { days: [] }; } });
 await c._load();
 console.log(JSON.stringify({ plan: c._plan || null, saved: localStorage.getItem(src + "days"), loading: c._loading, again: c._loadAgain }));
@@ -168,7 +215,7 @@ console.log(JSON.stringify({ plan: c._plan || null, saved: localStorage.getItem(
         r = run(r"""
 const src = "fooodie_snapshot:Anna:src:";
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
-  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, classList: { toggle() {} },
   // another card's 403 arrives while this load is under way – and this browser refuses localStorage
   _api: async (p) => { fooodieRefusedNow(src); return p === "status" ? {} : { days: [] }; } });
 localStorage.getItem = () => { throw new Error("denied"); }; localStorage.setItem = () => { throw new Error("denied"); };
@@ -199,7 +246,7 @@ localStorage.setItem = write;
 const src = "fooodie_snapshot:Anna:src:";
 const realNow = Date.now;
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
-  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, classList: { toggle() {} },
   // another card's 403 while this load is under way – and the clock is set back an hour meanwhile
   _api: async (p) => { if (p === "status") { fooodieRefusedNow(src); Date.now = () => realNow() - 3600e3; } return p === "status" ? {} : { days: [] }; } });
 await c._load();

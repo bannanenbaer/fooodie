@@ -1082,7 +1082,10 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
                 hints = [{"days": busy, "text": _("Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few "
                                                   "minutes") % ", ".join(DAY_NAME[_date(d).weekday()] for d in busy)}]
             if rest:
-                hints.append({"days": rest, "text": _('No matching recipe for %s') % ", ".join(DAY_NAME[_date(d).weekday()] for d in rest)})
+                names = ", ".join(DAY_NAME[_date(d).weekday()] for d in rest)
+                text = _("No matching recipe for %s – and no web search for now: enough of them are running, or were "
+                         "made in the last 24 hours. Please try again later.") % names
+                hints.append({"days": rest, "text": text})
         else:
             search(0, False, skip=True)
             hints = variety([(d, db.recipe(choice[d])) for d in empty if choice.get(d)])
@@ -1198,5 +1201,6 @@ def overview(start=None, days=7, who=None):
                          "text": _("Allergies cannot be checked right now – the plan may hold a dish someone must not "
                                    "eat. If this lasts, put the key file back, or remove the entries shown as “not readable” "
                                    "under Allergies and enter them again.")})
+    offset = dt.datetime.now().astimezone().utcoffset() or dt.timedelta()
     return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins(),
-            "allergies": state}
+            "allergies": state, "utc_offset": int(offset.total_seconds() // 60)}    # a card knows what is today here

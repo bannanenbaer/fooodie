@@ -10,6 +10,7 @@ from unittest import mock
 
 import ai
 import api
+import assist
 import db as db
 import ingredients
 import plan
@@ -80,6 +81,42 @@ class Lead(unittest.TestCase):
         lead = {"min": 3, "max": 5}
         self.assertEqual(prep.start_days(CHRISTMAS, lead), (dt.date(2026, 12, 20), dt.date(2026, 12, 22)))
         self.assertEqual(prep.start_days("2026-12-25", lead), (dt.date(2026, 12, 20), dt.date(2026, 12, 22)))
+
+
+class LoneHeading(unittest.TestCase):
+    """An ingredient written as a heading is bought and read out, the name of a part is not – the rule of the marks."""
+    CASES = ((["## Erdnüsse", "", "## Für den Teig", "200 g Mehl"], ["Erdnüsse", "", "200 g Mehl"]),
+             (["## Für den Kuchen", "## Teig", "200 g Mehl", "## 50 g Erdnüsse"], ["200 g Mehl", "50 g Erdnüsse"]),
+             (["## Kuchen", "200 g Mehl"], ["200 g Mehl"]), (["## Kapern:"], ["Kapern"]), ([], []), (None, []),
+             (["## Zutaten für 4 Personen", "## Teig", "1 Ei", "## Zubereitung"], ["1 Ei"]),
+             (["## 200 g Salz", "## 2 Eier", "## Capers", "## Salz und Pfeffer"],
+              ["200 g Salz", "2 Eier", "Capers", "Salz und Pfeffer"]))
+    # titles, parts of the dish and notes: no food, or only its name
+    NO_FOOD = ("Kuchen", "Lasagne für 4 Personen", "Lasagne", "Mürbeteig", "Für 4 Personen", "4 Portionen", "Marinade",
+               "2 Tage vorher", "5-Minuten-Soße", "1. Schritt", "Für die helle Soße", "Für die Nudeln", "Toppings",
+               "Außerdem", "Optional", "Tipp", "Nährwerte", "Steps", "To serve", "Préparation", "Preparación",
+               "Elaboración", "Preparazione", "Bereiding", "12 Muffins", "16 Stück", "4 bis 6 Personen",
+               "24 cm Springform", "180 °C Ofen", "½ Stunde vorher", "1. Eier trennen", "Kartoffelsalat",
+               "Nudeln mit Soße", "Ohne Ei", "Tomato sauce",
+               "Apple pie", "Tarte aux pommes", "Salsa de tomate", "Torta di mele")
+
+    def test_no_food_stays_a_heading(self):
+        for name in self.NO_FOOD:
+            for lines in (["## " + name, "## Boden", "200 g Mehl"], ["200 g Mehl", "## " + name]):
+                self.assertEqual(prep.to_buy(lines), ["200 g Mehl"], name)
+
+    def test_on_the_list(self):
+        for lines, bought in self.CASES:
+            self.assertEqual(prep.to_buy(lines), bought, lines)
+
+    def test_read_out(self):
+        for lines, bought in self.CASES:
+            recipe = {"title": "T", "ingredients": lines}
+            with mock.patch.object(assist, "_recipe_off", return_value=recipe), \
+                    mock.patch.object(assist, "_enumerate", side_effect=" | ".join) as said:
+                assist.ingredients("T", None, "de")
+            spoken = [z.replace(" g ", " Gramm ") for z in bought if z]
+            self.assertEqual([x.args[0] for x in said.call_args_list], [spoken] if spoken else [], lines)
 
 
 class Made(unittest.TestCase):
@@ -347,7 +384,35 @@ class Headings(unittest.TestCase):
         self.assertNotEqual(ingredients._same_key("1~2 Eier"), ingredients._same_key("1—2 Eier"))   # a typed tilde is no range
         self.assertNotEqual(ingredients._same_key("1\u20102 Eier"), ingredients._same_key("12 Eier"))   # every dash (U+2010 …)
         self.assertEqual(ingredients._same_key("1\u20102 Eier"), ingredients._same_key("1 - 2 Eier"))
-        self.assertEqual(ingredients._same_key("1/2 Tasse"), ingredients._same_key("1 / 2 Tasse"))        # no dash: kept as it is
+        self.assertEqual(ingredients._same_key("1/2 Tasse"), ingredients._same_key("1 / 2 Tasse"))  # no dash
+        for one, other, same in (("0.5 Bund", "½ Bund", True), ("0,5 Bund", "1/2 Bund", True),
+                                 ("1.5 kg", "1 ½ kg", True),
+                                 ("1½ kg", "1 1/2 kg", True), ("0.33 l", "⅓ l", True),
+                                 ("0,667 l", "2/3 l", True), ("0.337 l", "⅓ l", False), ("0.3 l", "⅓ l", False),
+                                 ("1 1/16 kg", "26 kg", False), ("1 1 / 16 kg", "1 1/16 kg", True),
+                                 ("1 15/16 oz can", "10.9375 oz can", False), ("1 16/16 oz can", "11 oz can", False),
+                                 ("1  15/16 oz can", "1 15/16 oz can", True), ("1 500 g", "1500 g", False),
+                                 ("1 400 g can beans", "1400 g can beans", False),
+                                 ("1, 500 g", "1,500 g", False), ("1.-2 EL", "1.2 EL", False),
+                                 ("1234567890.1 g", "1234567890 g", False),
+                                 ("1/7 g", "0.142857142857143 g", False), ("1/7 g", "0.1428571429 g", False),
+                                 ("१/२ कप", "½ कप", True),
+                                 ("1.0625 cups", "1 1/16 cups", True), ("1.6667 cups", "1 2/3 cups", True),
+                                 ("1 / 1½ g", "10.5 g", False), ("1 16 oz can", "116 oz can", False),
+                                 ("1 (400 g) Dose", "1400 g Dose", False),
+                                 ("1½ 15/16 oz can", "1.5 0.9375 oz can", True),
+                                 ("½-1 Bund", "0.5 – 1 Bund", True),
+                                 ("0.4 Bund", "½ Bund", False), ("1.250 g", "1,25 g", False),
+                                 ("1/0 Bund", "1 Bund", False),
+                                 ("5 Bund", "½ Bund", False), ("1234567890123,5 g", "1234567890123 g", False),
+                                 ("1 1 / 2 Tassen", "1 1/2 Tassen", True), ("1 1 / 2 Tassen", "10,5 Tassen", False),
+                                 ("1 1/0 Tassen", "1 Tassen", False), ("Farina tipo 00", "Farina tipo 0", False),
+                                 ("0,001 g", "0,003 g", False), ("0,997 kg", "1 kg", False)):
+            with self.subTest(one):
+                self.assertEqual(ingredients._same_key(one) == ingredients._same_key(other), same)
+        page = ["## Dal", "½ Bund Koriander", "## Raita", "200 g Joghurt"]
+        self.assertEqual(ingredients.groups_insert(["0.5 Bund Koriander", "200 g Joghurt"], page, same=True),
+                         ["## Dal", "0.5 Bund Koriander", "## Raita", "200 g Joghurt"])
         long_line = "1 Prise Salz " + "x" * 400                                     # stored cut to 300 characters
         self.assertEqual(ingredients.groups_insert([long_line[:300], "2 Eier"], ["## A", long_line, "## B", "2 Eier"], same=True),
                          ["## A", long_line[:300], "## B", "2 Eier"])
@@ -489,7 +554,7 @@ class RecipeView(unittest.TestCase):
         self.assertEqual(api._lead_shown({"steps": ["Über Nacht einweichen."], "ingredients": []})["max"], 1)
 
     def test_plain_brine(self):
-        self.assertEqual(prep.to_buy(["1 can corn, brine reserved", "2 tbsp brine"]), ["1 can corn, brine reserved"])
+        self.assertEqual(prep.to_buy(["1 can olives, brine reserved", "brine"]), ["1 can olives, brine reserved"])
         self.assertEqual(prep.to_buy(["1 jar pickles, pickle brine reserved", "2 tbsp pickle juice"]), ["1 jar pickles, pickle brine reserved"])
         self.assertEqual(prep.to_buy(["1 jar olives", "brine to taste"]), ["1 jar olives"])
         # Copilot on #192: “brine” alone was left on the list although the pickles bring it

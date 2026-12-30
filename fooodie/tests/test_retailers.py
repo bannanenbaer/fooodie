@@ -4,12 +4,15 @@
 
 """Shopping at retailers: the registry, the country, each retailer's state, the settings and the card's list.
 Home Assistant is mocked: its config, its services, the integrations' entries and the states."""
+import datetime as dt
 import os
 import unittest
 from unittest import mock
 
 import api
+import bought
 import ha
+import plan
 import retailers
 import settings
 import shopping
@@ -251,6 +254,8 @@ class Send(unittest.TestCase):
         import db
         db.reconnect(":memory:")
         fresh()
+        retailers._tried.clear()
+        retailers._ticked.clear()
         self.values = {"retailers": ["picnic", "todo", "script"], "retailer_todo": "todo.bring", "retailer_script": "script.to_knuspr"}
         for p in (mock.patch.object(ha, "available", return_value=True),
                   mock.patch.object(settings, "value", side_effect=lambda k: self.values[k])):
@@ -287,6 +292,77 @@ class Send(unittest.TestCase):
             picnic = next(r for r in retailers.RETAILERS if r["id"] == "picnic")
             out = retailers._send_lines(picnic, ("picnic", "add_product", {}), [("a", "Zeug"), ("b", "Salz")], "picnic")
         self.assertEqual([x["state"] for x in out], ["not_found", "found"])
+
+    def test_lines_not_found_do_not_hold_up_the_others(self):
+        lines = ["A", "B", "C", "D", "E"]
+
+        def press(*missing, **kw):
+            r, _calls = self.send("picnic", lines, missing=missing, **kw)
+            return [(x["text"], x["state"]) for x in r["items"]], r["more"]
+        nothing = "not_found"
+        with mock.patch.object(retailers, "MAX_ITEMS", 2):
+            self.assertEqual(press(*lines), ([("A", nothing), ("B", nothing)], 3))
+            self.assertEqual(press(*lines), ([("C", nothing), ("D", nothing)], 3))
+            self.assertEqual(press("A", "B"), ([("E", "found"), ("A", nothing)], 3))   # the oldest after the new
+            self.assertEqual(press("A", "B", again=True), ([("A", nothing), ("B", nothing)], 3))
+            lines.remove("B")                                                           # ticked off, then back: new
+            press("A", "C", "D")
+            self.assertNotIn("B", retailers._tried["picnic"])
+
+    def test_a_line_seen_ticked_off_is_new_when_it_comes_back(self):
+        for retailer in ("picnic", "todo"):
+            self.send(retailer, [("milch", "Milch"), ("milch\n2", "Milch"), ("milchreis", "Milchreis")])
+        for minute, open_now, done in ((0, ["Milch", "Milchreis"], []), (5, ["Milchreis"], [" Milch"])):
+            bought.watch(dt.datetime(2026, 12, 29, 9, minute), lambda done=done: done, lambda now=open_now: now)
+        for retailer in ("picnic", "todo"):
+            r, _calls = self.send(retailer, [("milch", "Milch"), ("milchreis", "Milchreis")])
+            self.assertEqual(([x["text"] for x in r["items"]], r["left_out"]), (["Milch"], 1))
+
+    def look(self, minute, open_now, done=()):
+        bought.watch(dt.datetime(2026, 12, 29, 9, minute), lambda: done, lambda: open_now)
+
+    def test_a_line_still_open_in_another_spelling_keeps_its_mark(self):
+        self.send("picnic", [("milch", "milch"), ("2 eier", "2 Eier")])
+        self.look(0, ["Milch", "milch", "2  Eier", "2 Eier"])
+        self.look(5, ["milch", "2 Eier"], ["Milch", "2  Eier"])
+        self.assertEqual(retailers.sent_items("picnic"), {"milch", "2 eier"})
+
+    def test_a_line_open_and_sent_between_two_looks_is_forgotten_when_ticked_off_again(self):
+        self.look(0, [], ["Milch"])
+        self.send("picnic", [("milch", "Milch")])                       # unticked, sent and ticked off again
+        self.look(5, [], ["Milch"])
+        self.assertEqual(retailers.sent_items("picnic"), set())
+
+    def test_a_look_that_began_before_the_send_keeps_the_mark(self):
+        self.look(0, ["Milch"])
+        self.send("picnic", [("milch", "Milch")])
+        with mock.patch("bought.time.time", return_value=0):
+            self.look(5, [], ["Milch"])
+        self.assertEqual(retailers.sent_items("picnic"), {"milch"})
+
+    def test_ticked_off_while_it_is_sent(self):
+        """The look runs while the cart answers, or the cart answers while the look reads: no mark is left."""
+        for answer_first in (False, True):
+            with self.subTest(answer_first=answer_first):
+                self.look(0, ["Milch"])
+                clock = iter(range(100, 200))
+
+                def cart(r, target, todo, key, answer_first=answer_first):
+                    def read():
+                        if answer_first:
+                            retailers._remember("milch", key, "found")
+                        return ["Milch"]
+                    bought.watch(dt.datetime(2026, 12, 29, 9, 5), read, list)
+                    if not answer_first:
+                        retailers._remember("milch", key, "found")
+                    return []
+                with mock.patch.object(retailers, "_send_lines", cart), \
+                        mock.patch("time.time", side_effect=lambda clock=clock: next(clock)):
+                    self.send("picnic", [("milch", "Milch")])
+                self.assertEqual(retailers.sent_items("picnic"), set())
+                # sent anew later: that old look does not count any more
+                self.send("picnic", [("milch", "Milch")])
+                self.assertEqual(retailers.sent_items("picnic"), {"milch"})
 
     def test_a_line_written_anew_by_a_fill_is_not_sent_again(self):
         self.send("picnic", [("milch", "Milch")])
@@ -458,16 +534,26 @@ class Entries(Base):
             self.assertEqual(api.open_shopping_entries(), [("1 l milch", "1 l Milch"), ("1 l milch\n2", "1 L Milch")])   # twice: both
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "einkaufsliste"}):
             for answer in ({"service_response": {"items": None}}, {}, "odd"):       # no list in the answer: not empty
-                with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(ValueError):
+                with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(plan.Unavailable):
                     api.open_shopping_entries()
             with mock.patch.object(ha, "call_service", return_value={"service_response": {"items": []}}):
                 self.assertEqual(api.open_shopping_entries(), [])                      # all ticked off: really empty
+
+    def test_the_retailers_are_shown_without_the_list(self):
+        import api
+        found = [{"id": "todo", "name": "Bring", "state": "ok"}]
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}), \
+                mock.patch.object(retailers, "offered", return_value=["todo"]), \
+                mock.patch.object(retailers, "status", return_value=found), \
+                mock.patch.object(ha, "call_service", return_value={"service_response": {}}):
+            shown = api.route(api.Caller(), "GET", "/retailers", {}, {})["retailers"]
+        self.assertEqual([(r["id"], r["sent"]) for r in shown], [("todo", [])])
 
     def test_an_answer_without_the_list_is_no_empty_list(self):
         import api
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}):
             for answer in ({"service_response": {}}, [], {"service_response": {"todo.shopping_list": {"items": "x"}}}):
-                with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(ValueError):
+                with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(plan.Unavailable):
                     api.open_shopping_entries()
             fine = {"service_response": {"todo.shopping_list": {"items": [{"summary": " Grobes  Salz", "uid": "u"}, "odd", {}]}}}
             with mock.patch.object(ha, "call_service", return_value=fine):
