@@ -149,26 +149,28 @@ class Announce(unittest.TestCase):
         self.assertEqual((volumes, announce._loud), ([0.6, 0.2, 0.2], {}))
 
     def test_running_again_before_such_a_speaker_is_quiet(self):
-        """The timer was not announced and rings again; a volume that could not be set back is not kept for later."""
+        """Nothing is said, the timer rings again; a volume that could not be set back is not kept for later."""
         self.addCleanup(announce.begin)
         self.addCleanup(db.run, "DELETE FROM timers")
         self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
         speaks = functools.partial(announce.speak, "media_player.kitchen", 0.6, "Pasta", "tts.google")
-        for fails in (False, True):
+        for begins, fails in ((0.6, False), (0.6, True), (0.2, False), (0.2, True)):   # while it gets louder, or quiet
             db.run("DELETE FROM timers")
             db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+            calls = []
 
-            def call(_domain, _service, data, fails=fails, **_kw):
-                if data["volume_level"] == 0.6:
+            def call(_domain, service, data, begins=begins, fails=fails, calls=calls, **_kw):
+                calls.append((service, data.get("volume_level")))
+                if calls[-1][1] == 0.6:
                     announce.ending()
-                else:
+                if calls[-1][1] == begins:
                     announce.begin()
-                    if fails:
-                        raise OSError("away")
-            with self.subTest(fails=fails), mock.patch.object(ha, "call_service", call), \
+                if calls[-1][1] == 0.2 and fails:
+                    raise OSError("away")
+            with self.subTest(begins=begins, fails=fails), mock.patch.object(ha, "call_service", call), \
                     mock.patch.object(announce, "jobs", return_value=[("media_player.kitchen", speaks)]):
                 announce.timers.check(100, lambda timer: announce.rung(timer, start=lambda run: run()))
-                self.assertEqual(announce._loud, {})
+                self.assertEqual((calls, announce._loud), ([("volume_set", 0.6), ("volume_set", 0.2)], {}))
                 self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
 
     def test_a_volume_the_end_could_not_set_back(self):
