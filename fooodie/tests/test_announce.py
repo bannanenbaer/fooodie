@@ -166,6 +166,16 @@ class Announce(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
 
+    def test_a_job_given_up_keeps_the_run_it_was_given_up_in(self):
+        """A worker that finds it in its queue after the reload does not make it one of the new run."""
+        self.addCleanup(announce.begin)
+        result = {"run": announce._run_now(), "given_up": True}
+        announce.ending()
+        announce.begin()
+        self.assertIs(announce._begin(result), False)
+        announce._failed(result)
+        self.assertIs(result["ending"], True)
+
     def test_running_again_before_such_a_speaker_is_quiet(self):
         """Nothing is said, the timer rings again; a volume that could not be set back is not kept for later."""
         self.addCleanup(announce.begin)

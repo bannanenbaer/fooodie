@@ -149,7 +149,8 @@ def _begin(result):
     """The job is done by this worker – False when it was given up."""
     with _speakers_lock:
         result["begun"] = "given_up" not in result
-        result["run"] = _run_now()
+        if result["begun"]:
+            result["run"] = _run_now()
         return result["begun"]
 
 
