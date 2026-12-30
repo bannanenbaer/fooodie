@@ -647,6 +647,56 @@ await tap(c, "✕"); await pass(1e3); out.after = [shown, search, d._swipeWaits,
 """)
         self.assertEqual(r, {"meanwhile": [0, "?fooodie=missing", True, True], "after": [["missing"], "", False, False]})
 
+    def test_the_shopping_reminder_is_also_read_from_the_page_around_the_frame(self):
+        r = go(r"""
+const page = (href) => ({ location: { href }, history: { state: 1, replaceState(s, t, to) { page.to = to; } } });
+location.href = "http://ha/fooodie_static/panel.html"; globalThis.history = { replaceState() {} };
+out.alone = fooodieTakeParam("missing");
+globalThis.parent = window.parent = page("http://ha/fooodie?fooodie=missing&x=1#y");
+out.framed = [fooodieTakeParam("missing"), page.to];
+window.parent = page("http://ha/fooodie?fooodie=missing");
+window.parent.history.replaceState = () => { throw new Error("too many changes"); };
+out.refused = fooodieTakeParam("missing");
+window.parent = { get location() { throw new Error("another site"); } }; out.foreign = fooodieTakeParam("missing");
+""")
+        self.assertEqual(r, {"alone": False, "framed": [True, "/fooodie?x=1#y"], "refused": False,
+                             "foreign": False})
+
+    def test_a_reminder_tapped_while_fooodie_is_open_is_heard_at_once(self):
+        r = go(r"""
+const heard = { missing: 0 }, around = {};
+const tapped = (href) => { ha.location.href = href; around["location-changed"]?.({ type: "" }); };
+const ha = { location: { href: "http://ha/fooodie" }, addEventListener: (n, f) => { around[n] = f; },
+  removeEventListener: (n, f) => { if (around[n] === f) delete around[n]; } };
+location.href = "http://ha/fooodie_static/panel.html"; window.parent = ha;
+const c = make("sidebar", { _swipeCheck() { heard.missing++; } }); dash.append(c); await settle();
+tapped("http://ha/fooodie"); out.other = heard.missing;
+tapped("http://ha/fooodie?fooodie=missing"); out.tapped = heard.missing;
+fire("pagehide", { type: "pagehide" }); out.gone = Object.keys(around);           // its page outlives the frame
+fire("pageshow", { type: "pageshow" }); out.back = Object.keys(around);
+c.remove(); out.removed = Object.keys(around);
+""")
+        self.assertEqual(r, {"other": 0, "tapped": 1, "gone": [], "back": ["location-changed"], "removed": []})
+
+    def test_a_reminder_that_leads_to_another_view_is_left_to_the_card_there(self):
+        r = go(r"""
+let heard = 0; const c = make("old view", { _swipeCheck() { heard++; } });
+const open = (path) => { Object.assign(location, { href: "http://ha" + path + "?fooodie=missing", pathname: path });
+  fire("location-changed"); };
+dash.append(c); await settle(); open("/essen-abstimmen/abstimmen"); out.leaving = heard;
+open("/home/kitchen"); out.here = heard;
+""")
+        self.assertEqual(r, {"leaving": 0, "here": 1})
+
+    def test_a_refused_load_is_asked_again_also_when_the_card_was_moved(self):
+        r = go(r"""
+const c = make("moved"); dash.append(c); await settle(); loads.length = 0;
+c._loadLater(); await pass(1e3); c.remove(); dash.append(c); await pass(4e3); out.moved = loads.length;
+c._loadLater(); document.hidden = true; await pass(4e3); out.hidden = loads.length; document.hidden = false;
+c._loadLater(); await pass(4e3); c._loadLater(); await pass(4e3); out.three_times = loads.length;
+""")
+        self.assertEqual(r, {"moved": 1, "hidden": 1, "three_times": 2})
+
     def test_the_other_cards_go_on_when_nothing_comes_of_a_start(self):
         """A vote waited for a recipe another card was loading: no steps, an error, the card gone – it comes at once (CodeRabbit)."""
         r = go(r"""
@@ -686,7 +736,8 @@ out.twice = [see(c)[0], c.parentNode === body, on["location-changed"].size];
 await tap(c, "✕"); await pass(10); out.end = [on["location-changed"].size, body.kids.length];
 fire("pagehide", { persisted: true }); out.kept = ready.size; fire("pagehide", { persisted: false }); out.off = ready.size;
 """)
-        self.assertEqual(r, {"on": 2, "twice": ["Step 1 of 3", True, 1], "end": [0, 0], "kept": 2, "off": 0})       # (and the login's)
+        # (on: the login's, too; location-changed: cooking mode's and the one for a tapped reminder)
+        self.assertEqual(r, {"on": 2, "twice": ["Step 1 of 3", True, 2], "end": [0, 0], "kept": 2, "off": 0})
 
     def test_nothing_is_saved_once_the_login_has_ended(self):
         """The login's end takes what the browser kept: cooking mode, still open, does not write it again."""

@@ -1042,7 +1042,7 @@ def main():
 
 def run():
     """The app until it is stopped – then it ends at once, not held up by announcements still being spoken (Python would
-    wait for their threads): these are cut short, and the speakers get their volume back."""
+    wait for their threads): the speakers get their volume back at once, also in the middle of a sentence."""
     main()
     announce.stop(5)
     sys.stdout.flush()

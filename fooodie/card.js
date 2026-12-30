@@ -378,6 +378,7 @@ const FOOODIE_DE = {
 "never": "nie",
 "tap to stop": "antippen zum Beenden",
 "tap twice to stop": "zweimal antippen zum Beenden",
+"It is running. To stop it, tap twice on the small timer at the bottom.": "Er läuft. Zum Beenden unten zweimal auf den kleinen Timer tippen.",
 "Timers": "Timer",
 "⏱ Timers": "⏱ Timer",
 "⏱ Timer": "⏱ Timer",
@@ -452,6 +453,7 @@ const FOOODIE_DE = {
 "integration not installed": "Integration nicht installiert",
 "installed, but not signed in": "installiert, aber nicht angemeldet",
 "choose the list or script below": "Liste oder Skript unten auswählen",
+"Fooodie gave no answer.": "Fooodie hat nicht geantwortet.",
 "Home Assistant not reachable": "Home Assistant nicht erreichbar",
 "install ↗": "installieren ↗",
 "Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app.": "Fooodie legt nur in den Warenkorb – bestellen und bezahlen bleibt bei dir, in der App des Händlers.",
@@ -754,15 +756,27 @@ function fooodieRefusedAt(source) {
   return Math.max(fair(stored), fair(((window.__fooodieRefused || {})[source]) || 0));
 }
 // refusals on this page, counted: a load that began before one is discarded whatever the clock did meanwhile
-// “?fooodie=missing” in the address (a reminder was tapped): true once, and the parameter is taken out of the address
+// this page and, in the sidebar (there Fooodie is a frame), the one of Home Assistant around it
+function fooodiePages() {
+  try { if (window.parent !== window && window.parent.location.href) return [window, window.parent]; }
+  catch (e) { /* another site around it */ }
+  return [window];
+}
+// “?fooodie=missing” in the address (a reminder was tapped): the page that has it
+function fooodieParamPage(value) {
+  return fooodiePages().find((page) => {
+    try { return new URL(page.location.href).searchParams.get("fooodie") === value; } catch (e) { return false; }
+  });
+}
+// true once, and the parameter is taken out of the address; false when the browser refuses that (Safari and Firefox
+// allow only so many changes in a row): the next look tries again
 function fooodieTakeParam(value) {
-  try {
-    const u = new URL(window.location.href);
-    if (u.searchParams.get("fooodie") !== value) return false;
-    u.searchParams.delete("fooodie");
-    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
-    return true;
-  } catch (e) { return false; }
+  const page = fooodieParamPage(value);
+  if (!page) return false;
+  const u = new URL(page.location.href);
+  u.searchParams.delete("fooodie");
+  try { page.history.replaceState(page.history.state, "", u.pathname + u.search + u.hash); } catch (e) { return false; }
+  return true;
 }
 // Fooodie itself said no for good – not: no session, too slow, too many at once, or Home Assistant without its Fooodie
 function fooodieSaidNo(error) {
@@ -993,6 +1007,7 @@ class AppleFooodieCard extends HTMLElement {
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
+    this._tapWatch(true);
     // a refusal in another card (this tab: an event; another tab: its stamp in localStorage) takes this card's saved plan
     // of the same person and source off the screen too
     this._onRefused = this._onRefused || ((e) => {
@@ -1033,7 +1048,8 @@ class AppleFooodieCard extends HTMLElement {
     // answered: timers answered on this page (an older list does not bring them back); stopping: stops on their way –
     // kept for the page, so the card that watches (or takes over) knows what another card answered or is stopping;
     // sent: the last start sent for each recipe step; quiet: timers that rang and were answered, only the stop did not
-    // get through – shown, but not rung again; cooking: hands a timer to the cooking mode that is open
+    // get through – shown, but not rung again; cooking: hands a timer to the cooking mode that is open;
+    // rated: the newest rating sent and answered per person, recipe and day (here, because the cards share it)
     return pages[src] = pages[src] || { owner: null, cards: new Set(), look: 0, answered: new Map(),
                                         stopping: new Map(), sent: new Map(), quiet: new Set(), cooking: null,
                                         rated: new Map() };
@@ -1080,7 +1096,7 @@ class AppleFooodieCard extends HTMLElement {
     const ask = () => {
       if (w.asking) return;                             // the last answer is not back yet (slow network): no second one
       w.asking = true;
-      const asked = Date.now(); return this._api("timers").then((x) => {
+      const asked = Date.now(); return this._timerList().then((x) => {
       if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
       w.list = this._timersFresh(x.timers, asked);
       w.at = page.listAt = asked;  // counted from the question: never later than the server (page: kept on handover)
@@ -1142,7 +1158,7 @@ class AppleFooodieCard extends HTMLElement {
     if (now - page.look < 15e3) return;                       // another card of this page asked just now
     page.look = now;
     // what was found is handed to the watcher: shown at once, and kept if its next question does not get through
-    this._api("timers").then((x) => {
+    this._timerList().then((x) => {
       if (now < (page.lookSeen || 0)) return;                 // a newer look answered first: this older list is out of date
       if (now < (page.listAt || 0)) return;                   // a bar's list of this page is newer (and says what still runs)
       page.lookSeen = now;
@@ -1165,17 +1181,22 @@ class AppleFooodieCard extends HTMLElement {
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
   // series: a repeating timer ends as a whole (one that rings: only this ringing, its next time stays)
+  // unseen: what to show if it never gets through, of a timer that no bar knows
   // -> the ids it ended (nothing: it never got through)
-  _timerStop(id, key, series = false) {
+  _timerStop(id, key, series = false, unseen = null) {
     const page = this._timerPage(), pending = page.stopping.get(id);
     if (pending) return pending.p;                      // already on its way (another card): that stop and what it keeps
     // as the page's bar knows it, before it is hidden: shown again at once if the stop never gets through
     const w = page.owner && page.owner._tw, known = w && w.list.find((t) => t.id === id);
-    const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
+    const back = known ? { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 } : unseen;
     const rang = !!back && back.end <= Date.now();
     this._timerAnswered(id);
-    const go = (tries) => this._api(`timers/${id}/stop`, series ? { series } : {}).then((r) => {
-      const ended = (r && r.stopped) || [];
+    const ask = async () => {                           // an answer without the ids is none (see _timerList)
+      const r = await this._api(`timers/${id}/stop`, series ? { series } : {});
+      if (!r || !Array.isArray(r.stopped)) throw new Error(T("Fooodie gave no answer."));
+      return r.stopped;
+    };
+    const go = (tries) => ask().then((ended) => {
       for (const x of ended) this._timerAnswered(x);    // a series: an earlier time of it that still rings, too
       return ended;
     }, () => {
@@ -1191,7 +1212,7 @@ class AppleFooodieCard extends HTMLElement {
       page.answered.delete(id);                         // never got through: still running there – shown and asked again
       // to the card that watches; none (this card taken out meanwhile): another card of the page that is still shown
       const owner = page.owner && page.owner._tw ? page.owner : null;
-      const to = owner || (this.isConnected ? this : [...page.cards].find((c) => c !== this && c.isConnected)) || this;
+      const to = owner || this._timerCard();
       if (back) to._twSeed = [...(to._twSeed || []), back];
       if (page.owner && page.owner !== this) page.owner._timersWatch();
       if (to !== this && to !== page.owner) to._timersWatch();
@@ -1202,11 +1223,30 @@ class AppleFooodieCard extends HTMLElement {
     stopping.set(id, { p, key });                       // key: recipe|step – only a start of that step waits for it
     return p;
   }
+  // this card, or another one of the page that is still shown (this one taken out meanwhile)
+  _timerCard() {
+    return this.isConnected ? this : [...this._timerPage().cards].find((c) => c.isConnected) || this;
+  }
+  // stops a timer called off before its number was known, so shown nowhere; if that never gets through, it is shown:
+  // in cooking mode, or in the bar outside
+  _timerStopUnseen(t) {
+    const page = this._timerPage();
+    return this._timerStop(t.id, t.key, false, t).then((ended) => {
+      if (!ended && page.cooking) page.cooking(t);
+      return ended;
+    });
+  }
+  // the timers of the server; an answer without a list (a proxy's page) is none, like a request that failed
+  async _timerList() {
+    const x = await this._api("timers");
+    if (!x || !Array.isArray(x.timers)) throw new Error(T("Fooodie gave no answer."));
+    return x;
+  }
   // a start (t: key, asked) stopped before its answer came, and that answer was lost: the server may run it all the
   // same. The list says so, and _timersFresh stops it; a new start of that step waits for this as for any other stop
   _timerStopLost(t) {
     const stopping = this._timerPage().stopping, mark = Symbol(t.key);
-    const look = (tries, asked = Date.now()) => this._api("timers").then((x) => {
+    const look = (tries, asked = Date.now()) => this._timerList().then((x) => {
       this._timersFresh(x.timers, asked);
       return t.id ? stopping.get(t.id)?.p : null;
     }, () => (tries > 1 ? new Promise((ok) => setTimeout(ok, 5000)).then(() => look(tries - 1)) : null));
@@ -1214,24 +1254,29 @@ class AppleFooodieCard extends HTMLElement {
     stopping.set(mark, { p, key: t.key });
     return p;
   }
-  // the timer of a start that was stopped here before its number was known: the last start sent for this step, by the
-  // same person, begun while it was on its way (over: when it failed; 0: refused, nothing began) – another timer of the
-  // step is none of it. Only from a list of the server, asked for then: what cards hand on does not say who and when
-  _timerCalledOff(t, asked) {
+  // the timer of a start that was stopped here before its number was known: the last start sent for this step, known by
+  // the marks it and the ones before it were sent with – another timer of the step, also of the same person, is none
+  // of it
+  _timerCalledOff(t) {
     const start = this._timerPage().sent.get(this._timerKey(t));
-    if (!start || !start.stopped || start.id || t.who !== this._who) return null;
-    const began = asked - (t.seconds - t.rest) * 1000;
-    return began >= start.asked - 2000 && began <= (start.over ?? Infinity) + 2000 ? start : null;
+    if (!start || !start.stopped || t.id === start.id) return null;
+    // it was given the timer of a start before it, and began one of its own all the same
+    return start.id ? (t.start === start.mark ? start : null) : (start.marks.includes(t.start) ? start : null);
   }
   // the timers of a list that are still to be shown; one that was called off is stopped as soon as a list names it
+  // (asked: when the list was asked for)
   _timersFresh(list, asked = Date.now()) {
     const page = this._timerPage(), now = Date.now(), gone = page.answered;
     const stopping = page.stopping;                    // a stop still on its way: hidden however long it takes
     for (const [id, at] of gone) if (now - at > 240e3 && !stopping.has(id)) gone.delete(id);
     for (const t of list || []) {
-      if (t.rest > 2) page.quiet.delete(t.id);         // it still runs (a clock was ahead): it rings at its end
-      const start = this._timerCalledOff(t, asked);
-      if (start) { start.id = t.id; this._timerStop(t.id, this._timerKey(t)); }
+      // it still runs (a clock was ahead): it rings at its end. Counted from the question: a list may come late
+      if (asked + t.rest * 1000 > now + 2000) page.quiet.delete(t.id);
+      const start = this._timerCalledOff(t);
+      if (start) {
+        start.id = t.id;
+        this._timerStopUnseen({ ...start, end: asked + t.rest * 1000, alarm: false });
+      }
     }
     return (list || []).filter((t) => !gone.has(t.id));
   }
@@ -1298,7 +1343,30 @@ class AppleFooodieCard extends HTMLElement {
     };
     return (this._timerSnd = { ring, silence, close, unlock });
   }
+  // a reminder tapped while Fooodie is open changes only the address (the page around a frame outlives it: no listener
+  // stays there)
+  _tapWatch(on) {
+    this._onTap = this._onTap || ((e) => {
+      if (e.type === "pagehide") this._tapListen(false);
+      else if (e.type === "pageshow") this._tapListen(true);
+      // (on its way to another view, it is for the card there: this one goes with its page)
+      else if (this._tapPath === this._pagePath() && fooodieParamPage("missing")) this._swipeCheck();
+    });
+    for (const event of ["pagehide", "pageshow"]) {
+      window[on ? "addEventListener" : "removeEventListener"](event, this._onTap);
+    }
+    this._tapListen(on);
+  }
+  _pagePath() { return fooodiePages().pop().location?.pathname; }
+  _tapListen(on) {
+    if (on) this._tapPath = this._pagePath();
+    for (const page of on ? fooodiePages() : this._tapPages || []) {
+      page[on ? "addEventListener" : "removeEventListener"]("location-changed", this._onTap);
+    }
+    this._tapPages = on ? fooodiePages() : null;
+  }
   disconnectedCallback() {
+    this._tapWatch(false);
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
     window.removeEventListener("fooodie-refused", this._onRefused); window.removeEventListener("storage", this._onRefused);
     window.removeEventListener("scroll", this._fitLater()); window.removeEventListener("resize", this._fitLater(true));
@@ -1875,6 +1943,7 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._refused = false;
+      this._busyTries = 0;
       this._locked = this._noAccess = false; this._next = null; this._dataState = state;
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       this._loadedFrom = { at: loadStart, locks: fooodieRefusals("locked:" + snapSource) };        // (a lock does)
@@ -1910,6 +1979,7 @@ class AppleFooodieCard extends HTMLElement {
       over = true;
       refusal(e);                                // also when it came from elsewhere (the device check)
       await this._loadFailed(shut || e);
+      if (Number(e && e.status) === 429) this._loadLater();
     }
     this._loading = false; this._loadSoon();
     this._searchSoon();                          // a failed look while the AI searches: try again soon all the same
@@ -1940,6 +2010,14 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._locked && !this._noAccess) this._next = null;
     else if (this._c.direct) { this._render(); this._next = await this._wayOut(); }
     this._render();
+  }
+  // too many requests at once (opened with cooking mode going on, or twice in a row): again in a moment, not only in
+  // 2 minutes – three times, then as usual
+  _loadLater() {
+    this._busyTries = (this._busyTries || 0) + 1;
+    if (this._busyTries > 3) return;
+    clearTimeout(this._busyClock);
+    this._busyClock = setTimeout(() => { if (this.isConnected && !document.hidden) this._load(); }, 3e3);
   }
   _loadSoon() { if (this._loadAgain) { this._loadAgain = false; this._ts = 0; setTimeout(() => this._load(), 0); } }
   // ---------- swipe vote: cards you have not said anything about yet
@@ -4480,8 +4558,10 @@ class AppleFooodieCard extends HTMLElement {
     // shown here already: it, or the one its step has (own timers have no step)
     const shownAs = (t) => timers.find((x) => x.id === t.id || (x.key === t.key && t.key !== "null|null"));
     const toBar = (t) => {                    // cooking mode is closed: the bar outside shows it, also offline
-      this._twSeed = [...(this._twSeed || []), { id: t.id, key: t.key, label: t.label, end: t.end }];
-      this._twWanted = true; if (this.isConnected) this._timersWatch();
+      const to = this._timerCard();
+      to._twSeed = [...(to._twSeed || []), { id: t.id, key: t.key, label: t.label, end: t.end }];
+      to._twWanted = true;
+      if (to.isConnected) to._timersWatch();
     };
     const bringBack = (t) => {                          // its stop never got through: it runs on there
       const page = this._timerPage();
@@ -4489,19 +4569,23 @@ class AppleFooodieCard extends HTMLElement {
       if (!sessionOpen) { if (page.cooking) page.cooking(t); else toBar(t); return; }
       // maybe from an earlier cooking mode: a chip of its own here, and its step only if it is of this recipe
       const mine = t.key.startsWith(`${r.id}|`);
-      timers.push({ ...t, stopped: false, chip: null, step: mine ? t.step : null });
+      // idAt: a list asked for before this one came back does not take it away again
+      timers.push({ ...t, idAt: Date.now(), stopped: false, chip: null, step: mine ? t.step : null });
       if (!clock) clock = setInterval(tickTimers, 1000);
     };
-    const takesOver = this._timerPage().cooking = (t) => {
-      const known = shownAs(t);
-      if (!known) { bringBack(t); paintTimers(); } else if (known.id !== t.id) known.instead = t;
+    // one whose stop never got through comes back – not while its step waits to be started anew: the server gives that
+    // one the same timer (instead: back if that fails, too). Of two for one step the newer number is the one that runs
+    const takeIn = (t) => {
+      const known = sessionOpen && shownAs(t);          // closed: its old chips show nothing any more
+      if (known && !known.id) { if (!known.instead || known.instead.id < t.id) known.instead = t; return; }
+      if (known && known.id >= t.id) return;
+      if (known) drop(known);
+      bringBack(t);
     };
-    // stops it on the server. If that never gets through it comes back at once, also without a connection – not while
-    // its step waits to be started anew: the server gives that one the same timer (instead: back if that fails, too)
+    const takesOver = this._timerPage().cooking = (t) => { takeIn(t); paintTimers(); };
+    // stops it on the server. If that never gets through it comes back at once, also without a connection
     const stopThere = (t, all = false) => this._timerStop(t.id, t.key, all).then((ended) => {
-      const known = shownAs(t);
-      if (!ended && !known) bringBack(t);
-      else if (!ended && known.id !== t.id) known.instead = t;
+      if (!ended) takeIn(t);
       return ended;
     });
     // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
@@ -4515,6 +4599,7 @@ class AppleFooodieCard extends HTMLElement {
         let t = timers.find((x) => x.id === s.id);
         if (!t) {                             // started here, its answer still on its way: that one, not a second
           t = timers.find((x) => x.mine && !x.id && !x.waits && x.key === this._timerKey(s));
+          if (t && !t.marks.includes(s.start)) continue;   // begun on another device: the answer says so
           if (t) t.id = s.id;
         }
         if (!t) {
@@ -4550,7 +4635,8 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
     };
     let syncing = null;                                // one question at a time: a slow answer is not asked for again
-    const sync = () => syncing || (syncing = (() => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); })()
+    const look = (asked = Date.now()) => this._timerList().then((x) => fromServer(x.timers, asked));
+    const sync = () => syncing || (syncing = look().catch(() => { /* offline a moment: next round */ })
       .finally(() => { syncing = null; }));
     const pageOwner = this._timerPage().owner;
     const bar = this._tw || (pageOwner && pageOwner._tw);   // the page's bar (maybe in another card)
@@ -4569,6 +4655,7 @@ class AppleFooodieCard extends HTMLElement {
         const t = timers.find((x) => x.step === stepTimer.step);
         stepTimer.button.textContent = !t ? T`⏱ Timer ${stepTimer.min} min` : t.alarm ? T("⏰ Time's up!") : `⏱ ${clockOf(t)}`;
         stepTimer.button.classList.toggle("alarm", !!(t && t.alarm));
+        stepTimer.hint.hidden = !t || t.alarm || t.waits;   // this button starts it, but never stops a running one
       }
       // a red, pulsing edge around the cooking mode while a timer rings – until its button is tapped
       k.classList.toggle("alarming", timers.some(rings));
@@ -4595,31 +4682,48 @@ class AppleFooodieCard extends HTMLElement {
       timers.push(t);
       if (!clock) clock = setInterval(tickTimers, 1000);
       // a stop of this same step still on its way first (the server would hand back that timer); other stops don't hold it
-      const before = [...this._timerPage().stopping.values()].filter((x) => x.key === t.key).map((x) => x.p);
-      t.waits = before.length > 0;                      // counts from when it is sent: it cannot ring before
+      const stops = () => [...this._timerPage().stopping.values()].filter((x) => x.key === t.key).map((x) => x.p);
+      // looked again after each: a stop that began meanwhile would end the timer the server hands back
+      const free = () => (t.stopped || !stops().length ? null : Promise.all(stops()).then(free));
+      t.waits = stops().length > 0;                     // counts from when it is sent: it cannot ring before
       paintTimers();
-      return Promise.all(before).then(() => {
+      return Promise.resolve(free()).then(() => {
         if (t.stopped) return null;                     // called off while it waited: never sent
+        t.mark = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;   // see _timerCalledOff
         t.asked = Date.now();                           // the list in the answer is as old as this question
         t.waits = false; t.end = t.asked + min * 60000;
-        this._timerPage().sent.set(t.key, t);
-        return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step }).then((x) => {
+        // and those of the starts before it: the server may hand back a timer one of them began
+        const sent = this._timerPage().sent, earlier = sent.get(t.key);
+        t.marks = [t.mark, ...(earlier ? earlier.marks : [])].slice(0, 9);
+        sent.set(t.key, t);
+        const body = { seconds: min * 60, label: t.label, recipe_id: r.id, step, mark: t.mark };
+        return this._api("timers", body).then((x) => {
           if (!x || !x.timer) throw new Error(T`App not responding (${T("no response")})`);
           started(t, x);
         });
       }).catch((e) => notStarted(t, e));
     };
+    // a newer start of the same step still on its way, or with this timer: the server gives it the same one
+    const heirOf = (t, id) => {
+      const last = this._timerPage().sent.get(t.key);
+      return last !== t && last.over === undefined && (!last.id || last.id === id) ? last : null;
+    };
     const started = (t, x) => {
-      const id = x.timer.id, page = this._timerPage(), last = page.sent.get(t.key);
+      const id = x.timer.id, page = this._timerPage();
       if (t.stopped) {                                  // stopped before the answer came
-        if (t.id) return;                               // … a list named it already: its stop is on its way
-        // started again meanwhile (same step): the server gave that one this id too – it lives on, nothing to stop
-        if (last !== t && last.over === undefined && (!last.id || last.id === id)) {
-          if (!last.id) last.replaces = id;             // its start fails: then this one is stopped
+        if (t.id === id) return;                        // … a list named it already: its stop is on its way
+        // begun by somebody else or on another device: not the one stopped here
+        if (x.timer.existing && !t.marks.includes(x.timer.start)) {
+          t.over = 0;
+          if (t.instead) { takeIn(t.instead); paintTimers(); }   // kept back for this start: shown again
           return;
         }
-        // somebody else was quicker: that person's timer, not the one stopped here
-        if (x.timer.existing && x.timer.who !== this._who) { t.over = 0; return; }
+        // started again meanwhile (same step): the timer lives on there, nothing to stop
+        const heir = heirOf(t, id);
+        if (heir) {                                     // its start fails: then this one is stopped
+          if (!heir.id) heir.replaces = { ...t, id, end: t.asked + x.timer.rest * 1000, alarm: false };
+          return;
+        }
       }
       const twin = timers.find((o) => o !== t && o.id === id);   // a sync was quicker: one timer, not two
       if (twin) drop(twin);
@@ -4637,11 +4741,13 @@ class AppleFooodieCard extends HTMLElement {
       // no answer of Fooodie: it may run there (see _apiAsk), though it was stopped here
       const unknown = !e.own && (!e.status || e.status >= 502);
       t.over = unknown ? Date.now() : 0;
+      const heir = t.replaces && heirOf(t, t.replaces.id);
+      if (heir) { if (!heir.id) heir.replaces = t.replaces; }   // started once more: the timer lives on there
       // the restart did not come through: the answered one is stopped
-      if (t.replaces) this._timerStop(t.replaces, t.key);
+      else if (t.replaces) this._timerStopUnseen(t.replaces);
       else if (t.stopped && !t.id && unknown) this._timerStopLost(t).then(sync);
       drop(t);
-      if (t.instead && !t.id) bringBack(t.instead);     // with a number it was that timer: stopped since
+      if (t.instead && !t.id) takeIn(t.instead);        // with a number it was that timer: stopped since
       paintTimers(); this._message(String(e.message || e), true);
     };
     let drawn = null;                    // the step shown now
@@ -4749,8 +4855,11 @@ class AppleFooodieCard extends HTMLElement {
         const min = fooodieStepMinutes(steps[i]);
         if (min) {
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
-          stepTimer = { button: tk, step: i, min };
-          sheet.append(tk);
+          const hint = this._el("div", "small c-timer-hint",
+            T("It is running. To stop it, tap twice on the small timer at the bottom."));
+          hint.hidden = true;
+          stepTimer = { button: tk, hint, step: i, min };
+          sheet.append(tk, hint);
         }
         sheet.append(this._notes(r, origin[i], draw, note));
       } else {
@@ -5407,7 +5516,10 @@ class AppleFooodieCard extends HTMLElement {
     let data;
     this._timerDialog = f;
     const firstAsked = Date.now();                       // the rest the answer reports counts from here
-    try { data = await this._api("timers"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+    try { data = await this._timerList(); } catch (x) {
+      f.append(this._el("div", "none-yet", String(x.message || x)));
+      return;
+    }
     if (this._timerDialog !== f || !this.shadowRoot.contains(f)) return;   // closed (or another one opened) meanwhile
     const num = (max, v, name) => {
       const i = this._el("input", "input timer-num"); i.type = "number"; i.min = "0"; i.max = String(max); i.value = String(v);
@@ -5532,7 +5644,8 @@ class AppleFooodieCard extends HTMLElement {
       list.querySelectorAll(".text").forEach((el) => { const t = shown.find((x) => String(x.id) === el.dataset.id); if (t) el.textContent = line(t); });
       if (++ticks % 5) return;
       const asked = Date.now();                          // new timers, answered ones, the next time of a series
-      this._api("timers").then((x) => { if (f.isConnected) fill(x.timers || [], asked); }).catch(() => { /* offline a moment */ });
+      this._timerList().then((x) => { if (f.isConnected) fill(x.timers, asked); })
+        .catch(() => { /* offline a moment */ });
     }, 1000);
   }
 
@@ -8907,6 +9020,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .cook.alarming { box-shadow: inset 0 0 0 6px rgba(255,59,48,.9), inset 0 0 140px rgba(255,59,48,.35); animation: fooodie-alarm 1.2s ease-in-out infinite; }
 @keyframes fooodie-alarm { 50% { box-shadow: inset 0 0 0 3px rgba(255,59,48,.45), inset 0 0 60px rgba(255,59,48,.15); } }
 @media (prefers-reduced-motion: reduce) { .cook.alarming { animation:none; } }
+.c-timer-hint { font-size:15px; }
 .c-timer { font-size:18px; padding:12px 20px; } .c-timer.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }

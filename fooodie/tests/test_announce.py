@@ -117,6 +117,31 @@ class Announce(unittest.TestCase):
             t.join(5)
         self.assertEqual((calls[3:], announce._loud), ([("volume_set", 0.2)], {}))
 
+    def test_a_volume_that_could_not_be_set_back_is_forgotten_unless_fooodie_ends(self):
+        """Days later the end of Fooodie would overwrite what somebody has set since."""
+        self.addCleanup(announce.begin)
+        self.enterContext(mock.patch.dict(announce._waiting, clear=True))
+        self.enterContext(mock.patch.object(announce, "STARTING_AT_MOST", 0))
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        for ends, tried in ((False, 1), (True, 2)):
+            announce.begin()
+            calls = []
+
+            def call(_domain, service, data, ends=ends, calls=calls, **_kw):
+                calls.append((service, data.get("volume_level")))
+                if service == "speak" and ends:
+                    announce.ending()
+                if calls.count(("volume_set", 0.2)) == 1 and calls[-1] == ("volume_set", 0.2):
+                    raise OSError("away")
+            with self.subTest(ends=ends), mock.patch.object(ha, "call_service", call):
+                with self.assertRaises(OSError):
+                    announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google")
+                announce.stop(0)
+                self.assertEqual(calls.count(("volume_set", 0.2)), tried)
+                announce.begin()                                             # loaded again, and ended days later
+                announce.stop(0)
+                self.assertEqual(calls.count(("volume_set", 0.2)), tried)
+
     def test_no_timer_rings_unheard_while_fooodie_ends(self):
         self.addCleanup(announce.begin)
         with mock.patch.object(announce.timers, "check") as check:
@@ -264,6 +289,15 @@ class Announce(unittest.TestCase):
         self.assertEqual([c[1] for c in pushes], ["mobile_app_alex"])           # the kiosk tablet gets none
         self.assertEqual(pushes[0][2]["data"]["push"]["sound"], {"name": "default", "critical": 1, "volume": 0.8})
         self.assertEqual(pushes[0][2]["data"]["channel"], "alarm_stream")
+
+    def test_a_tap_on_the_push_opens_fooodie(self):
+        import api
+        for variant, page in (("", api.POLL_PATH), ("integration", "/fooodie")):
+            self.calls.clear()
+            with mock.patch.dict(os.environ, {"FOOODIE_VARIANT": variant, "FOOODIE_PHONES": "%s=mobile_app_alex" % A}):
+                self.assertTrue(announce.push(A, 0.8, "Pasta", {"id": 7}))
+            data = self.calls[0][2]["data"]
+            self.assertEqual((data["url"], data["clickAction"]), (page, page), variant)
 
     def test_people_chosen_for_one_timer_get_a_push_also_when_switched_off(self):
         settings.current["timer_push"] = ["Sam=30"]
