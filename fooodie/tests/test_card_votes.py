@@ -12,15 +12,24 @@ from tests.test_card_timer_sheet import go
 VOTES = STAGE + r"""
 const cards = (n) => Array.from({ length: n }, (_, i) => ({ suggestion_id: i + 1 }));
 const open = (o = {}, may = true) => {
-  const c = stage({ _c: { size: "week" }, open: 2, asked: 0, shown: [], said: [], _busy: () => false, _wk: () => el("button"),
-    _plan: { days: [] }, _message(m) { this.said.push(m); }, _show(kind, x) { this.shown.push([kind, x && x.cards.length]); },
+  const c = stage({
+    _c: { size: "week" }, open: 2, asked: 0, shown: [], said: [], _busy: () => false, _wk: () => el("button"),
+    _plan: { days: [] }, _message(m) { this.said.push(m); },
+    _show(kind, x) { this.shown.push([kind, x && x.cards.length]); },
     _run: (act) => act().catch(() => null),
-    _api: async function () { this.asked++; if (this.down) throw new Error("down"); return { cards: cards(this.open) }; }, ...o });
+    _api: async function () {
+      this.asked++; if (this.down) throw new Error("down");
+      return { cards: cards(this.open) };
+    }, ...o,
+  });
   Object.defineProperty(c, "_may", { value: may });
   top.append(c._header(c._c.size === "compact"));
   return c;
 };
-const hint = (c) => { const h = c.shadowRoot.querySelector(".votes-hint"); return h ? (h.hidden ? "hidden" : h.textContent) : "none"; };
+const hint = (c) => {
+  const h = c.shadowRoot.querySelector(".votes-hint");
+  return h ? (h.hidden ? "hidden" : h.textContent) : "none";
+};
 const address = (what) => { globalThis.location = { href: "http://ha/fooodie" + what };
   globalThis.history = { replaceState(s, t, to) { location.href = "http://ha" + to; } }; };
 address("");
@@ -56,14 +65,16 @@ const c = open(); await c._votesCheck();
 await c.shadowRoot.querySelector(".votes-hint").act(); const tapped = [...c.shown];
 c.open = 0; await c._votesShow(); const none = [c.shown.length, c.said.splice(0), hint(c)];
 c.open = 2; c.down = true; await c._votesShow(); const down = c.shown.length; c.down = false;
-c._api = async () => ({}); await c._votesShow(); const empty = [c.shown.length, c.said.length];      // no answer of Fooodie
+c._api = async () => ({}); await c._votesShow();                             // no answer of Fooodie
+const empty = [c.shown.length, c.said.length];
 console.log(JSON.stringify([tapped, none, down, empty, hint(c)]));
 """)
         self.assertEqual(r, [[["swipe", 2]], [1, ["You have voted on everything."], "hidden"], 1, [1, 0], "hidden"])
 
     def test_a_tapped_notification_opens_it_once(self):
         r = go(VOTES + r"""
-const c = open(); address("?fooodie=vote"); c._busy = () => true; c._tapCheck(); const waits = [c.shown.length, c._tapWaits];
+const c = open(); address("?fooodie=vote"); c._busy = () => true; c._tapCheck();
+const waits = [c.shown.length, c._tapWaits];
 c._busy = () => false; c._tapCheck(); c._tapCheck(); await wait(1);
 address("?fooodie=missing"); c._tapCheck();
 const d = open({}, false); address("?fooodie=vote"); d._tapCheck(); await wait(1);
@@ -132,7 +143,8 @@ console.log(JSON.stringify([none, loads.length, other.asked]));
     def test_an_answer_from_before_a_vote_does_not_bring_the_dish_back(self):
         r = go(VOTES + r"""
 let come; const c = open({ _api: () => new Promise((ok) => { come = ok; }) });
-const old = c._votesCheck(); const answer = come; c._votesLook++; c._votesNow(cards(1)); answer({ cards: cards(2) }); await old;
+const old = c._votesCheck(), answer = come;
+c._votesLook++; c._votesNow(cards(1)); answer({ cards: cards(2) }); await old;
 console.log(JSON.stringify(hint(c)));
 """)
         self.assertEqual(r, "Vote (1)")
