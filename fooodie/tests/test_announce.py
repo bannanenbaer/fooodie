@@ -148,6 +148,34 @@ class Announce(unittest.TestCase):
             announce.stop(0)
         self.assertEqual((volumes, announce._loud), ([0.6, 0.2, 0.2], {}))
 
+    def test_refused_while_fooodie_ends_and_running_again_at_once(self):
+        """The worker began only while it ended; the reload is quicker than the note that this was the reason."""
+        self.addCleanup(announce.begin)
+        self.addCleanup(db.run, "DELETE FROM timers")
+        db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+
+        def refused():
+            said = announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google")
+            announce.begin()
+            return said
+        waiting = []
+        with mock.patch.object(announce, "jobs", return_value=[("media_player.kitchen", refused)]):
+            announce.timers.check(100, lambda timer: announce.rung(timer, start=waiting.append))
+        announce.ending()
+        waiting[0]()
+        self.assertEqual(self.calls, [])
+        self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
+
+    def test_a_job_given_up_keeps_the_run_it_was_given_up_in(self):
+        """A worker that finds it in its queue after the reload does not make it one of the new run."""
+        self.addCleanup(announce.begin)
+        result = {"run": announce._run_now(), "given_up": True}
+        announce.ending()
+        announce.begin()
+        self.assertIs(announce._begin(result), False)
+        announce._failed(result)
+        self.assertIs(result["ending"], True)
+
     def test_running_again_before_such_a_speaker_is_quiet(self):
         """Nothing is said, the timer rings again; a volume that could not be set back is not kept for later."""
         self.addCleanup(announce.begin)
