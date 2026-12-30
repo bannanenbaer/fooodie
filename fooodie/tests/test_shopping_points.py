@@ -417,7 +417,14 @@ class Jars(unittest.TestCase):
                               ("300 g TK-Mais", False), ("1 bag frozen corn", False), ("2 Maiskolben", False),
                               ("2 ears of corn", False), ("200 g Mais", False), ("200 g corn", False),
                               ("canned or frozen corn", False), ("1 Dose Mais oder 300 g TK-Mais", False),
+                              ("1 can corn and 1 fresh tomato", True), ("1 can corn, 300 g frozen peas", True),
+                              ("1 can corn and 1 tomato (fresh)", True), ("1 can corn, frozen", False),
+                              ("1 can corn (creamed, sweet)", False), ("1 can corn and 2 ears of corn", False),
                               ("1 can creamed corn", False), ("1 can corn chowder", False),
+                              ("1 can corn, preferably frozen", False), ("1 Dose Mais, lieber frisch", False),
+                              ("1 can corn, drained and frozen", False), ("1 can corn, in cream", False),
+                              ("fresh, canned corn", False), ("1 can corn & 2 cobs", False),
+                              ("1 Dose Mais und 1 frischer Maiskolben", False), ("1 Dose Mais, vom Kolben", False),
                               ("1 Dose Kichererbsen", False), ("1 Glas Gewürzgurken", False)):
             for brine in brines:
                 with self.subTest(corn, brine=brine):

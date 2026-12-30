@@ -45,10 +45,12 @@ def duplicate(code, now=None):
         return False
 
 
-def forget(code: str) -> None:
-    """The scan failed: the next one of this code counts, however soon it comes."""
+def forget(code: str, scanned: float) -> None:
+    """The scan of this moment failed: the next one of this code counts, however soon it comes. The mark of a newer
+    scan stays."""
     with _lock:
-        _last_used.pop(code, None)
+        if _last_used.get(code) == scanned:
+            del _last_used[code]
 
 
 def detect(code, look_up=None):
