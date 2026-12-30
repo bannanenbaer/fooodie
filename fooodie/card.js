@@ -1179,13 +1179,14 @@ class AppleFooodieCard extends HTMLElement {
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
   // series: a repeating timer ends as a whole (one that rings: only this ringing, its next time stays)
+  // unseen: what to show if it never gets through, of a timer that no bar knows
   // -> the ids it ended (nothing: it never got through)
-  _timerStop(id, key, series = false) {
+  _timerStop(id, key, series = false, unseen = null) {
     const page = this._timerPage(), pending = page.stopping.get(id);
     if (pending) return pending.p;                      // already on its way (another card): that stop and what it keeps
     // as the page's bar knows it, before it is hidden: shown again at once if the stop never gets through
     const w = page.owner && page.owner._tw, known = w && w.list.find((t) => t.id === id);
-    const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
+    const back = known ? { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 } : unseen;
     const rang = !!back && back.end <= Date.now();
     this._timerAnswered(id);
     const ask = async () => {                           // an answer without the ids is none (see _timerList)
@@ -1219,6 +1220,15 @@ class AppleFooodieCard extends HTMLElement {
     });
     stopping.set(id, { p, key });                       // key: recipe|step – only a start of that step waits for it
     return p;
+  }
+  // stops a timer called off before its number was known, so shown nowhere; if that never gets through, it is shown:
+  // in cooking mode, or in the bar outside
+  _timerStopUnseen(t) {
+    const page = this._timerPage();
+    return this._timerStop(t.id, t.key, false, t).then((ended) => {
+      if (!ended && page.cooking) page.cooking(t);
+      return ended;
+    });
   }
   // the timers of the server; an answer without a list (a proxy's page) is none, like a request that failed
   async _timerList() {
@@ -1255,7 +1265,10 @@ class AppleFooodieCard extends HTMLElement {
       // it still runs (a clock was ahead): it rings at its end. Counted from the question: a list may come late
       if (asked + t.rest * 1000 > now + 2000) page.quiet.delete(t.id);
       const start = this._timerCalledOff(t);
-      if (start) { start.id = t.id; this._timerStop(t.id, this._timerKey(t)); }
+      if (start) {
+        start.id = t.id;
+        this._timerStopUnseen({ ...start, end: asked + t.rest * 1000, alarm: false });
+      }
     }
     return (list || []).filter((t) => !gone.has(t.id));
   }
@@ -4634,7 +4647,8 @@ class AppleFooodieCard extends HTMLElement {
         if (x.timer.existing && !t.marks.includes(x.timer.start)) { t.over = 0; return; }
         // started again meanwhile (same step): the server gave that one this id too – it lives on, nothing to stop
         if (last !== t && last.over === undefined && (!last.id || last.id === id)) {
-          if (!last.id) last.replaces = id;             // its start fails: then this one is stopped
+          // its start fails: then this one is stopped
+          if (!last.id) last.replaces = { ...t, id, end: t.asked + x.timer.rest * 1000, alarm: false };
           return;
         }
       }
@@ -4655,7 +4669,7 @@ class AppleFooodieCard extends HTMLElement {
       const unknown = !e.own && (!e.status || e.status >= 502);
       t.over = unknown ? Date.now() : 0;
       // the restart did not come through: the answered one is stopped
-      if (t.replaces) this._timerStop(t.replaces, t.key);
+      if (t.replaces) this._timerStopUnseen(t.replaces);
       else if (t.stopped && !t.id && unknown) this._timerStopLost(t).then(sync);
       drop(t);
       if (t.instead && !t.id) bringBack(t.instead);     // with a number it was that timer: stopped since

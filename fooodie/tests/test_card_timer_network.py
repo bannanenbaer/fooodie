@@ -228,14 +228,37 @@ out.end = [ids(), chips(c).length, server.sent.map((x) => x[0])];
 
     def test_a_list_that_comes_late_does_not_make_an_answered_timer_ring_again(self):
         r = go(r"""
-let rung = 0; const c = await cook({ _timerSound: () => ({ unlock() {}, silence() {}, ring() { rung++;
-}, close() {} }) });
+let rung = 0; Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
+  vibrate(pattern) { if (pattern) rung++; } } });     // cooking mode rings and vibrates at once
+const c = await cook();
 await step(c); await pass(48e3); const late = [holdBack("list", true), holdBack("list", true)]; await pass(14e3);
 server.down = true; const alarms = () => c.tree.querySelector(".cook").className.includes("alarming");
 out.rings = alarms(); c.tree.querySelector(".c-chip").act(); await settle(); await pass(25e3); out.back = alarms();
-late.forEach((go) => go()); await settle(); await pass(1e3); out.late = [chips(c).length, alarms()];
+const heard = rung; late.forEach((go) => go()); await settle(); await pass(9e3);
+out.late = [chips(c).length, alarms(), heard > 0, rung - heard];
 """)
-        self.assertEqual(r, {"rings": True, "back": False, "late": [1, False]})
+        self.assertEqual(r, {"rings": True, "back": False, "late": [1, False, True, 0]})
+
+    def test_one_that_cannot_be_called_off_is_shown_again_without_a_connection(self):
+        """Known only from a list, or from the answer to a start that was made anew: in cooking mode and in the bar."""
+        r = go(r"""
+for (const how of ["cooking", "bar", "anew"]) {
+  server.down = false; server.timers = [];
+  const c = await cook(); const answered = holdBack("start", true);
+  await step(c); await stopChip(c); const id = ids()[0];
+  if (how === "anew") {
+    const second = holdBack("start"); await step(c); answered(); await settle(); server.down = true; second();
+  } else {
+    const real = c._api; c._api = (p, b) => { if (p.endsWith("/stop")) server.down = true; return real(p, b); };
+    server.lose.add("start"); answered();
+  }
+  await settle(); await settle(); if (how === "bar") await tap(c, "✕");
+  const hidden = how === "bar" ? 0 : chips(c).length; await pass(26e3);
+  const seen = how === "bar" ? c._tw.list.map((t) => t.id === id) : chips(c).map((x) => x.startsWith("⏱ 1 · 0:"));
+  out[how] = [hidden, seen]; if (how !== "bar") await tap(c, "✕"); c.remove(); window.__fooodieTimerPages = {};
+}
+""")
+        self.assertEqual(r, {"cooking": [0, [True]], "bar": [0, [True]], "anew": [0, [True]]})
 
     def test_a_failed_restart_does_not_stop_somebody_elses_timer(self):
         r = go(r"""
