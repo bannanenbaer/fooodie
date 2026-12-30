@@ -636,6 +636,17 @@ await tap(c, "✕"); await pass(1e3); out.after = [shown, search, d._swipeWaits,
 """)
         self.assertEqual(r, {"meanwhile": [0, "?fooodie=missing", True, True], "after": [["missing"], "", False, False]})
 
+    def test_the_shopping_reminder_is_also_read_from_the_page_around_the_frame(self):
+        r = go(r"""
+const page = (href) => ({ location: { href }, history: { state: 1, replaceState(s, t, to) { page.to = to; } } });
+location.href = "http://ha/fooodie_static/panel.html"; globalThis.history = { replaceState() {} };
+out.alone = fooodieTakeParam("missing");
+globalThis.parent = window.parent = page("http://ha/fooodie?fooodie=missing&x=1#y");
+out.framed = [fooodieTakeParam("missing"), page.to];
+window.parent = { get location() { throw new Error("another site"); } }; out.foreign = fooodieTakeParam("missing");
+""")
+        self.assertEqual(r, {"alone": False, "framed": [True, "/fooodie?x=1#y"], "foreign": False})
+
     def test_the_other_cards_go_on_when_nothing_comes_of_a_start(self):
         """A vote waited for a recipe another card was loading: no steps, an error, the card gone – it comes at once (CodeRabbit)."""
         r = go(r"""

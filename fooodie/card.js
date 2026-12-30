@@ -756,14 +756,18 @@ function fooodieRefusedAt(source) {
 }
 // refusals on this page, counted: a load that began before one is discarded whatever the clock did meanwhile
 // “?fooodie=missing” in the address (a reminder was tapped): true once, and the parameter is taken out of the address
+// (in the sidebar Fooodie is a frame: the address is the one of Home Assistant around it)
 function fooodieTakeParam(value) {
-  try {
-    const u = new URL(window.location.href);
-    if (u.searchParams.get("fooodie") !== value) return false;
-    u.searchParams.delete("fooodie");
-    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
-    return true;
-  } catch (e) { return false; }
+  const take = (page) => {
+    try {
+      const u = new URL(page.location.href);
+      if (u.searchParams.get("fooodie") !== value) return false;
+      u.searchParams.delete("fooodie");
+      page.history.replaceState(page.history.state, "", u.pathname + u.search + u.hash);
+      return true;
+    } catch (e) { return false; }                        // another site around it, or no address
+  };
+  return take(window) || (!!window.parent && window.parent !== window && take(window.parent));
 }
 // Fooodie itself said no for good – not: no session, too slow, too many at once, or Home Assistant without its Fooodie
 function fooodieSaidNo(error) {

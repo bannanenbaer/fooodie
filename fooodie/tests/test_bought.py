@@ -348,7 +348,11 @@ class Api(Base):
                 mock.patch.object(ha, "call_service", side_effect=lambda *a, **k: sent.append(a[2]["data"]["url"])):
             api.message([B], "t", "x", "shopping")
             api.message([B], "t", "x", "vote")
-        self.assertEqual(sent, [api.POLL_PATH + "?fooodie=missing", api.POLL_PATH])
+            with mock.patch.dict(os.environ, {"FOOODIE_VARIANT": "integration"}):   # has no voting dashboard
+                api.message([B], "t", "x", "shopping")
+                api.message([B], "t", "x", "vote")
+        self.assertEqual(sent, [api.POLL_PATH + "?fooodie=missing", api.POLL_PATH,
+                                "/fooodie?fooodie=missing", "/fooodie"])
 
     def test_reminder_round_looks_at_the_list(self):
         seen = []
