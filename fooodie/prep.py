@@ -117,11 +117,6 @@ _FROM = re.compile(r"\b(?:der|des|vom|von der|aus der|of the|reserved|restliche[
 # bought ready-made (“200 ml Marinade aus dem Glas”): no part the recipe makes
 _BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem beutel|aus dem supermarkt|aus dem laden|"
                      r"fertige[nrs]?|gekaufte[nrs]?|store-bought|ready-made|bottled|from a jar|jarred|from the store)\b", re.I)
-# the liquid a bought product comes in (“40 ml Gewürzgurkenfond” next to “4 Gewürzgurke”): it comes with the jar or can –
-# when the recipe buys that product too (pickle water alone for a brine, aquafaba alone for meringue are bought)
-_JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|kichererbsenwasser|einlegeflüssigkeit|einlegesud|abtropfflüssigkeit|"
-                         r"abtropfwasser|aquafaba|(?:(?:kosher )?(?:dill|sweet|sour) )?(?:pickle|gherkin) (?:juice|brine)|"
-                         r"brine from the jar|(?:(?:sweet ?)?corn )?brine|(?:mais-?)?lake)\b", re.I)
 # the products themselves, whole words with their plural (“Kichererbsenmehl” brings no aquafaba)
 # – not as part of another product (“Gewürzgurken-Kartoffelsalat”)
 # nor followed by another product's name (“pickle relish”, “chickpea flour”; “pickle chips” are slices)
@@ -238,7 +233,7 @@ _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der
 
 def _names_liquid(line):
     """Is the line about a jar liquid? “1 jar pickles in brine” is about the pickles, only a line of its own is the brine."""
-    m = _JAR_LIQUID.search(line)
+    m = ingredients.JAR_LIQUID.search(line)
     return m is not None and (not m.group(0).lower().endswith(("brine", "lake")) or _is_liquid(line, m))
 
 
@@ -291,7 +286,7 @@ def _jar_liquid(line, wet, briny, salty, corn):
     reads the lines without their alternatives (“Aquafaba (statt Gurkenwasser)” is aquafaba, “Gemüsebrühe (statt
     Gurkenwasser)” no jar liquid at all, “1 Dose Kichererbsen oder Aquafaba” buys the can)."""
     tt = _alt_free(str(line or ""))
-    m = _JAR_LIQUID.search(tt)
+    m = ingredients.JAR_LIQUID.search(tt)
     if not m or _JAR_BOUGHT.search(tt) or not _is_liquid(tt, m):
         return False
     words = _source_words(tt)
@@ -362,7 +357,8 @@ def _is_liquid(line, m):
             return False
     elif _NEW_ITEM.search(line[:m.start()]) or not all(_BEFORE_LIQUID.fullmatch(w) for w in _words(line[:m.start()])):
         return False
-    rest = re.sub(r"\s*/\s*(?=\W|$)|/\s*$", " ", re.sub(r"(?:(?<=[/(])|/)\s*" + _JAR_LIQUID.pattern, " ", line[m.end():], flags=re.I))
+    rest = re.sub(r"(?:(?<=[/(])|/)\s*" + ingredients.JAR_LIQUID.pattern, " ", line[m.end():], flags=re.I)
+    rest = re.sub(r"\s*/\s*(?=\W|$)|/\s*$", " ", rest)
     rest = _JAR_OF.sub("Glas ", rest)
     if line[m.end():m.end() + 1] == "-" or _SECOND.search(re.sub(r"\d\s*/\s*\d", " ", rest)):
         return False
@@ -473,7 +469,7 @@ def _described(line):
 def _source(line):
     """Does the line buy a product, its liquid named only in its note (“1 Dose Kichererbsen (Aquafaba aufheben)”)?"""
     t = _NOTE.sub("", line)
-    return (not _JAR_LIQUID.search(t) and not _LIQUID_FIRST.search(t)
+    return (not ingredients.JAR_LIQUID.search(t) and not _LIQUID_FIRST.search(t)
             and (any(source.search(t) for _, source in _JAR_SOURCES) or _packed(t)))
 
 

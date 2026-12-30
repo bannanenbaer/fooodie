@@ -627,6 +627,30 @@ _VARIETY = ("chili", "curry", "kräuter", "knoblauch", "ziegen", "schafs", "büf
 VARIETY_BASE: dict[str, str] = {}      # “chili bohnen” -> “bohnen”: section of the base ingredient (canned goods), but its own product
 
 
+# the liquid a bought product comes in (“40 ml Gewürzgurkenfond” next to “4 Gewürzgurke”): it comes with the jar or can
+# when the recipe buys that product too (pickle water alone for a brine, aquafaba alone for meringue are bought)
+JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|kichererbsenwasser|einlegeflüssigkeit|einlegesud|"
+                        r"abtropfflüssigkeit|abtropfwasser|aquafaba|"
+                        r"(?:(?:kosher )?(?:dill|sweet|sour) )?(?:pickle|gherkin) (?:juice|brine)|"
+                        r"brine from the jar|(?:(?:sweet ?)?corn )?brine|(?:mais-?)?lake)\b", re.I)
+# “pickles in brine”, “Feta aus der Lake”, “1 can chickpeas plus aquafaba”: the product
+_LIES_IN_IT = re.compile(r"\b(?:in|with|mit|and|und|aus|from|samt|inkl\w*|incl\w*|plus|ohne|without)\b|[+&]", re.I)
+_NAMES_ITS_SOURCE = re.compile(r"\s*$|\s+(?:von|vom|aus|der|des|from|of)\b", re.I)     # not “lake trout”
+
+
+def _is_jar_liquid(name: str) -> bool:
+    """Is it the liquid itself (“brine from the corn”, “olive brine”), not what lies in it?"""
+    m = JAR_LIQUID.search(name)
+    return m is not None and not _LIES_IN_IT.search(name[:m.start()]) and bool(_NAMES_ITS_SOURCE.match(name[m.end():]))
+
+
+def _own_product(name: str, base: str) -> None:
+    """Remember the base ingredient of a product that keeps its own name: the two share a section."""
+    if len(VARIETY_BASE) > 5000:
+        VARIETY_BASE.clear()
+    VARIETY_BASE[name.lower()[:80]] = base
+
+
 def _variety_before(text, word):
     """Word right in front of the catalogue word in the text (written together or as a word before) -> (variety, full name) or None."""
     t = re.sub(r"[^a-zäöüßñ\- ]", " ", text.lower())
@@ -788,9 +812,7 @@ def split(line):
                 base = key
                 key, mz = None, None                # “Chili Bohnen” are not kidney beans
                 t = "-".join(w[:1].upper() + w[1:] for w in sd[1].split())     # “Chili-Bohnen”
-                if len(VARIETY_BASE) > 5000:
-                    VARIETY_BASE.clear()
-                VARIETY_BASE[t.lower()[:80]] = base
+                _own_product(t, base)
         if key in _en.SYNONYMS:
             key, mz = _en.SYNONYMS[key], None
         if key in _world.SYNONYMS.get(list_language(), {}):   # only those of the language of the list (German groups stay as they are)
@@ -798,11 +820,16 @@ def split(line):
         if key in ("gewürz", "gewürze") and len(t.split()) > 1:
             key, mz = None, None                    # “Chili con Carne Gewürz”: its own product, not “spice”
             t = re.sub(r"\s+", "-", t.strip()) if not re.search(r"-", t) else t.strip()
-        if not key and amount is None:
+        liquid_of = key if key and _is_jar_liquid(t) else None
+        if liquid_of:                               # “Lake vom Mais” is no corn
+            _own_product(t, catalog_search(JAR_LIQUID.sub(" ", t)) or liquid_of)
+            key, mz = None, None
+        if not key and amount is None and not liquid_of:
             t = brands.plain(raw, list_language())   # unknown and without an amount (e.g. "Geschenk für Oma"): as it is
         res.append({"original": raw, "amount": None if without or len(parts) > 1 else amount,
                         "unit": None if without or len(parts) > 1 else unit,
                         "name": key or t.lower(), "display": display(key, t), "known": bool(key),
+                        "liquid_of": liquid_of,     # the product a brine is named after
                         "mz": display(mz, mz) if mz else None})
     return res
 
