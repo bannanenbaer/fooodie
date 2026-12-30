@@ -34,10 +34,12 @@ import runtime
 AUTOMATION = "fooodie_voice_assistant"
 HOUSEHOLD = plan.HOUSEHOLD
 COOK_APPLIES = 6 * 3600
+ON_ITS_WAY = 180               # seconds a request of a card may take (card.js _fetchApi)
 OWN_SESSIONS = 50              # voice sessions one person, or the household, can have at a time
 # open cooking pages by _ui_key, voice sessions by (device, who started it: None for the household). Several
 # people can speak to the same device, so the device alone does not say whose session it is
 _cook: dict[str | tuple[str, str | None], dict[str, Any]] = {}
+_closed: dict[tuple[str, str], float] = {}      # cooking modes closed a moment ago (_ui_key, session), and when
 _lock = threading.Lock()
 # what was said about an open cooking page, for cards that ask (heard): Home Assistant lets only administrators follow
 # an app's own events. Each person has a list of their own (None: the household), so nobody pushes out what others
@@ -396,6 +398,15 @@ def _voice_sessions(recipe_id: int, who: str | None, household: bool) -> list[tu
             and now - value["ts"] <= COOK_APPLIES]
 
 
+def _keep_closed(key: str, session: str, at: float) -> None:
+    """Remember that this cooking mode was closed – as long as a step of it can still be on its way."""
+    now = time.monotonic()
+    if session:
+        _closed[key, session] = at
+    for old in [k for k, then in _closed.items() if now - then >= ON_ITS_WAY] + list(_closed)[:-200]:
+        _closed.pop(old, None)
+
+
 def ui_cooking(who, data):
     """Register, update, or close the cooking page shown to a confirmed person."""
     action = str(data.get("action") or "")
@@ -412,7 +423,11 @@ def ui_cooking(who, data):
     key = _ui_key(who)
     session = str(data.get("session") or "")[:40]     # one cooking mode of a card, also after its page was loaded anew
     with _lock:
+        now = time.monotonic()
+        if at and at > now + 2:                       # by the clock of before a restart
+            at = None
         if action == "close":
+            _keep_closed(key, session, now - max(0.0, ago))
             current = _cook.get(key)
             # a close can come late (tried again after a lost connection): it ends nothing that was opened or turned
             # after it. A few seconds to spare: a step sent just before the close may have been slow
@@ -429,8 +444,10 @@ def ui_cooking(who, data):
         # told late (a slow request, or the answer to the first one was lost): what was said after the tap counts, and
         # the card hears it. A card that does not know this clock yet, or knows the one of before a restart, says how
         # long ago it was
-        now = time.monotonic()
-        tapped = min(now, at) if at and at <= now + 2 else now - ago
+        tapped = min(now, at) if at else now - ago
+        closed = _closed.get((key, session))
+        if closed is not None and now - closed < ON_ITS_WAY and (not at or at < closed):
+            return {"ok": True, "last": _place(last), "now": now}          # a step slower than the close after it
         later = [entry for entry in said if entry[1]["recipe_id"] == recipe_id and entry[2] > tapped]
         if later:
             heard_to = last = later[0][0] - 1

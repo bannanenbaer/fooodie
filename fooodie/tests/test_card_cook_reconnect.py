@@ -303,6 +303,21 @@ out.said = names.map((x) => x[0]); out.names = new Set(names.map((x) => x[1])).s
 """)
         self.assertEqual((r["said"][0], r["said"][-1], r["names"]), ("open", "close", 1))
 
+    def test_brought_back_after_its_end_it_is_another_cooking_mode(self):
+        """Fooodie takes nothing more from the one that is over."""
+        r = go(r"""
+const names = [], _api = (p, b) => { if (b && b.session) names.push([b.action, b.session]); return api(p, b); };
+const c = make("first", { _api }); dash.append(c); await settle();
+await c._cooking_mode({ id: 7 }, "2026-12-25", null); await settle();
+const place = globalThis.location; globalThis.location = { pathname: "/home/hall" };
+fire("pagehide", { persisted: true }); await settle(); globalThis.location = place;
+fire("pageshow", { persisted: true }); await settle();
+await tap(c, "✕"); await settle();
+const n = names.map((x) => x[1]); out.said = names.map((x) => x[0]);
+out.same = [n[0] === n[1], n[1] === n[2], n[2] === n[3]];
+""")
+        self.assertEqual(r, {"said": ["open", "close", "open", "close"], "same": [True, False, True]})
+
     def test_an_end_said_late_closes_nothing_opened_again(self):
         r = go(r"""
 const c = await start(), real = c._api, got = []; let answer = null, wait = 0;

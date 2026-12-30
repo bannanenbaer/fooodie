@@ -88,7 +88,7 @@ stars(cards[0].tree)[1].press(); await settle();
 out.others = cards.map((y) => [stars(y.tree).map((k) => k.text).join("").match(/.{5}/g),
   y.log.at(-1) || "", y.c._cookRecipe.rating.average]);
 for (const y of cards) y.c._timerPage().cards.delete(y.c);
-// two cards of one person: the answer to the first rating comes after the one to the second
+// two cards of one person: the second rating is sent only when the first is answered, so Fooodie keeps the last one
 const slow = {}, both = ["first", "second"].map((which) => {
   const tree = node("tree"), y = make(true, []); Object.assign(y.c, { _h: {}, shadowRoot: tree });
   Object.defineProperty(y.c, "isConnected", { value: true }); y.c._timerPage().cards.add(y.c);
@@ -96,7 +96,7 @@ const slow = {}, both = ["first", "second"].map((which) => {
   tree.append(y.c._stars(9, "2026-12-03", 0)); tree.activeElement = null; return { ...y, tree };
 });
 stars(both[0].tree)[1].press(); await settle(); stars(both[1].tree)[4].press(); await settle();
-slow.second(x(5, 1)); await settle(); slow.first(x(2, 1)); await settle();
+out.waits = Object.keys(slow); slow.first(x(2, 1)); await settle(); slow.second(x(5, 1)); await settle();
 out.late = both.map((y) => [stars(y.tree).map((k) => k.text).join(""), y.log.filter((l) => l !== "load")]);
 // the second card saves one while the first is busy, whose own is then refused: both show what is saved
 out.busy = [];
@@ -106,11 +106,31 @@ for (const first of [true, false]) {
   if (first) { stars(both[0].tree)[0].press(); await settle(); }
   stars(both[0].tree)[2].press(); await settle();
   stars(both[1].tree)[1].press(); await settle(); if (first) { answers[0][0](x(1, 1)); await settle(); }
-  answers[1][0](x(2, 1)); await settle();
-  answers[first ? 2 : 0][1](new Error("no")); await settle();
+  if (first) { answers[1][0](x(2, 1)); await settle(); answers[2][1](new Error("no")); }
+  else { answers[0][1](new Error("no")); await settle(); answers[1][0](x(2, 1)); }
+  await settle();
   out.busy.push(both.map((y) => stars(y.tree).map((k) => k.text).join("")));
 }
+// one that is never answered holds up the next for a while, not for good
+const clock = globalThis.setTimeout, waits = []; globalThis.setTimeout = (f, ms) => { waits.push([f, ms]); return 0; };
+const hung = [];
+for (const y of both) y.c._api = (p, d) => { hung.push(d.stars); return new Promise(() => {}); };
+stars(both[0].tree)[3].press(); await settle(); stars(both[1].tree)[4].press(); await settle(); out.hung = [[...hung]];
+waits.find((w) => w[1] === 20000)[0](); await settle(); out.hung.push([...hung]); globalThis.setTimeout = clock;
 for (const y of both) y.c._timerPage().cards.delete(y.c);
+// a rating saved in one card draws the row of the other anew: the star with the keyboard there keeps it
+const two = [0, 1].map(() => {
+  const tree = node("tree"), y = make(true, [x(3, 1)]); Object.assign(y.c, { _h: {}, shadowRoot: tree });
+  Object.defineProperty(y.c, "isConnected", { value: true }); y.c._timerPage().cards.add(y.c);
+  tree.append(y.c._rating({ id: 7, rating: mine })); tree.activeElement = null; return { ...y, tree };
+});
+two[1].tree.activeElement = stars(two[1].tree)[2]; root.activeElement = null;
+all(two[1].tree).forEach((k) => { k.focus = null; });
+const focus = []; two[1].c._el = (...a) => { const k = node(...a); k.focus = () => focus.push(k); return k; };
+two[1].c._button = (t, f, cls) => Object.assign(node("button", cls, t), { press: f, focus() { focus.push(this); } });
+stars(two[0].tree)[1].press(); await settle();
+out.focus = [focus.length, stars(two[1].tree).indexOf(focus[0])];
+for (const y of two) y.c._timerPage().cards.delete(y.c);
 out.label = make(true, []).c._stars(7, "2026-12-23", 0).kids[2].attr["aria-label"];
 console.log(JSON.stringify(out));"""
 
@@ -150,7 +170,10 @@ class RatingInTheRecipe(unittest.TestCase):
         self.assertEqual(r["no longer allowed"][1], "gone")
         self.assertEqual(r["failed"], [[["rating", day, 3], ["rating", day, 2], "load"],
                                        ["Your rating", "Average: 3 ★ (2)", "★★★☆☆"]])
-        self.assertEqual(r["late"], [["★★★★★", []], ["★★★★★", ["5 ★ saved"]]])
+        self.assertEqual(r["waits"], ["first"])
+        self.assertEqual(r["late"], [["★★★★★", ["2 ★ saved"]], ["★★★★★", ["5 ★ saved"]]])
+        self.assertEqual(r["focus"], [1, 2])
+        self.assertEqual(r["hung"], [[4], [4, 5]])
         self.assertEqual(r["busy"], [["★★☆☆☆"] * 2, ["☆☆☆☆☆"] * 2])        # (the same star again: taken back)
         two, one, four = "★★☆☆☆", "★☆☆☆☆", "★★★★☆"
         self.assertEqual(r["others"], [[[two, two, one, one], "load", 4], [[two, two, one, one], "load", 4],

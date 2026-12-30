@@ -1049,7 +1049,8 @@ class AppleFooodieCard extends HTMLElement {
     // kept for the page, so the card that watches (or takes over) knows what another card answered or is stopping;
     // sent: the last start sent for each recipe step; quiet: timers that rang and were answered, only the stop did not
     // get through – shown, but not rung again; cooking: hands a timer to the cooking mode that is open;
-    // rated: the newest rating sent and answered per person, recipe and day (here, because the cards share it)
+    // rated: the newest rating saved per person, recipe and day (count, rating, stars), and the line of requests its
+    // next one waits for (here, because the cards share it)
     return pages[src] = pages[src] || { owner: null, cards: new Set(), look: 0, answered: new Map(),
                                         stopping: new Map(), sent: new Map(), quiet: new Set(), cooking: null,
                                         rated: new Map() };
@@ -2226,28 +2227,30 @@ class AppleFooodieCard extends HTMLElement {
     const send = async (n) => {
       if (busy) { wanted = n === sent ? null : n; return; }      // tapped twice: the star being saved is not taken back
       busy = true; wanted = n;
-      // shared by the cards of the page: an answer that comes late does not replace the one to a later rating
       const page = this._timerPage(), source = this._snapSource(), key = [source, recipeId, date].join("|");
-      const newest = page.rated.get(key) || { sent: 0, heard: 0 };
-      page.rated.set(key, newest);
-      const heard = newest.heard;
-      let last = null, failed = false, turn = 0;
+      const saved = page.rated.get(key) || { count: 0, line: Promise.resolve() };
+      page.rated.set(key, saved);
+      const before = saved.count;
+      let failed = false;
       while (wanted !== null) {
         const stars = wanted === mine ? 0 : wanted;
-        sent = wanted; wanted = null; turn = newest.sent += 1;
-        const x = await this._run(() => this._api("rating", { recipe_id: recipeId, date, stars }), false);
+        sent = wanted; wanted = null;
+        // one after the other for all cards of the page, too: Fooodie keeps the one it hears last
+        const save = () => this._api("rating", { recipe_id: recipeId, date, stars });
+        const answer = saved.line.then(() => this._run(save, false));
+        saved.line = _withDeadline(answer, 20000).catch(() => null);     // one that hangs lets the next go
+        const x = await answer;
         failed = !x;
-        if (x && turn > newest.heard) Object.assign(newest, { heard: turn, rating: x, stars });
-        if (x) { last = x; mine = newest.stars; paint(); } else wanted = null;
+        if (x) { Object.assign(saved, { count: saved.count + 1, rating: x, stars }); mine = stars; paint(); }
+        else wanted = null;
       }
       busy = false;
-      if (!last && newest.heard === heard) return;
-      last = newest.rating; mine = newest.stars; paint();     // (another card may have saved one meanwhile)
-      // (else the error is shown, or the other card says it)
-      if (!failed && turn === newest.heard) this._message(mine ? T`${mine} ★ saved` : T("Rating removed"));
+      if (saved.count === before) return;
+      const last = saved.rating;
+      mine = saved.stars; paint();                            // (another card may have saved one meanwhile)
+      if (!failed) this._message(mine ? T`${mine} ★ saved` : T("Rating removed"));        // (else the error is shown)
       if (afterwards) afterwards(last);
-      const star = all.indexOf(this.shadowRoot.activeElement) + 1;
-      this._rated(recipeId, last, { stars: mine, date }, star);
+      this._rated(recipeId, last, { stars: mine, date });
       for (const c of page.cards) {                           // the other cards of this person on the page
         if (c === this || !c.isConnected || !c._h || c._snapSource() !== source) continue;
         c._rated(recipeId, last, { stars: mine, date });
@@ -2263,11 +2266,11 @@ class AppleFooodieCard extends HTMLElement {
     return w;
   }
   // a rating was saved, here or in another card of the page: every view that shows it. rating: the recipe's as Fooodie
-  // answered it, mine: the stars just given and their day, star: which of them has the keyboard
-  _rated(recipeId, rating, mine, star = 0) {
+  // answered it, mine: the stars just given and their day
+  _rated(recipeId, rating, mine) {
     if (this._cookRecipe && this._cookRecipe.id === recipeId) this._cookRecipe.rating = rating;
     // the row in a recipe open here or below this view: on the same day, also when it was just taken back
-    this.shadowRoot.querySelectorAll(".rate").forEach((row) => row.fooodieRated?.(recipeId, { ...rating, mine }, star));
+    this.shadowRoot.querySelectorAll(".rate").forEach((row) => row.fooodieRated?.(recipeId, { ...rating, mine }));
     this.shadowRoot.querySelectorAll(".stars").forEach((w) => w.fooodieRated?.(recipeId, mine));
     this._rz = null; this._dataState = null;             // the average on the tile, too
     this._recipeChanged(recipeId);
@@ -2290,13 +2293,14 @@ class AppleFooodieCard extends HTMLElement {
     if (v.count > (this._may && mine.stars ? 1 : 0)) {
       row.append(this._el("span", "small", T("Average: {0} ★ ({1})", Number(v.average).toLocaleString(fooodieLocale()), v.count)));
     }
-    row.fooodieRated = (id, rating, focus) => {
+    row.fooodieRated = (id, rating) => {
       if (id !== r.id) return;
       r.rating = rating;
-      const has = focus && row.contains(this.shadowRoot.activeElement), fresh = this._rating(r);
+      const focused = [...row.querySelectorAll(".star")].indexOf(this.shadowRoot.activeElement);
+      const fresh = this._rating(r);
       if (!fresh) { row.remove(); return; }               // no longer allowed to plan, and nobody has rated it
       row.replaceWith(fresh);
-      const star = has && fresh.querySelectorAll(".star")[focus - 1];
+      const star = fresh.querySelectorAll(".star")[focused];
       if (star) star.focus({ preventScroll: true });
     };
     return row;
@@ -4378,7 +4382,8 @@ class AppleFooodieCard extends HTMLElement {
     let turns = 0, telling = null, untold = false;
     let since = "", moved = 0;                         // how far it has heard; when somebody tapped, or said a step
     let settled = 0;                                   // when the step shown was tapped, or compared with what was said
-    const session = (kept && kept.session) || Math.random().toString(36).slice(2);    // this cooking mode, for Fooodie
+    const newName = () => Math.random().toString(36).slice(2);
+    let session = (kept && kept.session) || newName();                  // this cooking mode, for Fooodie
     // how far Fooodie's clock is ahead of this one (seconds): it hears by it when a step was tapped, however long the
     // request takes. Only from an answer that came quickly, so it is right to a fraction of a second – and only until
     // this clock is set (it then moves against the time since the page was opened)
@@ -4470,7 +4475,11 @@ class AppleFooodieCard extends HTMLElement {
         reopen = true;                                 // first what was said meanwhile, then the step
         if (askClock) { clearTimeout(askClock); ask(); }
       };
-      if (!open) { this._cookEnded(r.id, i, session); return; }
+      if (!open) {
+        this._cookEnded(r.id, i, session);
+        session = newName();                           // this one is over: brought back, it is another
+        return;
+      }
       this._cookEnds((all) => all.filter((x) => x.recipe_id !== r.id));       // open again: its end is no longer true
       sent.sync();
     };
