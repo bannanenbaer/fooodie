@@ -138,18 +138,24 @@ def _leave(name):
         _waiting[name] -= 1
 
 
+def _run_now() -> int:
+    """Which run of Fooodie this is (a reload of the integration begins a new one in the same process) – 0 while it
+    ends. The count is read first: ending() raises it last."""
+    ends = _ends[0]
+    return 0 if _ending.is_set() else ends + 1
+
+
 def _begin(result):
     """The job is done by this worker – False when it was given up."""
     with _speakers_lock:
         result["begun"] = "given_up" not in result
-        result["ends"] = _ends[0]
+        result["run"] = _run_now()
         return result["begun"]
 
 
 def _failed(result: dict[str, Any]) -> None:
-    """This announcement did not get through – and was Fooodie ending then, or has it ended since the worker began (it
-    may run again already)?"""
-    result["ending"] = _ending.is_set() or result.get("ends", _ends[0]) != _ends[0]
+    """This announcement did not get through – and was that because Fooodie ended? It may run again already."""
+    result["ending"] = not result["run"] or result["run"] != _run_now()
     result["ok"] = False
 
 
@@ -190,8 +196,8 @@ def ending() -> None:
     one that waits is left alone."""
     if not _ending.is_set():
         _ended[0] = time.monotonic()
-        _ends[0] += 1
         _ending.set()
+        _ends[0] += 1
 
 
 is_ending = _ending.is_set
@@ -276,8 +282,8 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
     """One speaker: remember its volume, set ours, speak, wait until it is done, set the old volume back.
     Two timers at once on one speaker queue up: the second one would otherwise remember the raised volume."""
     with _lock(entity):
-        ends = _ends[0]
-        if _ending.is_set():
+        run = _run_now()
+        if not run:
             return False
         tts = tts or engine()                            # asked here, in this thread: never holds up the timers
         if not tts or not reachable(entity):            # nothing to speak with, or the speaker is away: left alone
@@ -296,7 +302,7 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
             with runtime.keep_going():                   # one without volume control still speaks
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
             _loud[entity] = _Loud(before, volume)        # louder only now: a reset by stop() meanwhile came too early
-            if _ends[0] != ends:                         # speaking may take longer than Fooodie has (or had) left
+            if _run_now() != run:                        # speaking may take longer than Fooodie has (or had) left
                 if _set_back(entity) or not _ending.is_set():
                     _loud.pop(entity, None)
                 return False
@@ -384,15 +390,15 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
     (speaking) counts as announced, a script or push not done in time does not."""
     def pool(name):
         return _speaker_pool(name).submit if name.startswith("media_player.") else _POOL.submit
-    done, running, todo = [], [], None
+    done, running, todo, run_now = [], [], None, _run_now()
     try:
         todo = jobs(timer)
     finally:
         if todo is None:                                 # could not even be looked up (a locked database)
-            unknown: dict[str, Any] = {}
+            unknown: dict[str, Any] = {"run": run_now}
             _failed(unknown)
             _over(timer, [unknown])
-    results: list[dict[str, Any]] = [{} for _job in todo]
+    results: list[dict[str, Any]] = [{"run": run_now} for _job in todo]
     for (name, job), result in zip(todo, list(results), strict=True):     # a list of its own: _over empties it
         # only “Try” (skipped given) asks Home Assistant here; a timer that rings leaves it to speak() in its own thread
         if skipped is not None and name.startswith("media_player.") and not reachable(name):
