@@ -44,12 +44,14 @@ WAITING_AT_MOST = 5
 _waiting: dict[str, int] = {}
 _ending = threading.Event()     # Fooodie is being stopped (ending)
 _ended = [0.0]                  # … since when
+_ends = [0]                     # how often it has ended in this process (a reload of the integration)
 
 
 @dataclass(eq=False)            # each time it is noted is one of its own, also with the same volume
 class _Loud:
-    """A speaker at our volume: the one it had before, and whether the end of Fooodie failed to set that back."""
+    """A speaker at our volume: the one it had before, ours, and whether setting it back has failed."""
     before: float
+    ours: float
     failed: bool = False
 
 
@@ -140,12 +142,14 @@ def _begin(result):
     """The job is done by this worker – False when it was given up."""
     with _speakers_lock:
         result["begun"] = "given_up" not in result
+        result["ends"] = _ends[0]
         return result["begun"]
 
 
-def _failed(result: dict[str, bool]) -> None:
-    """This announcement did not get through – and was Fooodie ending then (a reload soon forgets that)?"""
-    result["ending"] = _ending.is_set()
+def _failed(result: dict[str, Any]) -> None:
+    """This announcement did not get through – and was Fooodie ending then, or has it ended since the worker began (it
+    may run again already)?"""
+    result["ending"] = _ending.is_set() or result.get("ends", _ends[0]) != _ends[0]
     result["ok"] = False
 
 
@@ -186,6 +190,7 @@ def ending() -> None:
     one that waits is left alone."""
     if not _ending.is_set():
         _ended[0] = time.monotonic()
+        _ends[0] += 1
         _ending.set()
 
 
@@ -194,36 +199,28 @@ is_ending = _ending.is_set
 
 def _set_back(entity: str) -> bool:
     """The volume from before the announcement, once: speak() and stop() may both come for it, the second one waits for
-    the first. False: it failed, and stays noted."""
+    the first. False: it failed, and stays noted. The next try may come much later: not over a volume set since."""
     with _lock("volume of " + entity):
         noted = _loud.get(entity)
         if noted is None:
             return True
         with runtime.keep_going() as outcome:
-            ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": noted.before})
+            if not (noted.failed and _set_since(entity, noted)):
+                ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": noted.before})
+        noted.failed = outcome.error is not None
         # not the one that speak() has noted since: the speaker got louder only after that
         if outcome.error is None and _loud.get(entity) is noted:
             _loud.pop(entity, None)
         return outcome.error is None
 
 
-def _set_back_at_last(entity: str) -> None:
-    """The last try. If it fails, only speak() may still come for it, much later: somebody may have set another one."""
-    noted = _loud.get(entity)
-    if noted and not _set_back(entity):
-        noted.failed = True
-
-
-def _set_since(entity: str, ours: float) -> bool:
-    """The end could not set the volume back: has somebody set one since? In doubt no – it must not stay loud.
-    One that still reports the volume from before may only be late."""
-    noted = _loud.get(entity)
-    if noted is None or not noted.failed:
-        return False
+def _set_since(entity: str, noted: _Loud) -> bool:
+    """Has somebody set another volume since? In doubt no – it must not stay loud: a speaker may round ours, and one
+    that still reports the very volume from before may only be late."""
     now = None
     with runtime.keep_going():
         now = _volume(ha.state(entity) or {})
-    return now is not None and min(abs(now - ours), abs(now - noted.before)) > 0.051
+    return now is not None and abs(now - noted.ours) > 0.051 and abs(now - noted.before) > 0.001
 
 
 def stop(seconds: float) -> None:
@@ -232,7 +229,7 @@ def stop(seconds: float) -> None:
     ending()
     while any(_waiting.values()) and time.monotonic() < _ended[0] + seconds:
         time.sleep(0.05)
-    resets = [threading.Thread(target=_set_back_at_last, args=(x,), daemon=True) for x in list(_loud)]
+    resets = [threading.Thread(target=_set_back, args=(x,), daemon=True) for x in list(_loud)]
     for t in resets:
         t.start()
     end = max(time.monotonic() + 1, _ended[0] + RESET_UNTIL)
@@ -290,14 +287,18 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
         # resume the music – the announcement is over when that is back)
         music = (was.get("attributes") or {}).get("media_content_id") if was.get("state") in _PLAYING else None
         if before is not None:                           # a speaker that is off has no volume: it keeps its own
-            _loud[entity] = _Loud(before)                # (noted first: stop() sees it, or is seen here)
+            _loud[entity] = _Loud(before, volume)        # (noted first: stop() sees it, or is seen here)
         if _ending.is_set():
             _loud.pop(entity, None)
             return False
         if before is not None:
             with runtime.keep_going():                   # one without volume control still speaks
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
-            _loud[entity] = _Loud(before)                # louder only now: a reset by stop() meanwhile came too early
+            _loud[entity] = _Loud(before, volume)        # louder only now: a reset by stop() meanwhile came too early
+            if _ending.is_set():                         # and speaking may take longer than Fooodie has left
+                if _set_back(entity) or not _ending.is_set():
+                    _loud.pop(entity, None)
+                return False
         seen: list[float | None] = [None]                # the volumes it reports
         heard = None                                     # … the one when it began to speak
         try:
@@ -307,8 +308,7 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
         finally:
             # a volume that cannot be set back does not make the announcement unheard. stop() tries once more if Fooodie
             # is ending – not days later, over what somebody has set since
-            settled = (before is None or _turned(volume, heard, seen[-1]) or _set_since(entity, volume)
-                       or _set_back(entity))
+            settled = before is None or _turned(volume, heard, seen[-1]) or _set_back(entity)
             if settled or not _ending.is_set():
                 _loud.pop(entity, None)
     return True
@@ -360,7 +360,7 @@ def jobs(timer):
 TRY_WAIT = 12                 # seconds “Try” waits for the announcements before it reports
 
 
-def _over(timer: dict[str, Any], results: list[dict[str, bool]]) -> None:
+def _over(timer: dict[str, Any], results: list[dict[str, Any]]) -> None:
     """Tells timers once whether this timer was announced: as soon as one announcement got through, or when all failed.
     One of them failed while Fooodie was ending? Then nobody was told because of that, and it rings again after the next
     start. Asked after every announcement and once all are handed out."""
@@ -388,10 +388,10 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
         todo = jobs(timer)
     finally:
         if todo is None:                                 # could not even be looked up (a locked database)
-            unknown: dict[str, bool] = {}
+            unknown: dict[str, Any] = {}
             _failed(unknown)
             _over(timer, [unknown])
-    results: list[dict[str, bool]] = [{} for _job in todo]
+    results: list[dict[str, Any]] = [{} for _job in todo]
     for (name, job), result in zip(todo, list(results), strict=True):     # a list of its own: _over empties it
         # only “Try” (skipped given) asks Home Assistant here; a timer that rings leaves it to speak() in its own thread
         if skipped is not None and name.startswith("media_player.") and not reachable(name):
