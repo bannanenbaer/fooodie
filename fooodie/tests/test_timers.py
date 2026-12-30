@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Kitchen timers on the server: kept with their end time, they ring exactly once – also after a restart or a crash."""
+import contextlib
 import os
 import tempfile
-import threading
 import sqlite3
 import unittest
 from unittest import mock
@@ -21,46 +21,93 @@ A = "Alex Example"
 class Timers(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
+        self.addCleanup(timers._telling.clear)
 
-    def test_a_timer_nobody_was_told_of_is_put_back_also_when_the_database_is_locked(self):
-        """Tried a few times, then by the next check: it rings once more, and only once."""
-        self.addCleanup(timers._unheard.clear)
-        tid = db.run("INSERT INTO timers (label, who, seconds, end_ts, created, rang) "
-                     "VALUES ('Eggs', 'Kim', 60, 100, 40, 101)")
-        real, waits = db.run, []
-        for fails, waited, open_again in ((2, 2, True), (9, 3, False)):
-            left = [fails]
+    def test_a_timer_nobody_was_told_of_rings_again_after_any_restart(self):
+        """Also when the database takes nothing from its ringing to the end, or Fooodie just crashes."""
+        tid = timers.start(A, 60, "Eggs", every=60, times=3)["id"]
+        now, rung = db.one("SELECT end_ts FROM timers")["end_ts"], []
 
-            def run(sql, *args, left=left):
-                if left[0]:
-                    left[0] -= 1
-                    raise sqlite3.OperationalError("database is locked")
-                return real(sql, *args)
-            real("UPDATE timers SET rang=101 WHERE id=?", tid)
-            waits.clear()
-            with self.subTest(fails=fails), mock.patch.object(db, "run", run), mock.patch("traceback.print_exc"):
-                timers.ring_again(tid, sleep=waits.append)
-            self.assertEqual(len(waits), waited)
-            self.assertEqual(db.one("SELECT rang FROM timers WHERE id=?", tid)["rang"] is None, open_again)
-        rung = []
-        for _round in range(2):
-            timers.check(now=200, rung=rung.append)
-        self.assertEqual([t["id"] for t in rung], [tid])
+        def telling(timer):
+            rung.append((timer["id"], timer["times"]))
+            return ["media_player.kitchen"]                                        # a worker has it now
+        self.assertEqual([timers.check(now, telling), timers.check(now, telling)], [1, 0])      # it still speaks
+        timers._telling.clear()                                                    # the next process
+        self.assertEqual([timers.check(now + 5, telling), timers.check(now + 5, telling)], [1, 0])
+        self.assertEqual(rung, [(tid, 3), (tid, 0)])                               # its next time is there already …
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM timers")["n"], 2)          # … once
+        timers.told(tid)
+        self.assertEqual((timers._telling, db.rows("SELECT * FROM remembered")), ({}, []))
+        self.assertEqual(timers.check(now + 6, telling), 0)
 
-    def test_two_that_put_a_timer_back_at_once_do_it_once(self):
-        """The end of Fooodie still waits for the database when the next start checks: it would ring twice."""
-        self.addCleanup(timers._unheard.clear)
-        writes, second = [], threading.Thread(target=timers._put_unheard)
+    def test_one_told_while_the_database_is_locked_does_not_ring_again(self):
+        tid = timers.start(A, 60)["id"]
+        now = db.one("SELECT end_ts FROM timers")["end_ts"]
+        self.assertEqual(timers.check(now, lambda _timer: ["script.a"]), 1)
+        with mock.patch.object(db, "transaction", side_effect=sqlite3.OperationalError("database is locked")), \
+                mock.patch("traceback.print_exc"):
+            timers.told(tid)
+        self.assertEqual(timers._telling, {tid: True})
+        self.assertEqual(timers.check(now + 1, self.fail), 0)
+        self.assertEqual((timers._telling, db.rows("SELECT * FROM remembered")), ({}, []))
+        timers.told(tid)                                                           # not one of this process: nothing
+        self.assertEqual(timers._telling, {})
 
-        def run(*args):
-            writes.append(args)
-            if len(writes) == 1:
-                second.start()
-                second.join(0.2)
-        with mock.patch.object(db, "run", run):
-            timers.ring_again(7, sleep=self.fail)
-            second.join(5)
-        self.assertEqual((len(writes), timers._unheard), (1, set()))
+    def test_two_told_at_once_do_not_ring_again(self):
+        """The second one is told when the note of the first is just gone, its own still there."""
+        first, second = timers.start(A, 60)["id"], timers.start(A, 60)["id"]
+        now, real = db.one("SELECT MAX(end_ts) m FROM timers")["m"], db.transaction
+        self.assertEqual(timers.check(now, lambda _timer: ["script.a"]), 2)
+
+        @contextlib.contextmanager
+        def transaction():
+            with real() as run:
+                yield run
+            timers._telling[second] = True
+        with mock.patch.object(db, "transaction", transaction):
+            timers.told(first)
+        self.assertEqual(timers.check(now + 1, self.fail), 0)
+        self.assertEqual((timers._telling, db.rows("SELECT * FROM remembered")), ({}, []))
+
+    def test_one_put_back_rings_once_also_when_the_next_check_is_quicker(self):
+        """It rings before the thread that opened it again is done."""
+        first, second = timers.start(A, 60)["id"], timers.start(A, 60)["id"]
+        now, real, rung = db.one("SELECT MAX(end_ts) m FROM timers")["m"], db.transaction, []
+
+        def telling(timer):
+            rung.append(timer["id"])
+            return ["script.a"]
+        timers.check(now, telling)
+        timers._telling.pop(second)                                                # nobody announces it any more
+
+        @contextlib.contextmanager
+        def transaction():
+            with real() as run:
+                yield run
+            with mock.patch.object(db, "transaction", real):
+                timers.check(now, telling)
+        with mock.patch.object(db, "transaction", transaction):
+            timers.told(first)
+        timers.told(second)
+        timers.check(now, telling)
+        self.assertEqual(rung, [first, second, second])
+
+    def test_a_series_put_back_while_another_check_looks_has_one_next_time(self):
+        """The second check read the timer before the first one rang it, stored its next time and opened it again."""
+        tid = timers.start(A, 60, every=60, times=3)["id"]
+        now, real, first = db.one("SELECT end_ts FROM timers")["end_ts"], db.rows, []
+
+        def rows(sql, *args):
+            found = real(sql, *args)
+            if "end_ts<=" in sql and not first:
+                first.append(True)
+                timers.check(now, lambda timer: timers.untold(timer["id"]))
+                timers.check(now)                                                  # nobody was told: rung again
+                db.run("UPDATE timers SET rang=NULL WHERE id=?", tid)
+            return found
+        with mock.patch.object(db, "rows", rows):
+            self.assertEqual(timers.check(now), 1)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM timers WHERE series=?", tid)["n"], 1)
 
     def test_start_run_ring_once_and_answer(self):
         t = timers.start(A, 300, "Zwiebeln wenden", recipe_id=7, step=2)

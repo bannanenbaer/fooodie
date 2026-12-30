@@ -10,9 +10,7 @@ seconds (app: a thread, integration: a Home Assistant interval): a timer whose e
 exactly once, also when it ran out while Fooodie was down (then it is reported as late). A rung timer stays until
 someone answers it (stop); cards ring and show it red until then.
 """
-import threading
 import time
-from collections.abc import Callable
 
 import db as db
 import plan
@@ -175,52 +173,72 @@ def check(now=None, rung=None):
     -> number of timers that rang now."""
     now = time.time() if now is None else now
     n = 0
-    _put_unheard()
-    for r in db.rows("SELECT * FROM timers WHERE stopped IS NULL AND rang IS NULL AND end_ts<=?", now):
-        claimed = 0
+    _settle()
+    for due in db.rows("SELECT id FROM timers WHERE stopped IS NULL AND rang IS NULL AND end_ts<=?", now):
+        tid, r = due["id"], None
         with db.transaction():          # rung and the next time of a series: both or none (tried again next round)
-            claimed = db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL AND stopped IS NULL", now, r["id"])
-            if claimed:                 # not answered meanwhile, not taken by a check at the same moment
+            if db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL AND stopped IS NULL", now, tid):
+                # not answered meanwhile, not taken by a check at the same moment
+                # read in here: a timer put back meanwhile does not repeat
+                r = db.one("SELECT * FROM timers WHERE id=?", tid)
                 _next(r, now)
-        if claimed:
+                if rung:
+                    _to_tell(tid)
+        if r:
             n += 1
             if rung:
                 with runtime.keep_going():          # an announcement that fails never stops the other timers
-                    rung(_shown(dict(r, rang=now), now))
+                    if not rung(_shown(r, now)) and tid in _telling:       # nothing is still on its way
+                        told(tid)
     # rung and never answered (nobody home): quiet after a while, so it does not ring on every card for days
     db.run("UPDATE timers SET stopped=? WHERE stopped IS NULL AND rang IS NOT NULL AND rang<?", now, now - RING_AT_MOST)
     db.run("DELETE FROM timers WHERE stopped IS NOT NULL AND stopped<?", now - KEEP_ANSWERED)
     return n
 
 
-_unheard: set[int] = set()           # to ring again, but the database did not take it yet
-_unheard_lock = threading.Lock()     # one at a time: a timer put back twice would ring twice
-AGAIN_WAITS = (0.5, 1.0, 2.0)        # seconds between the tries (a locked database)
+_UNTOLD = "timer_untold:"            # stored with a timer that rings until somebody was told: a crash forgets nobody
+_telling: dict[int, bool] = {}       # announced by this process right now -> told, only the note is still to go
 
 
-def ring_again(tid: int, sleep: Callable[[float], object] = time.sleep) -> None:
-    """Rung, but Fooodie ended before anybody was told: it rings (late) after the next start. Tried a few times, and
-    once more by the next check – in the integration that is after the reload."""
-    _unheard.add(tid)
-    for seconds in AGAIN_WAITS:
-        if _put_unheard():
-            return
-        sleep(seconds)
-    _put_unheard()
+def _to_tell(tid: int) -> None:
+    """In the transaction in which the timer rings: it is still to be announced."""
+    _telling[tid] = False
+    db.run("INSERT OR REPLACE INTO remembered VALUES ('_system', ?, '')", _UNTOLD + str(tid))
 
 
-def _put_unheard() -> bool:
-    """The timers nobody was told of are open again -> all stored? The next time of a repeating one is stored already,
-    so it does not repeat from here."""
-    with _unheard_lock:
-        for tid in list(_unheard):
-            with runtime.keep_going() as stored:
+def told(tid: int) -> None:
+    """Its announcement is over: it does not ring again after the next start."""
+    if tid not in _telling:
+        return
+    _telling[tid] = True
+    with runtime.keep_going():       # a locked database: the next check removes the note
+        _settle()
+
+
+def untold(tid: int) -> None:
+    """Fooodie ended before anybody was told: the next check – after the start or the reload – rings it again (late)."""
+    _telling.pop(tid, None)
+
+
+def _settle() -> None:
+    """The notes of the timers told of go; a timer with a note that nobody announces any more is open again. The next
+    time of a repeating one is stored already, so it does not repeat from here."""
+    if not db.one("SELECT 1 FROM remembered WHERE who='_system' AND name LIKE ?", _UNTOLD + "%"):
+        return
+    over = []
+    with db.transaction():
+        for note in db.rows("SELECT name FROM remembered WHERE who='_system' AND name LIKE ?", _UNTOLD + "%"):
+            tid = int(note["name"].removeprefix(_UNTOLD))
+            if _telling.get(tid) is False:
+                continue
+            if tid in _telling:
+                over.append(tid)
+            else:
                 db.run("UPDATE timers SET rang=NULL, every=NULL, times=0 "
                        "WHERE id=? AND rang IS NOT NULL AND stopped IS NULL", tid)
-                _unheard.discard(tid)
-            if stored.error is not None:
-                return False
-    return True
+            db.run("DELETE FROM remembered WHERE who='_system' AND name=?", note["name"])
+    for tid in over:                 # not one opened again: it may ring already
+        _telling.pop(tid, None)
 
 
 def _next(r, now, quiet=True, gone=None):
