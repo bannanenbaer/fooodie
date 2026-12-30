@@ -84,6 +84,37 @@ console.log(JSON.stringify([first, meanwhile, after, again, !!c._tapWaits]));
 """)
         self.assertEqual(r, [[[["swipe", 2]], "Vote (2)"], 0, [["swipe", 2]], 0, False])
 
+    def test_the_window_that_is_open_does_not_come_twice_and_the_shopping_reminder_goes_first(self):
+        r = go(VOTES + r"""
+const c = open(); const level = el("div", "level"), swipe = el("div", "swipe"); level.append(swipe); top.append(level);
+c.shadowRoot.querySelector = (s) => (s === ".level .swipe" ? level.querySelector(".swipe") : top.querySelector(s));
+address("?fooodie=vote"); c._tapCheck(); c._busy = () => true; await wait(1); const twice = !!c._tapWaits;
+swipe.remove(); c._busy = () => false; address("?fooodie=vote"); c._tapCheck(); c._busy = () => true; await wait(1);
+const waits = c._tapWaits; c._busy = () => false; address("?fooodie=missing"); c._tapCheck();
+console.log(JSON.stringify([twice, waits, c.shown, c._tapWaits]));
+""")
+        self.assertEqual(r, [False, True, [["missing", None]], True])
+
+    def test_the_keyboard_keeps_its_place_when_the_page_is_drawn_anew(self):
+        r = go(VOTES + r"""
+const c = open(), page = el("div", "card"); let active = null;
+top.append(page); delete c._render; c._pantryOn = () => true;
+Object.defineProperty(c.shadowRoot, "activeElement", { get: () => active });
+const put = (n) => {
+  const tab = el("button", "on", "Week"), hint = el("button", "votes-hint", `Vote (${n})`), box = el("div", "toggle");
+  hint.hidden = !n; box.append(tab); page.replaceChildren(box, hint);
+  for (const x of [tab, hint]) x.focus = () => { active = x; };
+  return hint;
+};
+c.shadowRoot.querySelector = (s) => (s === ".card" ? page : s === ".toggle .on" ? page.querySelector(".on") : null);
+const seen = []; active = put(5);
+c._nowThere = () => page.querySelector(".votes-hint"); c._placed = (x) => x;
+for (const n of [4, 0]) { c._draw = () => { put(n); }; c._render(); seen.push(active.textContent); }
+active = null; c._render(); seen.push(active);
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, ["Vote (4)", "Week", None])
+
     def test_after_the_window_the_plan_and_the_other_cards_look_again(self):
         r = go(VOTES + r"""
 const c = open(), other = open(), loads = []; c._load = () => loads.push(1);

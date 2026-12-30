@@ -2051,7 +2051,11 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._asks) return;
     this._tapWaits = this._busy();
     if (this._tapWaits) return;
-    if (fooodieTakeParam("missing")) { this._show("missing"); return; }    // to mark “I still have it”
+    if (fooodieTakeParam("missing")) {               // to mark “I still have it”
+      this._show("missing");
+      this._tapWaits = !!this._voteTapped;           // a vote tapped as well comes after it
+      return;
+    }
     if (!fooodieTakeParam("vote") && !this._voteTapped) return;
     this._voteTapped = false;
     this._votesShow(true);
@@ -2082,7 +2086,7 @@ class AppleFooodieCard extends HTMLElement {
     const open = await this._run(() => this._votesLoad(), false);
     if (!open) return;
     if (this._busy()) {                              // something else was opened meanwhile: the notification waits
-      if (tapped) this._voteTapped = this._tapWaits = true;
+      if (tapped && !this.shadowRoot.querySelector(".level .swipe")) this._voteTapped = this._tapWaits = true;
       return;
     }
     if (open.cards.length) await this._show("swipe", open);
@@ -2572,7 +2576,12 @@ class AppleFooodieCard extends HTMLElement {
   _render() {
     if (this._view === "pantry" && !this._pantryOn()) this._view = "week";
     if (!this.shadowRoot) return;
-    const k = this.shadowRoot.querySelector(".card");
+    const k = this.shadowRoot.querySelector(".card"), at = this.shadowRoot.activeElement;
+    const held = at && k.contains(at) ? this._placed(at) : null;
+    this._draw(k);
+    if (held) this._focusBack(held);
+  }
+  _draw(k) {
     const oldRight = k.querySelector(".column.right"), memTop = k.scrollTop;
     const memRight = oldRight && oldRight.dataset.date === String(this._pending) ? oldRight.scrollTop : 0;
     // while it is drawn anew the card keeps its height: an empty card for a moment let the page jump to the top
@@ -5367,12 +5376,15 @@ class AppleFooodieCard extends HTMLElement {
     if (this._roundActive && this._status.round.recipe_id) this._focus({ recipe_id: null });
     // keyboard and screen reader: back to the button that opened the dialog, if it is still there
     const from = this._opener; this._opener = null;
-    if (inside) {
-      const back = this._nowThere(from);             // (the hint of the votes goes with the last one: the tab then)
-      (back?.hidden ? this.shadowRoot.querySelector(".toggle .on") : back)?.focus({ preventScroll: true });
-    }
+    if (inside) this._focusBack(from);
     this._votesDone();
     this._tapLater();
+  }
+  // the keyboard goes on at a control, also if the page was drawn anew; the hint of the votes goes with the last one:
+  // the tab then
+  _focusBack(control) {
+    const back = this._nowThere(control);
+    (back?.hidden ? this.shadowRoot.querySelector(".toggle .on") : back)?.focus({ preventScroll: true });
   }
   // a control that opens something remembers its place on the page (for _nowThere)
   _placed(x) {
@@ -6552,6 +6564,7 @@ class AppleFooodieCard extends HTMLElement {
 
   // Tinder-like: right = 👍, left = 👎, up = ⭐ must. Buttons below for everyone who does not like swiping.
   _f_swipe({ cards, author }) {
+    this._voteTapped = false;
     const f = this._window(T("Vote on the meal plan"));
     f.classList.add("swipe");
     const counter = this._el("div", "small w-counter");
@@ -6636,6 +6649,7 @@ class AppleFooodieCard extends HTMLElement {
         rated++; this._voted = true;
         this._votesLook = (this._votesLook || 0) + 1;       // an answer still on its way does not know this vote
         this._votesNow((this._votes || []).filter((v) => v.suggestion_id !== k.suggestion_id));
+        if (!f.isConnected) this._votesDone();              // closed before the answer came
         if (w !== "no") yes.set(k.date, k.suggestion_id); else if (yes.get(k.date) === k.suggestion_id) yes.delete(k.date);
         if (i !== at) { if (i >= cards.length && f.isConnected) done(); return; }
         setTimeout(() => { if (f.isConnected && i === at) { sending = false; i++; show(); } }, 260);

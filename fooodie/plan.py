@@ -335,13 +335,13 @@ def poll_create(who, start, days, only=None):
 
 def open_cards(who):
     """All dishes of running polls (period not over) on which “who” has not said anything yet.
-    Done as well: rejected ones, and the day's other dishes once “who” is in favour of one (what is suggested later
-    is asked again)."""
+    Done as well: rejected ones, and the day's other dishes once “who” is in favour of one that is not rejected (what
+    is suggested later is asked again)."""
     if who not in voters():
         return {"cards": []}
     since = db.rows("SELECT * FROM polls WHERE end_date >= ? AND (only IS NULL OR only=?) ORDER BY ts DESC", iso(today()), who)
-    chosen = {r["date"]: r["ts"] for r in db.rows("""SELECT v.date, MAX(s.ts) ts FROM votes s
-        JOIN suggestions v ON v.id=s.suggestion_id WHERE s.who=? AND s.value<>'no' GROUP BY v.date""", who)}
+    chosen = {r["suggestion_id"]: r["ts"] for r in
+              db.rows("SELECT suggestion_id, ts FROM votes WHERE who=? AND value<>'no'", who)}
     cards, seen, author = [], set(), None
     for a in since:
         d = max(_date(a["start"]), today())
@@ -349,8 +349,9 @@ def open_cards(who):
         while d <= until:
             t = day(iso(d))
             if t["status"] != "fixed":                       # fixed dishes need no vote
+                since = max((chosen.get(v["id"], 0) for v in t["suggestions"] if not rejected(v)), default=0)
                 for v in t["suggestions"]:
-                    done = rejected(v) or v["ts"] <= chosen.get(v["date"], 0) or any(s["who"] == who for s in v["votes"])
+                    done = rejected(v) or v["ts"] <= since or any(s["who"] == who for s in v["votes"])
                     if v["id"] in seen or done:
                         continue
                     seen.add(v["id"])

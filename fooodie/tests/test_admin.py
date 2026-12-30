@@ -107,6 +107,14 @@ class SwipePoll(unittest.TestCase):
             plan.suggest(day_in(1), recipe("Curry"), S)
         self.assertEqual(len(plan.open_cards(W)["cards"]), 1)
 
+    def test_a_yes_for_a_rejected_dish_settles_nothing(self):
+        older, rejected = plan.suggest(day_in(1), self.a, S), plan.suggest(day_in(1), self.b, S)
+        plan.poll_create(S, day_in(0), 7)
+        plan.vote(rejected, W, "yes")
+        self.assertEqual(plan.open_cards(W)["cards"], [])
+        with mock.patch.object(plan, "rejected", side_effect=lambda v: v["id"] == rejected):
+            self.assertEqual([k["suggestion_id"] for k in plan.open_cards(W)["cards"]], [older])
+
     def test_fixed_needs_no_vote(self):
         v = plan.suggest(day_in(1), self.a, S)
         plan.poll_create(S, day_in(0), 7)

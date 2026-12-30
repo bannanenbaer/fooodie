@@ -54,7 +54,11 @@ let slow = press("👎"); press("Later"); out.push(state()); await slow; out.pus
 refuse = false; slow = press("👍"); press("Later"); out.push(end()); await slow; out.push(end(), later.length);
 // closed meanwhile: the refusal is still said, and the timer of a stored vote touches nothing
 refuse = true; status = 400; frame.replaceChildren(); vote([dish(6), dish(7)]);
+let loads = 0; c._votesDone = () => loads++;
 slow = press("👍"); frame.isConnected = false; await slow; out.push(said.splice(0));
+refuse = false; frame.replaceChildren(); vote([dish(6), dish(7)]);
+slow = press("👍"); await slow; out.push(loads);     // stored when it was closed
+refuse = true; frame.replaceChildren();
 frame.isConnected = true; refuse = false; frame.replaceChildren(); vote([dish(8), dish(9)]);
 await press("👍"); frame.isConnected = false; next(); out.push(state()[0]);
 // “Later” while a stored dish flies away: the next dish is not skipped
@@ -91,12 +95,13 @@ class VoteNotStored(unittest.TestCase):
         self.assertEqual(sent[:4], [[1, "yes"], [1, "yes"], [2, "no"], [3, "must"]])
         text = "No answer – maybe your vote did not arrive. Please vote again, that does no harm."
         unclear = text + " (Device not confirmed.)"
-        silent, on, late, told, before, after, timers, closed, still, not_skipped, wrong, hint, none, held = more
+        silent, on, late, told, before, after, timers, closed, late_load, *more = more
+        still, not_skipped, wrong, hint, none, held = more
         self.assertEqual(silent, ["Dish 4", False, "Dish 4: " + unclear, [4, 5], 0])
         self.assertEqual((on, late), (["Dish 5", False, "", [4, 5], 0],) * 2)                # both stay open
         self.assertEqual(told, ["Dish 4: " + unclear])
         self.assertEqual((before, after, timers), ("0 dishes rated, 0 of them 👍.", "1 dishes rated, 1 of them 👍.", 0))
-        self.assertEqual(closed, ["Dish 6: " + reason])
+        self.assertEqual((closed, late_load), (["Dish 6: " + reason], 1))
         self.assertEqual((still, not_skipped), ("Dish 8", "Dish 11"))
         self.assertEqual(wrong, [["Dish 11", False, "Dish 11: " + text + " (no response)"]] * 3)     # never “done” for these
         self.assertEqual((hint, none), (["Vote (2)", False], [[], True]))
