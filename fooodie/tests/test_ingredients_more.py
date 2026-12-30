@@ -21,9 +21,18 @@ class Numbers(unittest.TestCase):
     def test_numbers(self):
         self.assertEqual(Z._number("½"), 0.5)
         self.assertEqual(Z._number("1 1/2"), 1.5)
+        self.assertEqual([(t["amount"], t["name"]) for t in Z.split("1 1/16 kg Mehl")], [(1062.5, "mehl")])   # not 2
+        self.assertEqual(Z.split("1 11/16 kg Mehl")[0]["amount"], 1687.5)
+        self.assertEqual(Z.split("1 1 / 2 kg Mehl")[0]["amount"], 1500)
         self.assertEqual(Z._number("2½"), 2.5)
         self.assertIsNone(Z._number("1/0"))
         self.assertEqual(Z._number("1.000"), 1000)
+
+    def test_a_size_after_the_count_is_no_fraction(self):
+        for line, count in (("1 14/15 oz can black beans", 1), ("1 15/16 oz can pumpkin", 1), ("12 16/20 prawns", 12),
+                            ("2 10/12 inch tortillas", 2), ("2 8/10 inch tortillas", 2)):
+            with self.subTest(line):
+                self.assertEqual(Z.split(line)[0]["amount"], count)
 
     def test_second_amount_and_odd_lines(self):
         self.assertEqual(Z._drop_second_amount("1 lb / 500g beef mince"), "1 lb beef mince")

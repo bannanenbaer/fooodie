@@ -211,6 +211,9 @@ _PACK_WORDS = ("flaschen?|tafeln?|netze?|pakete?|kisten?|schalen?|k[oö]pfe?|"  
 # the amount in front in any form the parser reads (“2”, “2-3”, “1,5”, “1 ½”); the parser gives its value
 _PACKED = re.compile(r"^\d[\d.,/½¼¾ –-]{0,10}?\s*(?:" + _PACK_WORDS + r")\.? (?:(?:of|de|di|van) |d['’])?(\S.*)$", re.I)
 _send_lock = threading.Lock()
+_tried: dict[str, dict[str, float]] = {}        # marker -> {line that was not found: when it was tried}
+_ticked: dict[str, float] = {}                  # line seen ticked off -> when that look at the list began
+_send_read = {"ts": 0.0}                        # when the running send had read the list
 
 
 class Error(Exception):
@@ -257,6 +260,26 @@ def marker(retailer_id, values):
     return retailer_id
 
 
+def line_key(text: str) -> str:
+    """A line of the shopping list as it is recognised again: its text, case and spaces ignored."""
+    return " ".join(text.split()).casefold()
+
+
+def ticked(line: str, looked: float) -> None:
+    """A line (line_key) seen ticked off by a look at the list that began at looked: added later it is a new purchase.
+    Marks set since then belong to a line sent after that."""
+    _ticked[line] = looked
+    db.run("DELETE FROM retailer_sent WHERE (item=? OR substr(item, 1, ?)=?) AND ts<=?",
+           line, len(line) + 1, line + "\n", looked)
+
+
+def _in_turn(key: str, lines: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """What was tried longest ago or never comes first: 100 lines that were not found do not hold up line 101."""
+    open_now = {k for k, _text in lines}
+    tried = _tried[key] = {k: ts for k, ts in _tried.get(key, {}).items() if k in open_now}
+    return sorted(lines, key=lambda line: tried.get(line[0], 0))
+
+
 def sent_items(key):
     """The keys of the shopping-list entries already put into this cart (see marker)."""
     return {r["item"] for r in db.rows("SELECT item FROM retailer_sent WHERE retailer=?", key)}
@@ -269,8 +292,9 @@ def _timed_out(e):
 
 def send(retailer_id, read_entries, again=False):
     """Put the shopping list into the cart of this retailer – only through its Home Assistant action, only the cart.
-    read_entries() -> [(key, text)]: the open lines with their entry's id, read inside the lock (the newest list).
-    Entries sent before are left out unless again; an entry ticked off and added again has a new id and is new.
+    read_entries() -> [(key, text)]: the open lines with their key (api.open_shopping_entries), read inside the lock
+    (the newest list). Entries sent before are left out unless again; one that is no longer on the list at a press, or
+    was seen ticked off meanwhile (ticked), is new when it comes back. Lines not found before come last.
     -> {retailer, items:[{text, what, amount, check, state}], left_out, more}; state: "found" (in the cart),
     "not_found" (the retailer had no such product), "sent" (handed to the list or script, which decides),
     "unclear" (Home Assistant took too long: check the cart), "not_sent" (the time for one press ran out).
@@ -293,13 +317,16 @@ def send(retailer_id, read_entries, again=False):
             entries = list({str(k): str(v).strip() for k, v in read_entries() if str(v).strip()}.items())
         except ha.ERRORS:
             raise Error(_("The shopping list in Home Assistant could not be read.")) from None
+        _ticked.clear()
+        _send_read["ts"] = time.time()
         if again:                                         # send everything once more: start over (in parts, as usual)
             db.run("DELETE FROM retailer_sent WHERE retailer=?", key)
+            _tried.pop(key, None)
         known = sent_items(key)
         for gone in known - {k for k, _v in entries}:     # no longer on the list: forgotten
             db.run("DELETE FROM retailer_sent WHERE item=? AND retailer=?", gone, key)
         before = known
-        todo = [(k, v) for k, v in entries if k not in before]
+        todo = _in_turn(key, [(k, v) for k, v in entries if k not in before])
         out = _send_lines(r, target, todo[:MAX_ITEMS], key)
         return {"retailer": name(r), "items": out, "left_out": len(entries) - len(todo), "more": max(0, len(todo) - MAX_ITEMS)}
     finally:
@@ -370,6 +397,11 @@ def _call(domain, action, data, success):
 
 
 def _remember(entry, key, shown):
-    """In the cart (or maybe): not sent again by the next press."""
+    """In the cart (or maybe): not sent again by the next press. Not found: tried again, after the others."""
     if shown in ("found", "sent", "unclear"):
-        db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", entry, key, time.time())
+        with db.transaction():                    # a look at the list ends before or after this, never in between
+            # ticked off while this ran: a new line of it is a new purchase
+            if _ticked.get(entry.split("\n")[0], 0) <= _send_read["ts"]:
+                db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", entry, key, _send_read["ts"])
+    elif shown == "not_found":
+        _tried.setdefault(key, {})[entry] = time.monotonic()
