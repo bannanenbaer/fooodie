@@ -132,7 +132,7 @@ class Answer(Reason):
         with mock.patch.dict(A._closed, clear=True):
             now = A.ui_cooking(P, {**page, "action": "open", "session": "a"})["now"]
             A.ui_cooking(P, {**page, "action": "close", "session": "a"})
-            for tapped in ({}, {"at": now - 1}):                   # without the clock of the answers, and by it
+            for tapped in ({}, {"at": now - 1}, {"at": now + 0.3}):    # without the clock of the answers, by it, ahead
                 with self.subTest(tapped=tapped):
                     self.assertTrue(A.ui_cooking(P, {**page, "action": "step", "session": "a", **tapped})["ok"])
                     self.assertNotIn("ui:" + P, A._cook)

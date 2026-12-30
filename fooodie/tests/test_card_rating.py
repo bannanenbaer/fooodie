@@ -24,7 +24,7 @@ const make = (may, answers) => {
   const log = [];
   const c = card({ _rcache: { 7: "kept" }, _rz: "kept", _dataState: "kept", shadowRoot: root, _el: node, _iso: () => "2026-12-23",
     _message: (t) => log.push(t), _load() { log.push("load"); }, _run: async (f) => { try { return await f(); } catch { return null; } },
-    _button: (t, f, cls) => { const b = node("button", cls, t); b.press = f; return b; },
+    _button: (t, f, cls) => Object.assign(node("button", cls, t), { press: f, dataset: {} }),
     _api: async (p, d) => { log.push([p, d.date, d.stars]); await 0; const a = answers.shift(); if (!a) throw new Error("refused"); return a; } });
   c.may = may; Object.defineProperty(c, "_may", { get: () => c.may });
   return { c, log, kept: () => [c._rz, c._dataState, 7 in c._rcache] };
@@ -168,7 +168,9 @@ const two = [0, 1].map(() => {
 two[1].tree.activeElement = stars(two[1].tree)[2]; root.activeElement = null;
 all(two[1].tree).forEach((k) => { k.focus = null; });
 const focus = []; two[1].c._el = (...a) => { const k = node(...a); k.focus = () => focus.push(k); return k; };
-two[1].c._button = (t, f, cls) => Object.assign(node("button", cls, t), { press: f, focus() { focus.push(this); } });
+two[1].c._button = (t, f, cls) => Object.assign(node("button", cls, t), {
+  press: f, dataset: {}, focus() { focus.push(this); },
+});
 stars(two[0].tree)[1].press(); await settle();
 out.focus = [focus.length, stars(two[1].tree).indexOf(focus[0])];
 for (const y of two) y.c._timerPage().cards.delete(y.c);

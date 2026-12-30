@@ -5,6 +5,8 @@
 """Kitchen timers on the server: kept with their end time, they ring exactly once – also after a restart or a crash."""
 import os
 import tempfile
+import threading
+import sqlite3
 import unittest
 from unittest import mock
 
@@ -19,6 +21,46 @@ A = "Alex Example"
 class Timers(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
+
+    def test_a_timer_nobody_was_told_of_is_put_back_also_when_the_database_is_locked(self):
+        """Tried a few times, then by the next check: it rings once more, and only once."""
+        self.addCleanup(timers._unheard.clear)
+        tid = db.run("INSERT INTO timers (label, who, seconds, end_ts, created, rang) "
+                     "VALUES ('Eggs', 'Kim', 60, 100, 40, 101)")
+        real, waits = db.run, []
+        for fails, waited, open_again in ((2, 2, True), (9, 3, False)):
+            left = [fails]
+
+            def run(sql, *args, left=left):
+                if left[0]:
+                    left[0] -= 1
+                    raise sqlite3.OperationalError("database is locked")
+                return real(sql, *args)
+            real("UPDATE timers SET rang=101 WHERE id=?", tid)
+            waits.clear()
+            with self.subTest(fails=fails), mock.patch.object(db, "run", run), mock.patch("traceback.print_exc"):
+                timers.ring_again(tid, sleep=waits.append)
+            self.assertEqual(len(waits), waited)
+            self.assertEqual(db.one("SELECT rang FROM timers WHERE id=?", tid)["rang"] is None, open_again)
+        rung = []
+        for _round in range(2):
+            timers.check(now=200, rung=rung.append)
+        self.assertEqual([t["id"] for t in rung], [tid])
+
+    def test_two_that_put_a_timer_back_at_once_do_it_once(self):
+        """The end of Fooodie still waits for the database when the next start checks: it would ring twice."""
+        self.addCleanup(timers._unheard.clear)
+        writes, second = [], threading.Thread(target=timers._put_unheard)
+
+        def run(*args):
+            writes.append(args)
+            if len(writes) == 1:
+                second.start()
+                second.join(0.2)
+        with mock.patch.object(db, "run", run):
+            timers.ring_again(7, sleep=self.fail)
+            second.join(5)
+        self.assertEqual((len(writes), timers._unheard), (1, set()))
 
     def test_start_run_ring_once_and_answer(self):
         t = timers.start(A, 300, "Zwiebeln wenden", recipe_id=7, step=2)

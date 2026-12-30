@@ -398,6 +398,9 @@ def _voice_sessions(recipe_id: int, who: str | None, household: bool) -> list[tu
             and now - value["ts"] <= COOK_APPLIES]
 
 
+CLOCK_AHEAD = 0.5      # seconds a card may take a tap for later than it was (hearClock in card.js)
+
+
 def _keep_closed(key: str, session: str, at: float) -> None:
     """Remember that this cooking mode was closed – as long as a step of it can still be on its way."""
     now = time.monotonic()
@@ -446,7 +449,7 @@ def ui_cooking(who, data):
         # long ago it was
         tapped = min(now, at) if at else now - ago
         closed = _closed.get((key, session))
-        if closed is not None and now - closed < ON_ITS_WAY and (not at or at < closed):
+        if closed is not None and now - closed < ON_ITS_WAY and (not at or at < closed + CLOCK_AHEAD):
             return {"ok": True, "last": _place(last), "now": now}          # a step slower than the close after it
         later = [entry for entry in said if entry[1]["recipe_id"] == recipe_id and entry[2] > tapped]
         if later:

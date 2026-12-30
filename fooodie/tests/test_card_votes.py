@@ -101,14 +101,14 @@ const c = open(), page = el("div", "card"); let active = null;
 top.append(page); delete c._render; c._pantryOn = () => true;
 Object.defineProperty(c.shadowRoot, "activeElement", { get: () => active });
 const put = (n) => {
-  const tab = el("button", "on", "Week"), hint = el("button", "votes-hint", `Vote (${n})`), box = el("div", "toggle");
-  hint.hidden = !n; box.append(tab); page.replaceChildren(box, hint);
-  for (const x of [tab, hint]) x.focus = () => { active = x; };
+  const tab = c._kept("view:week", el("button", "on", "Week"));
+  const hint = c._kept("votes", el("button", "votes-hint", `Vote (${n})`));
+  hint.hidden = !n; page.replaceChildren(tab, hint);
+  for (const x of [tab, hint]) Object.assign(x, { focus() { active = x; }, closest: () => null });
   return hint;
 };
-c.shadowRoot.querySelector = (s) => (s === ".card" ? page : s === ".toggle .on" ? page.querySelector(".on") : null);
+c.shadowRoot.querySelector = () => page; page.querySelectorAll = () => page.children;
 const seen = []; active = put(5);
-c._nowThere = () => page.querySelector(".votes-hint"); c._placed = (x) => x;
 for (const n of [4, 0]) { c._draw = () => { put(n); }; c._render(); seen.push(active.textContent); }
 active = null; c._render(); seen.push(active);
 console.log(JSON.stringify(seen));
