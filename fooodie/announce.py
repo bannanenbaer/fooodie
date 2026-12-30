@@ -198,7 +198,8 @@ def stop(seconds: float) -> None:
 
 
 def begin() -> None:
-    """Fooodie starts, in the integration perhaps again."""
+    """Fooodie starts, in the integration perhaps again: what the end before left noted is over."""
+    _loud.clear()
     _ending.clear()
 
 
@@ -247,9 +248,15 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
             while clock() < end and not _ending.is_set() and playing():
                 sleep(_WAIT)
         finally:
-            if before is not None and not _turned(volume, heard, seen[-1]):
-                _set_back(entity, before)
-            _loud.pop(entity, None)
+            settled = before is None or _turned(volume, heard, seen[-1])
+            try:
+                if not settled:
+                    _set_back(entity, before)
+                    settled = True
+            finally:
+                # it failed: stop() tries once more if Fooodie is ending – not days later, over what somebody set since
+                if settled or not _ending.is_set():
+                    _loud.pop(entity, None)
     return True
 
 

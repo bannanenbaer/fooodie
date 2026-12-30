@@ -1048,7 +1048,8 @@ class AppleFooodieCard extends HTMLElement {
     // answered: timers answered on this page (an older list does not bring them back); stopping: stops on their way –
     // kept for the page, so the card that watches (or takes over) knows what another card answered or is stopping;
     // sent: the last start sent for each recipe step; quiet: timers that rang and were answered, only the stop did not
-    // get through – shown, but not rung again; cooking: hands a timer to the cooking mode that is open
+    // get through – shown, but not rung again; cooking: hands a timer to the cooking mode that is open;
+    // rated: the newest rating sent and answered per person, recipe and day (here, because the cards share it)
     return pages[src] = pages[src] || { owner: null, cards: new Set(), look: 0, answered: new Map(),
                                         stopping: new Map(), sent: new Map(), quiet: new Set(), cooking: null,
                                         rated: new Map() };
