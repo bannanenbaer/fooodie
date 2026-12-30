@@ -57,6 +57,26 @@ console.log(JSON.stringify({ pantry: c._pantry, plan: !!c._plan, saved: !!localS
 """)
         self.assertEqual(r, {"pantry": None, "plan": True, "saved": False})
 
+    def test_too_many_requests_at_once_are_asked_again_in_a_moment(self):
+        r = run(r"""
+globalThis.document = { hidden: false }; const real = globalThis.setTimeout, clocks = []; let asked = 0;
+const load = async (status, isConnected) => {
+  asked = 0; clocks.length = 0;
+  const c = card({ _h: {}, _days: () => 7, isConnected, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {},
+    _api: async (p) => {
+      asked += p === "status";
+      if (asked > 1) return new Promise(() => {});               // the second time: no answer yet
+      throw Object.assign(new Error("no"), { status });
+    } });
+  globalThis.setTimeout = (f, ms) => { clocks.push([f, ms]); return clocks.length; };
+  await c._load(); globalThis.setTimeout = real;
+  const waits = clocks.map((x) => x[1]); for (const [f] of [...clocks]) f();
+  await new Promise((ok) => real(ok, 5)); return [waits, asked];
+};
+console.log(JSON.stringify([await load(429, true), await load(429, false), await load(500, true)]));
+""")
+        self.assertEqual(r, [[[3000], 2], [[3000], 1], [[], 1]])
+
     def test_a_refused_pantry_leaves_the_saved_copy_even_when_none_is_on_screen(self):
         r = run(r"""
 const src = "fooodie_snapshot:Anna:src:";
