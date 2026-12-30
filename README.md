@@ -62,8 +62,8 @@ corrected afterwards in a built-in editor.
   import it.
 - **Menus** – starter, sides and dessert for each day's dish (recipe or free text), included in the shopping list.
 - **Cooking mode** – step by step with the ingredients of each step, timers, servings scaling, landscape mode. A web page cannot
-  ring on a locked phone: for that, have timers announced on a speaker or sent to
-  your phone as a push (settings, “Reminders & timers”).
+  ring on a locked phone: for that, have timers announced on a speaker or sent to your phone as a push
+  (settings, “Reminders & timers”).
 - **Shopping list** – adds up the ingredients of the chosen dishes and fills a Home Assistant to-do list (built-in shopping
   list, Bring!, Todoist …), sorted by supermarket section. Understands units and names in English, German, Spanish, French,
   Dutch and Italian (“2 onions” + “1 onion”, “1 lb ground beef” + “500 g beef mince”, “2 cucharadas”, “3 gousses d'ail”);

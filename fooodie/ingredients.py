@@ -436,7 +436,15 @@ def with_lone_headings(lines: Iterable[Any] | None) -> list[str]:
     texts = [str(z or "") for z in lines or []]
     names = [None if part or not is_heading(z) else z.strip("#: ")
              for z, part in zip(texts, named_parts(texts), strict=True)]
-    return [name if name and _an_ingredient(name) else z for z, name in zip(texts, names, strict=True)]
+    res: list[str] = []
+    for z, name in zip(texts, names, strict=True):
+        if not name or not _an_ingredient(name):
+            res.append(z)
+        elif _AMOUNT_RE.match(name):
+            res.append(name)
+        else:                                       # “Salz, Pfeffer”: a line is read only up to its comma
+            res += [food for food in re.split(r"\s*[,+&]\s*", name) if food]
+    return res
 
 
 _STEP = re.compile(r"\d+[.)]\s")
@@ -454,7 +462,13 @@ def _an_ingredient(name: str) -> bool:
         rest = name[number.end():]
         unit = _UNIT_RE.match(rest)
         return bool(rest[unit.end():].strip(" .") if unit else len(rest.split()) < 3 and catalog_hits(rest.lower()))
-    return all(_IN_JARS.fullmatch(x) or entry(x.lower()) and not _A_DISH.fullmatch(x) for x in _AND.split(name))
+    return all(_IN_JARS.fullmatch(x) or _is_food(x.lower()) and not _A_DISH.fullmatch(x) for x in _AND.split(name))
+
+
+def _is_food(name: str) -> bool:
+    """Is the whole name a word of the catalogue, also in the plural (“äpfel”)?"""
+    found = catalog_hits(name)
+    return bool(entry(name) or name in PLURAL_ONLY or found and found[2] == name)
 
 
 _PART = re.compile(r"(?:zutaten|ingr[eé]d\w*)(?: (?:für|for|pour|para|per|voor) .*)?|"

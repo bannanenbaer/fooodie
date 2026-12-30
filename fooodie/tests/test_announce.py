@@ -265,6 +265,15 @@ class Announce(unittest.TestCase):
         self.assertEqual(pushes[0][2]["data"]["push"]["sound"], {"name": "default", "critical": 1, "volume": 0.8})
         self.assertEqual(pushes[0][2]["data"]["channel"], "alarm_stream")
 
+    def test_a_tap_on_the_push_opens_fooodie(self):
+        import api
+        for variant, page in (("", api.POLL_PATH), ("integration", "/fooodie")):
+            self.calls.clear()
+            with mock.patch.dict(os.environ, {"FOOODIE_VARIANT": variant, "FOOODIE_PHONES": "%s=mobile_app_alex" % A}):
+                self.assertTrue(announce.push(A, 0.8, "Pasta", {"id": 7}))
+            data = self.calls[0][2]["data"]
+            self.assertEqual((data["url"], data["clickAction"]), (page, page), variant)
+
     def test_people_chosen_for_one_timer_get_a_push_also_when_switched_off(self):
         settings.current["timer_push"] = ["Sam=30"]
         with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": "%s,Sam" % A, "FOOODIE_READ_ONLY": K,

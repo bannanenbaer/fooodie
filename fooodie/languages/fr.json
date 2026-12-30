@@ -72,6 +72,7 @@
 "“%s” is not a valid number.": "« %s » n'est pas un nombre valide.",
 "tap to stop": "touche pour arrêter",
 "tap twice to stop": "touche deux fois pour arrêter",
+"It is running. To stop it, tap twice on the small timer at the bottom.": "Il tourne. Pour l'arrêter, touche deux fois le petit minuteur en bas.",
 "Step {0}": "Étape {0}",
 "Time's up! – tap to stop": "C'est l'heure ! – touche pour arrêter",
 "“%s” may not use timers.": "« %s » ne peut pas utiliser de minuteurs.",

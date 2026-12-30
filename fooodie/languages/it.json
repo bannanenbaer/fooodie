@@ -72,6 +72,7 @@
 "“%s” is not a valid number.": "«%s» non è un numero valido.",
 "tap to stop": "tocca per fermare",
 "tap twice to stop": "tocca due volte per fermare",
+"It is running. To stop it, tap twice on the small timer at the bottom.": "È in corso. Per fermarlo, tocca due volte il piccolo timer in basso.",
 "Step {0}": "Passo {0}",
 "Time's up! – tap to stop": "Tempo scaduto! – tocca per fermare",
 "“%s” may not use timers.": "«%s» non può usare i timer.",

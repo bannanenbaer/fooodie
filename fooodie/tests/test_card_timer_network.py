@@ -93,15 +93,30 @@ answered(); await settle(); await settle(); out.lost = [ids(), chips(c)];
 """)
         self.assertEqual(r, {"slow": ["⏱ 1 · 0:54"], "lost": [[3], ["⏱ 1 · 0:54"]]})
 
+    def test_a_tap_on_the_step_button_of_a_running_timer_changes_nothing(self):
+        r = go(r"""
+const c = await cook(); const button = () => c.tree.querySelector(".c-timer");
+const hint = () => c.tree.querySelector(".c-timer-hint").hidden === true;
+out.before = [button().textContent, hint()];
+await step(c); await pass(20e3); await step(c);
+out.running = [server.sent.map((x) => x[0]), ids(), chips(c), button().textContent, hint()];
+await pass(41e3); out.rings = [button().textContent, hint()];
+await step(c); out.answered = [button().textContent, hint(), server.sent.map((x) => x[0])];
+""")
+        self.assertEqual(r, {"before": ["⏱ Timer 1 min", True],
+                             "running": [["start"], [3], ["⏱ 1 · 0:40"], "⏱ 0:40", False],
+                             "rings": ["⏰ Time's up!", True],
+                             "answered": ["⏱ Timer 1 min", True, ["start", "stop"]]})
+
     def test_a_restart_counts_only_once_it_is_sent(self):
         r = go(r"""
 const c = await cook(); await step(c); const stops = holdBack("stop");
 await stopChip(c); await step(c); await pass(90e3);
-out.waits = [chips(c), server.sent.map((x) => x[0])];
+out.waits = [chips(c), server.sent.map((x) => x[0]), c.tree.querySelector(".c-timer-hint").hidden];
 stops(); await settle(); await settle(); out.sent = server.sent.map((x) => x[0]); await pass(10e3);
 out.counts = [chips(c), ids()];
 """)
-        self.assertEqual(r["waits"], [["⏱ 1 · …"], ["start", "stop"]])           # does not count, does not ring
+        self.assertEqual(r["waits"], [["⏱ 1 · …"], ["start", "stop"], True])     # does not count, does not ring
         self.assertEqual(r["sent"], ["start", "stop", "start"])
         self.assertEqual(r["counts"], [["⏱ 1 · 0:50"], [4]])
 

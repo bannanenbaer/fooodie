@@ -378,6 +378,7 @@ const FOOODIE_DE = {
 "never": "nie",
 "tap to stop": "antippen zum Beenden",
 "tap twice to stop": "zweimal antippen zum Beenden",
+"It is running. To stop it, tap twice on the small timer at the bottom.": "Er läuft. Zum Beenden unten zweimal auf den kleinen Timer tippen.",
 "Timers": "Timer",
 "⏱ Timers": "⏱ Timer",
 "⏱ Timer": "⏱ Timer",
@@ -754,15 +755,26 @@ function fooodieRefusedAt(source) {
   return Math.max(fair(stored), fair(((window.__fooodieRefused || {})[source]) || 0));
 }
 // refusals on this page, counted: a load that began before one is discarded whatever the clock did meanwhile
-// “?fooodie=missing” in the address (a reminder was tapped): true once, and the parameter is taken out of the address
+// this page and, in the sidebar (there Fooodie is a frame), the one of Home Assistant around it
+function fooodiePages() {
+  try { if (window.parent !== window && window.parent.location.href) return [window, window.parent]; }
+  catch (e) { /* another site around it */ }
+  return [window];
+}
+// “?fooodie=missing” in the address (a reminder was tapped): the page that has it
+function fooodieParamPage(value) {
+  return fooodiePages().find((page) => {
+    try { return new URL(page.location.href).searchParams.get("fooodie") === value; } catch (e) { return false; }
+  });
+}
+// true once, and the parameter is taken out of the address
 function fooodieTakeParam(value) {
-  try {
-    const u = new URL(window.location.href);
-    if (u.searchParams.get("fooodie") !== value) return false;
-    u.searchParams.delete("fooodie");
-    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
-    return true;
-  } catch (e) { return false; }
+  const page = fooodieParamPage(value);
+  if (!page) return false;
+  const u = new URL(page.location.href);
+  u.searchParams.delete("fooodie");
+  page.history.replaceState(page.history.state, "", u.pathname + u.search + u.hash);
+  return true;
 }
 // Fooodie itself said no for good – not: no session, too slow, too many at once, or Home Assistant without its Fooodie
 function fooodieSaidNo(error) {
@@ -993,6 +1005,7 @@ class AppleFooodieCard extends HTMLElement {
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
+    this._tapWatch(true);
     // a refusal in another card (this tab: an event; another tab: its stamp in localStorage) takes this card's saved plan
     // of the same person and source off the screen too
     this._onRefused = this._onRefused || ((e) => {
@@ -1298,7 +1311,30 @@ class AppleFooodieCard extends HTMLElement {
     };
     return (this._timerSnd = { ring, silence, close, unlock });
   }
+  // a reminder tapped while Fooodie is open changes only the address (the page around a frame outlives it: no listener
+  // stays there)
+  _tapWatch(on) {
+    this._onTap = this._onTap || ((e) => {
+      if (e.type === "pagehide") this._tapListen(false);
+      else if (e.type === "pageshow") this._tapListen(true);
+      // (on its way to another view, it is for the card there: this one goes with its page)
+      else if (this._tapPath === this._pagePath() && fooodieParamPage("missing")) this._swipeCheck();
+    });
+    for (const event of ["pagehide", "pageshow"]) {
+      window[on ? "addEventListener" : "removeEventListener"](event, this._onTap);
+    }
+    this._tapListen(on);
+  }
+  _pagePath() { return fooodiePages().pop().location?.pathname; }
+  _tapListen(on) {
+    if (on) this._tapPath = this._pagePath();
+    for (const page of on ? fooodiePages() : this._tapPages || []) {
+      page[on ? "addEventListener" : "removeEventListener"]("location-changed", this._onTap);
+    }
+    this._tapPages = on ? fooodiePages() : null;
+  }
   disconnectedCallback() {
+    this._tapWatch(false);
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
     window.removeEventListener("fooodie-refused", this._onRefused); window.removeEventListener("storage", this._onRefused);
     window.removeEventListener("scroll", this._fitLater()); window.removeEventListener("resize", this._fitLater(true));
@@ -1875,6 +1911,7 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._refused = false;
+      this._busyTries = 0;
       this._locked = this._noAccess = false; this._next = null; this._dataState = state;
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       this._loadedFrom = { at: loadStart, locks: fooodieRefusals("locked:" + snapSource) };        // (a lock does)
@@ -1910,6 +1947,7 @@ class AppleFooodieCard extends HTMLElement {
       over = true;
       refusal(e);                                // also when it came from elsewhere (the device check)
       await this._loadFailed(shut || e);
+      if (Number(e && e.status) === 429) this._loadLater();
     }
     this._loading = false; this._loadSoon();
     this._searchSoon();                          // a failed look while the AI searches: try again soon all the same
@@ -1940,6 +1978,14 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._locked && !this._noAccess) this._next = null;
     else if (this._c.direct) { this._render(); this._next = await this._wayOut(); }
     this._render();
+  }
+  // too many requests at once (opened with cooking mode going on, or twice in a row): again in a moment, not only in
+  // 2 minutes – three times, then as usual
+  _loadLater() {
+    this._busyTries = (this._busyTries || 0) + 1;
+    if (this._busyTries > 3) return;
+    clearTimeout(this._busyClock);
+    this._busyClock = setTimeout(() => { if (this.isConnected && !document.hidden) this._load(); }, 3e3);
   }
   _loadSoon() { if (this._loadAgain) { this._loadAgain = false; this._ts = 0; setTimeout(() => this._load(), 0); } }
   // ---------- swipe vote: cards you have not said anything about yet
@@ -4564,6 +4610,7 @@ class AppleFooodieCard extends HTMLElement {
         const t = timers.find((x) => x.step === stepTimer.step);
         stepTimer.button.textContent = !t ? T`⏱ Timer ${stepTimer.min} min` : t.alarm ? T("⏰ Time's up!") : `⏱ ${clockOf(t)}`;
         stepTimer.button.classList.toggle("alarm", !!(t && t.alarm));
+        stepTimer.hint.hidden = !t || t.alarm || t.waits;   // this button starts it, but never stops a running one
       }
       // a red, pulsing edge around the cooking mode while a timer rings – until its button is tapped
       k.classList.toggle("alarming", timers.some(rings));
@@ -4744,8 +4791,11 @@ class AppleFooodieCard extends HTMLElement {
         const min = fooodieStepMinutes(steps[i]);
         if (min) {
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
-          stepTimer = { button: tk, step: i, min };
-          sheet.append(tk);
+          const hint = this._el("div", "small c-timer-hint",
+            T("It is running. To stop it, tap twice on the small timer at the bottom."));
+          hint.hidden = true;
+          stepTimer = { button: tk, hint, step: i, min };
+          sheet.append(tk, hint);
         }
         sheet.append(this._notes(r, origin[i], draw, note));
       } else {
@@ -8900,6 +8950,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .cook.alarming { box-shadow: inset 0 0 0 6px rgba(255,59,48,.9), inset 0 0 140px rgba(255,59,48,.35); animation: fooodie-alarm 1.2s ease-in-out infinite; }
 @keyframes fooodie-alarm { 50% { box-shadow: inset 0 0 0 3px rgba(255,59,48,.45), inset 0 0 60px rgba(255,59,48,.15); } }
 @media (prefers-reduced-motion: reduce) { .cook.alarming { animation:none; } }
+.c-timer-hint { font-size:15px; }
 .c-timer { font-size:18px; padding:12px 20px; } .c-timer.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }

@@ -261,7 +261,8 @@ def push(name, volume, message, timer):
         with runtime.keep_going() as outcome:            # one phone away: the person's other phones still ring
             ha.call_service("notify", service, {
                 "title": _("⏰ Kitchen timer"), "message": api.notify_text(message),
-                "data": {"tag": "fooodie-timer-%s" % timer.get("id"), "group": "fooodie",
+                "data": {"url": api.open_path(), "clickAction": api.open_path(),
+                         "tag": "fooodie-timer-%s" % timer.get("id"), "group": "fooodie",
                          "push": {"sound": {"name": "default", "critical": 1, "volume": volume}, "interruption-level": "critical"},
                          "ttl": 0, "priority": "high", "channel": "alarm_stream"}})
         reached = reached or outcome.error is None
