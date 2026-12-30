@@ -71,6 +71,14 @@ class Scanner(unittest.TestCase):
         self.assertFalse(scanner.duplicate(BISCUIT, 1004.0))
         self.assertFalse(scanner.duplicate(MILK, 1000.0 + scanner.LOCK_S + 1))
 
+    def test_a_failed_scan_forgets_only_itself(self):
+        self.assertFalse(scanner.duplicate(MILK, 1000.0))
+        scanner.forget(MILK, 1000.0)
+        self.assertFalse(scanner.duplicate(MILK, 1001.0))                          # counts again at once
+        self.assertFalse(scanner.duplicate(MILK, 1012.0))
+        scanner.forget(MILK, 1001.0)                                               # slow, and failed only now
+        self.assertTrue(scanner.duplicate(MILK, 1013.0))
+
     def test_not_duplicate_on_the_list(self):
         self.assertTrue(scanner.new_list(["2 l Milch", "Brot"], "Milch")["already_on_it"])
         n = scanner.new_list(["Brot"], "Milch")

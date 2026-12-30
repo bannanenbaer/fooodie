@@ -169,6 +169,7 @@ _NO_JAR_CORN = re.compile(r"\b(?:tk|tiefgekühlt\w*|tiefkühl\w*|gefroren\w*|fro
                           r"\w*kolben|cobs?|ears?|"
                           r"(?:not|never|nicht|keine?) (?:from |aus )?(?:(?:an?|the|der|dem|einer|einem) )?"
                           r"(?:canned|tinned|jarred|cans?|tins?|jars?|dosen?|glas))\b", re.I)
+_COBS = re.compile(r"kolben|\b(?:cobs?|ears?)\b", re.I)
 # the only words a jar may have that brings brine: anything else (“in oil”, “salted”, “dressing”, a second product) may
 # mean there is none in it, and then the brine is bought – one line too many, never one too few (Copilot on #192)
 _BRINE_WORDS = re.compile(
@@ -252,11 +253,24 @@ def _brings_liquid(lines):
 
 def _is_canned_corn(product: str, line: str) -> bool:
     """Does the line (product: what it is about) buy corn that is surely from a can or jar, and so lies in brine?"""
-    if _alt_free(line) != line or _NO_JAR_CORN.search(line) or not _brings_brine(product, line):
+    if _alt_free(line) != line or _fresh_or_frozen_corn(line) or not _brings_brine(product, line):
         return False
     # the can is the corn's own: not “200 g corn and 1 can of beans”
     return any(_CORN.search(p) and (_packed(p) or _CANNED.search(p))
                for item in _items(product) for p in _NEXT_PRODUCT.split(item))
+
+
+def _fresh_or_frozen_corn(line: str) -> bool:
+    """Is the corn of the line fresh, frozen or creamed? Only what is surely said of another product means nothing
+    (“1 can corn and 1 fresh tomato”); anything else may be about the corn (“1 can corn, preferably frozen”)."""
+    parts = _NEXT_PRODUCT.split(_NOTE.sub(lambda m: _NEXT_PRODUCT.sub(" ", m.group(0)), line))
+    return any(_NO_JAR_CORN.search(part) for part in parts if not _is_other_than_corn(part))
+
+
+def _is_other_than_corn(part: str) -> bool:
+    """Is the part of a line surely another product: a food with its own amount, neither corn nor cobs?"""
+    return bool(re.match(r"\s*[\d½¼¾⅓⅔]", part) and not _CORN.search(part) and not _COBS.search(part)
+                and ingredients.catalog_hits(part))
 
 
 def _items(line):

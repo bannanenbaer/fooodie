@@ -412,7 +412,8 @@ def barcode_scan(code, source="", turn=None):
         ean = scanner.valid_code(code)
     except ValueError as e:
         raise plan.Error(str(e)) from e
-    if scanner.duplicate(ean):
+    now = time.time()
+    if scanner.duplicate(ean, now):
         return {"ean": ean, "duplicate": True, "message": ""}
 
     def look_up(code):
@@ -430,7 +431,7 @@ def barcode_scan(code, source="", turn=None):
         done = True
     finally:
         if not done:
-            scanner.forget(ean)          # the same package again at once is no second look at the same scan
+            scanner.forget(ean, now)     # the same package again at once is no second look at the same scan
     if info["on_list"]:
         runtime.spawn(_resort)
     parts = [_('%s is already on the shopping list') % info["text"] if info["already_on_it"] else

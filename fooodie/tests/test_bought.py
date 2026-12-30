@@ -141,6 +141,44 @@ class Ticked(Base):
                 self.watch(dt.datetime(2026, 12, 11, 9, 10), [], ["500 g Reis", "1 kg Reis"])
                 self.assertEqual([(r["amount"], r["who"]) for r in db.rows("SELECT * FROM stock")], [(500, B)], seen)
 
+    def test_two_lines_of_the_same_amount_and_one_package_scanned(self):
+        pantry.setup()
+        with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}), \
+                mock.patch.object(api, "shopping_tick_off", return_value="Reis: 500 g"):
+            self.watch(dt.datetime(2026, 12, 11, 9, 0), ["500 g Reis", "Reis: 500 g"], [])
+            self.watch(dt.datetime(2026, 12, 11, 9, 5), ["Reis: 500 g"], ["500 g Reis"])
+            api.route(api.Caller(None, None, B), "POST", "/stock", {}, {"name": "Reis", "amount": 500, "unit": "g"})
+            self.watch(dt.datetime(2026, 12, 11, 9, 10), [], ["500 g Reis", "Reis: 500 g"])
+        self.assertEqual([(r["amount"], r["who"]) for r in db.rows("SELECT * FROM stock")], [(500, B)])
+
+    def test_a_purchase_of_the_day_before_stays_when_the_next_is_scanned(self):
+        pantry.setup()
+        with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}), \
+                mock.patch.object(api, "shopping_tick_off", return_value="Reis: 500 g"):
+            with mock.patch("time.time", return_value=time.time() - 24 * 3600):
+                self.watch(dt.datetime(2026, 12, 10, 9, 0), ["500 g Reis"], [])
+                self.watch(dt.datetime(2026, 12, 10, 9, 5), [], ["500 g Reis"])
+            self.watch(dt.datetime(2026, 12, 11, 9, 0), ["Reis: 500 g"], ["500 g Reis"])
+            api.route(api.Caller(None, None, B), "POST", "/stock", {}, {"name": "Reis", "amount": 500, "unit": "g"})
+            self.watch(dt.datetime(2026, 12, 11, 9, 5), [], ["500 g Reis", "Reis: 500 g"])
+        self.assertEqual([(r["amount"], r["who"]) for r in db.rows("SELECT * FROM stock ORDER BY ts")],
+                         [(500, "shopping list"), (500, B)])
+
+    def test_a_scan_without_a_line_keeps_its_moment(self):
+        """Scanned, looked at, then its line added and ticked off within the 15 minutes: one package."""
+        with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}):
+            for minutes, left in ((9, []), (20, [500])):
+                for t in ("stock", "scan_recent", "list_open", "list_done", "list_skip"):
+                    db.run("DELETE FROM " + t)
+                start = time.time()
+                self.watch(dt.datetime(2026, 12, 11, 9, 0), [], [])
+                self.scan(None)
+                with mock.patch("time.time", return_value=start + 4 * 60):
+                    self.watch(dt.datetime(2026, 12, 11, 9, 5), [], [])
+                with mock.patch("time.time", return_value=start + minutes * 60):
+                    self.watch(dt.datetime(2026, 12, 11, 9, 10), [], ["500 g Reis"])
+                self.assertEqual([r["amount"] for r in db.rows("SELECT amount FROM stock")], left, minutes)
+
     def test_another_line_ticked_right_after_the_scan(self):
         """The scan ticked off the line of its own package: the other one is a package of its own."""
         pantry.setup()
