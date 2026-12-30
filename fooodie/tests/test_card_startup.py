@@ -792,14 +792,14 @@ console.log(JSON.stringify(%s.map(([line, f]) => c._scale(line, f))));
 
     def test_a_size_after_the_count_is_not_scaled(self):
         lines = ["1 14/15 oz can beans", "12 16/20 prawns", "2 1/16 kg flour", "1 15/16 oz can beans",
-                 "1 15/16 cups flour"]
+                 "1 15/16 cups flour", "1 15/16 oz flour", "1 15/16-oz steak"]
         steps = ["Add 1 14/15 oz can beans.", "Fry 12  16/20 prawns.", "Mix 2 1/16 kg flour."]
         got = run("""
 const c = card({}), [lines, steps] = %s;
 console.log(JSON.stringify([...lines.map((z) => c._scale(z, 2)), ...steps.map((t) => c._scaleText(t, 2, lines))]));
 """ % json.dumps([lines, steps]))
         self.assertEqual(got, ["2 14/15 oz can beans", "24 16/20 prawns", "4,1 kg flour", "2 15/16 oz can beans",
-                               "3,9 cups flour",
+                               "3,9 cups flour", "3,9 oz flour", "2 15/16-oz steak",
                                # in a step the size and its count stay as they are
                                "Add 1 14/15 oz can beans.", "Fry 12  16/20 prawns.", "Mix 4,1 kg flour."])
 

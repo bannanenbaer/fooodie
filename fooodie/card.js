@@ -1745,7 +1745,15 @@ class AppleFooodieCard extends HTMLElement {
     this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._dataState = null; this._render();
   }
   // hides the controls for AI pictures (they are always built), also in a recipe that is open already
-  _aiImagesMark() { this.classList.toggle("no-ai-images", !!this._status && this._status.ai_images === false); }
+  _aiImagesMark() {
+    const off = !!this._status && this._status.ai_images === false;
+    const ai = ".ai-image, .ai-wish, .ai-proposal", at = off && this.shadowRoot && this.shadowRoot.activeElement;
+    this.classList.toggle("no-ai-images", off);
+    // what had the focus is hidden now: on to the next button for the picture that is shown
+    const field = at && at.closest(ai) && at.closest(".image-field");
+    const next = field && [...field.querySelectorAll("button")].find((b) => !b.closest(`[hidden], ${ai}`));
+    if (next) next.focus({ preventScroll: true });
+  }
   async _load() {
     if (!this._h) return;
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
@@ -3612,7 +3620,8 @@ class AppleFooodieCard extends HTMLElement {
   // a mixed fraction (“1 1/2”, “1 1/16”) – “1 14/15 oz can” and “12 16/20 prawns” give a size (ingredients.py: MIXED)
   get _mixed() {
     return "\\d+\\s+(?:\\d\\s*\\/\\s*\\d|1\\s*\\/\\s*\\d\\d|[57]\\s*\\/\\s*12|(?:[3579]|1[13])\\s*\\/\\s*16|"
-      + "15\\s*\\/\\s*16(?!\\s*-?\\s*(?:oz|ounces?)(?![a-z])))(?!\\d)";
+      + "15\\s*\\/\\s*16(?!\\s*(?:-\\s*(?:oz|ounces?)(?![a-z])|(?:oz|ounces?)\\.?[\\s-]+(?:cans?|tins?|jars?|bottles?|"
+      + "bags?|box(?:es)?|cartons?|containers?|pack(?:s|ets?|ages?)?|pkgs?|tubs?)(?![a-z]))))(?!\\d)";
   }
 
   // ---------- servings: convert amounts at the start of the line (“2 EL”, “½ Bund”, “2-3 Zwiebeln”, “1,5 l”)

@@ -251,9 +251,10 @@ UNITS = [
 _UNIT_RE = re.compile(r"^(" + "|".join(e[0] for e in UNITS) + r")(?=\s|$|\.|,)", re.I)
 FRACTION = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125}
 # a mixed fraction: “1 1/2”, “1 1/16”, “2 3/16” – but “1 14/15 oz can”, “12 16/20 prawns” and “2 10/12 inch tortillas”
-# give a size after the count (“1 15/16 oz can” as well: a common tin); card.js has the same rule (_mixed)
+# give a size after the count (“1 15/16 oz can” as well, but not “1 15/16 oz flour”); card.js has the same rule (_mixed)
 MIXED = (r"\d+\s+(?:\d\s*/\s*\d|1\s*/\s*\d\d|[57]\s*/\s*12|(?:[3579]|1[13])\s*/\s*16|"
-         r"15\s*/\s*16(?!\s*-?\s*(?:oz|ounces?)(?![a-z])))(?!\d)")
+         r"15\s*/\s*16(?!\s*(?:-\s*(?:oz|ounces?)(?![a-z])|(?:oz|ounces?)\.?[\s-]+(?:cans?|tins?|jars?|bottles?|bags?|"
+         r"box(?:es)?|cartons?|containers?|pack(?:s|ets?|ages?)?|pkgs?|tubs?)(?![a-z]))))(?!\d)")
 _NUMBER = "(?:" + MIXED + r"|\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
 _AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:(?:\s*[-–‑‒−]\s*|\s*bis\s*|\s+(?:to|oder|or|ou|o)\s+)(" + _NUMBER + r"))?\s*", re.I)   # “1 to 2 kg”
 # “2 x 5 cm piece ginger”: the size of a piece multiplies nothing. One side: “x 5-6”, all of them: “x 5 cm x 3 cm”
