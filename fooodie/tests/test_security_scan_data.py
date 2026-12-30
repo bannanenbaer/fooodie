@@ -243,11 +243,25 @@ class Ratings(Base):
         for i, unknown in enumerate((None, "x", {}, {"page": 1, "number": 1}, {"page": "p2", "number": "0"})):
             self.assertEqual(self.rate(stars=i + 1, order=unknown)["stars"], i + 1)            # an older card
 
+    def test_a_late_rating_stays_out_also_when_its_number_was_forgotten(self):
+        with mock.patch.dict(preferences._rated, clear=True), mock.patch.dict(preferences._forgotten, clear=True), \
+                mock.patch.object(preferences, "RATED_AT_MOST", 1):
+            self.rate(stars=5, order={"page": "a", "number": 2})
+            self.rate(date=day_in(-2), order={"page": "a", "number": 3})
+            self.rate(date=day_in(-3), order={"page": "b", "number": 1})           # two forgotten: the higher counts
+            self.assertEqual(self.rate(stars=1, order={"page": "a", "number": 1})["stars"], 5)
+            self.assertEqual(self.rate(stars=2, order={"page": "a", "number": 4})["stars"], 2)
+            self.assertEqual(self.rate(stars=3, order={"page": "c", "number": 1})["stars"], 3)
+
     def test_only_the_newest_numbers_are_kept(self):
-        with mock.patch.dict(preferences._rated, clear=True), mock.patch.object(preferences, "RATED_AT_MOST", 2):
+        with mock.patch.dict(preferences._rated, clear=True), mock.patch.dict(preferences._forgotten, clear=True), \
+                mock.patch.object(preferences, "RATED_AT_MOST", 2):
             for page in ("a", "b", "a", "c"):
                 self.rate(order={"page": page, "number": 5 + len(preferences._rated)})
             self.assertEqual([key[3] for key in preferences._rated], ["a", "c"])
+            for page in ("d", "e", "f"):
+                self.rate(order={"page": page, "number": 1})
+            self.assertEqual([key[1] for key in preferences._forgotten], ["c", "d"])
 
     def test_the_opened_recipe_shows_the_rating(self):
         def shown(c):

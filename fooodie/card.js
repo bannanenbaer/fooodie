@@ -2262,6 +2262,7 @@ class AppleFooodieCard extends HTMLElement {
     for (let n = 1; n <= 5; n++) {
       const b = this._button("☆", () => { send(n); }, "star");
       b.title = T("{0} of 5 stars", n); b.setAttribute("aria-label", b.title);
+      this._kept(`stars:${recipeId}:${date}:${n}`, b);
       all.push(b); w.append(b);
     }
     paint();
@@ -2531,7 +2532,21 @@ class AppleFooodieCard extends HTMLElement {
   _render() {
     if (this._view === "pantry" && !this._pantryOn()) this._view = "week";
     if (!this.shadowRoot) return;
-    const k = this.shadowRoot.querySelector(".card");
+    const k = this.shadowRoot.querySelector(".card"), at = this.shadowRoot.activeElement;
+    const held = at && k.contains(at) ? [at.dataset?.keep, `day:${at.closest("[data-date]")?.dataset.date}`] : [];
+    this._draw(k);
+    this._keepFocus(k, held);
+  }
+  // the keyboard goes on at the first of these marks (_kept) that is still there: the very same control, else its day.
+  // Never at one that only looks alike or took its place – Enter, pressed again, would meet another dish
+  _keepFocus(k, marks) {
+    if (!marks.length) return;
+    const now = [...k.querySelectorAll("[data-keep]")];
+    marks.map((mark) => now.find((x) => x.dataset.keep === mark)).find(Boolean)?.focus({ preventScroll: true });
+  }
+  // a control the keyboard finds again when the plan is drawn anew by itself: marked by what it does, and to what
+  _kept(mark, control) { control.dataset.keep = mark; return control; }
+  _draw(k) {
     const oldRight = k.querySelector(".column.right"), memTop = k.scrollTop;
     const memRight = oldRight && oldRight.dataset.date === String(this._pending) ? oldRight.scrollTop : 0;
     // while it is drawn anew the card keeps its height: an empty card for a moment let the page jump to the top
@@ -2727,7 +2742,9 @@ class AppleFooodieCard extends HTMLElement {
     if (!compact) {
       const at = this._el("div", "toggle");
       for (const [value, text] of [["week", T("Week")], ["recipes", T("Recipes")], ["pantry", T("Pantry")]].filter(([w]) => w !== "pantry" || this._pantryOn())) {
-        at.append(this._button(text, () => { this._view = value; this._mem("view", value); this._render(); }, "seg" + ((this._view || "week") === value ? " on" : "")));
+        at.append(this._kept(`view:${value}`, this._button(text, () => {
+          this._view = value; this._mem("view", value); this._render();
+        }, "seg" + ((this._view || "week") === value ? " on" : ""))));
       }
       left.append(at);
     }
@@ -2834,7 +2851,7 @@ class AppleFooodieCard extends HTMLElement {
       const done = () => this._buttonBusy(b, false);
       running[icon].then(done, done);
     }
-    b.append(this._icon(icon)); if (text) b.append(this._el("span", null, text));
+    this._kept(`tool:${icon}`, b).append(this._icon(icon)); if (text) b.append(this._el("span", null, text));
     const label = name || text;
     if (label) {
       b.title = label; b.setAttribute("aria-label", label);
@@ -2936,7 +2953,7 @@ class AppleFooodieCard extends HTMLElement {
     const box = this._el("div", "day");
     box.dataset.date = t.date;
     const g = t.suggestions.find((v) => v.id === t.winner);
-    const h = this._el("button", "hero" + (active ? " active" : "") + (g ? "" : " free"));
+    const h = this._kept(`day:${t.date}`, this._el("button", "hero" + (active ? " active" : "") + (g ? "" : " free")));
     if (g) h.append(this._imageBox(g, "hero-image", true));
     const about = this._el("div", "about");
     const line = this._el("div", "hero-day"); line.append(this._el("b", null, name), this._el("span", null, date));
@@ -2977,6 +2994,7 @@ class AppleFooodieCard extends HTMLElement {
     const g = t.suggestions.find((v) => v.id === t.winner);
     const pending = !this._wide && this._pending === t.date;
     const z = this._el("button", "entry new" + (g ? "" : " free") + (active ? " active" : ""));
+    this._kept(`day:${t.date}`, z);
     z.append(this._badge(t.date));
     if (g) {
       z.append(this._imageBox(g));
@@ -3068,6 +3086,7 @@ class AppleFooodieCard extends HTMLElement {
   // right column (wide): dish of the chosen day with ingredients and vote
   _detailColumn(t) {
     const d = this._el("div", "detail");
+    d.dataset.date = t.date;
     const [name, date] = this._dayName(t.date);
     const header = this._el("div", "date large"); header.append(this._el("b", null, name), this._el("span", null, date));
     d.append(header);
@@ -3143,7 +3162,7 @@ class AppleFooodieCard extends HTMLElement {
     const d = this._el("div", "details" + (embedded ? " embedded" : ""));
     for (const v of t.suggestions) {
       const r = this._el("div", "suggestion" + (v.id === t.winner ? " winner" : ""));
-      const header = this._el("button", "v-head");
+      const header = this._kept(`dish:${v.id}`, this._el("button", "v-head"));
       header.append(this._imageBox(v, "mini"));
       const tx = this._el("div", "text");
       tx.append(this._el("div", "v-name", v.title));
@@ -3157,6 +3176,7 @@ class AppleFooodieCard extends HTMLElement {
       const my = (v.votes.find((s) => s.who === this._who) || {}).value;
       for (const [value, sym, items] of [["yes", "👍", v.for_it.filter((n) => !v.must.includes(n))], ["must", "⭐", v.must], ["no", "👎", v.against]]) {
         const b = this._el("button", "vote" + (my === value ? " on" : ""), `${sym} ${items.length || ""}`);
+        this._kept(`vote:${v.id}:${value}`, b);
         b.title = items.map((n) => this._before(n)).join(", ") || (value === "must" ? "must" : value);
         if (this._may) b.addEventListener("click", () => this._run(() => this._api("vote", { suggestion_id: v.id, value: my === value ? null : value })));
         else b.disabled = true;
@@ -3350,12 +3370,20 @@ class AppleFooodieCard extends HTMLElement {
     const z = this._el("div", "timeline");
     const days = this._plan.days;
     const fmt = (iso) => new Date(iso + "T12:00").toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short" });
-    const back = this._button("‹", () => this._period(-1), "button round"); back.setAttribute("aria-label", T("Earlier period")); back.title = T("Earlier"); z.append(back);
-    z.append(this._el("span", "time-text", days.length ? `${fmt(days[0].date)} – ${fmt(days[days.length - 1].date)}` : ""));
-    const before = this._button("›", () => this._period(1), "button round"); before.setAttribute("aria-label", T("Later period")); before.title = T("Later"); z.append(before);
-    if (this._start) z.append(this._button(T("Today"), () => this._period(0), "button"));
+    const page = (sign, by, title, label) => {
+      const b = this._kept(`period:${by}`, this._button(sign, () => this._period(by), "button round"));
+      b.title = title; b.setAttribute("aria-label", label);
+      return b;
+    };
+    z.append(page("‹", -1, T("Earlier"), T("Earlier period")),
+      this._el("span", "time-text", days.length ? `${fmt(days[0].date)} – ${fmt(days[days.length - 1].date)}` : ""),
+      page("›", 1, T("Later"), T("Later period")));
+    if (this._start) z.append(this._kept("period:0", this._button(T("Today"), () => this._period(0), "button")));
     const at = this._el("div", "toggle");
-    for (const n of [3, 5, 7, 14]) at.append(this._button(T`${n} days`, () => this._period(null, n), "seg" + (this._days() === n ? " on" : "")));
+    for (const n of [3, 5, 7, 14]) {
+      const cls = "seg" + (this._days() === n ? " on" : "");
+      at.append(this._kept(`days:${n}`, this._button(T`${n} days`, () => this._period(null, n), cls)));
+    }
     z.append(at);
     return z;
   }
@@ -4414,14 +4442,15 @@ class AppleFooodieCard extends HTMLElement {
     const newName = () => Math.random().toString(36).slice(2);
     let session = (kept && kept.session) || newName();                  // this cooking mode, for Fooodie
     // how far Fooodie's clock is ahead of this one (seconds): it hears by it when a step was tapped, however long the
-    // request takes. Only from an answer that came quickly, so it is right to a fraction of a second – and only until
-    // this clock is set (it then moves against the time since the page was opened)
+    // request takes. Counted as if the question had arrived at once: a tap then never seems earlier than it was, and
+    // is not undone by a step said before it. Only from an answer that came quickly, so it is right to a fraction of a
+    // second – and only until this clock is set (it then moves against the time since the page was opened)
     let ahead = null, setAt = 0;
     const clockSet = () => Date.now() - performance.now();
     const hearClock = (x, asked) => {
       const took = Date.now() - asked;
       if (!x || typeof x.now !== "number" || took < 0 || took > 500) return;
-      ahead = x.now - (asked + took / 2) / 1000; setAt = clockSet();
+      ahead = x.now - asked / 1000; setAt = clockSet();
     };
     // a page left open for an hour (the screen stays on) asks less often until somebody goes on
     const idle = () => Date.now() - moved > 3600e3;
@@ -5004,6 +5033,7 @@ class AppleFooodieCard extends HTMLElement {
     const number = (kind, value, text, color) => {
       const k = this._el("button", "vr-number" + (filter === kind ? " on" : "")); k.style.setProperty("--vf", color);
       k.append(this._el("b", null, String(value)), this._el("span", null, text));
+      this._kept(`filter:${kind}`, k);
       k.addEventListener("click", () => { this._vfilter = filter === kind ? "all" : kind; this._render(); });
       return k;
     };
@@ -5125,10 +5155,12 @@ class AppleFooodieCard extends HTMLElement {
     if (this._may) {
       const kn = this._el("div", "vr-kn");
       if (g.packages.length) {
-        kn.append(this._button("−", () => this._run(async () => { await this._api("stock/out", { id: g.packages[0].id }); }), "vr-round"));
+        const out = () => this._run(async () => { await this._api("stock/out", { id: g.packages[0].id }); });
+        kn.append(this._kept(`out:${g.ingredient || g.display}`, this._button("−", out, "vr-round")));
         kn.lastChild.title = T("One package used up");
       }
-      kn.append(this._button("⚑", () => this._show("min", { g }), "vr-round vr-min"));
+      const least = this._button("⚑", () => this._show("min", { g }), "vr-round vr-min");
+      kn.append(this._kept(`min:${g.ingredient || g.display}`, least));
       kn.lastChild.title = T("Minimum stock");
       k.append(kn);
     }

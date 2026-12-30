@@ -176,13 +176,19 @@ def ending() -> None:
 is_ending = _ending.is_set
 
 
-def _set_back(entity: str, before: float) -> None:
-    ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": before})
+def _set_back(entity: str) -> None:
+    """The volume from before the announcement, once: speak() and stop() may both come for it. Whoever is second waits
+    for the first, and tries only if that failed – somebody may have set another volume since."""
+    with _lock("volume of " + entity):
+        before = _loud.get(entity)
+        if before is not None:
+            ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": before})
+            _loud.pop(entity, None)
 
 
-def _set_back_late(entity: str, before: float) -> None:
+def _set_back_late(entity: str) -> None:
     with runtime.keep_going():
-        _set_back(entity, before)
+        _set_back(entity)
 
 
 def stop(seconds: float) -> None:
@@ -191,7 +197,7 @@ def stop(seconds: float) -> None:
     ending()
     while any(_waiting.values()) and time.monotonic() < _ended[0] + seconds:
         time.sleep(0.05)
-    resets = [threading.Thread(target=_set_back_late, args=x, daemon=True) for x in list(_loud.items())]
+    resets = [threading.Thread(target=_set_back_late, args=(x,), daemon=True) for x in list(_loud)]
     for t in resets:
         t.start()
     end = max(time.monotonic() + 1, _ended[0] + RESET_UNTIL)
@@ -200,8 +206,11 @@ def stop(seconds: float) -> None:
 
 
 def begin() -> None:
-    """Fooodie starts, in the integration perhaps again: what the end before left noted is over."""
-    _loud.clear()
+    """Fooodie starts, in the integration perhaps again: what the end before left noted is over –
+    but a speaker that still speaks from then sets its volume back itself."""
+    for entity in list(_loud):
+        if not _lock(entity).locked():
+            _loud.pop(entity, None)
     _ending.clear()
 
 
@@ -227,6 +236,7 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
         if before is not None:
             with runtime.keep_going():                   # one without volume control still speaks
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
+            _loud[entity] = before                       # louder only now: a reset by stop() meanwhile came too early
         seen: list[float | None] = [None]                # the volumes it reports
         heard = None                                     # … the one when it began to speak
         try:
@@ -255,7 +265,7 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
             settled = before is None or _turned(volume, heard, seen[-1])
             try:
                 if not settled:
-                    _set_back(entity, before)
+                    _set_back(entity)
                     settled = True
             finally:
                 # it failed: stop() tries once more if Fooodie is ending – not days later, over what somebody set since

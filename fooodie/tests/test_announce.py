@@ -113,9 +113,49 @@ class Announce(unittest.TestCase):
             self.assertTrue(asked.wait(5))
             announce.stop(0)
             self.assertEqual(calls, [("volume_set", 0.6), ("speak", None), ("volume_set", 0.2)])
+            self.states["media_player.kitchen"]["attributes"]["volume_level"] = 0.35      # somebody turns it now
             made.set()
             t.join(5)
-        self.assertEqual((calls[3:], announce._loud), ([("volume_set", 0.2)], {}))
+        self.assertEqual((calls[3:], announce._loud), ([], {}))                           # … and that stays
+
+    def test_a_speaker_that_gets_louder_only_after_the_reset_does_not_stay_loud(self):
+        self.addCleanup(announce.begin)
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        volumes = []
+
+        def call(_domain, _service, data, **_kw):
+            if data.get("volume_level") == 0.6:
+                announce.stop(0)                                              # Home Assistant takes its time
+            volumes.append(data.get("volume_level"))
+        with mock.patch.dict(announce._waiting, clear=True), mock.patch.object(ha, "call_service", call):
+            announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google")
+        self.assertEqual((volumes, announce._loud), ([0.2, 0.6, None, 0.2], {}))
+
+    def test_a_speaker_the_end_could_not_reset_does_it_itself(self):
+        """Also when Fooodie has started again meanwhile; the volume of one that no longer speaks is forgotten then."""
+        self.addCleanup(announce.begin)
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        asked, made, calls = threading.Event(), threading.Event(), []
+
+        def call(_domain, service, data, **_kw):
+            calls.append((service, data.get("volume_level")))
+            if service == "speak":
+                asked.set()
+                made.wait(5)
+            elif len(calls) == 3:
+                raise OSError("away")
+        with mock.patch.dict(announce._waiting, clear=True), mock.patch.object(ha, "call_service", call), \
+                mock.patch.object(announce, "STARTING_AT_MOST", 0):
+            t = threading.Thread(target=announce.speak, args=("media_player.kitchen", 0.6, "Pasta", "tts.google"))
+            t.start()
+            self.assertTrue(asked.wait(5))
+            announce.stop(0)
+            announce._loud["media_player.gone"] = 0.4
+            announce.begin()
+            self.assertEqual(announce._loud, {"media_player.kitchen": 0.2})
+            made.set()
+            t.join(5)
+        self.assertEqual((calls[2:], announce._loud), ([("volume_set", 0.2)] * 2, {}))
 
     def test_a_volume_that_could_not_be_set_back_is_forgotten_unless_fooodie_ends(self):
         """Days later the end of Fooodie would overwrite what somebody has set since."""
