@@ -502,31 +502,19 @@ def _tables():
     """db.SCHEMA creates the tables when connecting (once, under the lock) – nothing left to do here."""
 
 
-# the last rating of each open page (person, recipe, day, page) -> its number there. In memory: a request on its way
-# does not outlive a restart
-_rated: dict[tuple[str, int, str, str], int] = {}
-RATED_AT_MOST = 1000
-# page -> the highest number forgotten there: up to it, a request may be older than one that was saved
-_forgotten: dict[tuple[str, str], int] = {}
-
-
 def _overtaken(recipe_id: int, who: str, date: str, order: Any) -> bool:
     """Has this page sent a newer rating that was saved already? order: {"page": its name, "number": counted up there –
     no clock, a phone's may be wrong}. Without one (an older card) the last to arrive counts."""
     page, number = (order.get("page"), order.get("number")) if isinstance(order, dict) else (None, None)
     if not isinstance(page, str) or not isinstance(number, int):
         return False
+    if not 0 <= number < 2 ** 62:                        # more than the database holds
+        return False
     key = (who, recipe_id, date, page[:40])
-    known = _rated.get(key, _forgotten.get((who, page[:40])))
-    if known is not None and number <= known:
+    known = db.one("SELECT number FROM rated WHERE who=? AND recipe_id=? AND date=? AND page=?", *key)
+    if known and number <= known["number"]:
         return True
-    _rated.pop(key, None)                                # the newest one last: the oldest are forgotten first
-    _rated[key] = number
-    for old in list(_rated)[:-RATED_AT_MOST]:
-        last, of_page = _rated.pop(old, 0), (old[0], old[3])
-        _forgotten[of_page] = max(last, _forgotten.pop(of_page, last))
-    for page_left in list(_forgotten)[:-RATED_AT_MOST]:
-        _forgotten.pop(page_left, None)
+    db.run("INSERT OR REPLACE INTO rated VALUES (?,?,?,?,?)", *key, number)
     return False
 
 
