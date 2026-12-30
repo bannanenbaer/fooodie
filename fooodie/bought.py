@@ -133,10 +133,17 @@ def watch(now, ticked, open_list):
         _scans_seen(still - skip)
 
 
+def _for_a_moment(now: float) -> float:
+    """The time a scan without an open line is noted with: it counts for NOTED_MINUTES."""
+    return now - SCAN_HOURS * 3600 + NOTED_MINUTES * 60
+
+
 def _scans_seen(still: set[str]) -> None:
     """A scan noted (scanned) that this look has seen, and no line of its ingredient is open any more: ticked off, or
-    deleted. What is ticked off from now on was bought later."""
-    noted = db.rows("SELECT rowid, ingredient FROM scan_recent WHERE ts<?", time.time() - NOTED_MINUTES * 60)
+    deleted. What is ticked off from now on was bought later. A scan without an open line keeps its moment."""
+    now = time.time()
+    noted = db.rows("SELECT rowid, ingredient FROM scan_recent WHERE ts<? AND ts>?",
+                    now - NOTED_MINUTES * 60, _for_a_moment(now))
     still_open = {t["name"] for text in still for t in ingredients.split(text)} if noted else set()
     for r in noted:
         if r["ingredient"] not in still_open:
@@ -158,20 +165,34 @@ def _packages(line: str, unsaid: tuple[float, str] | None) -> list[tuple[float, 
             for dim, value in amounts]
 
 
-def scanned(ingredient, now=None, struck=None):
+def newest_row() -> int:
+    """The number of the newest row of the pantry: a later one came after this moment (the clock may stand still)."""
+    return db.one("SELECT COALESCE(MAX(id), 0) AS id FROM stock")["id"]
+
+
+def scanned(ingredient, package, now=None, struck=None, newest=None):
     """A package checked in by a scan: the row the list watch added for it (ticked off shortly before the scan) goes, so
     one package is one row. Only a row of the last SCAN_HOURS – an older purchase of the same ingredient is another
     package and stays. A tick the watch has not seen yet is noted: for a line that was open at the last look as long as
-    such a row, otherwise only for a moment – what is ticked off later was bought later. struck: the line the scan
-    ticked off itself. With another amount than the package it was not its own: that one was ticked by hand."""
+    such a row, otherwise only for a moment – what is ticked off later was bought later. package: its amount and unit
+    (told, not looked up: another scan may have come in between). struck: the line the scan ticked off itself. It was
+    its own unless it has another amount, or the watch has just seen a line of the same amount ticked by hand
+    (NOTED_MINUTES; one ticked longer ago was a purchase before this one). newest: newest_row() before the scan ticked
+    off. A later row of the struck line is the scan's own tick, seen before forget(), whatever its amount."""
     now = now if now is not None else time.time()
     with db.transaction():               # one unit: a look of the watch cannot come in between (it is one too)
-        rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY ts DESC, id DESC", ingredient)
-        package = next(((r["amount"], r["unit"]) for r in rows if r["who"] != "shopping list"), None)
-        if struck and package in _packages(struck, package):
-            return
-        ticked = [r for r in rows if r["who"] == "shopping list" and r["ts"] >= now - SCAN_HOURS * 3600]
+        ticked = db.rows("SELECT * FROM stock WHERE ingredient=? AND who='shopping list' AND ts>=?"
+                         " ORDER BY ts DESC, id DESC", ingredient, now - SCAN_HOURS * 3600)
+        own = next((r for r in ticked if struck and newest is not None and r["id"] > newest
+                    and (r["amount"], r["unit"]) in _packages(struck, None)), None)
+        if own:
+            db.run("DELETE FROM stock WHERE id=?", own["id"])
+            ticked.remove(own)
         same = [r for r in ticked if (r["amount"], r["unit"]) == package]
+        if struck and package in _packages(struck, package):
+            same = [r for r in same if r["ts"] >= now - NOTED_MINUTES * 60]
+            if not same:
+                return
         row = next(iter(same if same or struck else ticked), None)
         if row:
             db.run("DELETE FROM stock WHERE id=?", row["id"])
@@ -179,6 +200,5 @@ def scanned(ingredient, now=None, struck=None):
             db.run("DELETE FROM scan_recent WHERE ts<?", now - SCAN_HOURS * 3600)
             on_list = not struck and any(t["name"] == ingredient for r in db.rows("SELECT text FROM list_open")
                           for t in ingredients.split(r["text"]))
-            seen = now if on_list else now - SCAN_HOURS * 3600 + NOTED_MINUTES * 60
-            db.run("INSERT INTO scan_recent VALUES (?,?)", ingredient, seen)
+            db.run("INSERT INTO scan_recent VALUES (?,?)", ingredient, now if on_list else _for_a_moment(now))
 

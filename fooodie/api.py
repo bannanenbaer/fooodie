@@ -412,7 +412,8 @@ def barcode_scan(code, source="", turn=None):
         ean = scanner.valid_code(code)
     except ValueError as e:
         raise plan.Error(str(e)) from e
-    if scanner.duplicate(ean):
+    now = time.time()
+    if scanner.duplicate(ean, now):
         return {"ean": ean, "duplicate": True, "message": ""}
 
     def look_up(code):
@@ -430,7 +431,7 @@ def barcode_scan(code, source="", turn=None):
         done = True
     finally:
         if not done:
-            scanner.forget(ean)          # the same package again at once is no second look at the same scan
+            scanner.forget(ean, now)     # the same package again at once is no second look at the same scan
     if info["on_list"]:
         runtime.spawn(_resort)
     parts = [_('%s is already on the shopping list') % info["text"] if info["already_on_it"] else
@@ -2661,12 +2662,12 @@ def route(c, method, p, q, d, own=None):
     if p == "/stock":
         if method == "POST":
             plan.check_who(who)
-            res = pantry.check_in(d, who)
+            res, newest = pantry.check_in(d, who), bought.newest_row()
             res["struck"] = shopping_tick_off(res["ingredient"], d.get("name"))
             if res["struck"]:
                 bought.forget(res["struck"])         # in the pantry already: the list watch must not add it again
             # ticked off earlier (a row from the list watch): one package, one row
-            bought.scanned(res["ingredient"], struck=res["struck"])
+            bought.scanned(res["ingredient"], (res["amount"], res["unit"]), struck=res["struck"], newest=newest)
             return res
         return dict(pantry.overview(), unknown=scanner.unknown())
     if p == "/stock/out" and method == "POST":

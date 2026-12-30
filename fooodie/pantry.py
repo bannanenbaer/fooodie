@@ -227,7 +227,7 @@ def check_in(d, who):
         db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
               ean, name, str(d.get("brand") or "")[:80], ingredient, amount, unit,
               shelf_life if shelf_life and shelf_life > 0 else (old or {}).get("shelf_life_days"), time.time())
-    return {"ingredient": ingredient, "count": count}
+    return {"ingredient": ingredient, "count": count, "amount": amount, "unit": unit}
 
 
 def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
