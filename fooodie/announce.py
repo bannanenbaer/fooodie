@@ -276,6 +276,7 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
     """One speaker: remember its volume, set ours, speak, wait until it is done, set the old volume back.
     Two timers at once on one speaker queue up: the second one would otherwise remember the raised volume."""
     with _lock(entity):
+        ends = _ends[0]
         if _ending.is_set():
             return False
         tts = tts or engine()                            # asked here, in this thread: never holds up the timers
@@ -295,7 +296,7 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
             with runtime.keep_going():                   # one without volume control still speaks
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
             _loud[entity] = _Loud(before, volume)        # louder only now: a reset by stop() meanwhile came too early
-            if _ending.is_set():                         # and speaking may take longer than Fooodie has left
+            if _ends[0] != ends:                         # speaking may take longer than Fooodie has (or had) left
                 if _set_back(entity) or not _ending.is_set():
                     _loud.pop(entity, None)
                 return False
