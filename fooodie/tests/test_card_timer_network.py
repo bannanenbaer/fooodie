@@ -260,6 +260,37 @@ for (const how of ["cooking", "bar", "anew"]) {
 """)
         self.assertEqual(r, {"cooking": [0, [True]], "bar": [0, [True]], "anew": [0, [True]]})
 
+    def test_it_comes_back_on_another_card_when_this_one_is_taken_out(self):
+        r = go(r"""
+const other = make("second", { _api: answer }); dash.append(other); await settle();
+const c = await cook(); await step(c); server.down = true; await stopChip(c); await tap(c, "✕");
+c.remove(); other._timersWatch(); await settle(); await pass(26e3);
+out.other = ((other._tw || {}).list || []).map((t) => t.id);
+""")
+        self.assertEqual(r["other"], [3])
+
+    def test_a_closed_cooking_mode_does_not_keep_it_to_itself(self):
+        """The answer to a stopped start comes after closing, while an older timer of the step was shown there."""
+        r = go(r"""
+const c = await cook(); const sent = holdBack("start"); await step(c); await stopChip(c);
+server.timers = [{ id: 1, recipe_id: 7, step: 0, label: "Dal", who: "Anna", seconds: 60, end: now + 90e3 }];
+await pass(6e3); out.shown = chips(c).length; server.timers = []; server.next = 4; await tap(c, "✕");
+const real = c._api; c._api = (p, b) => { if (p.endsWith("/stop")) server.down = true; return real(p, b); };
+sent(); await settle(); await pass(26e3); out.bar = c._tw.list.map((t) => t.id);
+""")
+        self.assertEqual(r, {"shown": 1, "bar": [4]})
+
+    def test_of_two_for_one_step_the_newer_comes_back(self):
+        r = go(r"""
+const c = await cook(); await step(c); server.lose.add("stop"); await stopChip(c);     // stopped, the answer lost
+server.timers.push({ id: 4, recipe_id: 7, step: 0, label: "Dal", who: "Anna", seconds: 60, end: now + 60e3 });
+await pass(4e3); server.down = true;
+out.shown = chips(c).length; if (out.shown) await stopChip(c); await pass(30e3);
+out.back = [chips(c).length, ids()]; const chip = c.tree.querySelector(".c-chip");
+server.down = false; chip.act(); now += 1000; chip.act(); await settle(); out.end = ids();
+""")
+        self.assertEqual(r, {"shown": 1, "back": [1, [4]], "end": []})
+
     def test_a_failed_restart_does_not_stop_somebody_elses_timer(self):
         r = go(r"""
 const c = await cook(); const first = holdBack("start"), second = holdBack("start");

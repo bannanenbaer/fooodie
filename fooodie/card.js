@@ -1210,7 +1210,7 @@ class AppleFooodieCard extends HTMLElement {
       page.answered.delete(id);                         // never got through: still running there – shown and asked again
       // to the card that watches; none (this card taken out meanwhile): another card of the page that is still shown
       const owner = page.owner && page.owner._tw ? page.owner : null;
-      const to = owner || (this.isConnected ? this : [...page.cards].find((c) => c !== this && c.isConnected)) || this;
+      const to = owner || this._timerCard();
       if (back) to._twSeed = [...(to._twSeed || []), back];
       if (page.owner && page.owner !== this) page.owner._timersWatch();
       if (to !== this && to !== page.owner) to._timersWatch();
@@ -1220,6 +1220,10 @@ class AppleFooodieCard extends HTMLElement {
     });
     stopping.set(id, { p, key });                       // key: recipe|step – only a start of that step waits for it
     return p;
+  }
+  // this card, or another one of the page that is still shown (this one taken out meanwhile)
+  _timerCard() {
+    return this.isConnected ? this : [...this._timerPage().cards].find((c) => c.isConnected) || this;
   }
   // stops a timer called off before its number was known, so shown nowhere; if that never gets through, it is shown:
   // in cooking mode, or in the bar outside
@@ -4502,8 +4506,10 @@ class AppleFooodieCard extends HTMLElement {
     // shown here already: it, or the one its step has (own timers have no step)
     const shownAs = (t) => timers.find((x) => x.id === t.id || (x.key === t.key && t.key !== "null|null"));
     const toBar = (t) => {                    // cooking mode is closed: the bar outside shows it, also offline
-      this._twSeed = [...(this._twSeed || []), { id: t.id, key: t.key, label: t.label, end: t.end }];
-      this._twWanted = true; if (this.isConnected) this._timersWatch();
+      const to = this._timerCard();
+      to._twSeed = [...(to._twSeed || []), { id: t.id, key: t.key, label: t.label, end: t.end }];
+      to._twWanted = true;
+      if (to.isConnected) to._timersWatch();
     };
     const bringBack = (t) => {                          // its stop never got through: it runs on there
       const page = this._timerPage();
@@ -4514,16 +4520,19 @@ class AppleFooodieCard extends HTMLElement {
       timers.push({ ...t, stopped: false, chip: null, step: mine ? t.step : null });
       if (!clock) clock = setInterval(tickTimers, 1000);
     };
-    const takesOver = this._timerPage().cooking = (t) => {
-      const known = shownAs(t);
-      if (!known) { bringBack(t); paintTimers(); } else if (known.id !== t.id) known.instead = t;
+    // one whose stop never got through comes back – not while its step waits to be started anew: the server gives that
+    // one the same timer (instead: back if that fails, too). Of two for one step the newer number is the one that runs
+    const takeIn = (t) => {
+      const known = sessionOpen && shownAs(t);          // closed: its old chips show nothing any more
+      if (known && !known.id) { if (!known.instead || known.instead.id < t.id) known.instead = t; return; }
+      if (known && known.id >= t.id) return;
+      if (known) drop(known);
+      bringBack(t);
     };
-    // stops it on the server. If that never gets through it comes back at once, also without a connection – not while
-    // its step waits to be started anew: the server gives that one the same timer (instead: back if that fails, too)
+    const takesOver = this._timerPage().cooking = (t) => { takeIn(t); paintTimers(); };
+    // stops it on the server. If that never gets through it comes back at once, also without a connection
     const stopThere = (t, all = false) => this._timerStop(t.id, t.key, all).then((ended) => {
-      const known = shownAs(t);
-      if (!ended && !known) bringBack(t);
-      else if (!ended && known.id !== t.id) known.instead = t;
+      if (!ended) takeIn(t);
       return ended;
     });
     // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
