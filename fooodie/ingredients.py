@@ -521,7 +521,7 @@ def _one_form(t: str) -> str:
         return t
     if re.search(r"[.,](?:33+|6+[67])$", t):  # a third written as a decimal number: “0.33”, “0,667” – not “0.337”
         amount = round(amount * 3) / 3
-    return f"{amount:.10g}"
+    return f"{amount:.15g}"                  # every digit of an amount this short, without the last ones of a float
 
 
 def _same_key(z: object) -> str:
