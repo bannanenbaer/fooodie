@@ -300,7 +300,9 @@ class Fooodie:
             if room:
                 self.api_open += 1
         if pool is None or not room:
-            return 503, json.dumps({"error": "Fooodie is busy – try again in a moment."}).encode(), "json"
+            busy = await self.hass.async_add_executor_job(
+                self.said, "Too many requests at once – please try again in a moment.", language)
+            return 503, json.dumps({"error": busy}).encode(), "json"
         job = pool.submit(self._api, user, method, path, q, data, language)
         # its place is free when the job ends (or is cancelled before it began) – not when the request that waited for it
         # goes away: a job already running keeps its worker, and the queue must keep counting it (F10)

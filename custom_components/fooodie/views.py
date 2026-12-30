@@ -180,7 +180,7 @@ class FooodieApiView(HomeAssistantView):
                     if isinstance(data, str):            # rest_command sometimes sends JSON as text
                         data = await _parse(hass, data or "{}")     # outside the event loop too when large (F7)
                 except ValueError:
-                    return _error("Not valid JSON.", 400)
+                    return await _refused(request, fooodie, "Not valid JSON.", 400)
             if not isinstance(data, dict):
                 return _error("JSON object expected.", 400)
         q = dict(request.query.items())

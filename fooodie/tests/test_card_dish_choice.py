@@ -127,7 +127,8 @@ for (const [status, answers] of [[429, 2], [429, 9], [500, 1]]) {
   let asked = 0; const c = stage({ _recipes: async () => {
     if (asked++ < answers) throw Object.assign(new Error("busy"), { status });
     return recipes; } });
-  c.dialog.append(c._recipesView()); await wait(60);
+  const page = c._recipesView(); c.dialog.append(page); await wait(0);
+  c.dialog.replaceChildren(); await wait(60); c.dialog.append(page);          // taken out meanwhile, then put back
   res.push([asked, tiles(c, ".raster").filter((t) => t.children.length).length]);
 }
 console.log(JSON.stringify(res));

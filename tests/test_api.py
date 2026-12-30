@@ -273,7 +273,8 @@ async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooo
     from custom_components.fooodie import runner
     fooodie.api_open = runner.API_QUEUE
     try:
-        assert (await c.get("/api/fooodie/status")).status == 503
+        r = await c.get("/api/fooodie/status", headers={"X-Language": "de"})
+        assert (r.status, (await r.json())["error"][:13]) == (503, "Zu viele Anfr")
     finally:
         fooodie.api_open = 0
     pool, fooodie.api_pool = fooodie.api_pool, None
