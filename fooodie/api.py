@@ -848,9 +848,14 @@ def _notify_text(t):
     return str(t or "").translate({ord("{"): "(", ord("}"): ")", ord("<"): "‹", ord(">"): "›"})[:1000]
 
 
+def open_path() -> str:
+    """What a tap on a notification opens: the integration's page in the sidebar, or the voting dashboard with the app
+    (its sidebar page would leave the Home Assistant app on the phone)."""
+    return "/fooodie" if runtime.integration() else POLL_PATH
+
+
 def message(names, title, text, target="vote"):
-    """Phone notification to the given people (setting notify). Tapping opens the voting dashboard
-    (dashboard links stay inside the HA app, links to the sidebar do not). -> list of people reached."""
+    """Phone notification to the given people (setting notify). Tapping opens open_path(). -> list of people reached."""
     if not ha.available():
         return []
     phones, reached = _phones(), []
@@ -859,7 +864,7 @@ def message(names, title, text, target="vote"):
         for call_service in phones.get(name, []):
             with runtime.keep_going():
                 # the shopping reminder opens what is still missing (“I still have it”), the others the voting cards
-                path = POLL_PATH + "?fooodie=missing" if target == "shopping" else POLL_PATH
+                path = open_path() + ("?fooodie=missing" if target == "shopping" else "")
                 ha.call_service("notify", call_service, {"title": title, "message": text,
                                              "data": {"url": path, "clickAction": path, "group": "fooodie",
                                                       "tag": "fooodie-" + target}})
@@ -1154,7 +1159,7 @@ def poll_send(who, start, days, test=False):
                         "title": _('🍽 Meal plan to vote on'),
                         "message": _notify_text(_('%s sent the plan for %s (%d dishes). Tap and swipe: 👍 right, 👎 left.')
                                                  % (who.split(" ")[0], period, a["dishes"])),
-                        "data": {"url": POLL_PATH, "clickAction": POLL_PATH, "group": "fooodie",
+                        "data": {"url": open_path(), "clickAction": open_path(), "group": "fooodie",
                                  "tag": "fooodie-poll", "push": {"interruption-level": "active"}}})
                     sent.append(name)
     a["notified"] = sorted(set(sent))
@@ -2615,7 +2620,7 @@ def route(c, method, p, q, d, own=None):
     if p == "/timers":
         if method == "POST":
             return {"timer": timers.start(who, d.get("seconds"), d.get("label"), d.get("recipe_id"), d.get("step"),
-                                          d.get("every"), d.get("times"), d.get("remind")),
+                                          d.get("every"), d.get("times"), d.get("remind"), d.get("mark")),
                     "timers": timers.running()}
         return {"timers": timers.running(), "people": timers.people()}
     if p == "/timers/announce" and method == "POST":   # settings: “Try the announcement” – whoever may change settings

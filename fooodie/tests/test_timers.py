@@ -23,7 +23,8 @@ class Timers(unittest.TestCase):
     def test_start_run_ring_once_and_answer(self):
         t = timers.start(A, 300, "Zwiebeln wenden", recipe_id=7, step=2)
         self.assertEqual((t["label"], t["recipe_id"], t["step"], t["ringing"]), ("Zwiebeln wenden", 7, 2, False))
-        self.assertEqual(timers.start(A, 60, "", recipe_id=7, step=2)["id"], t["id"])    # same step: the same timer
+        again = timers.start(A, 60, "", recipe_id=7, step=2)                              # same step: the same timer
+        self.assertEqual((again["id"], again["existing"], "existing" in t), (t["id"], True, False))
         now = db.one("SELECT end_ts FROM timers")["end_ts"]
         heard = []
         self.assertEqual(timers.check(now - 1, heard.append), 0)                          # not yet
@@ -34,6 +35,18 @@ class Timers(unittest.TestCase):
         self.assertTrue(timers.running(now + 5)[0]["ringing"])                            # rings until answered
         self.assertEqual(timers.stop(A, t["id"]), [])
         self.assertEqual(timers.check(now + 10), 0)
+
+    def test_the_mark_of_a_start_is_named_in_the_lists(self):
+        """A card whose answer was lost finds the timer it began, however many come and go after it."""
+        first = timers.start(A, 300, recipe_id=7, step=1, mark="m" * 50)
+        again = timers.start(A, 300, recipe_id=7, step=1, mark="other")                       # not begun by this start
+        self.assertEqual((first["start"], again["start"]), ("m" * 40, "m" * 40))
+        self.assertEqual([timers.start(A, 300, mark=m)["start"] for m in (None, "", 5)], [None] * 3)
+        with mock.patch.object(timers, "MAX_PER_MINUTE", 100):
+            for i in range(timers.MAX_RUNNING * 2):
+                timers.stop(A, timers.start(A, 60, mark=str(i))["id"])
+        self.assertEqual(timers.running()[0]["start"], "m" * 40)
+        self.assertLessEqual(len(timers._begun), timers.MAX_RUNNING)
 
     def test_a_timer_survives_a_restart_and_rings_late_once(self):
         with tempfile.TemporaryDirectory() as folder:

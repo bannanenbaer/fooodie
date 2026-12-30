@@ -63,6 +63,8 @@ en un editor integrado.
   menudo. Si nada encaja, puede buscar en la web la receta mejor valorada e importarla.
 - **Menús** – entrante, guarniciones y postre para el plato de cada día (receta o texto libre), incluidos en la lista de la compra.
 - **Modo cocina** – paso a paso con los ingredientes de cada paso, temporizadores, ajuste de raciones, modo horizontal.
+  Una página web no puede sonar en un móvil bloqueado: para eso, haz que los temporizadores se anuncien en un altavoz
+  o te lleguen al móvil como notificación push (ajustes, «Recordatorios y temporizadores»).
 - **Lista de la compra** – suma los ingredientes de los platos elegidos y llena una lista de tareas de Home Assistant (lista
   de la compra integrada, Bring!, Todoist …), ordenada por secciones del supermercado. Entiende unidades y nombres en inglés,
   alemán, español, francés, neerlandés e italiano («2 cebollas» + «1 cebolla», «1 lb ground beef» + «500 g de carne

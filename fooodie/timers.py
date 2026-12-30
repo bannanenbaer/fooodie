@@ -24,6 +24,7 @@ LATE = 60                           # rung more than a minute after its end: it 
 RING_AT_MOST = 12 * 3600            # a timer nobody answers is quiet after half a day
 KEEP_ANSWERED = 24 * 3600           # answered timers are removed after a day
 MAX_TIMES = 59                      # repeats after the first one (“daily for 60 days” at most)
+_begun: dict[int, str] = {}         # timer -> the mark its start came with: a card whose answer was lost finds its own
 
 
 def _may(who):
@@ -40,7 +41,8 @@ def people():
 
 def _shown(r, now):
     rest = max(0.0, r["end_ts"] - now)
-    return {"id": r["id"], "label": r["label"] or "", "recipe_id": r["recipe_id"], "step": r["step"], "who": r["who"],
+    return {"id": r["id"], "start": _begun.get(r["id"]), "label": r["label"] or "",
+            "recipe_id": r["recipe_id"], "step": r["step"], "who": r["who"],
             "seconds": r["seconds"], "rest": round(rest, 1), "ringing": r["rang"] is not None or rest <= 0,
             "late": r["rang"] is not None and r["rang"] - r["end_ts"] > LATE,
             "every": r.get("every"), "times": r.get("times") or 0, "remind": [w for w in (r.get("remind") or "").split("\n") if w]}
@@ -90,9 +92,10 @@ def _remind(who, names):
     return "\n".join(dict.fromkeys(names)) or None
 
 
-def start(who, seconds, label="", recipe_id=None, step=None, every=None, times=None, remind=None):
+def start(who, seconds, label="", recipe_id=None, step=None, every=None, times=None, remind=None, mark=None):
     """A new timer -> it (the one already running for the same recipe step is returned instead of a second one).
-    every/times: it comes back every … seconds, this many more times; remind: people who get a push when it rings."""
+    every/times: it comes back every … seconds, this many more times; remind: people who get a push when it rings.
+    mark: any short text of the card, named in the lists as “start” (kept in memory only)."""
     _may(who)
     every, times = _repeat(every, times)
     remind = _remind(who, remind)
@@ -110,7 +113,7 @@ def start(who, seconds, label="", recipe_id=None, step=None, every=None, times=N
         if recipe_id is not None and step is not None:
             same = db.one("SELECT * FROM timers WHERE stopped IS NULL AND recipe_id=? AND step=?", recipe_id, step)
             if same:
-                return _shown(same, now)
+                return {**_shown(same, now), "existing": True}      # the card: not begun by this start
         if db.one("SELECT COUNT(*) n FROM timers WHERE stopped IS NULL")["n"] >= MAX_RUNNING:
             raise plan.Error(_('Too many timers at once – answer some first.'))
         # started again and again, each would be spoken; the next times of a series do not count
@@ -119,6 +122,11 @@ def start(who, seconds, label="", recipe_id=None, step=None, every=None, times=N
         tid = db.run("INSERT INTO timers (label, recipe_id, step, who, seconds, end_ts, created, every, times, remind) "
                      "VALUES (?,?,?,?,?,?,?,?,?,?)", str(label or "")[:120], recipe_id, step, who, seconds, now + seconds, now,
                      every, times if every else None, remind)
+    if isinstance(mark, str) and mark:
+        if len(_begun) >= MAX_RUNNING:                  # only timers that still run need theirs
+            for old in set(_begun) - {t["id"] for t in running(now)}:
+                _begun.pop(old, None)
+        _begun[tid] = mark[:40]
     return _shown(db.one("SELECT * FROM timers WHERE id=?", tid), now)
 
 
