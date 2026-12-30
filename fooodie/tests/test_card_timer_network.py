@@ -315,6 +315,42 @@ await pass(4e3); out.back = chips(c).length; older.forEach((go) => go()); await 
 """)
         self.assertEqual(r, {"back": 1, "stays": 1})
 
+    def test_a_start_also_waits_for_a_stop_that_begins_while_it_waits(self):
+        r = go(r"""
+let fail = 1; const flaky = async (p, b) => { if (p.endsWith("/stop") && fail-- > 0) throw new Error("lost");
+  return answer(p, b); };
+const c = await cook({ _api: flaky }); const first = holdBack("start"); await step(c); await stopChip(c);
+let older; c._timerPage().stopping.set(99, { p: new Promise((ok) => { older = ok; }), key: "7|0" });
+await step(c); first(); await settle(); c._timerPage().stopping.delete(99); older(); await settle();
+await pass(12e3); out.end = [ids(), chips(c).length];
+""")
+        self.assertEqual(r["end"], [[4], 1])
+
+    def test_a_failed_start_does_not_stop_the_timer_of_a_newer_one(self):
+        r = go(r"""
+const c = await cook(); const first = holdBack("start", true), second = holdBack("start");
+await step(c); await stopChip(c); await step(c); first(); await settle(); await stopChip(c);
+await step(c); await settle(); server.refuse = true; second(); await settle(); await pass(12e3);
+out.end = [ids(), chips(c).length];
+""")
+        self.assertEqual(r["end"], [[3], 1])
+
+    def test_a_timer_kept_back_for_a_start_is_shown_once_when_that_start_ends(self):
+        """Another device's timer whose stop failed; the start of its step is called off, then refused or answered."""
+        r = go(r"""
+for (const how of ["refused", "answered"]) {
+  server.refuse = false;
+  server.timers = [{ id: 50, recipe_id: 7, step: 0, label: "Dal", who: "Anna", seconds: 600, end: now + 600e3 }];
+  const c = await cook(); await settle(); const real = c._api;
+  c._api = (p, b) => (p.endsWith("/stop") ? Promise.reject(new Error("lost")) : real(p, b));
+  await stopChip(c); const sent = holdBack("start"); await step(c); await pass(26e3); await stopChip(c);
+  if (how === "refused") { await pass(6e3); server.refuse = true; }
+  sent(); await settle(); out[how] = [chips(c).length, ids()];
+  await tap(c, "✕"); c.remove(); window.__fooodieTimerPages = {};
+}
+""")
+        self.assertEqual(r, {"refused": [1, [50]], "answered": [1, [50]]})
+
     def test_a_failed_restart_does_not_stop_somebody_elses_timer(self):
         r = go(r"""
 const c = await cook(); const first = holdBack("start"), second = holdBack("start");
