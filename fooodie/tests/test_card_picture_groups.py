@@ -147,7 +147,7 @@ class Groups(unittest.TestCase):
         states = run("""const marks = {}, seen = []; let on = false;
           const c = card({ _h: {}, _c: { direct: true }, _levelOpen: () => true, _days: () => 7, _render() {},
             _deviceConfirm: async () => {}, _trLoad: async () => {}, _welcomeCheck: async () => {}, _newsCheck() {},
-            _swipeCheck() {}, classList: { toggle(name, there) { marks[name] = there; } },
+            _tapCheck() {}, _votesCheck() {}, classList: { toggle(name, there) { marks[name] = there; } },
             _api: async (path) => path === "status" ? { ai: true, ai_images: on, pantry: false } : {} });
           for (on of [false, true]) { c._ts = 0; await c._load(); seen.push(marks["no-ai-images"]); }
           console.log(JSON.stringify(seen));""")

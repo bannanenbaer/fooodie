@@ -12,6 +12,11 @@
 ### Réglages
 - **Un fichier de réglages endommagé n'est plus remplacé par un fichier vide.** Fooodie continue avec le dernier bon état, et un administrateur peut le récupérer dans les réglages. S'il n'y a pas de copie non plus, Fooodie reste verrouillé jusqu'à ce qu'un administrateur configure de nouveau les réglages.
 
+### Plan de repas
+- **Entrées, accompagnements et desserts font partie de leur jour.** Ils peuvent être retirés n'importe quel jour, même avec des restes ou un repas à l'extérieur, et suivent quand un jour est déplacé ou échangé – avec tout ce qui est noté pour les courses.
+- **« Retirer du plan » retire vraiment tout d'un jour** et le nomme d'abord dans la question.
+- **La fenêtre de vote ne s'ouvre plus toute seule.** Un petit « Voter (3) » en haut à droite indique combien de plats attendent votre vote ; un appui les ouvre, la notification aussi. Les plats refusés ne comptent plus. Dès que vous êtes pour un plat d'un jour, ce jour ne vous interroge plus que sur les plats proposés ensuite.
+
 ## 0.9.3.7 – les adresses source des recettes sont maintenant vérifiées
 
 - **La source d'une recette ne devient un lien que si c'est une adresse web** (http:// ou https://). Le reste est conservé et affiché comme du texte.

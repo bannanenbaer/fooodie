@@ -153,13 +153,14 @@ class LateAnswer(unittest.TestCase):
         got = run(PAGE + SLOW + """const res = [], cards = [{ suggestion_id: 1 }];
           for (const comes of [true, false]) {
             const c = make("view", { _focus() {}, _dialogRole() {}, _scrollLock() {},
-              _swipeLater: Card.prototype._swipeLater, _recipeView() {},
+              _tapLater: Card.prototype._tapLater, _recipeView() {},
               _f_swipe() { this._window("Vote"); },
               _api: (path) => path === "recipe/7" ? answer(path) : Promise.resolve({ cards }) });
             dash.append(c); anna(c)._c.size = "large"; await settle();
             const names = () => c.tree.querySelector(".level").all().filter((x) => x.tagName === "b")
               .map((x) => x.textContent);
-            const view = c._show("recipe", { id: 7 }); await c._swipeCheck(); const during = names();
+            location.href = "http://ha/?fooodie=vote"; globalThis.history = { replaceState() {} };
+            const view = c._show("recipe", { id: 7 }); await c._tapCheck(); const during = names();
             if (comes) await go(); else waiting.pop()[1](new Error("no network"));
             await view; await pass(500); res.push([during, names()]); }
           console.log(JSON.stringify(res)); process.exit(0);""")
@@ -169,7 +170,8 @@ class LateAnswer(unittest.TestCase):
         got = run("""const shown = [];
           const c = card({ _h: {}, _c: { direct: true }, _viewsLoading: 1, _levelOpen: () => false, _days: () => 7,
             _render() {}, _deviceConfirm: async () => {}, _trLoad: async () => {}, _welcomeCheck: async () => {},
-            _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} }, _show: (kind) => shown.push(kind),
+            _newsCheck() {}, _tapCheck() {}, _votesCheck() {},
+  classList: { toggle() {} }, _show: (kind) => shown.push(kind),
             _api: async (path) => path === "status" ? { setup: true, pantry: false } : {} });
           await c._load(); const during = [...shown]; c._viewsLoading = 0; await c._load();
           console.log(JSON.stringify([during, shown]));""")
@@ -284,7 +286,7 @@ class LateAnswer(unittest.TestCase):
         """Two reads are on their way, the later one says that it was deleted: the other one asks again."""
         for later in ("_recipeFresh", "_recipeForView"):
             with self.subTest(later):
-                got = run(SLOW + """const c = card({ _rcache: {}, _api: answer, _swipeLater() {},
+                got = run(SLOW + """const c = card({ _rcache: {}, _api: answer, _tapLater() {},
                     shadowRoot: { querySelector: () => ({}) } });
                   const said = () => Object.assign(new Error("gone"), { status: 404, own: true });
                   const first = c._recipeForView(7).catch(() => "gone"), second = c.%s(7).catch(() => "gone");
@@ -308,7 +310,7 @@ class LateAnswer(unittest.TestCase):
         for name, meanwhile in {"read": "const later = c._recipeFresh(7); waiting.pop()[0](); await later;",
                                 "saved": "c._recipeStored(newer);"}.items():
             with self.subTest(name):
-                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _swipeLater() {},
+                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _tapLater() {},
                     shadowRoot: { querySelector: () => ({}) } });
                   const view = c._recipeForView(7);
                   stored = newer; const [old] = waiting.splice(0); %s
@@ -332,7 +334,7 @@ class LateAnswer(unittest.TestCase):
         """Saved here, read again, and only then the question from before fails: the view gets what was read."""
         for error in ('new Error("no network")', 'Object.assign(new Error("no session"), { status: 401 })'):
             with self.subTest(error):
-                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _swipeLater() {},
+                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _tapLater() {},
                     shadowRoot: { querySelector: () => ({}) } });
                   const view = c._recipeForView(7), [old] = waiting.splice(0);
                   stored = newer; c._recipeStored({ ...newer });
@@ -349,7 +351,7 @@ class LateAnswer(unittest.TestCase):
                                      [2, False, 2, 3]),
                                     ("answered", "again[0]()", [3, False, 3, 3])):
             with self.subTest(name):
-                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _swipeLater() {},
+                got = run(SLOW + """const c = card({ _rcache: {}, _load: () => {}, _api: answer, _tapLater() {},
                     shadowRoot: { querySelector: () => ({}) } });
                   const view = c._recipeForView(7), [early] = waiting.splice(0);
                   stored = newer; c._recipeStored({ ...newer });

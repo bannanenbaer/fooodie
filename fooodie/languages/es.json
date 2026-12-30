@@ -465,7 +465,7 @@
 "I have no allergies": "No tengo alergias",
 "IP address, e.g. 192.168.1.20": "Dirección IP, p. ej. 192.168.1.20",
 "Icon": "Icono",
-"If the day is already taken, the two days are swapped. Suggestions and votes move along.": "Si el día ya está ocupado, se intercambian los dos días. Las propuestas y los votos se mueven con ellos.",
+"If the day is already taken, the two days are swapped. Suggestions, votes and courses move along.": "Si el día ya está ocupado, se intercambian los dos días. Las propuestas, los votos y los platos del menú se mueven con ellos.",
 "If the stock falls below this, it goes on the shopping list automatically. 0 = no minimum.": "Si las existencias bajan de esto, se añade automáticamente a la lista de la compra. 0 = sin mínimo.",
 "Image AI in Home Assistant returned no image": "La IA de imágenes de Home Assistant no devolvió ninguna imagen",
 "Image AI in Home Assistant: %s": "IA de imágenes de Home Assistant: %s",
@@ -819,7 +819,7 @@
 "Reading text …": "Leyendo el texto …",
 "Reading the recipe list …": "Leyendo la lista de recetas …",
 "Ready in 30 minutes at most": "Lista en 30 minutos como mucho",
-"Really clear {0}?": "¿Seguro que quieres vaciar {0}?",
+"Really remove everything from {0}? {1}": "¿Seguro que quieres quitar todo de {0}? {1}",
 "Really delete?": "¿Seguro que quieres borrarlo?",
 "Recipe": "Receta",
 "Recipe %s does not exist.": "La receta %s no existe.",
@@ -1614,5 +1614,7 @@
 "If you have a backup of Home Assistant, restore that instead: all settings are in it.": "Si tienes una copia de seguridad de Home Assistant, restáurala mejor: contiene todos los ajustes.",
 "All settings start empty: people and rights, AI keys, shopping list, reminders. Recipes, plan and allergies stay. Fooodie opens again as soon as people are entered.": "Todos los ajustes empiezan vacíos: personas y permisos, claves de IA, lista de la compra, recordatorios. Las recetas, el plan y las alergias se conservan. Fooodie se abre de nuevo en cuanto haya personas añadidas.",
 "⚠ Allergies are stored for names that are not entered here: {0}. They still count. Whoever has a new name has to enter their allergies again under it.": "⚠ Hay alergias guardadas de nombres que no están añadidos aquí: {0}. Siguen contando. Quien tenga un nombre nuevo debe volver a introducir sus alergias con ese nombre.",
-"Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.": "Fooodie está bloqueado: no hay ninguna persona añadida. Las recetas y las alergias se conservan. Se abre en cuanto un administrador de Home Assistant añada a las personas, en «Fooodie» en la barra lateral."
+"Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.": "Fooodie está bloqueado: no hay ninguna persona añadida. Las recetas y las alergias se conservan. Se abre en cuanto un administrador de Home Assistant añada a las personas, en «Fooodie» en la barra lateral.",
+"Vote ({0})": "Votar ({0})",
+"You have voted on everything.": "Ya has votado en todo."
 }

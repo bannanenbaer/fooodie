@@ -165,7 +165,8 @@ const list = () => ({ timers: [{ id: 3, recipe_id: 7, step: 0, label: "Dal", res
 let real = 1e12, asked = 0;                                           // the time on the server
 const recipe = { id: 7, title: "Dal", ingredients: [], steps: ["Rühren.", "Kochen."] };
 const c = timers({ isConnected: true,
-  _rcache: {}, _awakeOn() {}, _awakeOff() {}, _cookOpened: () => () => {}, _swipeLater() {}, _factor: () => 1, _remembered: (n, d) => d,
+  _rcache: {}, _awakeOn() {}, _awakeOff() {}, _cookOpened: () => () => {}, _tapLater() {},
+  _factor: () => 1, _remembered: (n, d) => d,
   _to() {}, _portionsChoice: () => el("span"), _stepTips: () => [], _scaleText: (x) => x, _timersFresh: (l) => l,
   _recipeSteps: (x) => ({ steps: x.steps, origin: [0, 1], mapping: [], components: [], tips: [] }),
   _notes: (x, step, after, field) => { const w = el("div", "notes"); w.append(field || el("textarea")); return w; },

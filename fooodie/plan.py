@@ -241,8 +241,14 @@ def fallback(date, who):
     return None
 
 
+# what belongs to the meals of a day: the dishes and their courses, and what shopping noted about them (on the list
+# already, fresh things held back, left out as at home, the whole day at home)
+DAY_TABLES = ("suggestions", "courses", "shopped", "fresh_later", "left_out", "home_days")
+
+
 def move(author, after, who):
-    """Move dishes (with all suggestions and votes) from one day to another; if the target day is taken, they are swapped."""
+    """Move the meals of a day (dishes with all suggestions and votes, courses, their shopping notes) to another one; if
+    that is taken, the two are swapped."""
     check_who(who)
     author, after = iso(date_near(author)), iso(date_near(after))     # only real, canonical dates (2027-W50-5 hides dishes)
     if author == after:
@@ -255,37 +261,11 @@ def move(author, after, who):
     with i18n.temporarily(i18n.language()), db.transaction():
         if not admin and db.one("SELECT 1 FROM suggestions WHERE date IN (?,?) AND fixed IS NOT NULL AND fixed<>''", author, after):
             raise Error(_("A day fixed by an admin can only be moved by an admin."))
-        a = [r["id"] for r in db.rows("SELECT id FROM suggestions WHERE date=?", author)]
-        b = [r["id"] for r in db.rows("SELECT id FROM suggestions WHERE date=?", after)]
-        if not a:
+        if not any(db.one("SELECT 1 FROM %s WHERE date=?" % table, author) for table in ("suggestions", "courses")):
             raise Error(_('Nothing is planned on this day.'))
-        for i in a:
-            db.run("UPDATE suggestions SET date=? WHERE id=?", after, i)
-        for i in b:
-            db.run("UPDATE suggestions SET date=? WHERE id=?", author, i)
-        # move days already put on the shopping list along, so nothing ends up on it twice
-        # only the dishes' rows: the courses stay on their day, and so do theirs (Codex 9)
-        ua = db.rows("SELECT * FROM shopped WHERE date=? AND recipe_id>0", author)
-        ub = db.rows("SELECT * FROM shopped WHERE date=? AND recipe_id>0", after)
-        db.run("DELETE FROM shopped WHERE date IN (?,?) AND recipe_id>0", author, after)
-        for r in ua:
-            db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", after, r["recipe_id"], r["ts"])
-        for r in ub:
-            db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", author, r["recipe_id"], r["ts"])
-        # fresh things held back for a dish (shopping.py) go along with it; the menu's courses stay on their day
-        # (read, deleted and written again like shopped: the same dish on both days must not collide on the key)
-        fa = db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id>0", author)
-        fb = db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id>0", after)
-        db.run("DELETE FROM fresh_later WHERE date IN (?,?) AND recipe_id>0", author, after)
-        for r, d in [(r, after) for r in fa] + [(r, author) for r in fb]:
-            db.run("INSERT OR IGNORE INTO fresh_later VALUES (?,?,?,?,?,?)", d, r["recipe_id"], r["name"], r["title"],
-                   r["ts"], r["lang"])
-        # what was left out as at home goes along too (the reminder asks for it on the dish's day)
-        la = db.rows("SELECT * FROM left_out WHERE date=? AND recipe_id>0", author)
-        lb = db.rows("SELECT * FROM left_out WHERE date=? AND recipe_id>0", after)
-        db.run("DELETE FROM left_out WHERE date IN (?,?) AND recipe_id>0", author, after)
-        for r, d in [(r, after) for r in la] + [(r, author) for r in lb]:
-            db.run("INSERT OR IGNORE INTO left_out VALUES (?,?,?)", d, r["recipe_id"], r["name"])
+        for table in DAY_TABLES:       # by way of a day that is none: the same dish on both days must not collide
+            for old, new in ((author, ""), (after, author), ("", after)):
+                db.run("UPDATE %s SET date=? WHERE date=?" % table, new, old)
 
 
 def fix(vid, who, fixed=True):
@@ -302,23 +282,16 @@ def fix(vid, who, fixed=True):
 
 
 def day_empty(date, who):
-    """Admin: take everything of a day out of the plan (suggestions and votes)."""
+    """Admin: take everything of a day out of the plan: suggestions with their votes, courses, their shopping notes."""
     check_admin(who)
-    _date(date)
+    date = iso(_date(date))
     with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_before_delete(date, who)
     with db.transaction():           # as one: a job in between sees the day whole or empty
-        gone = db.rows("SELECT id FROM suggestions WHERE date=?", date)
-        for v in gone:
-            db.run("DELETE FROM votes WHERE suggestion_id=?", v["id"])
-        db.run("DELETE FROM suggestions WHERE date=?", date)
-        # the dishes' shopping marks go with them; the courses stay – and their marks (Codex 9)
-        db.run("DELETE FROM shopped WHERE date=? AND recipe_id>0", date)
-        db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id>0", date)
-        db.run("DELETE FROM left_out WHERE date=? AND recipe_id>0", date)
-        if gone:     # “everything at home” was for the dish now gone (a day of courses only keeps them and its mark)
-            db.run("DELETE FROM home_days WHERE date=?", date)
+        db.run("DELETE FROM votes WHERE suggestion_id IN (SELECT id FROM suggestions WHERE date=?)", date)
+        for table in DAY_TABLES:
+            db.run("DELETE FROM %s WHERE date=?" % table, date)
     return day(date)
 
 
@@ -361,19 +334,26 @@ def poll_create(who, start, days, only=None):
 
 
 def open_cards(who):
-    """All dishes of running polls (period not over) on which “who” has not said anything yet."""
+    """All dishes of running polls (period not over) on which “who” has not said anything yet.
+    Done as well: rejected ones, and the day's other dishes once “who” is in favour of one that is not rejected (what
+    is suggested later is asked again)."""
     if who not in voters():
         return {"cards": []}
-    since = db.rows("SELECT * FROM polls WHERE end_date >= ? AND (only IS NULL OR only=?) ORDER BY ts DESC", iso(today()), who)
+    polls = db.rows("SELECT * FROM polls WHERE end_date >= ? AND (only IS NULL OR only=?) ORDER BY ts DESC",
+                    iso(today()), who)
+    chosen = {r["suggestion_id"]: r["ts"] for r in
+              db.rows("SELECT suggestion_id, ts FROM votes WHERE who=? AND value<>'no'", who)}
     cards, seen, author = [], set(), None
-    for a in since:
+    for a in polls:
         d = max(_date(a["start"]), today())
         until = min(_date(a["end_date"]), today() + dt.timedelta(days=MAX_DAYS))      # also limit old, too long entries
         while d <= until:
             t = day(iso(d))
             if t["status"] != "fixed":                       # fixed dishes need no vote
+                since = max((chosen.get(v["id"], 0) for v in t["suggestions"] if not rejected(v)), default=0)
                 for v in t["suggestions"]:
-                    if v["id"] in seen or any(s["who"] == who for s in v["votes"]):
+                    done = rejected(v) or v["ts"] <= since or any(s["who"] == who for s in v["votes"])
+                    if v["id"] in seen or done:
                         continue
                     seen.add(v["id"])
                     author = author or a["author"]
@@ -521,6 +501,11 @@ def meals_of(date, t=None):
     return "%s|%s" % (dish, ",".join("%s@%r" % (g["id"], g["ts"]) for g in sorted(t["courses"], key=lambda g: g["id"])))
 
 
+def rejected(suggestion: dict[str, Any]) -> bool:
+    """More than half of those who vote are against it."""
+    return len(suggestion["against"]) > len(voters()) / 2
+
+
 def _day(date):
     W = voters()
     half = len(W) / 2
@@ -546,7 +531,7 @@ def _day(date):
     if fixed:                                                   # fixed by an admin – the vote does not count
         res["winner"], res["status"], res["fixed_by"] = fixed["id"], "fixed", fixed["fixed"]
         return res
-    cand = [v for v in vs if len(v["against"]) <= half]
+    cand = [v for v in vs if not rejected(v)]
     if not cand:
         if vs:
             res["status"] = "rejected"

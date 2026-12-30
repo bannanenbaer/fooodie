@@ -226,9 +226,42 @@ class Ratings(Base):
         self.assertEqual(self.rate(date=day_in(-1))["count"], 1)
         week = dt.date.fromisoformat(day_in(-1)).isocalendar()
         self.assertEqual(self.rate(date="%d-W%02d-%d" % week, stars=5),
-                         {"average": 5.0, "count": 1, "mine": {"stars": 5, "date": day_in(-1)}})                       # the same day
+                         {"average": 5.0, "count": 1, "mine": {"stars": 5, "date": day_in(-1)}, "stars": 5})
         self.assertEqual(self.rate()["count"], 2)                                                      # without: today
         self.assertEqual(db.one("SELECT COUNT(*) n FROM ratings")["n"], 2)
+
+    def test_a_rating_that_arrives_after_a_newer_one_changes_nothing(self):
+        def order(number, page="p1"):
+            return {"page": page, "number": number}
+        self.assertEqual(self.rate(stars=5, order=order(2))["stars"], 5)
+        late = self.rate(stars=2, order=order(1))                              # tapped first, on its way for longer
+        self.assertEqual((late["stars"], late["mine"]["stars"], late["count"]), (5, 5, 1))
+        self.assertEqual(self.rate(stars=0, order=order(3))["stars"], 0)       # taken back …
+        self.assertEqual(self.rate(stars=5, order=order(2))["count"], 0)       # … and it stays so
+        self.assertEqual(self.rate(stars=1, order=order(1), date=day_in(-1))["stars"], 1)      # another day
+        self.assertEqual(self.rate(stars=3, order=order(1, "p2"))["stars"], 3)                 # another device
+        for i, unknown in enumerate((None, "x", {}, {"page": 1, "number": 1}, {"page": "p2", "number": "0"})):
+            self.assertEqual(self.rate(stars=i + 1, order=unknown)["stars"], i + 1)            # an older card
+
+    def test_a_late_rating_stays_out_also_when_its_number_was_forgotten(self):
+        with mock.patch.dict(preferences._rated, clear=True), mock.patch.dict(preferences._forgotten, clear=True), \
+                mock.patch.object(preferences, "RATED_AT_MOST", 1):
+            self.rate(stars=5, order={"page": "a", "number": 2})
+            self.rate(date=day_in(-2), order={"page": "a", "number": 3})
+            self.rate(date=day_in(-3), order={"page": "b", "number": 1})           # two forgotten: the higher counts
+            self.assertEqual(self.rate(stars=1, order={"page": "a", "number": 1})["stars"], 5)
+            self.assertEqual(self.rate(stars=2, order={"page": "a", "number": 4})["stars"], 2)
+            self.assertEqual(self.rate(stars=3, order={"page": "c", "number": 1})["stars"], 3)
+
+    def test_only_the_newest_numbers_are_kept(self):
+        with mock.patch.dict(preferences._rated, clear=True), mock.patch.dict(preferences._forgotten, clear=True), \
+                mock.patch.object(preferences, "RATED_AT_MOST", 2):
+            for page in ("a", "b", "a", "c"):
+                self.rate(order={"page": page, "number": 5 + len(preferences._rated)})
+            self.assertEqual([key[3] for key in preferences._rated], ["a", "c"])
+            for page in ("d", "e", "f"):
+                self.rate(order={"page": page, "number": 1})
+            self.assertEqual([key[1] for key in preferences._forgotten], ["c", "d"])
 
     def test_the_opened_recipe_shows_the_rating(self):
         def shown(c):
@@ -239,7 +272,7 @@ class Ratings(Base):
         api.route(api.Caller(A, "u1"), "POST", "/rating", {}, {"recipe_id": self.dal, "stars": 4})
         self.assertEqual(shown(api.Caller(B, "u2")), {"average": 3.7, "count": 3, "mine": {"stars": 5, "date": day_in(-9)}})
         self.assertEqual(self.rate(date=day_in(-9), stars=0),                  # taken back: the one before is the last again
-                         {"average": 3.0, "count": 2, "mine": {"stars": 2, "date": day_in(-3)}})
+                         {"average": 3.0, "count": 2, "mine": {"stars": 2, "date": day_in(-3)}, "stars": 0})
         # a name sent along proves nothing: only the average (F40)
         stranger = api.route(api.Caller(), "GET", "/recipe/%d" % self.dal, {"who": B}, {"who": B})["rating"]
         self.assertEqual(stranger, {"average": 3.0, "count": 2, "mine": None})
@@ -344,7 +377,8 @@ class Ratings(Base):
     def test_an_old_rating_can_be_changed_and_taken_back(self):
         old = day_in(-400)
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, old, 2, 0)
-        self.assertEqual(self.rate(date=old, stars=5), {"average": 5.0, "count": 1, "mine": {"stars": 5, "date": old}})
+        self.assertEqual(self.rate(date=old, stars=5),
+                         {"average": 5.0, "count": 1, "mine": {"stars": 5, "date": old}, "stars": 5})
         self.assertEqual(self.rate(date=old, stars=0)["count"], 0)
 
 

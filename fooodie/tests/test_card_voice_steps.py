@@ -239,6 +239,20 @@ out.names = new Set(told.map((x) => x[2])).size; out.name = typeof told[0][2];
         self.assertEqual(r["told"], [["open", None], ["step", None], ["step", 0], ["step", None], ["close", None]])
         self.assertEqual((r["names"], r["name"]), (1, "string"))
 
+    def test_a_tap_never_seems_earlier_than_it_was(self):
+        """The clock is learnt from an answer that took long to come back, but arrived at once."""
+        r = go(SAID + r"""
+const c = await cook(false); await pass(2100); const taps = [];
+c._api = async (p, b) => {
+  await later(20); const x = { ...await fooodie(p, b), now: now / 1000 - 5000 };
+  if (b) taps.push(b.at - (now / 1000 - 5000 - 0.02));                         // against when it was tapped
+  await later(380); return x;
+};
+await tap(c, "Next ›"); await pass(1e3); await tap(c, "Next ›"); await pass(1e3); out.off = taps.at(-1);
+""")
+        self.assertGreaterEqual(r["off"], 0)
+        self.assertLess(r["off"], 0.05)
+
     def test_one_question_at_a_time(self):
         """Also if the connection comes back several times, during a question, or while questions fail."""
         r = go(SAID + r"""
