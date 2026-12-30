@@ -89,11 +89,12 @@ console.log(JSON.stringify([first, meanwhile, after, again, !!c._tapWaits]));
 const c = open(); const level = el("div", "level"), swipe = el("div", "swipe"); level.append(swipe); top.append(level);
 c.shadowRoot.querySelector = (s) => (s === ".level .swipe" ? level.querySelector(".swipe") : top.querySelector(s));
 address("?fooodie=vote"); c._tapCheck(); c._busy = () => true; await wait(1); const twice = !!c._tapWaits;
+address("?fooodie=vote"); c._tapCheck(); const taken = !location.href.includes("vote");       // tapped while it is open
 swipe.remove(); c._busy = () => false; address("?fooodie=vote"); c._tapCheck(); c._busy = () => true; await wait(1);
 const waits = c._tapWaits; c._busy = () => false; address("?fooodie=missing"); c._tapCheck();
-console.log(JSON.stringify([twice, waits, c.shown, c._tapWaits]));
+console.log(JSON.stringify([twice, taken, waits, c.shown, c._tapWaits]));
 """)
-        self.assertEqual(r, [False, True, [["missing", None]], True])
+        self.assertEqual(r, [False, True, True, [["missing", None]], True])
 
     def test_the_keyboard_keeps_its_place_when_the_page_is_drawn_anew(self):
         r = go(VOTES + r"""
@@ -111,9 +112,13 @@ c.shadowRoot.querySelector = () => page; page.querySelectorAll = () => page.chil
 const seen = []; active = put(5);
 for (const n of [4, 0]) { c._draw = () => { put(n); }; c._render(); seen.push(active.textContent); }
 active = null; c._render(); seen.push(active);
+// a look after the last vote learns that nothing is open any more
+active = put(1); c.shadowRoot.querySelector = (s) => page.children[s === ".votes-hint" ? 1 : 0];
+c._votesNow([{}]); seen.push(active.textContent); c._votesNow([]); seen.push(active.textContent);
+active = null; c._votesNow([]); seen.push(active);
 console.log(JSON.stringify(seen));
 """)
-        self.assertEqual(r, ["Vote (4)", "Week", None])
+        self.assertEqual(r, ["Vote (4)", "Week", None, "Vote (1)", "Week", None])
 
     def test_after_the_window_the_plan_and_the_other_cards_look_again(self):
         r = go(VOTES + r"""

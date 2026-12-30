@@ -15,7 +15,7 @@
 ### Meal plan
 - **Starters, sides and desserts belong to their day.** They can be removed on every day, also with leftovers or eating out, and go along when a day is moved or swapped – with everything noted for shopping.
 - **“Remove from plan” really removes everything of a day** and names it in the question first.
-- **The voting window no longer opens by itself.** A small “Vote (3)” at the top right shows how many dishes wait for your vote; a tap opens them, and so does the notification. Rejected dishes no longer count.
+- **The voting window no longer opens by itself.** A small “Vote (3)” at the top right shows how many dishes wait for your vote; a tap opens them, and so does the notification. Rejected dishes no longer count. Once you are in favour of a dish for a day, that day only asks you again about dishes suggested later.
 
 ## 0.9.3.7 – recipe source addresses are now checked
 

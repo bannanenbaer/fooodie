@@ -2049,6 +2049,7 @@ class AppleFooodieCard extends HTMLElement {
   // what a tapped notification asked for; a dialog or the cooking mode is left alone: once it is closed, it comes (_to)
   _tapCheck() {
     if (!this._asks) return;
+    if (this.shadowRoot.querySelector(".level .swipe")) fooodieTakeParam("vote");       // it is open already
     this._tapWaits = this._busy();
     if (this._tapWaits) return;
     if (fooodieTakeParam("missing")) {               // to mark “I still have it”
@@ -2071,7 +2072,10 @@ class AppleFooodieCard extends HTMLElement {
   _votesNow(cards) {
     this._votes = cards;
     const hint = this.shadowRoot.querySelector(".votes-hint");
-    if (hint) this._votesFill(hint);
+    if (!hint) return;
+    const held = hint === this.shadowRoot.activeElement;
+    this._votesFill(hint);
+    if (held && hint.hidden) this.shadowRoot.querySelector(".toggle .on")?.focus({ preventScroll: true });
   }
   _votesFill(hint) {
     const open = (this._votes || []).length;

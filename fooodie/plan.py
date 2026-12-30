@@ -339,11 +339,11 @@ def open_cards(who):
     is suggested later is asked again)."""
     if who not in voters():
         return {"cards": []}
-    since = db.rows("SELECT * FROM polls WHERE end_date >= ? AND (only IS NULL OR only=?) ORDER BY ts DESC", iso(today()), who)
+    polls = db.rows("SELECT * FROM polls WHERE end_date >= ? AND (only IS NULL OR only=?) ORDER BY ts DESC", iso(today()), who)
     chosen = {r["suggestion_id"]: r["ts"] for r in
               db.rows("SELECT suggestion_id, ts FROM votes WHERE who=? AND value<>'no'", who)}
     cards, seen, author = [], set(), None
-    for a in since:
+    for a in polls:
         d = max(_date(a["start"]), today())
         until = min(_date(a["end_date"]), today() + dt.timedelta(days=MAX_DAYS))      # also limit old, too long entries
         while d <= until:
