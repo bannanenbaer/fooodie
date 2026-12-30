@@ -12,6 +12,9 @@
 ### Réglages
 - **Un fichier de réglages endommagé n'est plus remplacé par un fichier vide.** Fooodie continue avec le dernier bon état, et un administrateur peut le récupérer dans les réglages. S'il n'y a pas de copie non plus, Fooodie reste verrouillé jusqu'à ce qu'un administrateur configure de nouveau les réglages.
 
+### Plan de repas
+- **La fenêtre de vote ne s'ouvre plus toute seule.** Un petit « Voter (3) » en haut à droite indique combien de plats attendent votre vote ; un appui les ouvre, la notification aussi. Les plats refusés ne comptent plus.
+
 ## 0.9.3.7 – les adresses source des recettes sont maintenant vérifiées
 
 - **La source d'une recette ne devient un lien que si c'est une adresse web** (http:// ou https://). Le reste est conservé et affiché comme du texte.

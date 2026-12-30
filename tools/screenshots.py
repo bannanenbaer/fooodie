@@ -76,6 +76,7 @@ class Tour:
 
     def vote(self):
         self.press("Send for vote")
+        self.page.locator("fooodie-card .votes-hint").click()
         self.page.locator("fooodie-card .w-button.yes").first.wait_for()
         self.settle(900)
         self.page.evaluate("() => document.querySelector('fooodie-card').shadowRoot.querySelectorAll('.toast').forEach((t) => t.remove())")

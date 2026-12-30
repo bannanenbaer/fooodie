@@ -107,7 +107,7 @@ for (const status of [403, 500]) {
   localStorage.setItem(src + "days", before);
   const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
     _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
-    _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+    _welcomeCheck: async () => {}, _newsCheck() {}, _tapCheck() {}, _votesCheck() {}, classList: { toggle() {} },
     _api: async (p) => { if (p === "stock") throw Object.assign(new Error("no"), { status }); return p === "status" ? {} : { days: [] }; } });
   await c._load();
   const saved = localStorage.getItem(src + "days"), [days, , pantry] = JSON.parse(JSON.parse(saved).state);
@@ -129,7 +129,7 @@ for (const [answer, wasOff] of [[null], [""], ["<html>", true], [{ items: [2] }]
   localStorage.setItem(src + "days", before);
   const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
     _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
-    _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+    _welcomeCheck: async () => {}, _newsCheck() {}, _tapCheck() {}, _votesCheck() {}, classList: { toggle() {} },
     _status: wasOff ? { pantry: false } : null,
     _api: async (p) => p === "stock" ? answer : p === "status" ? {} : { days: [] } });
   await c._load();
@@ -147,7 +147,7 @@ const out = [];
 const make = (day, offset) => card({
   _h: { user: { name: "Anna" } }, _snapSource: () => "fooodie_snapshot:Anna:src:", _days: () => 7,
   _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
-  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+  _welcomeCheck: async () => {}, _newsCheck() {}, _tapCheck() {}, _votesCheck() {}, classList: { toggle() {} },
   _api: async (p) => p === "stock" ? { items: [] } : p === "status" ? {}
     : { days: [{ date: day }], utc_offset: offset } });
 const saved = () => Object.keys(store).filter((k) => k.startsWith("fooodie_snapshot:")).map((k) => k.split(":")[4]);
@@ -171,7 +171,7 @@ console.log(JSON.stringify(out));
 let lang = "en";
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => "fooodie_snapshot:Anna:src:" + lang, _snapSource: () => "fooodie_snapshot:Anna:src:",
   _days: () => 7, _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
-  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+  _welcomeCheck: async () => {}, _newsCheck() {}, _tapCheck() {}, _votesCheck() {}, classList: { toggle() {} },
   _api: async (p) => { lang = "de"; return p === "status" ? {} : { days: [] }; } });
 await c._load();
 console.log(JSON.stringify({ en: localStorage.getItem("fooodie_snapshot:Anna:src:en"), de: localStorage.getItem("fooodie_snapshot:Anna:src:de") }));
@@ -281,7 +281,7 @@ const src = "fooodie_snapshot:Anna:src:";
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
   _plan: { days: ["saved"] }, _fromSnap: 1000, _snapTried: true,
   _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
-  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+  _welcomeCheck: async () => {}, _newsCheck() {}, _tapCheck() {}, _votesCheck() {}, classList: { toggle() {} },
   _api: async (p) => { if (p === "stock") throw new Error("offline"); return p === "status" ? {} : { days: ["fresh"] }; } });
 await c._load();
 const flag = c._fromSnap;

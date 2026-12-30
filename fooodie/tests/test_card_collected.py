@@ -35,29 +35,32 @@ console.log(JSON.stringify([out, waits.length]));
 
 WAITS = r"""
 const waits = []; globalThis.setTimeout = (f) => { waits.push(f); return 1; }; globalThis.clearInterval = () => {};
-globalThis.location = { search: "", href: "http://x/", pathname: "/" };
+globalThis.location = { href: "http://x/?fooodie=vote" };
+globalThis.history = { state: null, replaceState(s, t, to) { this.to = to; } };
 const level = { children: ["news"], contains: () => false, replaceChildren() { this.children = []; } }, shown = [];
 const c = card({ _plan: { voters: ["Anna"] }, _c: {}, _h: { user: { name: "Anna" } }, isConnected: true, _status: {},
     shadowRoot: { querySelector: () => level, activeElement: null },
   _api: async () => ({ cards: [{ suggestion_id: 1 }], author: "Ben" }), _show: (k, o) => shown.push(k) });
-await c._swipeCheck(); const during = shown.length;
+await c._tapCheck(); const during = shown.length;
 c._to(); for (const f of waits.splice(0)) await f();
 await new Promise((ok) => setImmediate(ok));
 c._to(); const again = waits.length;                         // the cards themselves closed: not opened once more
-c._cookStarting = 1; await c._swipeCheck(); c._to();         // cooking mode is loading: they wait on …
-const loading = waits.length; c._cookStarting = 0; c._swipeLater();
+c._cookStarting = 1; await c._tapCheck(); c._to();         // cooking mode is loading: they wait on …
+const loading = waits.length; c._cookStarting = 0; c._tapLater();
 console.log(JSON.stringify([during, shown, again, loading, waits.length]));
 """
 
 DAYS = r"""
 const node = (tag, cls, text) => ({ tag, cls: cls || "", textContent: text || "", kids: [], style: {}, hidden: false, isConnected: true,
-  append(...x) { this.kids.push(...x); }, replaceChildren(...x) { this.kids = x; }, setAttribute() {}, addEventListener() {},
+  get children() { return this.kids; }, append(...x) { this.kids.push(...x); }, replaceChildren(...x) { this.kids = x; },
+  setAttribute() {}, addEventListener() {},
   classList: { add() {}, remove() {} } });
 const all = (n) => n.kids.flatMap((k) => [k, ...all(k)]);
 globalThis.document = { addEventListener() {} }; globalThis.setTimeout = (f) => f();
 const out = [];
 const vote = async (days, votes) => {
   const frame = node("div"); const c = card({ _h: { user: { name: "Anna" } }, _el: node, _window: () => frame, _before: (n) => n, _dayName: () => ["", ""],
+    _votesNow() {}, shadowRoot: { activeElement: null },
     _imageBox: () => node("div"), _button: (t, f, cls) => Object.assign(node("button", cls, t), { press: f }), _message() {},
     _api: async (p, d) => ({ day: { suggestions: [{ id: d.suggestion_id, votes: [{ who: "Anna", value: d.value }] }] } }) });
   c._f_swipe({ cards: days.map((date, i) => ({ date, suggestion_id: i + 1, title: "x", for_it: [] })) });

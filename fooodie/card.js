@@ -268,6 +268,8 @@ const FOOODIE_DE = {
 "Searching …": "Suche …",
 "Select all": "Alle wählen",
 "Send for vote": "Zur Abstimmung",
+"Vote ({0})": "Abstimmen ({0})",
+"You have voted on everything.": "Du hast über alles abgestimmt.",
 "Send the plan {0} to {1} out for a vote? Everyone else gets a notification on their phone.": "Plan {0} bis {1} zur Abstimmung schicken? Alle anderen bekommen eine Nachricht aufs Handy.",
 "Servings": "Portionen",
 "Settings": "Einstellungen",
@@ -762,7 +764,7 @@ function fooodiePages() {
   catch (e) { /* another site around it */ }
   return [window];
 }
-// “?fooodie=missing” in the address (a reminder was tapped): the page that has it
+// “?fooodie=missing” or “=vote” in the address (a notification was tapped): the page that has it
 function fooodieParamPage(value) {
   return fooodiePages().find((page) => {
     try { return new URL(page.location.href).searchParams.get("fooodie") === value; } catch (e) { return false; }
@@ -1353,7 +1355,7 @@ class AppleFooodieCard extends HTMLElement {
       if (e.type === "pagehide") this._tapListen(false);
       else if (e.type === "pageshow") this._tapListen(true);
       // (on its way to another view, it is for the card there: this one goes with its page)
-      else if (this._tapPath === this._pagePath() && fooodieParamPage("missing")) this._swipeCheck();
+      else if (this._tapPath === this._pagePath() && ["missing", "vote"].some(fooodieParamPage)) this._tapCheck();
     });
     for (const event of ["pagehide", "pageshow"]) {
       window[on ? "addEventListener" : "removeEventListener"](event, this._onTap);
@@ -1975,7 +1977,8 @@ class AppleFooodieCard extends HTMLElement {
         return;
       }
       this._welcomeCheck().then(() => this._newsCheck());
-      this._swipeCheck();
+      this._tapCheck();
+      this._votesCheck();
       this._loadSoon();                          // a refresh asked for meanwhile: now that this one is through
       return;
     } catch (e) {
@@ -2041,17 +2044,55 @@ class AppleFooodieCard extends HTMLElement {
     if (old !== FOOODIE_LANGUAGE || fresh) { this._rz = null; this._rcache = {}; this._fl = null; this._ts = 0; this._render(); this._load(); }
     else this._render();
   }
-  async _swipeCheck() {
-    if (!this._may || this._swipeOpen || ["tv", "calendar", "compact"].includes(this._c.size)) return;
-    // a dialog or the cooking mode is open – do not interfere; once it is closed the cards come (_to)
-    const busy = () => (this._swipeWaits = this._busy());
-    if (busy()) return;
-    // opened from the shopping reminder (“?fooodie=missing”): what is still missing, to mark “I still have it”
-    if (fooodieTakeParam("missing")) { this._show("missing"); return; }
-    let r; try { r = await this._api(`poll?who=${encodeURIComponent(this._who)}`); } catch (e) { return; }
-    if (this._swipeOpen || busy()) return;               // something else was opened in the meantime (what is new, the welcome)
-    const fresh = (r.cards || []).filter((k) => !(this._swipeSeen || new Set()).has(k.suggestion_id));
-    if (fresh.length) this._show("swipe", { cards: r.cards, author: r.author });
+  // may this card open something for the person, and ask them for votes?
+  get _asks() { return this._may && !["tv", "calendar", "compact"].includes(this._c.size); }
+  // what a tapped notification asked for; a dialog or the cooking mode is left alone: once it is closed, it comes (_to)
+  _tapCheck() {
+    if (!this._asks) return;
+    this._tapWaits = this._busy();
+    if (this._tapWaits) return;
+    if (fooodieTakeParam("missing")) { this._show("missing"); return; }    // to mark “I still have it”
+    if (!fooodieTakeParam("vote") && !this._voteTapped) return;
+    this._voteTapped = false;
+    this._votesShow(true);
+  }
+  // the dishes this person has not voted on yet; the number stays when a newer look or a vote came meanwhile
+  async _votesLoad() {
+    const look = this._votesLook = (this._votesLook || 0) + 1;
+    const open = await this._api(`poll?who=${encodeURIComponent(this._who)}`);
+    if (!Array.isArray((open || {}).cards)) throw new Error(T("no response"));      // (an empty page of a proxy)
+    if (look === this._votesLook) this._votesNow(open.cards);
+    return open;
+  }
+  _votesNow(cards) {
+    this._votes = cards;
+    const hint = this.shadowRoot.querySelector(".votes-hint");
+    if (hint) this._votesFill(hint);
+  }
+  _votesFill(hint) {
+    const open = (this._votes || []).length;
+    hint.hidden = !open; hint.textContent = T`Vote (${open})`;
+  }
+  async _votesCheck() {
+    if (!this._asks || this._kiosk()) return;
+    try { await this._votesLoad(); } catch (e) { /* the number stays until the next look */ }
+  }
+  // the voting window: only when its hint or a notification was tapped
+  async _votesShow(tapped = false) {
+    const open = await this._run(() => this._votesLoad(), false);
+    if (!open) return;
+    if (this._busy()) {                              // something else was opened meanwhile: the notification waits
+      if (tapped) this._voteTapped = this._tapWaits = true;
+      return;
+    }
+    if (open.cards.length) await this._show("swipe", open);
+    else this._message(T("You have voted on everything."));
+  }
+  // the voting window was closed: the plan, and the number of every card on the page
+  _votesDone() {
+    if (!this._voted) return;
+    this._voted = false; this._ts = 0; this._load();
+    for (const c of this._timerPage().cards) if (c !== this) c._votesCheck();
   }
   async _pollSend() {
     const [a] = this._dayName(this._plan.days[0].date), [b] = this._dayName(this._plan.days[this._plan.days.length - 1].date);
@@ -2758,6 +2799,11 @@ class AppleFooodieCard extends HTMLElement {
     // wall tablet (Kiosk Satellite): scan an empty package -> shopping list (also for the kiosk user, who otherwise only views)
     const scan = this._scanButton();
     if (scan) strip.prepend(scan);
+    if (this._asks && !this._kiosk()) {
+      const hint = this._button("", () => this._votesShow(), "votes-hint");
+      this._votesFill(hint);
+      header.append(hint);
+    }
     header.append(strip);
     return header;
   }
@@ -2872,11 +2918,13 @@ class AppleFooodieCard extends HTMLElement {
     }, "blue"));
     return bar;
   }
+  _kiosk() {
+    try { return !!(window.kioskSatellite || (window.parent && window.parent.kioskSatellite)); }
+    catch (e) { return false; }                      // other origin
+  }
   // scan button of the “Barcode Scanner” plugin – only on the wall tablet (Kiosk Satellite) and only if HA knows it
   _scanKey() {
-    let kiosk = false;
-    try { kiosk = !!(window.kioskSatellite || (window.parent && window.parent.kioskSatellite)); } catch (e) { /* other origin */ }
-    if (!kiosk || !this._h || !this._h.states || !this._h.callService) return null;
+    if (!this._kiosk() || !this._h || !this._h.states || !this._h.callService) return null;
     return Object.keys(this._h.states).find((id) => /^button\..*barcode_scanner_scan_barcode$/.test(id)) || null;
   }
 
@@ -4114,16 +4162,20 @@ class AppleFooodieCard extends HTMLElement {
     if (gone !== this._cookGone) return;   // the card was taken away while the recipe loaded
     if (rz && !(rz.steps || []).length) this._message(T("This recipe has no steps."));      // (nothing came of it: others are not touched)
     else if (rz && no > page.last && asked === this._viewCall) this._cooking_mode(rz, date, from, null, no);
-    this._swipeLater();                    // no cooking mode came of it: what waited for it goes on
+    this._tapLater();                    // no cooking mode came of it: what waited for it goes on
   }
 
   // the recipe is there, or nothing comes of the start any more (over): the other cards need not wait for it (they look
   // again a moment later: if cooking mode opens, they go on waiting)
   _cookLoaded(over = false) {
     if (!over && (this._cookStarting || this._cookLoading > 0)) return;
-    fooodieCook().loading.delete(this); this._swipeOthers();
+    fooodieCook().loading.delete(this); this._tapOthers();
   }
-  _swipeOthers() { for (const p of Object.values(window.__fooodieTimerPages || {})) for (const c of p.cards) if (c !== this) c._swipeLater(); }
+  _tapOthers() {
+    for (const page of Object.values(window.__fooodieTimerPages || {})) {
+      for (const c of page.cards) if (c !== this) c._tapLater();
+    }
+  }
   // cooking mode ends – also one still loading its recipe: its answer coming later opens nothing (the card is gone for
   // good; it would hide the page's scroll bars for good – Gemini 3.4)
   _cookEnd() {
@@ -4383,7 +4435,7 @@ class AppleFooodieCard extends HTMLElement {
           if (!late) this._cookResume();
         }
       }
-      this._swipeLater(); return;
+      this._tapLater(); return;
     }
     page.card = this; this._cookTops = null; this._cookRecipe = r;
     if (!kept) this._cookTouched = Date.now();
@@ -4481,8 +4533,8 @@ class AppleFooodieCard extends HTMLElement {
       if (button && button.getClientRects().length) button.focus({ preventScroll: true });
       // a message said at the end stays to be read
       if (this._cookSpot !== undefined) setTimeout(() => this._cookRelease(), this.shadowRoot.querySelector(".toast") ? 4000 : 0);
-      this._swipeLater();
-      this._swipeOthers();                             // what waited in the other cards goes on
+      this._tapLater();
+      this._tapOthers();                             // what waited in the other cards goes on
     };
     this._cookCleanup = end_date;
     const began = Date.now();
@@ -5294,7 +5346,6 @@ class AppleFooodieCard extends HTMLElement {
     return this._rz;
   }
   _to() {
-    this._swipeOpen = false;
     const level = this.shadowRoot.querySelector(".level");
     const inside = level.contains(this.shadowRoot.activeElement);
     this._cookCalledOff();
@@ -5305,8 +5356,12 @@ class AppleFooodieCard extends HTMLElement {
     if (this._roundActive && this._status.round.recipe_id) this._focus({ recipe_id: null });
     // keyboard and screen reader: back to the button that opened the dialog, if it is still there
     const from = this._opener; this._opener = null;
-    if (inside) this._nowThere(from)?.focus({ preventScroll: true });
-    this._swipeLater();
+    if (inside) {
+      const back = this._nowThere(from);             // (the hint of the votes goes with the last one: the tab then)
+      (back?.hidden ? this.shadowRoot.querySelector(".toggle .on") : back)?.focus({ preventScroll: true });
+    }
+    this._votesDone();
+    this._tapLater();
   }
   // a control that opens something remembers its place on the page (for _nowThere)
   _placed(x) {
@@ -5343,10 +5398,11 @@ class AppleFooodieCard extends HTMLElement {
     }
     return most > 0 ? best : there || best;
   }
-  // the cards that waited for a dialog or the cooking mode to close (_show closes, too: then they wait on)
-  _swipeLater() {
-    if (!this._swipeWaits || this._busy() || this._cookSpot !== undefined) return;
-    this._swipeWaits = false; setTimeout(() => { if (this.isConnected) this._swipeCheck(); }, 400);
+  // what a tapped notification asked for waited for a dialog or the cooking mode to close (_show closes, too: it
+  // waits on)
+  _tapLater() {
+    if (!this._tapWaits || this._busy() || this._cookSpot !== undefined) return;
+    this._tapWaits = false; setTimeout(() => { if (this.isConnected) this._tapCheck(); }, 400);
   }
   // a dialog for keyboard and screen reader: named by its title, Escape closes it, Tab stays inside
   _dialogRole(f, title, close) {
@@ -5489,7 +5545,7 @@ class AppleFooodieCard extends HTMLElement {
       return view().every((x, i) => x === before[i]) ? r : null;
     } finally {
       this._viewsLoading -= 1;
-      this._swipeLater();                    // no view came of it: what waited for it goes on
+      this._tapLater();                    // no view came of it: what waited for it goes on
     }
   }
   async _show(kind, o = {}) {
@@ -6485,7 +6541,6 @@ class AppleFooodieCard extends HTMLElement {
 
   // Tinder-like: right = 👍, left = 👎, up = ⭐ must. Buttons below for everyone who does not like swiping.
   _f_swipe({ cards, author }) {
-    this._swipeOpen = true; this._swipeSeen = this._swipeSeen || new Set();
     const f = this._window(T("Vote on the meal plan"));
     f.classList.add("swipe");
     const counter = this._el("div", "small w-counter");
@@ -6498,11 +6553,15 @@ class AppleFooodieCard extends HTMLElement {
     const yes = new Map();                          // day -> the dish: one 👍 per day, a later one takes the earlier one back
     const several = new Set(cards.map((k) => k.date)).size < cards.length;
     if (several) help.append(this._el("div", null, T("Several dishes for one day: only your last 👍 of that day counts.")));
+    const fresh = (...next) => {                    // the keyboard stays on the button at the same place
+      const at = [...buttons.children].indexOf(this.shadowRoot.activeElement);
+      buttons.replaceChildren(...next);
+      if (at >= 0) next[Math.min(at, next.length - 1)].focus({ preventScroll: true });
+    };
     const done = () => {
-      this._swipeOpen = false;
       stack.replaceChildren(this._el("div", "w-done", "🎉"), this._el("h3", null, T("Done – thanks!")),
         this._el("div", "small", T`${rated} dishes rated, ${yes.size} of them 👍.`));
-      buttons.replaceChildren(this._button(T("To the plan"), () => { this._to(); this._ts = 0; this._load(); }, "button blue"));
+      fresh(this._button(T("To the plan"), () => this._to(), "button blue"));
       counter.textContent = ""; help.hidden = true;
     };
     const show = () => {
@@ -6558,23 +6617,24 @@ class AppleFooodieCard extends HTMLElement {
           const refused = e.status >= 400 && e.status < 500;
           const why = refused ? `${T("Your vote was not saved.")} ${String(e.message || e)}`
             : `${k.title}: ${T("No answer – maybe your vote did not arrive. Please vote again, that does no harm.")} (${String(e.message || e)})`;
-          this._swipeSeen.delete(k.suggestion_id);
           if (!f.isConnected || i !== at) { this._message(refused ? `${k.title}: ${why}` : why, true); return; }   // closed, or “Later” meanwhile
           sending = false; dx = dy = 0; card.classList.remove("drops"); male();
           failed.textContent = why; failed.hidden = false;
           return;
         }
-        this._swipeSeen.add(k.suggestion_id); rated++;
+        rated++; this._voted = true;
+        this._votesLook = (this._votesLook || 0) + 1;       // an answer still on its way does not know this vote
+        this._votesNow((this._votes || []).filter((v) => v.suggestion_id !== k.suggestion_id));
         if (w !== "no") yes.set(k.date, k.suggestion_id); else if (yes.get(k.date) === k.suggestion_id) yes.delete(k.date);
         if (i !== at) { if (i >= cards.length && f.isConnected) done(); return; }
         setTimeout(() => { if (f.isConnected && i === at) { sending = false; i++; show(); } }, 260);
       };
-      buttons.replaceChildren(
+      fresh(
         this._button("👎", () => ballot("no"), "w-button no"),
         this._button("⭐", () => ballot("must"), "w-button top"),
         this._button("👍", () => ballot("yes"), "w-button yes"),
         // also while a vote is under way: after 👎 Fooodie may look for another dish first
-        this._button(T("Later"), () => { sending = false; failed.hidden = true; this._swipeSeen.add(k.suggestion_id); i++; show(); }, "link"));
+        this._button(T("Later"), () => { sending = false; failed.hidden = true; i++; show(); }, "link"));
       this._swipeButton = (e) => { if (!card.isConnected || this._cookCleanup || this._cookElsewhere() || this.shadowRoot?.querySelector(".hg.top")) return; if (e.key === "ArrowRight") ballot("yes"); if (e.key === "ArrowLeft") ballot("no"); if (e.key === "ArrowUp") ballot("must"); };
     };
     if (!this._swipeButtonThere) { this._swipeButtonThere = true; document.addEventListener("keydown", (e) => this._swipeButton && this._swipeButton(e)); }
@@ -9706,6 +9766,13 @@ li .brand { font-size:12px; font-weight:500; }
 
 /* ---------- glass bar at the top (1.20.1): one piece with groups, line icons, tinted main actions ---------- */
 .tool { gap:0; padding:5px; }
+.votes-hint { all:unset; position:relative; margin-left:auto; cursor:pointer; box-sizing:border-box;
+  min-height:36px; padding:8px 14px; border-radius:999px;
+  font-size:14px; font-weight:700; white-space:nowrap; color: var(--ef-text);
+  background-color: color-mix(in srgb, var(--ef-accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ef-accent) 55%, transparent); }
+.votes-hint::after { content:""; position:absolute; inset:-4px; }     /* easier to hit */
+.votes-hint:focus-visible { outline:2px solid var(--ef-accent); outline-offset:2px; }
 .wk-group { display:flex; align-items:center; gap:2px; }
 .wk-group + .wk-group { margin-left:6px; padding-left:6px; border-left:1px solid color-mix(in srgb, var(--ef-text) 14%, transparent); }
 .wk { display:inline-flex; align-items:center; gap:7px; padding:8px 13px; font-size:14px; font-weight:600; color: var(--ef-text); }
@@ -9849,6 +9916,8 @@ select option { color: var(--ef-text); background: var(--card-background-color, 
 }
 @container (max-width: 640px) { .wk span:not(.ik):not(.gsel-label) { display:none; } .wk, .wk.round { padding:0; width:38px; height:38px; justify-content:center; } }
 @container (max-width: 520px) {
+  .head { position:relative; } .votes-hint { position:absolute; top:0; right:0; padding:8px 10px; }
+  .head-left > .toggle { flex:1 1 100%; box-sizing:border-box; }
   .head { align-self:stretch; } .head > .bar, .head > .head-left { width:100%; }
   .tool { display:flex; flex-wrap:nowrap; width:100%; max-width:100%; min-width:0; box-sizing:border-box; justify-content:space-evenly; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
   .tool .wk, .tool .wk.round { flex:0 0 36px; width:36px; height:36px; padding:0; justify-content:center; }

@@ -361,10 +361,14 @@ def poll_create(who, start, days, only=None):
 
 
 def open_cards(who):
-    """All dishes of running polls (period not over) on which “who” has not said anything yet."""
+    """All dishes of running polls (period not over) on which “who” has not said anything yet.
+    Done as well: rejected ones, and the day's other dishes once “who” is in favour of one (what is suggested later
+    is asked again)."""
     if who not in voters():
         return {"cards": []}
     since = db.rows("SELECT * FROM polls WHERE end_date >= ? AND (only IS NULL OR only=?) ORDER BY ts DESC", iso(today()), who)
+    chosen = {r["date"]: r["ts"] for r in db.rows("""SELECT v.date, MAX(s.ts) ts FROM votes s
+        JOIN suggestions v ON v.id=s.suggestion_id WHERE s.who=? AND s.value<>'no' GROUP BY v.date""", who)}
     cards, seen, author = [], set(), None
     for a in since:
         d = max(_date(a["start"]), today())
@@ -373,7 +377,7 @@ def open_cards(who):
             t = day(iso(d))
             if t["status"] != "fixed":                       # fixed dishes need no vote
                 for v in t["suggestions"]:
-                    if v["id"] in seen or any(s["who"] == who for s in v["votes"]):
+                    if v["id"] in seen or rejected(v) or v["ts"] <= chosen.get(v["date"], 0) or any(s["who"] == who for s in v["votes"]):
                         continue
                     seen.add(v["id"])
                     author = author or a["author"]
@@ -521,6 +525,11 @@ def meals_of(date, t=None):
     return "%s|%s" % (dish, ",".join("%s@%r" % (g["id"], g["ts"]) for g in sorted(t["courses"], key=lambda g: g["id"])))
 
 
+def rejected(suggestion):
+    """More than half of those who vote are against it."""
+    return len(suggestion["against"]) > len(voters()) / 2
+
+
 def _day(date):
     W = voters()
     half = len(W) / 2
@@ -546,7 +555,7 @@ def _day(date):
     if fixed:                                                   # fixed by an admin – the vote does not count
         res["winner"], res["status"], res["fixed_by"] = fixed["id"], "fixed", fixed["fixed"]
         return res
-    cand = [v for v in vs if len(v["against"]) <= half]
+    cand = [v for v in vs if not rejected(v)]
     if not cand:
         if vs:
             res["status"] = "rejected"

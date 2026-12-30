@@ -31,7 +31,7 @@ const day = (name, dish) => new Node("DIV", name, [button("Vote"), new Node("SPA
 const page = (dishes) => ["Mon", "Tue", "Wed"].map((d, n) => day(d, dishes[n]));
 const now = page(["Dal", "Dal", "Soup"]);
 const box = new Node("CARD", "", now), level = new Node("LEVEL"); box.live = level.live = true;
-const c = card({ _cookCalledOff() {}, _swipeLater() {} });
+const c = card({ _cookCalledOff() {}, _tapLater() {} });
 const at = (x) => (x ? [box.children.findIndex((k) => k.contains(x)), x.textContent] : null);
 const closed = (from, dishes) => {                              // opened by “from”, drawn anew meanwhile, closed
   c.shadowRoot = { activeElement: level, querySelector: (s) => (s === ".card" ? box : level) };
@@ -63,6 +63,10 @@ const last = pick(2, 2); c._opener = c._placed(last); box.replaceChildren(day("M
 focused = null; c._to(); out.shorter = at(focused);
 c._opener = null; focused = null; c._to(); out.nothing = at(focused);
 const window_ = button("In a dialog"); c._placed(window_); out.elsewhere = c._nowThere(window_);
+// the hint of the open votes: gone with the last vote
+const tab = button("Week"), gone = Object.assign(button("Vote (0)"), { hidden: true }); box.replaceChildren(gone, tab);
+c.shadowRoot = { activeElement: level, querySelector: (s) => ({ ".card": box, ".toggle .on": tab })[s] || level };
+c._opener = c._placed(gone); focused = null; c._to(); out.hidden = focused && focused.textContent;
 console.log(JSON.stringify(out));"""
 
 
@@ -70,6 +74,7 @@ console.log(JSON.stringify(out));"""
 class KeyboardAfterADialog(unittest.TestCase):
     def test_it_goes_back_to_what_opened_it(self):
         self.assertEqual(run(SCRIPT), {
+            "hidden": "Week",
             "same": [1, "Dal"], "redrawn": [1, "Vote"], "second": [1, "Dal"],        # not the one of another day
             "renamed": [2, "Curry"],                                                 # another dish was chosen there
             "changed": [1, "Curry"], "vote": [1, "Vote"],

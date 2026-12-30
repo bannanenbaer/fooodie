@@ -264,7 +264,7 @@ const out = {};
 for (const pantry of [false, true]) {
   const asked = [];
   const c = card({ _h: {}, _c: {}, _status: { pantry: false }, _days: () => 7, _render() {}, _deviceConfirm: async () => {},
-    _trLoad: async () => {}, _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {},
+    _trLoad: async () => {}, _welcomeCheck: async () => {}, _newsCheck() {}, _tapCheck() {}, _votesCheck() {},
     _api: async (p) => { asked.push(p.split("?")[0]); return p === "status" ? { pantry } : {}; } });
   await c._load();
   out[pantry] = { asked, stock: c._pantry };
@@ -980,7 +980,8 @@ await new Promise((ok) => setTimeout(ok, 2700));
 let release = null;
 const asked = [];
 const L = card({ _h: {}, _c: {}, _deviceConfirm: async () => {}, _days: () => 5, _render() {}, _searchSoon() {}, _trLoad: async () => {},
-  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, shadowRoot: { querySelector() { return null; } },
+  _welcomeCheck: async () => {}, _newsCheck() {}, _tapCheck() {}, _votesCheck() {},
+  shadowRoot: { querySelector() { return null; } },
   _api: (p) => { asked.push(p); return asked.length === 1 ? new Promise((ok) => { release = () => ok({ days: [] }); }) : Promise.resolve({ days: [] }); } });
 const firstLoad = L._load();                                               // a load whose plan takes a while …
 await L._load(); await L._load();                                        // … refreshes asked for meanwhile

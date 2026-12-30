@@ -12,6 +12,9 @@
 ### Instellingen
 - **Een beschadigd instellingenbestand wordt niet meer vervangen door een leeg bestand.** Fooodie gaat verder met de laatste goede stand, en een beheerder kan die in de instellingen terughalen. Is er ook geen kopie, dan blijft Fooodie vergrendeld tot een beheerder de instellingen opnieuw instelt.
 
+### Maaltijdplan
+- **Het stemvenster gaat niet meer vanzelf open.** Een kleine “Stemmen (3)” rechtsboven toont hoeveel gerechten op je stem wachten; een tik opent ze, en de melding ook. Afgewezen gerechten tellen niet meer mee.
+
 ## 0.9.3.7 – bronadressen van recepten worden nu gecontroleerd
 
 - **De bron van een recept wordt alleen een link als het een webadres is** (http:// of https://). Al het andere blijft behouden en wordt als tekst getoond.

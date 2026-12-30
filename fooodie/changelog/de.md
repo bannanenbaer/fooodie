@@ -12,6 +12,9 @@
 ### Einstellungen
 - **Eine beschädigte Einstellungsdatei wird nicht mehr durch eine leere ersetzt.** Fooodie arbeitet mit dem letzten guten Stand weiter, und ein Admin kann ihn in den Einstellungen zurückholen. Gibt es auch keine Kopie, bleibt Fooodie gesperrt, bis ein Admin die Einstellungen neu einrichtet.
 
+### Essensplan
+- **Das Abstimmungsfenster öffnet sich nicht mehr von selbst.** Ein kleines „Abstimmen (3)“ oben rechts zeigt, wie viele Gerichte auf deine Stimme warten; ein Tipp öffnet sie, die Benachrichtigung ebenso. Abgelehnte Gerichte zählen nicht mehr.
+
 ## 0.9.3.7 – Quelladressen von Rezepten werden jetzt geprüft
 
 - **Die Quelle eines Rezepts wird nur dann ein Link, wenn sie eine Webadresse ist** (http:// oder https://). Alles andere bleibt als reiner Text erhalten und wird so angezeigt.

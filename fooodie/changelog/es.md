@@ -12,6 +12,9 @@
 ### Ajustes
 - **Un archivo de ajustes dañado ya no se sustituye por uno vacío.** Fooodie sigue con el último estado correcto y un administrador puede recuperarlo en los ajustes. Si tampoco hay copia, Fooodie queda bloqueado hasta que un administrador configure de nuevo los ajustes.
 
+### Plan de comidas
+- **La ventana de votación ya no se abre sola.** Un pequeño «Votar (3)» arriba a la derecha muestra cuántos platos esperan tu voto; un toque los abre, y la notificación también. Los platos rechazados ya no cuentan.
+
 ## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
 
 - **El origen de una receta solo se convierte en enlace si es una dirección web** (http:// o https://). Lo demás se conserva y se muestra como texto.
