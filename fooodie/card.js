@@ -1257,7 +1257,9 @@ class AppleFooodieCard extends HTMLElement {
   // step, also of the same person, is none of it
   _timerCalledOff(t) {
     const start = this._timerPage().sent.get(this._timerKey(t));
-    return start && start.stopped && !start.id && start.marks.includes(t.start) ? start : null;
+    if (!start || !start.stopped || t.id === start.id) return null;
+    // it was given the timer of a start before it, and began one of its own all the same
+    return start.id ? (t.start === start.mark ? start : null) : (start.marks.includes(t.start) ? start : null);
   }
   // the timers of a list that are still to be shown; one that was called off is stopped as soon as a list names it
   // (asked: when the list was asked for)
@@ -4517,7 +4519,8 @@ class AppleFooodieCard extends HTMLElement {
       if (!sessionOpen) { if (page.cooking) page.cooking(t); else toBar(t); return; }
       // maybe from an earlier cooking mode: a chip of its own here, and its step only if it is of this recipe
       const mine = t.key.startsWith(`${r.id}|`);
-      timers.push({ ...t, stopped: false, chip: null, step: mine ? t.step : null });
+      // idAt: a list asked for before this one came back does not take it away again
+      timers.push({ ...t, idAt: Date.now(), stopped: false, chip: null, step: mine ? t.step : null });
       if (!clock) clock = setInterval(tickTimers, 1000);
     };
     // one whose stop never got through comes back – not while its step waits to be started anew: the server gives that
@@ -4651,7 +4654,7 @@ class AppleFooodieCard extends HTMLElement {
     const started = (t, x) => {
       const id = x.timer.id, page = this._timerPage(), last = page.sent.get(t.key);
       if (t.stopped) {                                  // stopped before the answer came
-        if (t.id) return;                               // … a list named it already: its stop is on its way
+        if (t.id === id) return;                        // … a list named it already: its stop is on its way
         // begun by somebody else or on another device: not the one stopped here
         if (x.timer.existing && !t.marks.includes(x.timer.start)) { t.over = 0; return; }
         // started again meanwhile (same step): the server gave that one this id too – it lives on, nothing to stop

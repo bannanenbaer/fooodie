@@ -233,11 +233,11 @@ let rung = 0; Object.defineProperty(globalThis, "navigator", { configurable: tru
 const c = await cook();
 await step(c); await pass(48e3); const late = [holdBack("list", true), holdBack("list", true)]; await pass(14e3);
 server.down = true; const alarms = () => c.tree.querySelector(".cook").className.includes("alarming");
-out.rings = alarms(); c.tree.querySelector(".c-chip").act(); await settle(); await pass(25e3); out.back = alarms();
-const heard = rung; late.forEach((go) => go()); await settle(); await pass(9e3);
+out.rings = alarms(); c.tree.querySelector(".c-chip").act(); await settle(); const heard = rung;
+await pass(25e3); out.back = [alarms(), rung - heard]; late.forEach((go) => go()); await settle(); await pass(9e3);
 out.late = [chips(c).length, alarms(), heard > 0, rung - heard];
 """)
-        self.assertEqual(r, {"rings": True, "back": False, "late": [1, False, True, 0]})
+        self.assertEqual(r, {"rings": True, "back": [False, 0], "late": [1, False, True, 0]})
 
     def test_one_that_cannot_be_called_off_is_shown_again_without_a_connection(self):
         """Known only from a list, or from the answer to a start that was made anew: in cooking mode and in the bar."""
@@ -290,6 +290,30 @@ out.back = [chips(c).length, ids()]; const chip = c.tree.querySelector(".c-chip"
 server.down = false; chip.act(); now += 1000; chip.act(); await settle(); out.end = ids();
 """)
         self.assertEqual(r, {"shown": 1, "back": [1, [4]], "end": []})
+
+    def test_a_restart_called_off_stops_the_timer_it_began_itself(self):
+        """A list gave it the timer of the start before it; its own begins later. Told by its answer, or by a list."""
+        r = go(r"""
+for (const how of ["answer", "list"]) {
+  server.timers = []; server.next = 3; const c = await cook();
+  const first = holdBack("start", true); await step(c); await stopChip(c);
+  const second = holdBack("start"); await step(c); await stopChip(c); await pass(6e3); const between = ids();
+  if (how === "list") server.lose.add("start"); second(); await settle(); await pass(12e3);
+  out[how] = [between, server.next, ids(), chips(c)]; first(); await settle(); await tap(c, "✕"); c.remove();
+  window.__fooodieTimerPages = {};
+}
+""")
+        self.assertEqual(r, {"answer": [[], 5, [], []], "list": [[], 5, [], []]})
+
+    def test_a_timer_shown_again_is_not_taken_away_by_an_older_list(self):
+        r = go(r"""
+const c = await cook(); await step(c); const gone = c._api;
+c._api = (p, b) => (p.endsWith("/stop") ? Promise.reject(new Error("lost")) : gone(p, b));
+await stopChip(c); await pass(12e3); const kept = server.timers; server.timers = [];
+const older = [holdBack("list", true), holdBack("list", true)]; await pass(6e3); server.timers = kept;
+await pass(4e3); out.back = chips(c).length; older.forEach((go) => go()); await settle(); out.stays = chips(c).length;
+""")
+        self.assertEqual(r, {"back": 1, "stays": 1})
 
     def test_a_failed_restart_does_not_stop_somebody_elses_timer(self):
         r = go(r"""
