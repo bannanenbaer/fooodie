@@ -228,14 +228,128 @@ out.end = [ids(), chips(c).length, server.sent.map((x) => x[0])];
 
     def test_a_list_that_comes_late_does_not_make_an_answered_timer_ring_again(self):
         r = go(r"""
-let rung = 0; const c = await cook({ _timerSound: () => ({ unlock() {}, silence() {}, ring() { rung++;
-}, close() {} }) });
+let rung = 0; Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
+  vibrate(pattern) { if (pattern) rung++; } } });     // cooking mode rings and vibrates at once
+const c = await cook();
 await step(c); await pass(48e3); const late = [holdBack("list", true), holdBack("list", true)]; await pass(14e3);
 server.down = true; const alarms = () => c.tree.querySelector(".cook").className.includes("alarming");
-out.rings = alarms(); c.tree.querySelector(".c-chip").act(); await settle(); await pass(25e3); out.back = alarms();
-late.forEach((go) => go()); await settle(); await pass(1e3); out.late = [chips(c).length, alarms()];
+out.rings = alarms(); c.tree.querySelector(".c-chip").act(); await settle(); const heard = rung;
+await pass(25e3); out.back = [alarms(), rung - heard]; late.forEach((go) => go()); await settle(); await pass(9e3);
+out.late = [chips(c).length, alarms(), heard > 0, rung - heard];
 """)
-        self.assertEqual(r, {"rings": True, "back": False, "late": [1, False]})
+        self.assertEqual(r, {"rings": True, "back": [False, 0], "late": [1, False, True, 0]})
+
+    def test_one_that_cannot_be_called_off_is_shown_again_without_a_connection(self):
+        """Known only from a list, or from the answer to a start that was made anew: in cooking mode and in the bar."""
+        r = go(r"""
+for (const how of ["cooking", "bar", "anew"]) {
+  server.down = false; server.timers = [];
+  const c = await cook(); const answered = holdBack("start", true);
+  await step(c); await stopChip(c); const id = ids()[0];
+  if (how === "anew") {
+    const second = holdBack("start"); await step(c); answered(); await settle(); server.down = true; second();
+  } else {
+    const real = c._api; c._api = (p, b) => { if (p.endsWith("/stop")) server.down = true; return real(p, b); };
+    server.lose.add("start"); answered();
+  }
+  await settle(); await settle(); if (how === "bar") await tap(c, "✕");
+  const hidden = how === "bar" ? 0 : chips(c).length; await pass(26e3);
+  const seen = how === "bar" ? c._tw.list.map((t) => t.id === id) : chips(c).map((x) => x.startsWith("⏱ 1 · 0:"));
+  out[how] = [hidden, seen]; if (how !== "bar") await tap(c, "✕"); c.remove(); window.__fooodieTimerPages = {};
+}
+""")
+        self.assertEqual(r, {"cooking": [0, [True]], "bar": [0, [True]], "anew": [0, [True]]})
+
+    def test_it_comes_back_on_another_card_when_this_one_is_taken_out(self):
+        r = go(r"""
+const other = make("second", { _api: answer }); dash.append(other); await settle();
+const c = await cook(); await step(c); server.down = true; await stopChip(c); await tap(c, "✕");
+c.remove(); other._timersWatch(); await settle(); await pass(26e3);
+out.other = ((other._tw || {}).list || []).map((t) => t.id);
+""")
+        self.assertEqual(r["other"], [3])
+
+    def test_a_closed_cooking_mode_does_not_keep_it_to_itself(self):
+        """The answer to a stopped start comes after closing, while an older timer of the step was shown there."""
+        r = go(r"""
+const c = await cook(); const sent = holdBack("start"); await step(c); await stopChip(c);
+server.timers = [{ id: 1, recipe_id: 7, step: 0, label: "Dal", who: "Anna", seconds: 60, end: now + 90e3 }];
+await pass(6e3); out.shown = chips(c).length; server.timers = []; server.next = 4; await tap(c, "✕");
+const real = c._api; c._api = (p, b) => { if (p.endsWith("/stop")) server.down = true; return real(p, b); };
+sent(); await settle(); await pass(26e3); out.bar = c._tw.list.map((t) => t.id);
+""")
+        self.assertEqual(r, {"shown": 1, "bar": [4]})
+
+    def test_of_two_for_one_step_the_newer_comes_back(self):
+        r = go(r"""
+const c = await cook(); await step(c); server.lose.add("stop"); await stopChip(c);     // stopped, the answer lost
+server.timers.push({ id: 4, recipe_id: 7, step: 0, label: "Dal", who: "Anna", seconds: 60, end: now + 60e3 });
+await pass(4e3); server.down = true;
+out.shown = chips(c).length; if (out.shown) await stopChip(c); await pass(30e3);
+out.back = [chips(c).length, ids()]; const chip = c.tree.querySelector(".c-chip");
+server.down = false; chip.act(); now += 1000; chip.act(); await settle(); out.end = ids();
+""")
+        self.assertEqual(r, {"shown": 1, "back": [1, [4]], "end": []})
+
+    def test_a_restart_called_off_stops_the_timer_it_began_itself(self):
+        """A list gave it the timer of the start before it; its own begins later. Told by its answer, or by a list."""
+        r = go(r"""
+for (const how of ["answer", "list"]) {
+  server.timers = []; server.next = 3; const c = await cook();
+  const first = holdBack("start", true); await step(c); await stopChip(c);
+  const second = holdBack("start"); await step(c); await stopChip(c); await pass(6e3); const between = ids();
+  if (how === "list") server.lose.add("start"); second(); await settle(); await pass(12e3);
+  out[how] = [between, server.next, ids(), chips(c)]; first(); await settle(); await tap(c, "✕"); c.remove();
+  window.__fooodieTimerPages = {};
+}
+""")
+        self.assertEqual(r, {"answer": [[], 5, [], []], "list": [[], 5, [], []]})
+
+    def test_a_timer_shown_again_is_not_taken_away_by_an_older_list(self):
+        r = go(r"""
+const c = await cook(); await step(c); const gone = c._api;
+c._api = (p, b) => (p.endsWith("/stop") ? Promise.reject(new Error("lost")) : gone(p, b));
+await stopChip(c); await pass(12e3); const kept = server.timers; server.timers = [];
+const older = [holdBack("list", true), holdBack("list", true)]; await pass(6e3); server.timers = kept;
+await pass(4e3); out.back = chips(c).length; older.forEach((go) => go()); await settle(); out.stays = chips(c).length;
+""")
+        self.assertEqual(r, {"back": 1, "stays": 1})
+
+    def test_a_start_also_waits_for_a_stop_that_begins_while_it_waits(self):
+        r = go(r"""
+let fail = 1; const flaky = async (p, b) => { if (p.endsWith("/stop") && fail-- > 0) throw new Error("lost");
+  return answer(p, b); };
+const c = await cook({ _api: flaky }); const first = holdBack("start"); await step(c); await stopChip(c);
+let older; c._timerPage().stopping.set(99, { p: new Promise((ok) => { older = ok; }), key: "7|0" });
+await step(c); first(); await settle(); c._timerPage().stopping.delete(99); older(); await settle();
+await pass(12e3); out.end = [ids(), chips(c).length];
+""")
+        self.assertEqual(r["end"], [[4], 1])
+
+    def test_a_failed_start_does_not_stop_the_timer_of_a_newer_one(self):
+        r = go(r"""
+const c = await cook(); const first = holdBack("start", true), second = holdBack("start");
+await step(c); await stopChip(c); await step(c); first(); await settle(); await stopChip(c);
+await step(c); await settle(); server.refuse = true; second(); await settle(); await pass(12e3);
+out.end = [ids(), chips(c).length];
+""")
+        self.assertEqual(r["end"], [[3], 1])
+
+    def test_a_timer_kept_back_for_a_start_is_shown_once_when_that_start_ends(self):
+        """Another device's timer whose stop failed; the start of its step is called off, then refused or answered."""
+        r = go(r"""
+for (const how of ["refused", "answered"]) {
+  server.refuse = false;
+  server.timers = [{ id: 50, recipe_id: 7, step: 0, label: "Dal", who: "Anna", seconds: 600, end: now + 600e3 }];
+  const c = await cook(); await settle(); const real = c._api;
+  c._api = (p, b) => (p.endsWith("/stop") ? Promise.reject(new Error("lost")) : real(p, b));
+  await stopChip(c); const sent = holdBack("start"); await step(c); await pass(26e3); await stopChip(c);
+  if (how === "refused") { await pass(6e3); server.refuse = true; }
+  sent(); await settle(); out[how] = [chips(c).length, ids()];
+  await tap(c, "✕"); c.remove(); window.__fooodieTimerPages = {};
+}
+""")
+        self.assertEqual(r, {"refused": [1, [50]], "answered": [1, [50]]})
 
     def test_a_failed_restart_does_not_stop_somebody_elses_timer(self):
         r = go(r"""
