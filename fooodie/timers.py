@@ -123,9 +123,10 @@ def start(who, seconds, label="", recipe_id=None, step=None, every=None, times=N
                      "VALUES (?,?,?,?,?,?,?,?,?,?)", str(label or "")[:120], recipe_id, step, who, seconds, now + seconds, now,
                      every, times if every else None, remind)
     if isinstance(mark, str) and mark:
+        if len(_begun) >= MAX_RUNNING:                  # only timers that still run need theirs
+            for old in set(_begun) - {t["id"] for t in running(now)}:
+                _begun.pop(old, None)
         _begun[tid] = mark[:40]
-        while len(_begun) > MAX_RUNNING:                # the oldest: a card asks for its own within a few minutes
-            _begun.pop(next(iter(_begun)), None)
     return _shown(db.one("SELECT * FROM timers WHERE id=?", tid), now)
 
 

@@ -1096,7 +1096,7 @@ class AppleFooodieCard extends HTMLElement {
       w.asking = true;
       const asked = Date.now(); return this._timerList().then((x) => {
       if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
-      w.list = this._timersFresh(x.timers);
+      w.list = this._timersFresh(x.timers, asked);
       w.at = page.listAt = asked;  // counted from the question: never later than the server (page: kept on handover)
       w.seeds = (w.seeds || []).filter((t) => t.at > asked);   // handed over after this list was asked for: kept
       for (const t of this._timersFresh(w.seeds)) {
@@ -1160,7 +1160,7 @@ class AppleFooodieCard extends HTMLElement {
       if (now < (page.lookSeen || 0)) return;                 // a newer look answered first: this older list is out of date
       if (now < (page.listAt || 0)) return;                   // a bar's list of this page is newer (and says what still runs)
       page.lookSeen = now;
-      const found = this._timersFresh(x.timers);
+      const found = this._timersFresh(x.timers, now);
       if (!found.length || !this.isConnected) return;
       this._twSeed = [...(this._twSeed || []), ...found.map((t) => ({ id: t.id, key: this._timerKey(t), label: t.label, end: now + t.rest * 1000 }))];
       this._timersWatch();
@@ -1230,8 +1230,8 @@ class AppleFooodieCard extends HTMLElement {
   // same. The list says so, and _timersFresh stops it; a new start of that step waits for this as for any other stop
   _timerStopLost(t) {
     const stopping = this._timerPage().stopping, mark = Symbol(t.key);
-    const look = (tries) => this._timerList().then((x) => {
-      this._timersFresh(x.timers);
+    const look = (tries, asked = Date.now()) => this._timerList().then((x) => {
+      this._timersFresh(x.timers, asked);
       return t.id ? stopping.get(t.id)?.p : null;
     }, () => (tries > 1 ? new Promise((ok) => setTimeout(ok, 5000)).then(() => look(tries - 1)) : null));
     const p = look(5).finally(() => { stopping.delete(mark); });
@@ -1239,19 +1239,21 @@ class AppleFooodieCard extends HTMLElement {
     return p;
   }
   // the timer of a start that was stopped here before its number was known: the last start sent for this step, known by
-  // the marks it and the unanswered ones before it were sent with – another timer of the
+  // the marks it and the ones before it were sent with – another timer of the
   // step, also of the same person, is none of it
   _timerCalledOff(t) {
     const start = this._timerPage().sent.get(this._timerKey(t));
     return start && start.stopped && !start.id && start.marks.includes(t.start) ? start : null;
   }
   // the timers of a list that are still to be shown; one that was called off is stopped as soon as a list names it
-  _timersFresh(list) {
+  // (asked: when the list was asked for)
+  _timersFresh(list, asked = Date.now()) {
     const page = this._timerPage(), now = Date.now(), gone = page.answered;
     const stopping = page.stopping;                    // a stop still on its way: hidden however long it takes
     for (const [id, at] of gone) if (now - at > 240e3 && !stopping.has(id)) gone.delete(id);
     for (const t of list || []) {
-      if (t.rest > 2) page.quiet.delete(t.id);         // it still runs (a clock was ahead): it rings at its end
+      // it still runs (a clock was ahead): it rings at its end. Counted from the question: a list may come late
+      if (asked + t.rest * 1000 > now + 2000) page.quiet.delete(t.id);
       const start = this._timerCalledOff(t);
       if (start) { start.id = t.id; this._timerStop(t.id, this._timerKey(t)); }
     }
@@ -4517,11 +4519,12 @@ class AppleFooodieCard extends HTMLElement {
       if (!sessionOpen || asked < listAsked) return;    // after closing, or older than the list applied already
       listAsked = asked;
       const seen = new Set();
-      for (const s of this._timersFresh(list)) {      // not one answered here a moment ago (an older list)
+      for (const s of this._timersFresh(list, asked)) {      // not one answered here a moment ago (an older list)
         seen.add(s.id);
         let t = timers.find((x) => x.id === s.id);
         if (!t) {                             // started here, its answer still on its way: that one, not a second
           t = timers.find((x) => x.mine && !x.id && !x.waits && x.key === this._timerKey(s));
+          if (t && !t.marks.includes(s.start)) continue;   // begun on another device: the answer says so
           if (t) t.id = s.id;
         }
         if (!t) {
@@ -4612,9 +4615,9 @@ class AppleFooodieCard extends HTMLElement {
         t.mark = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;   // see _timerCalledOff
         t.asked = Date.now();                           // the list in the answer is as old as this question
         t.waits = false; t.end = t.asked + min * 60000;
-        // a start before it that got no answer: the server may hand back the timer that one began
+        // and those of the starts before it: the server may hand back a timer one of them began
         const sent = this._timerPage().sent, before = sent.get(t.key);
-        t.marks = [t.mark, ...(before && !before.id && before.over !== 0 ? before.marks : [])].slice(0, 9);
+        t.marks = [t.mark, ...(before ? before.marks : [])].slice(0, 9);
         sent.set(t.key, t);
         const body = { seconds: min * 60, label: t.label, recipe_id: r.id, step, mark: t.mark };
         return this._api("timers", body).then((x) => {
@@ -5471,7 +5474,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     const fill = (timers, asked) => {
       if (asked < listAt) return;                          // an older list than the one shown: not drawn
-      shown = this._timersFresh(timers); listAt = asked;
+      shown = this._timersFresh(timers, asked); listAt = asked;
       if (shown.length) {                                // one from another device: the bar rings too (known even offline)
         this._twSeed = [...(this._twSeed || []), ...shown.map((t) => ({ id: t.id, key: `${t.recipe_id}|${t.step}`, label: t.label, end: asked + t.rest * 1000 }))];
         this._twWanted = true; this._timersWatch();

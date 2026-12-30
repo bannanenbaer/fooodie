@@ -217,6 +217,26 @@ sent(); await settle(); await pass(6e3); out.end = [ids(), chips(c).length];
 """)
         self.assertEqual(r["end"], [[50], 1])
 
+    def test_also_when_a_list_names_it_while_the_start_is_on_its_way(self):
+        r = go(r"""
+const c = await cook(); const sent = holdBack("start"); await step(c);
+server.timers = [{ id: 50, recipe_id: 7, step: 0, label: "Dal", who: "Kiosk", seconds: 60, end: now + 50e3 }];
+await pass(6e3); out.waits = chips(c).length; await stopChip(c); sent(); await settle(); await pass(6e3);
+out.end = [ids(), chips(c).length, server.sent.map((x) => x[0])];
+""")
+        self.assertEqual(r, {"waits": 1, "end": [[50], 1, ["start"]]})
+
+    def test_a_list_that_comes_late_does_not_make_an_answered_timer_ring_again(self):
+        r = go(r"""
+let rung = 0; const c = await cook({ _timerSound: () => ({ unlock() {}, silence() {}, ring() { rung++;
+}, close() {} }) });
+await step(c); await pass(48e3); const late = [holdBack("list", true), holdBack("list", true)]; await pass(14e3);
+server.down = true; const alarms = () => c.tree.querySelector(".cook").className.includes("alarming");
+out.rings = alarms(); c.tree.querySelector(".c-chip").act(); await settle(); await pass(25e3); out.back = alarms();
+late.forEach((go) => go()); await settle(); await pass(1e3); out.late = [chips(c).length, alarms()];
+""")
+        self.assertEqual(r, {"rings": True, "back": False, "late": [1, False]})
+
     def test_a_failed_restart_does_not_stop_somebody_elses_timer(self):
         r = go(r"""
 const c = await cook(); const first = holdBack("start"), second = holdBack("start");
