@@ -14,11 +14,15 @@ class Node {
     for (const k of kids) k.parentElement = this;
   }
   get textContent() { return this.own + this.children.map((k) => k.textContent).join(""); }
+  set textContent(text) { this.own = text; }
   get isConnected() { return this.live || !!(this.parentElement && this.parentElement.isConnected); }
   getAttribute() { return this.label; }
   all() { return this.children.flatMap((k) => [k, ...k.all()]); }
   contains(x) { return x === this || this.all().includes(x); }
-  querySelectorAll(s) { return this.all().filter((k) => (s === "[data-date]" ? k.dataset : k.tagName === s)); }
+  querySelectorAll(s) {
+    const has = { "[data-date]": (k) => k.dataset?.date, "[data-keep]": (k) => k.dataset?.keep }[s];
+    return this.all().filter(has || ((k) => k.tagName === s));
+  }
   replaceChildren(...kids) {
     for (const k of this.children) k.parentElement = null;
     this.children = kids; for (const k of kids) k.parentElement = this;
@@ -26,7 +30,7 @@ class Node {
   focus() { focused = this; }
 }
 let focused = null;
-const button = (text, label) => new Node("BUTTON", text, [], label);
+const button = (text, label) => Object.assign(new Node("BUTTON", text, [], label), { dataset: {} });
 const day = (name, dish) => new Node("DIV", name, [button("Vote"), new Node("SPAN", dish), button(dish)]);
 const page = (dishes) => ["Mon", "Tue", "Wed"].map((d, n) => day(d, dishes[n]));
 const now = page(["Dal", "Dal", "Soup"]);
@@ -63,6 +67,40 @@ const last = pick(2, 2); c._opener = c._placed(last); box.replaceChildren(day("M
 focused = null; c._to(); out.shorter = at(focused);
 c._opener = null; focused = null; c._to(); out.nothing = at(focused);
 const window_ = button("In a dialog"); c._placed(window_); out.elsewhere = c._nowThere(window_);
+// the plan drawn anew by itself, e.g. after a rating in another card: the same control, else its day, else none
+const row = (date, ...marks) => {
+  const kids = marks.map((x) => c._kept(x, button(x)));
+  return Object.assign(new Node("DIV", "", [...kids, button("Delete")]), { dataset: { date } });
+};
+const drawn = (before, chosen, after) => {
+  box.replaceChildren(...before); const from = chosen();
+  from.closest = () => (from.parentElement.dataset ? from.parentElement : null);
+  c.shadowRoot = { activeElement: from, querySelector: () => box }; c._draw = () => box.replaceChildren(...after);
+  focused = null; c._render(); return focused && focused.dataset.keep;
+};
+c._pantryOn = () => true;
+const two = () => [row("Mon", "day:Mon", "vote:1:yes", "vote:2:yes"), row("Tue", "day:Tue", "vote:3:yes")];
+out.vote_kept = drawn(two(), () => pick(0, 1), two());
+out.dish_gone = drawn(two(), () => pick(0, 1), [row("Mon", "day:Mon", "vote:2:yes"), two()[1]]);
+out.unmarked = drawn(two(), () => pick(1, 1 + 1), two());
+const plan = (...names) => new Node("DIV", "", names.map((x) => button(x)));
+out.banner = drawn([plan("Approve plan", "For all"), ...two()], () => pick(0, 0), [plan("For all"), ...two()]);
+// the marks of a real day with two dishes, and of a product: each only once
+const el = (tag, cls, text) => Object.assign(new Node(tag.toUpperCase(), text || ""), {
+  dataset: {}, classList: { add() {} }, style: { setProperty() {} }, setAttribute() {}, addEventListener() {},
+  append(...kids) { this.replaceChildren(...this.children, ...kids); },
+});
+Object.defineProperty(Node.prototype, "lastChild", { get() { return this.children.at(-1); } });
+const real = card({
+  _h: { user: { name: "Kim" } }, _plan: { voters: ["Kim"] }, _c: {},
+  _el: el, _button: (text) => el("button", "", text), _imageBox: () => el("i"),
+  _iso: () => "2026-12-25", _dishWarnings: () => [], _menu: () => [], _cookedButton: () => el("span"), _before: String,
+});
+const dish = (id) => ({ id, recipe_id: 40 + id, title: "Dish", votes: [], for_it: [], must: [], against: [] });
+const product = real._vTile({ display: "Milk", ingredient: "milk", packages: [{ id: 1 }] });
+out.marks = [real._details({ date: "2026-12-25", winner: 1, suggestions: [dish(1), dish(2)] }), product]
+  .map((x) => x.all().map((y) => y.dataset.keep).filter(Boolean));
+box.replaceChildren(...two()); c.shadowRoot.activeElement = window_; focused = null; c._render(); out.other = focused;
 console.log(JSON.stringify(out));"""
 
 
@@ -70,6 +108,10 @@ console.log(JSON.stringify(out));"""
 class KeyboardAfterADialog(unittest.TestCase):
     def test_it_goes_back_to_what_opened_it(self):
         self.assertEqual(run(SCRIPT), {
+            "vote_kept": "vote:1:yes", "dish_gone": "day:Mon", "unmarked": "day:Tue", "banner": None, "other": None,
+            "marks": [[f"{what}:{dish}{vote}" for dish in (1, 2) for what, vote in (
+                ("dish", ""), ("vote", ":yes"), ("vote", ":must"), ("vote", ":no"))]
+                + [f"stars:41:2026-12-25:{n}" for n in range(1, 6)], ["out:milk", "min:milk"]],
             "same": [1, "Dal"], "redrawn": [1, "Vote"], "second": [1, "Dal"],        # not the one of another day
             "renamed": [2, "Curry"],                                                 # another dish was chosen there
             "changed": [1, "Curry"], "vote": [1, "Vote"],

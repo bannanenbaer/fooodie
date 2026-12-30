@@ -10,7 +10,9 @@ seconds (app: a thread, integration: a Home Assistant interval): a timer whose e
 exactly once, also when it ran out while Fooodie was down (then it is reported as late). A rung timer stays until
 someone answers it (stop); cards ring and show it red until then.
 """
+import threading
 import time
+from collections.abc import Callable
 
 import db as db
 import plan
@@ -173,6 +175,7 @@ def check(now=None, rung=None):
     -> number of timers that rang now."""
     now = time.time() if now is None else now
     n = 0
+    _put_unheard()
     for r in db.rows("SELECT * FROM timers WHERE stopped IS NULL AND rang IS NULL AND end_ts<=?", now):
         claimed = 0
         with db.transaction():          # rung and the next time of a series: both or none (tried again next round)
@@ -190,10 +193,34 @@ def check(now=None, rung=None):
     return n
 
 
-def ring_again(tid: int) -> None:
-    """Rung, but Fooodie ended before anybody was told: it rings (late) after the next start. The next time of a
-    repeating one is stored already, so it does not repeat from here."""
-    db.run("UPDATE timers SET rang=NULL, every=NULL, times=0 WHERE id=? AND rang IS NOT NULL AND stopped IS NULL", tid)
+_unheard: set[int] = set()           # to ring again, but the database did not take it yet
+_unheard_lock = threading.Lock()     # one at a time: a timer put back twice would ring twice
+AGAIN_WAITS = (0.5, 1.0, 2.0)        # seconds between the tries (a locked database)
+
+
+def ring_again(tid: int, sleep: Callable[[float], object] = time.sleep) -> None:
+    """Rung, but Fooodie ended before anybody was told: it rings (late) after the next start. Tried a few times, and
+    once more by the next check – in the integration that is after the reload."""
+    _unheard.add(tid)
+    for seconds in AGAIN_WAITS:
+        if _put_unheard():
+            return
+        sleep(seconds)
+    _put_unheard()
+
+
+def _put_unheard() -> bool:
+    """The timers nobody was told of are open again -> all stored? The next time of a repeating one is stored already,
+    so it does not repeat from here."""
+    with _unheard_lock:
+        for tid in list(_unheard):
+            with runtime.keep_going() as stored:
+                db.run("UPDATE timers SET rang=NULL, every=NULL, times=0 "
+                       "WHERE id=? AND rang IS NOT NULL AND stopped IS NULL", tid)
+                _unheard.discard(tid)
+            if stored.error is not None:
+                return False
+    return True
 
 
 def _next(r, now, quiet=True, gone=None):
