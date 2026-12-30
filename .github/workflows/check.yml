@@ -56,7 +56,7 @@ jobs:
         run: python tools/coverage_check.py fooodie/coverage.json --lines 100 --branches 100
       - name: Coverage to Codecov (report and pull request status; the hard limit is the step above)
         # Forks have no token: the upload is then skipped with a warning instead of failing the check
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: fooodie/coverage.xml
