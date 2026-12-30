@@ -1253,12 +1253,13 @@ class Scanner(Base):
         on = mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"})
         on.start()
         self.addCleanup(on.stop)
-        with mock.patch("pantry.check_in", return_value={"ingredient": "milch"}):
+        milk = {"ingredient": "milch", "amount": 1000, "unit": "ml"}
+        with mock.patch("pantry.check_in", return_value=milk):
             self.assertIsNone(self.as_device(A, "/api/stock", {"ean": "1"})[1]["struck"])
-        with mock.patch("pantry.check_in", return_value={"ingredient": "milch"}), mock.patch("ha.available", return_value=True), \
+        with mock.patch("pantry.check_in", return_value=milk), mock.patch("ha.available", return_value=True), \
                 mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.shopping_tick_off", return_value="Milch"):
             self.assertEqual(self.as_device(A, "/api/stock", {"ean": "1"})[1]["struck"], "Milch")
-        with mock.patch("pantry.check_in", return_value={"ingredient": "milch"}), mock.patch("ha.available", return_value=True), \
+        with mock.patch("pantry.check_in", return_value=milk), mock.patch("ha.available", return_value=True), \
                 mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.shopping_tick_off", side_effect=RuntimeError()), \
                 mock.patch("traceback.print_exc"):
             self.assertIsNone(self.as_device(A, "/api/stock", {"ean": "1"})[1]["struck"])

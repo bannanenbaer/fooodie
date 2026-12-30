@@ -91,6 +91,7 @@ class LoneHeading(unittest.TestCase):
              (["## Zutaten für 4 Personen", "## Teig", "1 Ei", "## Zubereitung"], ["1 Ei"]),
              (["## 200 g Salz", "## 2 Eier", "## Capers", "## Salz und Pfeffer"],
               ["200 g Salz", "2 Eier", "Capers", "Salz und Pfeffer"]),
+             (["## Salz&Pfeffer", "## Salz & Pfeffer"], ["Salz", "Pfeffer", "Salz", "Pfeffer"]),
              (["## Salz, Pfeffer", "## Äpfel", "## 2 Äpfel", "## Butter / Öl", "## 50 g Salz, fein"],
               ["Salz", "Pfeffer", "Äpfel", "2 Äpfel", "Butter / Öl", "50 g Salz, fein"]))
     # titles, parts of the dish and notes: no food, or only its name

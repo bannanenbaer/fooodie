@@ -2667,12 +2667,12 @@ def route(c, method, p, q, d, own=None):
     if p == "/stock":
         if method == "POST":
             plan.check_who(who)
-            res = pantry.check_in(d, who)
+            res, newest = pantry.check_in(d, who), bought.newest_row()
             res["struck"] = shopping_tick_off(res["ingredient"], d.get("name"))
             if res["struck"]:
                 bought.forget(res["struck"])         # in the pantry already: the list watch must not add it again
             # ticked off earlier (a row from the list watch): one package, one row
-            bought.scanned(res["ingredient"], struck=res["struck"])
+            bought.scanned(res["ingredient"], (res["amount"], res["unit"]), struck=res["struck"], newest=newest)
             return res
         return dict(pantry.overview(), unknown=scanner.unknown())
     if p == "/stock/out" and method == "POST":
