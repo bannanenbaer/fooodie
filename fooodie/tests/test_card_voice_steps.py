@@ -253,6 +253,47 @@ await tap(c, "Next ›"); await pass(1e3); await tap(c, "Next ›"); await pass(
         self.assertGreaterEqual(r["off"], 0)
         self.assertLess(r["off"], 0.05)
 
+    def test_an_answer_during_which_the_clock_was_set_says_nothing_about_it(self):
+        """1.4 seconds with the clock set back by 1.1 of them look like a quick answer."""
+        r = go(SAID + r"""
+const c = await cook(false); await pass(2100); const taps = []; let sets = 0;
+c._api = async (p, b) => {
+  const x = { ...await fooodie(p, b), now: now / 1000 - 5000 };
+  if (b) taps.push(b.at === undefined ? null : Math.round((b.at - x.now) * 10) / 10);
+  await later(1300); clockMoved += sets; sets = 0; await later(100); return x;
+};
+await tap(c, "Next ›"); await pass(5e3); sets = -1100; await pass(5e3); taps.length = 0;
+await tap(c, "‹ Back"); await pass(100); out.taps = taps;
+""")
+        self.assertEqual(r["taps"], [None])
+
+    def test_a_clock_set_back_does_not_make_an_old_tap_new(self):
+        """Tapped without a network, the clock set back by ten minutes, another step said: that one stays."""
+        r = go(SAID + r"""
+const c = await cook(false); await pass(2100);
+lost = true; await tap(c, "Next ›"); await pass(3e3); clockMoved = -600e3; speak("step", 2); await pass(3e3);
+lost = false; await pass(31e3); out.said = at(c);
+clockMoved = 0; await tap(c, "‹ Back"); await pass(3e3); clockMoved = -600e3; let once = true;
+c._api = async (p, b) => { if (b && once) { once = false; await later(300); speak("step", 0); } return fooodie(p, b); };
+for (const f of ready) f(); await pass(5e3); out.again = at(c);
+""")
+        self.assertEqual(r, {"said": "Step 3 of 3", "again": "Step 1 of 3"})
+
+    def test_a_clock_set_forward_does_not_make_a_tap_old(self):
+        """Reported again after the clock was set by ten minutes: still with the time of the tap, by Fooodie's clock."""
+        r = go(SAID + r"""
+const c = await cook(false), taps = []; let away = false;
+c._api = async (p, b) => {
+  if (away) throw new Error("no network");
+  if (b) taps.push(Math.round(b.at - (now / 1000 - 5000)));
+  return { ...await fooodie(p, b), now: now / 1000 - 5000 };
+};
+await pass(5e3); away = true; await tap(c, "Next ›"); await pass(3e3); clockMoved = 600e3; await pass(3e3);
+away = false; await pass(31e3); out.taps = taps;
+""")
+        self.assertEqual(len(r["taps"]), 1)
+        self.assertTrue(-40 < r["taps"][0] < -5, r)
+
     def test_one_question_at_a_time(self):
         """Also if the connection comes back several times, during a question, or while questions fail."""
         r = go(SAID + r"""

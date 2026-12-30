@@ -133,6 +133,12 @@ def _begin(result):
         return result["begun"]
 
 
+def _failed(result: dict[str, bool]) -> None:
+    """This announcement did not get through – and was Fooodie ending then (a reload soon forgets that)?"""
+    result["ending"] = _ending.is_set()
+    result["ok"] = False
+
+
 def _give_up(name, result):
     """The job could not be handed to a worker: its place is free again, and it is not done with some later timer (the pool
     may have it in its queue already) – False when a worker has begun with it all the same."""
@@ -320,16 +326,18 @@ def jobs(timer):
 TRY_WAIT = 12                 # seconds “Try” waits for the announcements before it reports
 
 
-def _put_back(timer: dict[str, Any], results: list[dict[str, bool]]) -> None:
-    """Fooodie ends, and no announcement of this timer got through: it is announced after the next start. Asked after
-    every announcement and once all are handed out; whoever sees the last one fail puts the timer back, once."""
+def _over(timer: dict[str, Any], results: list[dict[str, bool]]) -> None:
+    """Tells timers once whether this timer was announced: as soon as one announcement got through, or when all failed.
+    One of them failed while Fooodie was ending? Then nobody was told because of that, and it rings again after the next
+    start. Asked after every announcement and once all are handed out."""
     with _speakers_lock:
-        unheard = _ending.is_set() and timer.get("id") and results and all(r.get("ok") is False for r in results)
-        if unheard:
-            results.clear()
-    if unheard:
-        with runtime.keep_going():
-            timers.ring_again(timer["id"])
+        heard = any(r.get("ok") for r in results)
+        if not results or not (heard or all(r.get("ok") is False for r in results)):
+            return
+        heard = heard or not any(r["ending"] for r in results)
+        results.clear()
+    if timer.get("id"):
+        (timers.told if heard else timers.untold)(timer["id"])
 
 
 def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
@@ -341,16 +349,23 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
     (speaking) counts as announced, a script or push not done in time does not."""
     def pool(name):
         return _speaker_pool(name).submit if name.startswith("media_player.") else _POOL.submit
-    done, running, todo = [], [], jobs(timer)
+    done, running, todo = [], [], None
+    try:
+        todo = jobs(timer)
+    finally:
+        if todo is None:                                 # could not even be looked up (a locked database)
+            unknown: dict[str, bool] = {}
+            _failed(unknown)
+            _over(timer, [unknown])
     results: list[dict[str, bool]] = [{} for _job in todo]
-    for (name, job), result in zip(todo, results, strict=True):
+    for (name, job), result in zip(todo, list(results), strict=True):     # a list of its own: _over empties it
         # only “Try” (skipped given) asks Home Assistant here; a timer that rings leaves it to speak() in its own thread
         if skipped is not None and name.startswith("media_player.") and not reachable(name):
             skipped.append(name)
             continue
         if not _enter(name):                            # the cards still ring; only this one is not spoken
             print("Timer announcement left out, too many are waiting: %s" % name, flush=True)
-            result["ok"] = False
+            _failed(result)
             if failed is not None:
                 failed.append(name)
             continue
@@ -360,10 +375,12 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
             try:
                 i18n.apply(None)                        # the background language (a reused worker may hold another)
                 with runtime.keep_going() as outcome:   # one speaker that fails does not stop the others
-                    result["ok"] = _answered(timer) or job() is not False
-                if outcome.error is not None:
-                    result["ok"] = False
-                _put_back(timer, results)
+                    got_through = _answered(timer) or job() is not False
+                if outcome.error is None and got_through:
+                    result["ok"] = True
+                else:
+                    _failed(result)
+                _over(timer, results)
             finally:
                 _leave(name)
         with runtime.keep_going() as handed:
@@ -371,11 +388,11 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
             done.append(name)
         if handed.error is not None:                     # no thread to be had: the others are still announced
             if _give_up(name, result):
-                result["ok"] = False
+                _failed(result)
             else:
                 done.append(name)
             running.append((name, None, result))
-    _put_back(timer, results)                            # one left out or not handed over has no worker to ask
+    _over(timer, results)                                # one left out or not handed over has no worker to ask
     if failed is None:
         return done
     end = time.monotonic() + wait
