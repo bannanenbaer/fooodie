@@ -62,7 +62,7 @@ const FOOODIE_DE = {
 "Already switched on when adding dishes": "Beim Hinzufügen von Gerichten schon eingeschaltet",
 "Already there: “{0}”": "Schon vorhanden: „{0}“",
 "Always at home – tap “run out”": "Immer im Haus – „ist alle“ antippen",
-"Always at home, not on the list: ": "Immer im Haus, nicht auf der Liste: ",
+"Already at home, not on the list: ": "Schon im Haus, nicht auf der Liste: ",
 "Fresh – comes onto the list {0} days before cooking or preparing": "Frisch – kommt {0} Tage vor dem Kochen oder Vorbereiten auf die Liste",
 "🏠 All at home": "🏠 Alles zuhause",
 "↺ Not all at home": "↺ Doch nicht alles zuhause",
@@ -6838,7 +6838,9 @@ class AppleFooodieCard extends HTMLElement {
         before.append(line);
       }
     }
-    if (v.left_out.length) before.append(this._el("div", "small", T("Always at home, not on the list: ") + v.left_out.join(", ")));
+    if (v.left_out.length) {
+      before.append(this._el("div", "small", T("Already at home, not on the list: ") + v.left_out.join(", ")));
+    }
     // fresh shortly before (off by default): held back for days further away, they come onto the list by themselves later –
     // ticked like the rest (unticked: not wanted at all)
     if ((v.held || []).length) {

@@ -425,6 +425,20 @@ class Jars(unittest.TestCase):
         for brine in brines:                                        # no corn at all
             self.assertEqual(prep.to_buy([brine]), [brine])
 
+    def test_frozen_corn_is_no_can_of_corn(self):
+        for language, lines, text in (
+                ("de", ["300 g TK-Mais", "200 g Tiefkühlmais", "100 g gefrorener Mais", "100 g Mais (TK)",
+                        "50 g Mais, tiefgekühlt"], "TK-Mais: 750 g"),
+                ("en", ["1 cup frozen corn", "1 cup corn, frozen", "1 cup corn (frozen)"], "Frozen corn: 3 cups")):
+            with self.subTest(language), mock.patch.object(ingredients, "list_language", return_value=language), \
+                    mock.patch.object(ingredients, "_language", return_value=language):
+                (entry,) = ingredients.summarize([z for line in lines for z in ingredients.split(line)])
+                self.assertEqual((entry["text"], ingredients.section(entry["name"])), (text, "Tiefkühl"))
+        for line in ("300 g maíz congelado", "300 g maïs surgelé", "300 g mais surgelato", "300 g diepvriesmaïs"):
+            self.assertEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
+        for line in ("1 can corn", "corn, frozen or canned", "1 Dose Mais oder 300 g TK-Mais", "300 g Mais"):
+            self.assertNotEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
+
     def test_a_note_about_the_can_of_another_product_brings_no_liquid(self):
         lines = ["200 g falafel (canned chickpeas)", "100 ml aquafaba"]
         self.assertEqual(prep.to_buy(lines), lines)

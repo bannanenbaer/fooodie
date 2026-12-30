@@ -111,6 +111,7 @@ ENTRIES = [
     ("cornflakes", "oats|rolled oats|porridge oats|muesli|cornflakes", None, {}),
     ("wein", "wine|white wine|red wine|beer|water|juice|orange juice|apple juice", None, {}),
     ("erbsen", "peas|frozen peas|frozen vegetables|frozen berries|chips|fries|fish fingers", None, {}),
+    ("tk-mais", "frozen corn|frozen sweetcorn|frozen sweet corn|frozen corn kernels", None, {}),
     ("backpapier", "baking paper|parchment paper|foil|aluminium foil|cling film|kitchen roll|paper towels", None, {}),
 ]
 

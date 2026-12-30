@@ -150,6 +150,7 @@ _k("cornflakes|haferflocken|müsli|cerealien", DRY)
 _k("wein|weißwein|rotwein|bier|wasser|mineralwasser|saft|orangensaft|apfelsaft", GETR)
 # frozen
 _k("erbsen|tk-erbsen|tiefkühlerbsen|tk-gemüse|rahmspinat|pommes|fischstäbchen|tk-beeren|beeren", TK)
+_k("tk-mais", TK)                                     # not a can of corn
 # drugstore
 _k("backpapier|alufolie|frischhaltefolie|spülmittel|küchenrolle|toilettenpapier|müllbeutel|zahnpasta|shampoo|duschgel", DRUGSTORE)
 
@@ -638,6 +639,13 @@ _LIES_IN_IT = re.compile(r"\b(?:in|with|mit|and|und|aus|from|samt|inkl\w*|incl\w
 _NAMES_ITS_SOURCE = re.compile(r"\s*$|\s+(?:von|vom|aus|der|des|from|of)\b", re.I)     # not “lake trout”
 
 
+# frozen corn by one name, also where it is said behind (“corn, frozen”, “Mais (TK)”) – not “corn, frozen or canned”
+_CORN_FROZEN = re.compile(r"\b(?:((?:sweet ?)?corn)(?:,\s*|\s*\()frozen|"
+                          r"(?:tk[ -]|tiefkühl[ -]?|(?:gefroren|tiefgekühlt|tiefgefroren)e[rn]? )mais|"
+                          r"mais(?:,\s*|\s*\()(?:tk|gefroren|tiefgekühlt|tiefgefroren))\b"
+                          r"(?!\s*(?:/|or\b|oder\b))\)?", re.I)
+
+
 def _is_jar_liquid(name: str) -> bool:
     """Is it the liquid itself (“brine from the corn”, “olive brine”), not what lies in it?"""
     m = JAR_LIQUID.search(name)
@@ -732,6 +740,7 @@ def split(line):
     rest = rest.lstrip()
     if colon and name_ and rest and not any(c.isdigit() for c in name_) and _AMOUNT_RE.match(rest):
         s = rest + " " + name_
+    s = _CORN_FROZEN.sub(lambda m: "frozen " + m.group(1) if m.group(1) else "TK-Mais", s)
     amount, unit = None, None
     # “1 lb / 500g beef mince”, “800g / 28 oz can …”: the second value is the same amount
     s = _drop_second_amount(s)
@@ -859,7 +868,8 @@ def display(key, text):
     if key and _language() != "de":
         return key[:1].upper() + key[1:]
     if key:
-        return " ".join(w[:1].upper() + w[1:] for w in key.split(" "))
+        return " ".join("TK-" + w[3:4].upper() + w[4:] if w.startswith("tk-") else w[:1].upper() + w[1:]
+                        for w in key.split(" "))
     t = text.strip()
     return t[:1].upper() + t[1:]
 

@@ -39,11 +39,11 @@ one statement, so there is none while no finding has been recorded.
 
 ## Secrets and credentials
 
-- The project keeps no long-lived secrets. Workflows use only the automatic, short-lived `GITHUB_TOKEN` (read-only
-  unless a job needs more) and GitHub's OIDC token for keyless signing; no repository secrets are defined.
-- Should a secret ever be needed, it is stored only as a GitHub Actions secret with the smallest possible scope,
-  never written to logs or the repository, rotated at least once a year and immediately when a leak is suspected,
-  and listed in [GOVERNANCE.md](GOVERNANCE.md).
+- Workflows use the automatic, short-lived `GITHUB_TOKEN` (read-only unless a job needs more) and GitHub's OIDC token
+  for keyless signing. Beyond that there are two secrets, listed in [GOVERNANCE.md](GOVERNANCE.md): `CODECOV_TOKEN`
+  (uploads the test coverage) and `INTEGRATION_REPO_TOKEN` (publishes a release to the integration's repository).
+- A secret is stored only as a GitHub Actions secret with the smallest possible scope, never written to logs or the
+  repository, and rotated at least once a year and immediately when a leak is suspected.
 - Secret scanning with push protection blocks credentials of the token types GitHub recognises from being committed.
   It does not detect every kind of credential (for example unsupported token types or generic passwords), so it is a
   safety net, not a guarantee: never put credentials into the repository.
