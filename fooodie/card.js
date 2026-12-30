@@ -134,7 +134,7 @@ const FOOODIE_DE = {
 "Help": "Hilfe",
 "Hold the package in front of the camera …": "Packung vor die Kamera halten …",
 "I don't like": "Mag ich nicht",
-"If the day is already taken, the two days are swapped. Suggestions and votes move along.": "Ist der Tag schon belegt, werden die beiden Tage getauscht. Vorschläge und Stimmen ziehen mit.",
+"If the day is already taken, the two days are swapped. Suggestions, votes and courses move along.": "Ist der Tag schon belegt, werden die beiden Tage getauscht. Vorschläge, Stimmen, Vorspeise, Beilagen und Nachtisch ziehen mit.",
 "If the stock falls below this, it goes on the shopping list automatically. 0 = no minimum.": "Fällt der Vorrat darunter, kommt es automatisch auf die Einkaufsliste. 0 = kein Mindestbestand.",
 "Import could not be started – please tap “Import” again": "Import ließ sich nicht starten – bitte nochmal „Importieren“ tippen",
 "Import recipe": "Rezept importieren",
@@ -586,7 +586,7 @@ const FOOODIE_DE = {
     + "Wer jetzt anders heißt, muss seine Allergien unter dem neuen Namen noch einmal eintragen."
 };
 Object.assign(FOOODIE_DE, {"Every user of Home Assistant can call a rest_command with any path and data, also people who may only view: a key in it gives all of them its rights. So never put a “full” key there; a “read only” key also shows the family data to people who are not listed in Fooodie.": "Jeder Benutzer von Home Assistant kann einen rest_command mit beliebigem Pfad und beliebigen Daten aufrufen, auch wer nur ansehen darf: Ein Schlüssel darin gibt allen seine Rechte. Deshalb dort nie einen Schlüssel „voll“ verwenden; ein Schlüssel „nur lesen“ zeigt die Familiendaten auch Leuten, die in Fooodie nicht eingetragen sind.", "“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.": "„Nur Einkauf“ darf nur die Einkaufsliste füllen und Strichcodes scannen – der richtige für Automationen. Einen Schlüssel nie in eine Adresse oder in die Daten schreiben.", "full, as {0}": "voll, als {0}", "shopping only, as {0}": "nur Einkauf, als {0}", "device of {0}": "Gerät von {0}", "Shopping only": "Nur Einkauf"});
-Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really clear {0}?": "Wirklich {0} leeren?", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
+Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really remove everything from {0}? {1}": "Wirklich alles am {0} entfernen? {1}", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
 Object.assign(FOOODIE_DE, {"Menu": "Menü", "Starter": "Vorspeise", "Side": "Beilage", "Dessert": "Nachtisch", "{0} for {1}": "{0} für {1}", "Search recipes or just type, e.g. rice": "Rezept suchen oder einfach eintragen, z. B. Reis", "✓ Add as text": "✓ Als Text eintragen", "today": "heute"});
 Object.assign(FOOODIE_DE, {"Side dishes": "Beilagen", "Offered as buttons for a side. The shopping list multiplies the amount per person by the day's servings.": "Erscheinen als Knöpfe, wenn du eine Beilage hinzufügst. Mit einer Menge pro Person rechnet die Einkaufsliste sie mal die Portionen des Gerichts an dem Tag.", "Could not load the side dishes.": "Beilagen konnten nicht geladen werden.", "Move up": "Nach oben", "Move down": "Nach unten", "e.g. rice": "z. B. Reis", "Amount per person": "Menge pro Person", "e.g. 75 g": "z. B. 75 g"});
 Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"});
@@ -2948,7 +2948,7 @@ class AppleFooodieCard extends HTMLElement {
   _click(t) {
     this._focus({ date: t.date, recipe_id: null });
     // nothing planned: suggest something – a day of courses only opens like any other (its menu, “all at home”)
-    if (!t.suggestions.length && !(t.courses || []).length && this._may) return this._show("choose", { date: t.date });
+    if (!this._planned(t) && this._may) return this._show("choose", { date: t.date });
     if (this._wide) this._pending = t.date;
     else this._pending = this._pending === t.date ? null : t.date;
     // on a phone the whole list is drawn anew: the tapped day stays where it was on the screen (iOS jumped to the top)
@@ -3013,9 +3013,11 @@ class AppleFooodieCard extends HTMLElement {
     return box;
   }
 
+  // is anything planned on a day: a dish or only courses
+  _planned(t) { return t.suggestions.length + (t.courses || []).length > 0; }
   // the courses of a day in one line: “🥗 Salat · 🍰 Pudding”
   _courseLine(t) {
-    return t.courses.map((x) => (x.emoji || "🍽️") + " " + x.title).join(" · ");
+    return (t.courses || []).map((x) => (x.emoji || "🍽️") + " " + x.title).join(" · ");
   }
   _day(t, active) {
     const box = this._el("div", "day");
@@ -3157,7 +3159,8 @@ class AppleFooodieCard extends HTMLElement {
         if ((r.steps || []).length) abbr.append(this._button(T("👩‍🍳 Cooking mode"), () => this._cooking_mode(r, t.date), "button blue"));
         ingr.append(abbr);
       };
-      if (g.activity) ingr.replaceChildren(this._el("div", "none-yet", T("No cooking on this day – nothing to buy.")));
+      if (g.activity) ingr.replaceChildren(this._el("div", "none-yet", (t.courses || []).length
+        ? T("No cooking on this day") : T("No cooking on this day – nothing to buy.")));
       else this._showFollowed(g.recipe_id, ingr, render_view);
     } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)), ...this._dayWarning(t, g));
     else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")), ...this._dayWarning(t, g));
@@ -3232,16 +3235,18 @@ class AppleFooodieCard extends HTMLElement {
       d.append(r);
     }
     const act = (t.suggestions.find((v) => v.id === t.winner) || {}).activity;
-    if (!act) d.append(...this._menu(t));
+    d.append(...this._menu(t, !act));
     // phone (expanded): cooking mode directly – like in the right column on the tablet
     const winner = t.suggestions.find((v) => v.id === t.winner);
     if (winner && !act && !embedded) d.append(this._button(T("👩‍🍳 Cooking mode"), () => this._cookFromPlan(winner.recipe_id, t.date),
       "button wide blue"));
     if (this._may) d.append(this._button(T("＋ Suggest something else"), () => this._show("choose", { date: t.date, change: t.suggestions.length > 0 }), "button wide"));
-    if (this._may && t.suggestions.length) d.append(this._button(T("📅 Move to another day"), () => this._show("move", { date: t.date }), "button wide"));
+    if (this._may && this._planned(t)) {
+      d.append(this._button(T("📅 Move to another day"), () => this._show("move", { date: t.date }), "button wide"));
+    }
     // “whole day at home” (off by default): done for the shopping list – tapping again takes it back
     // not for a past day: a mark there counts for nothing (the server refuses it)
-    if (this._may && !act && (t.suggestions.length || (t.courses || []).length) && this._status && this._status.home_days
+    if (this._may && !act && this._planned(t) && this._status && this._status.home_days
         && t.date >= this._iso(new Date())) {
       d.append(this._button(t.at_home ? T("🏠 All at home ✓ – tap to take back") : T("🏠 All at home"), async () => {
         if (await this._run(() => this._api("shopping/home", { date: t.date, home: !t.at_home }))) {
@@ -3249,14 +3254,16 @@ class AppleFooodieCard extends HTMLElement {
         }
       }, "button wide"));
     }
-    if (this._admin && t.suggestions.length) {
+    if (this._admin && this._planned(t)) {
       // tap twice instead of a browser dialog (some kiosk apps suppress it – then the button never worked)
       let sharp = null;
       const empty = this._button(T("🗑 Remove from plan"), async () => {
         const [name] = this._dayName(t.date);
         if (!sharp) {
-          empty.textContent = T`Really clear ${name}?`;
-          sharp = setTimeout(() => { sharp = null; empty.textContent = T("🗑 Remove from plan"); }, 5000);
+          const all = [...t.suggestions, ...(t.courses || [])].map((x) => x.title).join(", ");
+          empty.textContent = T`Really remove everything from ${name}? ${all}`;
+          // (longer than elsewhere: the list wants to be read)
+          sharp = setTimeout(() => { sharp = null; empty.textContent = T("🗑 Remove from plan"); }, 10000);
           return;
         }
         clearTimeout(sharp); sharp = null;
@@ -3276,9 +3283,10 @@ class AppleFooodieCard extends HTMLElement {
 
   // “Cooked”: subtracts the ingredients of the dish from the pantry (only today or past days, only if a pantry is kept)
   // Menu: starter, sides, dessert for the day's dish – a recipe or free text ("rice")
-  _menu(t) {
-    const gg = t.courses || [];
-    if (!gg.length && !(this._may && t.suggestions.length)) return [];
+  // more: another course can be added – not on a day of leftovers or eating out, what is there can still be removed
+  _menu(t, more) {
+    const gg = t.courses || [], add = this._may && more;
+    if (!gg.length && !(add && t.suggestions.length)) return [];
     const NAME = { starter: T("Starter"), side: T("Side"), dessert: T("Dessert") };
     const SIGN = { starter: "🥗", side: "🍽️", dessert: "🍰" };
     const m = this._el("div", "menu");
@@ -3292,7 +3300,7 @@ class AppleFooodieCard extends HTMLElement {
       n.append(...this._dishWarnings(g));
       m.append(z);
     }
-    if (this._may) {
+    if (add) {
       const k = this._el("div", "row course-buttons");
       for (const kind of ["starter", "side", "dessert"]) {
         if (kind !== "side" && gg.some((g) => g.kind === kind)) continue;
@@ -5292,17 +5300,20 @@ class AppleFooodieCard extends HTMLElement {
   async _f_move({ date }) {
     const [name] = this._dayName(date);
     const f = this._window(T`Move ${name} to …`);
-    f.append(this._el("div", "small", T("If the day is already taken, the two days are swapped. Suggestions and votes move along.")));
+    f.append(this._el("div", "small",
+      T("If the day is already taken, the two days are swapped. Suggestions, votes and courses move along.")));
     const items = this._el("div", "list");
     for (const t of this._plan.days) {
       if (t.date === date) continue;
       const [n, dat] = this._dayName(t.date);
       const g = t.suggestions.find((v) => v.id === t.winner);
+      const there = [g || t.suggestions[0], ...(t.courses || [])].filter(Boolean).map((x) => x.title).join(", ");
       const z = this._el("button", "line");
       const tx = this._el("div", "text");
-      tx.append(this._el("div", "v-name", `${n}, ${dat}`), this._el("div", "meta", g ? T`swap with: ${g.title}` : T("still free")));
+      tx.append(this._el("div", "v-name", `${n}, ${dat}`),
+        this._el("div", "meta", there ? T`swap with: ${there}` : T("still free")));
       z.append(g ? this._imageBox(g, "mini") : this._el("div", "mini empty-image", "–"), tx);
-      z.addEventListener("click", () => this._move(date, t.date, !!t.suggestions.length));
+      z.addEventListener("click", () => this._move(date, t.date, this._planned(t)));
       items.append(z);
     }
     f.append(items);
@@ -5315,7 +5326,7 @@ class AppleFooodieCard extends HTMLElement {
   // on the PC: drag a dish to another day
   _draggable(el, t) {
     if (!this._may || this._c.size === "tv" || this._c.size === "calendar") return;
-    if (t.suggestions.length) {
+    if (this._planned(t)) {
       el.draggable = true;
       el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/fooodie-day", t.date); e.dataTransfer.effectAllowed = "move"; el.classList.add("pulling"); });
       el.addEventListener("dragend", () => el.classList.remove("pulling"));
@@ -5325,7 +5336,7 @@ class AppleFooodieCard extends HTMLElement {
     el.addEventListener("drop", (e) => {
       e.preventDefault(); el.classList.remove("target");
       const author = e.dataTransfer.getData("text/fooodie-day");
-      if (author && author !== t.date) this._move(author, t.date, !!t.suggestions.length);
+      if (author && author !== t.date) this._move(author, t.date, this._planned(t));
     });
   }
 
@@ -8973,7 +8984,7 @@ button:focus-visible, .input:focus-visible { outline:3px solid var(--ef-accent);
 .button:hover { background: rgba(120,120,128,.34); } .button:active { transform: scale(.97); }
 .button.round { padding:8px 11px; }
 .button.blue { background: var(--ef-accent); color:#fff; } .button.yellow { background: rgba(255,159,10,.28); }
-.button.wide { display:block; text-align:center; margin-top:4px; }
+.button.wide { display:block; text-align:center; margin-top:4px; white-space:normal; overflow-wrap:anywhere; }
 .button:disabled { opacity:.5; }
 .read-only { font-size:12.5px; color: var(--ef-muted); }
 .banner { display:flex; flex-direction:column; gap:8px; padding:12px 14px; border-radius:16px; background: rgba(10,132,255,.14); box-shadow: inset 0 0 0 1px rgba(10,132,255,.35); font-size:14px; }

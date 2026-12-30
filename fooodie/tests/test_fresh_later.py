@@ -244,8 +244,8 @@ class Later(Base):
         course = plan.course_add(day(5), "side", B, text="1 Baguette")["id"]
         shopping.compute([], start=day(0), days=7)
         plan.move(day(5), day(2), B)                                           # swapped: the curry is near now
-        self.assertEqual(self.held(), [(day(2), self.curry, "hähnchenbrust"), (day(2), self.curry, "koriander"),
-                                       (day(5), -course, "baguette")])          # the course stays on its day
+        self.assertEqual(self.held(), [(day(2), -course, "baguette"), (day(2), self.curry, "hähnchenbrust"),
+                                       (day(2), self.curry, "koriander")])      # … and its course with it
 
     def test_the_same_dish_on_both_days_moves_too(self):
         self.on(1)
@@ -438,7 +438,7 @@ class Later(Base):
         real = db.run
 
         def run(sql, *a):
-            if sql.startswith("DELETE FROM fresh_later"):
+            if sql.startswith("UPDATE fresh_later"):
                 raise RuntimeError("disk")
             return real(sql, *a)
         with mock.patch.object(db, "run", side_effect=run), self.assertRaises(RuntimeError):

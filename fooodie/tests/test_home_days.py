@@ -127,12 +127,16 @@ class AtHome(Base):
             plan.suggest(day(2), self.soup, B)
         self.assertEqual(plan.day(day(2))["suggestions"][0]["id"], first)     # the same id again – only the time differs
         self.assertEqual(shopping.home_dates(), set())
-        # a day of courses only keeps its courses – and its mark – when it is emptied
+
+    def test_the_mark_goes_with_the_meals(self):
+        settings.current["home_days"] = True
         plan.course_add(day(3), "dessert", B, text="1 Becher Pudding")
         shopping.home(day(3), True, B)
+        plan.move(day(3), day(4), B)
+        self.assertEqual((shopping.home_dates(), plan.day(day(4))["at_home"]), ({day(4)}, True))
         with mock.patch.object(plan, "is_admin", return_value=True):
-            plan.day_empty(day(3), B)
-        self.assertIn(day(3), shopping.home_dates())
+            plan.day_empty(day(4), B)
+        self.assertEqual((shopping.home_dates(), plan.courses(day(4))), (set(), []))
 
     def test_a_course_with_a_reused_id_is_another_meal(self):
         # CodeRabbit on #195: SQLite may give a new course the id of the removed one (since Codex 6 it is not given again)

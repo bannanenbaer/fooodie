@@ -13,6 +13,8 @@
 - **Een beschadigd instellingenbestand wordt niet meer vervangen door een leeg bestand.** Fooodie gaat verder met de laatste goede stand, en een beheerder kan die in de instellingen terughalen. Is er ook geen kopie, dan blijft Fooodie vergrendeld tot een beheerder de instellingen opnieuw instelt.
 
 ### Maaltijdplan
+- **Voorgerechten, bijgerechten en desserts horen bij hun dag.** Je kunt ze op elke dag verwijderen, ook bij restjes of uit eten, en ze gaan mee als een dag wordt verplaatst of geruild – met alles wat voor de boodschappen is genoteerd.
+- **“Uit het plan halen” verwijdert echt alles van een dag** en noemt het eerst in de vraag.
 - **Het stemvenster gaat niet meer vanzelf open.** Een kleine “Stemmen (3)” rechtsboven toont hoeveel gerechten op je stem wachten; een tik opent ze, en de melding ook. Afgewezen gerechten tellen niet meer mee.
 
 ## 0.9.3.7 – bronadressen van recepten worden nu gecontroleerd

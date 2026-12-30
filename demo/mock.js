@@ -155,10 +155,12 @@
       for (let d = new Date(Math.max(parse(this.poll.start), this.today)); iso(d) <= this.poll.end; d.setDate(d.getDate() + 1)) {
         const t = this.day(lang, iso(d));
         if (t.status === "fixed") continue;
-        const chosen = t.suggestions.flatMap((v) => v.votes).filter((s) => s.who === who && s.value !== "no");
-        const since = Math.max(0, ...chosen.map((s) => s.ts));                // in favour of one: the older others are done
+        // in favour of one dish: the older others of the day are done
+        const chosen = this.suggestions.filter((s) => s.date === iso(d)).flatMap((s) => s.votes)
+          .filter((s) => s.who === who && s.value !== "no");
+        const since = Math.max(0, ...chosen.map((s) => s.ts)), half = this.people.length / 2;
         for (const v of t.suggestions) {
-          if (v.ts <= since || v.against.length > this.people.length / 2 || v.votes.some((s) => s.who === who)) continue;
+          if (v.ts <= since || v.against.length > half || v.votes.some((s) => s.who === who)) continue;
           cards.push({ suggestion_id: v.id, date: v.date, recipe_id: v.recipe_id, title: v.title, image: v.image, minutes: v.minutes, author: v.author,
             source: v.source, note: v.note, for_it: v.for_it, against: v.against, other: t.suggestions.length - 1 });
         }

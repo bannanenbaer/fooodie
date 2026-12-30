@@ -22,7 +22,8 @@ const c = card({ _h: { user: { name: "Anna" } }, _el: node, _window: () => frame
   _api: async (p, d) => { sent.push([d.suggestion_id, d.value]); await 0; if (refuse) throw Object.assign(new Error("Device not confirmed."), { status });
     return answer || { ok: true, day: { suggestions: [{ id: d.suggestion_id, votes: [{ who: "Anna", value: d.value }] }] } }; },
   _message: (t) => said.push(t) });
-let active = null; const hint = node("button"); Object.defineProperty(c, "shadowRoot", { value: { querySelector: () => hint,
+let active = null; const hint = node("button");
+Object.defineProperty(c, "shadowRoot", { value: { querySelector: () => hint,
   get activeElement() { return active; } } });
 const vote = (cards) => { c._votes = cards; c._f_swipe({ cards }); }, open = () => c._votes.map((k) => k.suggestion_id);
 const dish = (n) => ({ suggestion_id: n, title: "Dish " + n, date: "x", for_it: [] });

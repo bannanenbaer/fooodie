@@ -13,6 +13,8 @@
 - **A damaged settings file is no longer replaced by an empty one.** Fooodie goes on with the last good state, and an administrator can bring it back in the settings. If there is no copy either, Fooodie stays closed until an administrator sets up the settings anew.
 
 ### Meal plan
+- **Starters, sides and desserts belong to their day.** They can be removed on every day, also with leftovers or eating out, and go along when a day is moved or swapped – with everything noted for shopping.
+- **“Remove from plan” really removes everything of a day** and names it in the question first.
 - **The voting window no longer opens by itself.** A small “Vote (3)” at the top right shows how many dishes wait for your vote; a tap opens them, and so does the notification. Rejected dishes no longer count.
 
 ## 0.9.3.7 – recipe source addresses are now checked

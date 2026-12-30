@@ -52,7 +52,8 @@ console.log(JSON.stringify([during, shown, again, loading, waits.length]));
 
 DAYS = r"""
 const node = (tag, cls, text) => ({ tag, cls: cls || "", textContent: text || "", kids: [], style: {}, hidden: false, isConnected: true,
-  get children() { return this.kids; }, append(...x) { this.kids.push(...x); }, replaceChildren(...x) { this.kids = x; },
+  get children() { return this.kids; }, append(...x) { this.kids.push(...x); },
+  replaceChildren(...x) { this.kids = x; },
   setAttribute() {}, addEventListener() {},
   classList: { add() {}, remove() {} } });
 const all = (n) => n.kids.flatMap((k) => [k, ...all(k)]);
