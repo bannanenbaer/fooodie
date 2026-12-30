@@ -428,12 +428,14 @@ def _look_up(host, port, end, places=None):
     places = places or _lookups
 
     def look():
+        answer: list | Exception = RuntimeError("the name lookup failed")  # said at once however it ends
         try:
-            found.put(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
+            answer = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         except (OSError, UnicodeError) as e:
-            found.put(e)
+            answer = e
         finally:
             places.release()
+            found.put(answer)
     if not places.acquire(timeout=max(0.0, end - time.monotonic())):
         raise TimeoutError("request took too long")
     try:

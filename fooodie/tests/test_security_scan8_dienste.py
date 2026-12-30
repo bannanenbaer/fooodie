@@ -239,6 +239,15 @@ class Services(unittest.TestCase):
                 net._look_up("ai.example", 80, time.monotonic() + 5)
             self.assertTrue(places.acquire(blocking=False))
 
+    def test_a_lookup_that_fails_in_any_way_says_so_at_once(self):
+        """Not after the whole wait: an import on its way would hold up the end of Fooodie."""
+        start = time.monotonic()
+        self.enterContext(mock.patch.object(threading, "excepthook"))        # it is reported on its thread, too
+        with mock.patch("socket.getaddrinfo", side_effect=ValueError("no lookups here")), \
+                self.assertRaisesRegex(RuntimeError, "the name lookup failed"):
+            net._look_up("ai.example", 80, start + 5)
+        self.assertLess(time.monotonic() - start, 4)
+
     def test_only_http_and_https(self):
         for url in ("ftp://127.0.0.1/x", "file:///etc/hostname"):
             with self.assertRaisesRegex(ValueError, "only http"):
