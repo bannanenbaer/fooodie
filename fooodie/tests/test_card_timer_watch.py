@@ -211,7 +211,7 @@ b._twWanted = false; b._timersUnwatch();
         r = go(r"""
 window.__fooodieTimerPages = {};
 let calls = 0;
-const a = make(async (p) => { if (p !== "timers") { calls++; await wait(20); } return { timers: [] }; });
+const a = make(async (p) => { if (p !== "timers") { calls++; await wait(20); } return { timers: [], stopped: [4] }; });
 const one = a._timerStop(4, "1|0"), two = a._timerStop(4, "1|0");
 await one;
 console.log(JSON.stringify({ same: one === two, calls }));
@@ -254,7 +254,7 @@ a._timersWatch();
 const p = b._timerStop(9, "1|0");                     // B's stop hangs
 a._timerPage().answered.set(9, Date.now() - 120e3);               // long past the minute an answered timer is hidden
 const hidden = a._timersFresh([{ id: 9 }]).length === 0;
-release({}); await p;
+release({ stopped: [] }); await p;
 const after = a._timerPage().stopping.has(9);
 a._twWanted = false; a._timersUnwatch();
 console.log(JSON.stringify({ hidden, after }));
@@ -273,7 +273,7 @@ const p = a._timerStop(7, "1|0");                     // A stops timer 7 – the
 a.isConnected = false; a._timersUnwatch();
 b._timerPage().answered.set(7, Date.now() - 120e3);   // long past the minute
 const hidden = b._timersFresh([{ id: 7 }]).length === 0;   // B still hides it: the stop is on its way
-release({}); await p;
+release({ stopped: [] }); await p;
 console.log(JSON.stringify({ hidden, done: !b._timerPage().stopping.has(7) }));
 """)
         self.assertEqual(r, {"hidden": True, "done": True})

@@ -28,7 +28,7 @@ const answer = async (p, body) => {
   if (what === "start") {
     let t = server.timers.find((x) => x.recipe_id === body.recipe_id && x.step === body.step), existing = !!t;
     if (!t) server.timers.push(t = { id: server.next++, recipe_id: body.recipe_id, step: body.step, label: body.label,
-      who: "Kiosk",
+      who: "Kiosk", start: body.mark,
                                      seconds: body.seconds, end: now + body.seconds * 1000 });
     r = { timer: { ...t, rest: (t.end - now) / 1000, existing }, ...shown() };
   } else if (what === "stop") {
@@ -177,6 +177,55 @@ for (const how of ["lost", "refused", "older"]) {
 }
 """)
         self.assertEqual(r["kept"], [[[60], 1], [[60], 1], [[70], 1]])
+
+    def test_also_when_it_began_at_the_same_moment_or_the_list_is_slow(self):
+        """The mark of the start decides, not who or when: the same person on the tablet, or a list that took long."""
+        r = go(r"""
+const c = await cook(); let answered = holdBack("start"); server.down = true;       // never reaches the server
+await step(c); await stopChip(c); answered(); await settle(); server.down = false;
+server.timers = [{ id: 60, recipe_id: 7, step: 0, label: "Dal", who: "Kiosk", seconds: 60, end: now + 59e3 }];
+await pass(12e3); out.tablet = [ids(), chips(c).length]; server.timers = []; await pass(6e3);
+answered = holdBack("start", true); server.lose.add("start"); await step(c); await stopChip(c);
+const slow = [holdBack("list"), holdBack("list")]; answered(); await settle(); await pass(9e3); out.runs = ids().length;
+slow.forEach((go) => go()); await settle(); await pass(1e3); out.slow = [ids(), chips(c)];
+""")
+        self.assertEqual(r, {"tablet": [[60], 1], "runs": 1, "slow": [[], []]})
+
+    def test_a_stop_without_an_answer_of_fooodie_is_sent_again(self):
+        r = go(r"""
+let pages = 1; const proxied = async (p, b) => (p.endsWith("/stop") && pages-- > 0 ? null : answer(p, b));
+const c = await cook({ _api: proxied }); await step(c); await stopChip(c); out.first = [ids(), chips(c)];
+await pass(6e3); out.end = [ids(), chips(c)];
+""")
+        self.assertEqual(r, {"first": [[3], []], "end": [[], []]})
+
+    def test_started_twice_with_both_answers_lost_it_is_stopped_all_the_same(self):
+        """The server hands the timer of the first start to the second: known by either mark."""
+        r = go(r"""
+const c = await cook(); const first = holdBack("start", true), second = holdBack("start", true);
+await step(c); await stopChip(c); await step(c); await stopChip(c); out.runs = ids();
+server.lose.add("start"); first(); await settle(); server.lose.add("start"); second(); await settle();
+await pass(30e3); out.end = [ids(), chips(c)];
+""")
+        self.assertEqual(r, {"runs": [3], "end": [[], []]})
+
+    def test_the_timer_started_on_the_tablet_before_is_not_stopped(self):
+        r = go(r"""
+const c = await cook(); const sent = holdBack("start"); await step(c); await stopChip(c);
+server.timers = [{ id: 50, recipe_id: 7, step: 0, label: "Dal", who: "Kiosk", seconds: 60, end: now + 60e3 }];
+sent(); await settle(); await pass(6e3); out.end = [ids(), chips(c).length];
+""")
+        self.assertEqual(r["end"], [[50], 1])
+
+    def test_a_failed_restart_does_not_stop_somebody_elses_timer(self):
+        r = go(r"""
+const c = await cook(); const first = holdBack("start"), second = holdBack("start");
+await step(c); await stopChip(c); await step(c);
+server.timers = [{ id: 50, recipe_id: 7, step: 0, label: "Dal", who: "Anna", seconds: 60, end: now + 60e3 }];
+first(); await settle(); server.refuse = true; second(); await settle(); await pass(6e3);
+out.end = [ids(), chips(c).length, server.sent.map((x) => x[0])];
+""")
+        self.assertEqual(r["end"], [[50], 1, ["start", "start"]])
 
     def test_a_timer_the_bar_hands_on_is_not_taken_for_a_called_off_one(self):
         r = go(r"""
