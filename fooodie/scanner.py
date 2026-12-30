@@ -45,6 +45,14 @@ def duplicate(code, now=None):
         return False
 
 
+def forget(code: str, scanned: float) -> None:
+    """The scan of this moment failed: the next one of this code counts, however soon it comes. The mark of a newer
+    scan stays."""
+    with _lock:
+        if _last_used.get(code) == scanned:
+            del _last_used[code]
+
+
 def detect(code, look_up=None):
     """-> {ean, name, brand, ingredient, text, known}  (text = what goes on the shopping list)"""
     ean = valid_code(code)

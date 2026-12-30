@@ -136,6 +136,7 @@ class AiPlan(Base):
         with mock.patch.dict(recipe_search.running, {day_in(0): 1.0}), \
                 mock.patch("preferences.planning_entries", side_effect=OSError("key not readable")):
             o = plan.overview(days=1, who=A)
+            self.assertEqual(o["utc_offset"] * 60, dt.datetime.now().astimezone().utcoffset().total_seconds())
         self.assertTrue(o["days"][0]["searches"])
         v = plan.suggest(day_in(0), self.dal, A)
         with mock.patch("preferences.planning_entries", return_value=[{"who": B, "kind": "allergy", "value": "linsen"}]), \

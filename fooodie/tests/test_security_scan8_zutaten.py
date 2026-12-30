@@ -157,8 +157,9 @@ const own = %s.map(([value, t]) => { c._vl = [{ kind: "allergy", value, tools }]
 c._vl = [{ kind: "allergy", value: "platano", tools }, { kind: "allergy", value: "Kiwis" }];
 const mine = [c._myHits("2 plátanos"), c._stepAllergy("Couper les plátanos."), c._stepAllergy("Kiwi"), c._stepAllergy("Salz")];
 c._vl.push({ kind: "allergy", value: "milk", match: specs.milk });
-const start = Date.now(), none = %s.some((t) => c._stepAllergy(t));
-console.log(JSON.stringify([out, mine, none, Date.now() - start, own]));""" % (json.dumps(cases), json.dumps([x[:2] for x in OWN]), json.dumps(slow))
+const start = process.cpuUsage(), none = %s.some((t) => c._stepAllergy(t));
+console.log(JSON.stringify([out, mine, none, process.cpuUsage(start).user / 1000, own]));""" % (
+            json.dumps(cases), json.dumps([x[:2] for x in OWN]), json.dumps(slow))
         r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
         self.assertEqual(r.returncode, 0, r.stderr)
         out, mine, none, ms, own_words = json.loads(r.stdout)

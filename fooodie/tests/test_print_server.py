@@ -364,6 +364,14 @@ class Endpoints(Base):
         self.assertEqual(r[0], 400)
         self.assertIn("x", r[1]["error"])
 
+    def test_an_answer_without_the_shopping_list_is_no_empty_list(self):
+        for entity, answer in (("todo.einkauf", {"service_response": {}}), ("einkaufsliste", {})):
+            with self.subTest(entity), mock.patch.dict(os.environ, {"FOOODIE_LIST": entity}), \
+                    mock.patch("ha.call_service", return_value=answer):
+                code, r = self.as_device(A, "/api/print", {})
+                self.assertEqual(code, 503)                          # not “the list is empty – nothing printed”
+                self.assertNotIn("empty", r)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -48,7 +48,8 @@ def _foreign(x):
 
 
 def _unknown(line):
-    parts = ingredients.split(line)
+    # a brine keeps its name: the usual name of the product would be what lies in it
+    parts = [x for x in ingredients.split(line) if not x["liquid_of"]]
     return any(not x.get("known") and x.get("amount") is not None for x in parts) or any(_foreign(x) for x in parts) or (
         parts and all(not x.get("known") for x in parts) and len(str(line)) > 2)
 
