@@ -121,11 +121,35 @@ class Answer(Reason):
         """Opened on another card two seconds after the close: by the time alone the two cannot be told apart."""
         page = {"recipe_id": self.lasagne, "step": 0}
         for opened, closed, stays in (("b", "a", True), ("a", "a", False), ("", "a", False), ("b", "", False)):
-            with self.subTest(opened=opened, closed=closed):
+            with self.subTest(opened=opened, closed=closed), mock.patch.dict(A._closed, clear=True):
                 A.ui_cooking(P, {**page, "action": "open", "session": opened})
                 A._cook["ui:" + P]["ts"] -= 28
                 A.ui_cooking(P, {**page, "action": "close", "session": closed, "ago": 30})
                 self.assertEqual("ui:" + P in A._cook, stays)
+
+    def test_a_step_slower_than_the_close_after_it_opens_nothing(self):
+        page = {"recipe_id": self.lasagne, "step": 0}
+        with mock.patch.dict(A._closed, clear=True):
+            now = A.ui_cooking(P, {**page, "action": "open", "session": "a"})["now"]
+            A.ui_cooking(P, {**page, "action": "close", "session": "a"})
+            for tapped in ({}, {"at": now - 1}):                   # without the clock of the answers, and by it
+                with self.subTest(tapped=tapped):
+                    self.assertTrue(A.ui_cooking(P, {**page, "action": "step", "session": "a", **tapped})["ok"])
+                    self.assertNotIn("ui:" + P, A._cook)
+            A.ui_cooking(P, {**page, "action": "open", "session": "b"})
+            A.ui_cooking(P, {**page, "action": "step", "step": 1, "session": "a"})
+            self.assertEqual((A._cook["ui:" + P]["session"], A._cook["ui:" + P]["step"]), ("b", 0))
+            A.ui_cooking(P, {**page, "action": "close", "session": "b"})
+            self.assertNotIn("ui:" + P, A._cook)
+            # the same cooking mode in a doubled tab goes on: tapped after the close, or long after it
+            A.ui_cooking(P, {**page, "action": "step", "session": "a", "at": time.monotonic() + 1})
+            self.assertEqual(A._cook["ui:" + P]["session"], "a")
+            A._closed["ui:" + P, "b"] -= A.ON_ITS_WAY
+            A.ui_cooking(P, {**page, "action": "step", "session": "b"})
+            self.assertEqual(A._cook["ui:" + P]["session"], "b")
+            for i in range(210):
+                A.ui_cooking(P, {**page, "action": "close", "session": "s%d" % i})
+            self.assertEqual((len(A._closed), ("ui:" + P, "b") in A._closed), (200, False))
 
     def test_a_slow_report_does_not_undo_what_was_said_after_the_tap(self):
         """The card says when it was tapped by the clock of the answers: the way of the request does not count."""

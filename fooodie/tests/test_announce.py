@@ -158,6 +158,68 @@ class Announce(unittest.TestCase):
             self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), False)
         self.assertEqual((self.calls, announce._loud), ([], {}))
 
+    def test_fooodie_ends_just_before_a_speaker_without_a_volume_speaks(self):
+        self.addCleanup(announce.begin)
+
+        def state(_entity):
+            announce.ending()
+            return {"state": "off", "attributes": {}}
+        with mock.patch.object(ha, "state", state):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), False)
+        self.assertEqual((self.calls, announce._loud), ([], {}))
+
+    def test_a_volume_turned_just_before_fooodie_ends_stays(self):
+        self.addCleanup(announce.begin)
+        volumes = iter([0.2, 0.2, 0.6, 0.6, 0.35])       # reachable, before, it begins, it speaks, somebody turned it
+
+        def wait(_seconds):
+            announce.ending()
+
+        def state(_entity):
+            return {"state": "playing", "attributes": {"volume_level": next(volumes)}}
+        with mock.patch.object(ha, "state", state):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=wait), True)
+        self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak"])
+
+    def test_the_end_waits_for_a_slow_reset(self):
+        self.addCleanup(announce.begin)
+        done = []
+
+        def slow(*_call):
+            time.sleep(1.3)
+            done.append(True)
+        with mock.patch.dict(announce._waiting, clear=True), mock.patch.object(ha, "call_service", slow), \
+                mock.patch.dict(announce._loud, {"media_player.kitchen": 0.2}, clear=True):
+            announce.stop(0)
+            self.assertEqual(done, [True])
+
+    def test_a_timer_nobody_was_told_of_because_fooodie_ended_rings_after_the_next_start(self):
+        """… but not one that was announced somewhere, was stopped, or could not be announced while Fooodie runs."""
+        self.addCleanup(announce.begin)
+        away, told = (lambda: False), (lambda: True)
+        for ends, does, stopped, again in ((True, [away, away], False, True), (True, [away, told], False, False),
+                                           (True, [away], True, False), (False, [away], False, False)):
+            with self.subTest(ends=ends, stopped=stopped, jobs=len(does)):
+                announce.begin()
+                tid = db.run("INSERT INTO timers (label, seconds, end_ts, created, every, times) "
+                             "VALUES ('Pasta', 1, 1, 0, 60, 3)")
+                self.addCleanup(db.run, "DELETE FROM timers")
+                if ends:
+                    announce.ending()
+
+                def rung(timer, stopped=stopped):
+                    if stopped:
+                        announce.timers.stop("Alex", timer["id"])
+                    announce.rung(timer, start=lambda run: run())
+                todo = [("script.%d" % i, f) for i, f in enumerate(does)]
+                with mock.patch.object(announce, "jobs", return_value=todo):
+                    self.assertEqual(announce.timers.check(100, rung), 1)
+                r = db.one("SELECT * FROM timers WHERE id=?", tid)
+                self.assertEqual((r["rang"] is None, r["every"]), (again, None if again else 60))
+                # its next time, once
+                self.assertEqual(db.one("SELECT COUNT(*) n FROM timers WHERE series=?", tid)["n"], 1)
+                db.run("DELETE FROM timers")
+
     def test_a_slow_speaker_is_waited_for_before_the_volume_goes_back(self):
         states = iter([{"state": "idle"}, {"state": "idle", "attributes": {"volume_level": 0.2}}, {"state": "idle"}, {"state": "playing"},
                        {"state": "playing"}, {"state": "idle"}])

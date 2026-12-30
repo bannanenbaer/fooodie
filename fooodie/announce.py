@@ -44,7 +44,9 @@ _waiting: dict[str, int] = {}
 _ending = threading.Event()     # Fooodie is being stopped (ending)
 _ended = [0.0]                  # … since when
 _loud: dict[str, float] = {}    # speakers at our volume, and the one they had before
-RESET_AT_MOST = 1               # seconds stop() gives Home Assistant to set back the speakers still loud
+# seconds after ending() that Home Assistant has to take the volumes of the speakers still loud (at least one second).
+# Later the speaker may stay loud: the app is killed 10 seconds after it was told to end
+RESET_UNTIL = 9
 
 
 def _pairs(values, low=1, high=100):
@@ -192,7 +194,7 @@ def stop(seconds: float) -> None:
     resets = [threading.Thread(target=_set_back_late, args=x, daemon=True) for x in list(_loud.items())]
     for t in resets:
         t.start()
-    end = time.monotonic() + RESET_AT_MOST
+    end = max(time.monotonic() + 1, _ended[0] + RESET_UNTIL)
     for t in resets:
         t.join(max(0.0, end - time.monotonic()))
 
@@ -219,9 +221,10 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
         music = (was.get("attributes") or {}).get("media_content_id") if was.get("state") in _PLAYING else None
         if before is not None:                           # a speaker that is off has no volume: it keeps its own
             _loud[entity] = before                       # (noted first: stop() sees it, or is seen here)
-            if _ending.is_set():
-                _loud.pop(entity)
-                return False
+        if _ending.is_set():
+            _loud.pop(entity, None)
+            return False
+        if before is not None:
             with runtime.keep_going():                   # one without volume control still speaks
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
         seen: list[float | None] = [None]                # the volumes it reports
@@ -245,7 +248,8 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
                 # while it plays, as for any speaker (louder music for a moment rather than an announcement cut short)
                 music = None
             end = clock() + SPEAKING_AT_MOST
-            while clock() < end and not _ending.is_set() and playing():
+            # asked last of all, also when the time is up or Fooodie ends: somebody may have turned the volume meanwhile
+            while playing() and clock() < end and not _ending.is_set():
                 sleep(_WAIT)
         finally:
             settled = before is None or _turned(volume, heard, seen[-1])
@@ -306,6 +310,13 @@ def jobs(timer):
 TRY_WAIT = 12                 # seconds “Try” waits for the announcements before it reports
 
 
+def _put_back(timer: dict[str, Any], results: list[dict[str, bool]]) -> None:
+    """Fooodie ends, and no announcement of this timer got through: it is announced after the next start."""
+    if _ending.is_set() and timer.get("id") and all(r.get("ok") is False for r in results):
+        with runtime.keep_going():
+            timers.ring_again(timer["id"])
+
+
 def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
     """timers.check calls this for each timer that rang: every announcement in a thread of its own. With `skipped`
     given (“Try”), a speaker Home Assistant cannot reach right now gets no job and is named there – the decision reported.
@@ -315,18 +326,19 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
     (speaking) counts as announced, a script or push not done in time does not."""
     def pool(name):
         return _speaker_pool(name).submit if name.startswith("media_player.") else _POOL.submit
-    done, running = [], []
-    for name, job in jobs(timer):
+    done, running, todo = [], [], jobs(timer)
+    results: list[dict[str, bool]] = [{} for _job in todo]
+    for (name, job), result in zip(todo, results, strict=True):
         # only “Try” (skipped given) asks Home Assistant here; a timer that rings leaves it to speak() in its own thread
         if skipped is not None and name.startswith("media_player.") and not reachable(name):
             skipped.append(name)
             continue
         if not _enter(name):                            # the cards still ring; only this one is not spoken
             print("Timer announcement left out, too many are waiting: %s" % name, flush=True)
+            result["ok"] = False
             if failed is not None:
                 failed.append(name)
             continue
-        result: dict[str, bool] = {}
         def run(name=name, job=job, result=result):
             if not _begin(result):
                 return
@@ -336,6 +348,7 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
                     result["ok"] = _answered(timer) or job() is not False
                 if outcome.error is not None:
                     result["ok"] = False
+                _put_back(timer, results)
             finally:
                 _leave(name)
         with runtime.keep_going() as handed:

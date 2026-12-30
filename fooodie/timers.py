@@ -190,6 +190,12 @@ def check(now=None, rung=None):
     return n
 
 
+def ring_again(tid: int) -> None:
+    """Rung, but Fooodie ended before anybody was told: it rings (late) after the next start. The next time of a
+    repeating one is stored already, so it does not repeat from here."""
+    db.run("UPDATE timers SET rang=NULL, every=NULL, times=0 WHERE id=? AND rang IS NOT NULL AND stopped IS NULL", tid)
+
+
 def _next(r, now, quiet=True, gone=None):
     """A repeating timer that rang: an earlier time of it nobody answered goes quiet (one ringing per series, not a
     pile), and its next time is stored. Times missed while Fooodie was down are skipped, not rung late.
