@@ -504,12 +504,12 @@ def _cmp(z):
     return re.sub(r"[^a-zäöüß]", "", str(z).lower())
 
 
-_RANGE = "\ue000"            # the mark of a range of amounts in _same_key: a character no text has (a private one)
+# marks between two numbers in _same_key, characters no text has (private ones): a range, and any other gap
+_RANGE, _GAP = "\ue000", "\ue001"
 
 
-def _same_amount(m: re.Match[str]) -> str:
+def _one_form(t: str) -> str:
     """One form for an amount: “½”, “1/2” and “0,5”, also “⅓” and “0.33”. “1.250” may be 1250: as it is written."""
-    t = m.group()
     # whole numbers too: “tipo 00” is not “tipo 0”
     if len(t) > 12 or t.isdecimal() or re.fullmatch(r"[1-9]\d*[.,]\d{3,}", t):
         return t
@@ -524,18 +524,26 @@ def _same_amount(m: re.Match[str]) -> str:
     return f"{amount:.10g}"
 
 
-def _same_key(z):
+def _same_key(z: object) -> str:
     """A line as the page and the stored recipe both write it: letters and digits only (“▢ 250 ml Rotwein”, “250 ml
-    Rotwein”), the amount kept."""
+    Rotwein”), the amounts in one form and apart from each other."""
     import unicodedata
-    # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
-    # and a range of amounts (“1-2 Eier” is not “12 Eier”); a dash in the text (“- z. B. Rolle”) does not count
-    t = unicodedata.normalize("NFC", str(z).replace(_RANGE, "").lower())
-    t = re.sub(_NUMBER, _same_amount, re.sub(r"(?<=\d)\s*/\s*(?=\d)", "/", t))
-    # any dash between two numbers (Unicode “Pd”, and the minus sign) marks a range
-    t = re.sub(r"(?<=\d)\s*([^\w\s])\s*(?=\d)",
-               lambda m: _RANGE if unicodedata.category(m.group(1)) == "Pd" or m.group(1) == "−" else m.group(0), t)
-    return "".join(c for c in t if unicodedata.category(c)[0] in "LMN" or c in ",./" + _RANGE)
+
+    def kept(text: str) -> str:
+        # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
+        return "".join(c for c in text if unicodedata.category(c)[0] in "LMN" or c in ",./")
+    t = unicodedata.normalize("NFC", re.sub(f"[{_RANGE}{_GAP}]", "", str(z)).lower())
+    t = re.sub(r"(?<=\d) ?/ ?(?=\d)", "/", re.sub(r"\s+", " ", t))
+    out, end = "", 0
+    for m in re.finditer(_NUMBER, t):
+        between = t[end:m.start()]
+        there = kept(between)
+        if end and not there.strip(",./"):                # no word between two numbers
+            # any dash: “1-2 Eier” is not “12 Eier”; anything else: “1 (400 g)” and “1 400 g can” are not “1400 g”
+            there = _RANGE if any(unicodedata.category(c) == "Pd" or c == "−" for c in between) else _GAP
+        out += there + _one_form(m.group())
+        end = m.end()
+    return out + kept(t[end:])
 
 
 def groups_insert(ingr, page, same=False):
