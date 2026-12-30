@@ -33,6 +33,7 @@ import ingredients
 import net
 import plan
 import providers
+import recipe_import
 import recipe_translate
 import settings
 import timers
@@ -186,6 +187,31 @@ class Services(unittest.TestCase):
         with mock.patch("socket.getaddrinfo", side_effect=socket.gaierror("unknown")), \
                 self.assertRaisesRegex(urllib.error.URLError, "unknown"):
             net.service(urllib.request.Request("http://ai.example/"), 5)
+
+    def test_a_name_lookup_of_a_page_that_hangs_ends(self):
+        go_on = threading.Event()
+        self.addCleanup(go_on.set)
+        start = time.monotonic()
+        with mock.patch("socket.getaddrinfo", side_effect=lambda *a, **kw: [go_on.wait(20)][:0]):
+            with self.assertRaises(TimeoutError):                      # the import's own end: no word about the address
+                net.request("https://slow.example/", until=time.monotonic() + 0.1)
+            with mock.patch.object(net, "LOOKUP_WAIT", 0.1):
+                net._silent.update(map(str, range(2001)))              # so many are not kept
+                self.assertTrue(net.internal("https://slow.example/"))
+        self.assertLess(time.monotonic() - start, 4)
+        self.assertTrue(net.unanswered("https://slow.example/"))
+        self.assertEqual(str(recipe_import._refused("https://slow.example/")), str(recipe_import.not_loaded()))
+        self.assertNotEqual(str(recipe_import._refused("https://192.168.1.2/")), str(recipe_import.not_loaded()))
+        self.assertEqual(net._silent, {"slow.example"})
+        self.assertFalse(net.unanswered("http://[bad/"))
+        for answer, said in ((socket.gaierror("unknown"), True), ([(2, 1, 6, "", ("192.168.1.2", 0))], False)):
+            with self.subTest(said=said), mock.patch("socket.getaddrinfo", side_effect=[answer]):
+                self.assertTrue(net.internal(f"https://named-{said}.example/"))       # nothing is fetched either way
+                self.assertEqual(net.unanswered(f"https://named-{said}.example/"), said)
+        net._silent.clear()                                            # too many names meanwhile
+        self.assertTrue(net.internal("https://named-True.example/"))   # known from the last lookup, not asked again
+        self.assertTrue(net.unanswered("https://named-true.example/"))
+        self.assertNotIn("slow.example", net._cache)                   # the next try may get an answer
 
     def test_hanging_name_lookups_do_not_pile_up(self):
         go_on = threading.Event()

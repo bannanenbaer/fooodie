@@ -365,19 +365,30 @@ def _prepare(code, js_texts, new, only_hints):
     return texts
 
 
+def _passes(code: str, en: str, tr: str) -> bool:
+    """A translation that can be taken over: no hard defect."""
+    return bool(_fits(en, tr)) and not set(verify(code, en, tr)) & set(HARD)
+
+
 def _run(code, texts, question, retry=False, anew=False):
     """anew: also the texts that have a translation (retry: with the hint that they failed a check)."""
     if question is None:
         import ai
 
         def ask(p, wanted):
+            faulty = []                    # translations, but each with a defect: only if no AI has a better one
+
             def usable(a):                 # {"error": "busy"} is an object, too, but no translation
-                if not isinstance(a, dict) or not any(isinstance(a.get(en), str) and a[en].strip() for en in wanted):
+                a = a if isinstance(a, dict) else {}
+                there = [en for en in wanted if isinstance(a.get(en), str) and a[en].strip()]
+                if not any(_passes(code, en, a[en]) for en in there):
+                    if there:
+                        faulty.append(a)
                     raise ai.Unusable(_("an answer of another form"))
             try:
                 return ai.question_json(p, urgent=True, check=usable)      # AI in HA first (faster than a small local model)
-            except ai.Unusable:            # from none of the AIs: these texts stay missing, the others go on
-                return None, ""
+            except ai.Unusable:            # from none of the AIs: once more with a hint, or these texts stay missing
+                return (faulty[0] if faulty else None), ""
     else:
         def ask(p, wanted):
             return question(p)
@@ -425,7 +436,7 @@ def _run(code, texts, question, retry=False, anew=False):
             if isinstance(answer, dict):
                 for en in package:
                     t = answer.get(en)
-                    if isinstance(t, str) and _fits(en, t) and not set(verify(code, en, t)) & set(HARD):
+                    if isinstance(t, str) and _passes(code, en, t):
                         d[en] = t.strip()
                         fresh.add(en)
                     else:
