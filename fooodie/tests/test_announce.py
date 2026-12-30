@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """A kitchen timer that rings is announced through Home Assistant: speakers, an own script, a critical push."""
+import functools
 import itertools
 import os
 import threading
@@ -254,8 +255,11 @@ class Announce(unittest.TestCase):
                 todo = [("script.%d" % i, f) for i, f in enumerate(does)]
                 with mock.patch.object(announce, "jobs", return_value=todo):
                     self.assertEqual(announce.timers.check(100, rung), 1)
+                heard = []
+                self.assertEqual(announce.timers.check(100, heard.append), int(again))      # after the next start
                 r = db.one("SELECT * FROM timers WHERE id=?", tid)
-                self.assertEqual((r["rang"] is None, r["every"]), (again, None if again else 60))
+                self.assertEqual([x["id"] for x in heard], [tid] if again else [])
+                self.assertEqual(r["every"], None if again else 60)
                 # its next time, once
                 self.assertEqual(db.one("SELECT COUNT(*) n FROM timers WHERE series=?", tid)["n"], 1)
                 db.run("DELETE FROM timers")
@@ -276,21 +280,57 @@ class Announce(unittest.TestCase):
                 waiting = {"script.b": announce.timers.MAX_RUNNING if full else 0}
                 with mock.patch.object(announce, "jobs", return_value=todo), \
                         mock.patch.dict(announce._waiting, waiting, clear=True), \
-                        mock.patch.object(announce.timers, "ring_again", wraps=announce.timers.ring_again) as again:
+                        mock.patch.object(announce.timers, "untold", wraps=announce.timers.untold) as again:
                     announce.timers.check(
                         100, lambda timer, starts=starts: announce.rung(timer, start=lambda run: next(starts)(run)))
                 again.assert_called_once_with(tid)
-                self.assertIsNone(db.one("SELECT rang FROM timers WHERE id=?", tid)["rang"])
+                self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
                 db.run("DELETE FROM timers")
 
     def test_two_announcements_failing_at_once_put_the_timer_back_once(self):
         self.addCleanup(announce.begin)
         announce.ending()
-        results = [{"ok": False}, {"ok": False}]
-        with mock.patch.object(announce.timers, "ring_again") as again:
-            announce._put_back({"id": 7}, results)
-            announce._put_back({"id": 7}, results)
+        results = [{"ok": False, "ending": True}, {"ok": False, "ending": False}]
+        with mock.patch.object(announce.timers, "untold") as again:
+            announce._over({"id": 7}, results)
+            announce._over({"id": 7}, results)
         again.assert_called_once_with(7)
+
+    def test_everybody_is_told_also_when_the_first_one_is_done_at_once(self):
+        told = []
+        todo = [("script.%d" % i, functools.partial(told.append, i)) for i in range(3)]
+        with mock.patch.object(announce, "jobs", return_value=todo):
+            self.assertEqual(len(announce.rung({"id": 7}, start=lambda run: run())), 3)
+        self.assertEqual(told, [0, 1, 2])
+
+    def test_reloaded_before_the_last_announcement_failed(self):
+        """The first one was refused because Fooodie ended; the second one hangs until it runs again."""
+        self.addCleanup(announce.begin)
+        db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+        self.addCleanup(db.run, "DELETE FROM timers")
+        waiting = []
+        todo = [("script.a", lambda: False), ("script.b", lambda: False)]
+        with mock.patch.object(announce, "jobs", return_value=todo):
+            announce.timers.check(100, lambda timer: announce.rung(timer, start=waiting.append))
+        announce.ending()
+        waiting[0]()
+        announce.begin()
+        waiting[1]()
+        self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
+
+    def test_a_timer_whose_announcement_cannot_be_looked_up_rings_after_the_next_start(self):
+        """… when Fooodie ends just then; while it runs, the cards ring it."""
+        self.addCleanup(announce.begin)
+        for ends, again in ((True, 1), (False, 0)):
+            with self.subTest(ends=ends), mock.patch("traceback.print_exc"), \
+                    mock.patch.object(announce, "jobs", side_effect=OSError("database is locked")):
+                announce.begin()
+                db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+                if ends:
+                    announce.ending()
+                self.assertEqual(announce.timers.check(100, announce.rung), 1)
+                self.assertEqual(announce.timers.check(100), again)
+                db.run("DELETE FROM timers")
 
     def test_a_slow_speaker_is_waited_for_before_the_volume_goes_back(self):
         states = iter([{"state": "idle"}, {"state": "idle", "attributes": {"volume_level": 0.2}}, {"state": "idle"}, {"state": "playing"},

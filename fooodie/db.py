@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS recipes (
 );
 CREATE TABLE IF NOT EXISTS ratings (recipe_id INTEGER, who TEXT, date TEXT, stars INTEGER, ts REAL,
                                         PRIMARY KEY (recipe_id, who, date));
+-- the last rating of each open page and its number there (preferences.py). Temporary: gone when Fooodie ends, as is
+-- every request still on its way
+CREATE TEMP TABLE IF NOT EXISTS rated (who TEXT, recipe_id INTEGER, date TEXT, page TEXT, number INTEGER,
+                                       PRIMARY KEY (who, recipe_id, date, page));
 CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, who TEXT, kind TEXT, value TEXT, ts REAL);   -- value encrypted
 CREATE TABLE IF NOT EXISTS reminded (kind TEXT, date TEXT, PRIMARY KEY (kind, date));
 CREATE TABLE IF NOT EXISTS bought (name TEXT PRIMARY KEY, amount REAL, unit TEXT, day TEXT, until TEXT);

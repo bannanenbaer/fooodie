@@ -4499,7 +4499,6 @@ class AppleFooodieCard extends HTMLElement {
     // Fooodie hears each step shown here. turns: how often; telling: under way; untold: it did not arrive
     let turns = 0, telling = null, untold = false;
     let since = "", moved = 0;                         // how far it has heard; when somebody tapped, or said a step
-    let settled = 0;                                   // when the step shown was tapped, or compared with what was said
     const newName = () => Math.random().toString(36).slice(2);
     let session = (kept && kept.session) || newName();                  // this cooking mode, for Fooodie
     // how far Fooodie's clock is ahead of this one (seconds): it hears by it when a step was tapped, however long the
@@ -4508,11 +4507,20 @@ class AppleFooodieCard extends HTMLElement {
     // second – and only until this clock is set (it then moves against the time since the page was opened)
     let ahead = null, setAt = 0;
     const clockSet = () => Date.now() - performance.now();
+    const clockMoved = (before) => Math.abs(clockSet() - before) > 100;
     const hearClock = (x, asked) => {
-      const took = Date.now() - asked;
-      if (!x || typeof x.now !== "number" || took < 0 || took > 500) return;
-      ahead = x.now - asked / 1000; setAt = clockSet();
+      if (!x || typeof x.now !== "number" || clockMoved(asked.wall - asked.ticks) || passed(asked) > 500) return;
+      ahead = x.now - asked.wall / 1000; setAt = clockSet();
     };
+    // a moment by Fooodie's clock (there: as soon as that is known) and by both clocks of the device: the one on the
+    // wall can be set back, the other may stop while it sleeps. What passed since then (ms) says the one that went on
+    const moment = () => {
+      if (clockMoved(setAt)) ahead = null;
+      const wall = Date.now();
+      return { wall, ticks: performance.now(), there: ahead === null ? undefined : ahead + wall / 1000 };
+    };
+    const passed = (m) => Math.max(Date.now() - m.wall, performance.now() - m.ticks);
+    let settled = moment();                            // when the step shown was tapped, or compared with what was said
     // a page left open for an hour (the screen stays on) asks less often until somebody goes on
     const idle = () => Date.now() - moved > 3600e3;
     const active = () => {
@@ -4523,10 +4531,9 @@ class AppleFooodieCard extends HTMLElement {
     // at: since when the step shown counts, if it is told late or again: it then does not undo what was said after it
     // (ago, in seconds). Without it somebody has just opened or turned the page
     const syncCooking = (action, at) => {
-      const turn = turns += 1, asked = Date.now(), ago = at === undefined ? 0 : Math.max(0, asked - at) / 1000;
-      if (Math.abs(clockSet() - setAt) > 1000) ahead = null;
-      const tapped = ahead === null ? undefined : ahead + (at === undefined ? asked : at) / 1000;
-      if (at === undefined) { settled = Date.now(); active(); }
+      const turn = turns += 1, asked = moment(), ago = at === undefined ? 0 : passed(at) / 1000;
+      const tapped = (at || asked).there ?? (asked.there && asked.there - ago);
+      if (at === undefined) { settled = asked; active(); }
       const done = (failed) => { if (turn === turns) { telling = null; untold = failed; } };
       const report = { action, recipe_id: r.id, step: i, ago, at: tapped, session };
       telling = _withDeadline(this._api("assist/cooking", report), 10000).then((x) => {
@@ -5042,13 +5049,13 @@ class AppleFooodieCard extends HTMLElement {
       if (untold && !telling) syncCooking("step", settled);
       while (telling) await telling;
       if (untold) throw new Error("not reached");
-      const turn = turns, asked = Date.now();
+      const turn = turns, asked = moment();
       const x = await _withDeadline(this._api(`assist/cooking?since=${since}`), 10000);
       if (x && x.on === false) return false;                           // no voice assistant: nothing to wait for
       if (!x || typeof x.last !== "string") throw new Error("no answer");
       hearClock(x, asked);
       if (!sessionOpen || turn !== turns) return true;                 // turned here meanwhile: asked again
-      since = x.last; settled = Math.max(settled, asked);
+      since = x.last; if (passed(asked) < passed(settled)) settled = asked;
       (x.events || []).forEach(follow);
       return true;
     };
