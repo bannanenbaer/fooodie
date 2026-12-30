@@ -13,6 +13,7 @@ import os
 import math
 import re
 from collections.abc import Collection
+from fractions import Fraction
 from typing import Any
 
 import allergens
@@ -509,19 +510,19 @@ _RANGE, _GAP = "\ue000", "\ue001"
 
 
 def _one_form(t: str) -> str:
-    """One form for an amount: “½”, “1/2” and “0,5”, also “⅓” and “0.33”. “1.250” may be 1250: as it is written."""
+    """One form for an amount, by its exact value: “½”, “1/2” and “0,5”, also “⅓” and “0.33”. “1.250” may be 1250: as it
+    is written."""
     # whole numbers too: “tipo 00” is not “tipo 0”
-    if len(t) > 12 or t.isdecimal() or re.fullmatch(r"[1-9]\d*[.,]\d{3,}", t):
+    if len(t) > 12 or t.isdecimal() or re.fullmatch(r"[1-9]\d*[.,]\d{3}", t):
         return t
+    parts = re.sub(r"[½⅓⅔¼¾⅛]", lambda m: f" {Fraction(FRACTION[m[0]]).limit_denominator(8)}", t.replace(",", "."))
     try:
-        amount = _number(t)
-    except ZeroDivisionError:                # “3 1/0”
-        amount = None
-    if amount is None:                       # “1/0”
+        amount = sum((Fraction(part) for part in parts.split()), Fraction())
+    except ZeroDivisionError:                 # “1/0”, “3 1/0”
         return t
     if re.search(r"[.,](?:33+|6+[67])$", t):  # a third written as a decimal number: “0.33”, “0,667” – not “0.337”
-        amount = round(amount * 3) / 3
-    return f"{amount:.15g}"                  # every digit of an amount this short, without the last ones of a float
+        amount = Fraction(round(amount * 3), 3)
+    return str(amount)
 
 
 def _same_key(z: object) -> str:
