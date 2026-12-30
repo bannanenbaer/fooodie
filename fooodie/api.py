@@ -2620,7 +2620,7 @@ def route(c, method, p, q, d, own=None):
     if p == "/timers":
         if method == "POST":
             return {"timer": timers.start(who, d.get("seconds"), d.get("label"), d.get("recipe_id"), d.get("step"),
-                                          d.get("every"), d.get("times"), d.get("remind")),
+                                          d.get("every"), d.get("times"), d.get("remind"), d.get("mark")),
                     "timers": timers.running()}
         return {"timers": timers.running(), "people": timers.people()}
     if p == "/timers/announce" and method == "POST":   # settings: “Try the announcement” – whoever may change settings

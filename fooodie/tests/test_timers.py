@@ -36,6 +36,18 @@ class Timers(unittest.TestCase):
         self.assertEqual(timers.stop(A, t["id"]), [])
         self.assertEqual(timers.check(now + 10), 0)
 
+    def test_the_mark_of_a_start_is_named_in_the_lists(self):
+        """A card whose answer was lost finds the timer it began, however many come and go after it."""
+        first = timers.start(A, 300, recipe_id=7, step=1, mark="m" * 50)
+        again = timers.start(A, 300, recipe_id=7, step=1, mark="other")                       # not begun by this start
+        self.assertEqual((first["start"], again["start"]), ("m" * 40, "m" * 40))
+        self.assertEqual([timers.start(A, 300, mark=m)["start"] for m in (None, "", 5)], [None] * 3)
+        with mock.patch.object(timers, "MAX_PER_MINUTE", 100):
+            for i in range(timers.MAX_RUNNING * 2):
+                timers.stop(A, timers.start(A, 60, mark=str(i))["id"])
+        self.assertEqual(timers.running()[0]["start"], "m" * 40)
+        self.assertLessEqual(len(timers._begun), timers.MAX_RUNNING)
+
     def test_a_timer_survives_a_restart_and_rings_late_once(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "fooodie.db")

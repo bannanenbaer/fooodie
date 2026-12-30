@@ -134,7 +134,9 @@ console.log(JSON.stringify({id: s.id, titles: day.suggestions.map((v) => v.title
 const a = d.handle('POST', 'timers', {seconds: 600, label: 'Pizza', recipe_id: 1, step: 2}, 'en')[1];
 const again = d.handle('POST', 'timers', {seconds: 600, label: 'Pizza', recipe_id: 1, step: 2}, 'en')[1];
 const list = d.handle('GET', 'timers', null, 'en')[1].timers;
-const stopped = d.handle('POST', 'timers/' + a.timer.id + '/stop', {}, 'en')[1].timers;
+const stop = () => d.handle('POST', 'timers/' + a.timer.id + '/stop', {}, 'en')[1];
+const first = stop(), stopped = first.timers;
+if (first.stopped.join() !== String(a.timer.id) || stop().stopped.length) throw new Error('ids of the stop');
 console.log(JSON.stringify({same: again.timer.id === a.timer.id, n: list.length, rest: list[0].rest, label: list[0].label, stopped}));""")
         self.assertEqual((r["same"], r["n"], r["label"], r["stopped"]), (True, 1, "Pizza", []))
         self.assertTrue(598 <= r["rest"] <= 600)

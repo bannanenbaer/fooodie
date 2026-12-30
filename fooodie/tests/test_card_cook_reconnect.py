@@ -654,9 +654,13 @@ location.href = "http://ha/fooodie_static/panel.html"; globalThis.history = { re
 out.alone = fooodieTakeParam("missing");
 globalThis.parent = window.parent = page("http://ha/fooodie?fooodie=missing&x=1#y");
 out.framed = [fooodieTakeParam("missing"), page.to];
+window.parent = page("http://ha/fooodie?fooodie=missing");
+window.parent.history.replaceState = () => { throw new Error("too many changes"); };
+out.refused = fooodieTakeParam("missing");
 window.parent = { get location() { throw new Error("another site"); } }; out.foreign = fooodieTakeParam("missing");
 """)
-        self.assertEqual(r, {"alone": False, "framed": [True, "/fooodie?x=1#y"], "foreign": False})
+        self.assertEqual(r, {"alone": False, "framed": [True, "/fooodie?x=1#y"], "refused": False,
+                             "foreign": False})
 
     def test_a_reminder_tapped_while_fooodie_is_open_is_heard_at_once(self):
         r = go(r"""

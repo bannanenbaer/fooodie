@@ -453,6 +453,7 @@ const FOOODIE_DE = {
 "integration not installed": "Integration nicht installiert",
 "installed, but not signed in": "installiert, aber nicht angemeldet",
 "choose the list or script below": "Liste oder Skript unten auswählen",
+"Fooodie gave no answer.": "Fooodie hat nicht geantwortet.",
 "Home Assistant not reachable": "Home Assistant nicht erreichbar",
 "install ↗": "installieren ↗",
 "Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app.": "Fooodie legt nur in den Warenkorb – bestellen und bezahlen bleibt bei dir, in der App des Händlers.",
@@ -767,13 +768,14 @@ function fooodieParamPage(value) {
     try { return new URL(page.location.href).searchParams.get("fooodie") === value; } catch (e) { return false; }
   });
 }
-// true once, and the parameter is taken out of the address
+// true once, and the parameter is taken out of the address; false when the browser refuses that (Safari and Firefox
+// allow only so many changes in a row): the next look tries again
 function fooodieTakeParam(value) {
   const page = fooodieParamPage(value);
   if (!page) return false;
   const u = new URL(page.location.href);
   u.searchParams.delete("fooodie");
-  page.history.replaceState(page.history.state, "", u.pathname + u.search + u.hash);
+  try { page.history.replaceState(page.history.state, "", u.pathname + u.search + u.hash); } catch (e) { return false; }
   return true;
 }
 // Fooodie itself said no for good – not: no session, too slow, too many at once, or Home Assistant without its Fooodie
@@ -1093,7 +1095,7 @@ class AppleFooodieCard extends HTMLElement {
     const ask = () => {
       if (w.asking) return;                             // the last answer is not back yet (slow network): no second one
       w.asking = true;
-      const asked = Date.now(); return this._api("timers").then((x) => {
+      const asked = Date.now(); return this._timerList().then((x) => {
       if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
       w.list = this._timersFresh(x.timers, asked);
       w.at = page.listAt = asked;  // counted from the question: never later than the server (page: kept on handover)
@@ -1155,7 +1157,7 @@ class AppleFooodieCard extends HTMLElement {
     if (now - page.look < 15e3) return;                       // another card of this page asked just now
     page.look = now;
     // what was found is handed to the watcher: shown at once, and kept if its next question does not get through
-    this._api("timers").then((x) => {
+    this._timerList().then((x) => {
       if (now < (page.lookSeen || 0)) return;                 // a newer look answered first: this older list is out of date
       if (now < (page.listAt || 0)) return;                   // a bar's list of this page is newer (and says what still runs)
       page.lookSeen = now;
@@ -1187,8 +1189,12 @@ class AppleFooodieCard extends HTMLElement {
     const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
     const rang = !!back && back.end <= Date.now();
     this._timerAnswered(id);
-    const go = (tries) => this._api(`timers/${id}/stop`, series ? { series } : {}).then((r) => {
-      const ended = (r && r.stopped) || [];
+    const ask = async () => {                           // an answer without the ids is none (see _timerList)
+      const r = await this._api(`timers/${id}/stop`, series ? { series } : {});
+      if (!r || !Array.isArray(r.stopped)) throw new Error(T("Fooodie gave no answer."));
+      return r.stopped;
+    };
+    const go = (tries) => ask().then((ended) => {
       for (const x of ended) this._timerAnswered(x);    // a series: an earlier time of it that still rings, too
       return ended;
     }, () => {
@@ -1215,11 +1221,17 @@ class AppleFooodieCard extends HTMLElement {
     stopping.set(id, { p, key });                       // key: recipe|step – only a start of that step waits for it
     return p;
   }
+  // the timers of the server; an answer without a list (a proxy's page) is none, like a request that failed
+  async _timerList() {
+    const x = await this._api("timers");
+    if (!x || !Array.isArray(x.timers)) throw new Error(T("Fooodie gave no answer."));
+    return x;
+  }
   // a start (t: key, asked) stopped before its answer came, and that answer was lost: the server may run it all the
   // same. The list says so, and _timersFresh stops it; a new start of that step waits for this as for any other stop
   _timerStopLost(t) {
     const stopping = this._timerPage().stopping, mark = Symbol(t.key);
-    const look = (tries, asked = Date.now()) => this._api("timers").then((x) => {
+    const look = (tries, asked = Date.now()) => this._timerList().then((x) => {
       this._timersFresh(x.timers, asked);
       return t.id ? stopping.get(t.id)?.p : null;
     }, () => (tries > 1 ? new Promise((ok) => setTimeout(ok, 5000)).then(() => look(tries - 1)) : null));
@@ -1227,23 +1239,23 @@ class AppleFooodieCard extends HTMLElement {
     stopping.set(mark, { p, key: t.key });
     return p;
   }
-  // the timer of a start that was stopped here before its number was known: the last start sent for this step, by the
-  // same person, begun while it was on its way (over: when it failed; 0: refused, nothing began) – another timer of the
-  // step is none of it. Only from a list of the server, asked for then: what cards hand on does not say who and when
-  _timerCalledOff(t, asked) {
+  // the timer of a start that was stopped here before its number was known: the last start sent for this step, known by
+  // the marks it and the ones before it were sent with – another timer of the
+  // step, also of the same person, is none of it
+  _timerCalledOff(t) {
     const start = this._timerPage().sent.get(this._timerKey(t));
-    if (!start || !start.stopped || start.id || t.who !== this._who) return null;
-    const began = asked - (t.seconds - t.rest) * 1000;
-    return began >= start.asked - 2000 && began <= (start.over ?? Infinity) + 2000 ? start : null;
+    return start && start.stopped && !start.id && start.marks.includes(t.start) ? start : null;
   }
   // the timers of a list that are still to be shown; one that was called off is stopped as soon as a list names it
+  // (asked: when the list was asked for)
   _timersFresh(list, asked = Date.now()) {
     const page = this._timerPage(), now = Date.now(), gone = page.answered;
     const stopping = page.stopping;                    // a stop still on its way: hidden however long it takes
     for (const [id, at] of gone) if (now - at > 240e3 && !stopping.has(id)) gone.delete(id);
     for (const t of list || []) {
-      if (t.rest > 2) page.quiet.delete(t.id);         // it still runs (a clock was ahead): it rings at its end
-      const start = this._timerCalledOff(t, asked);
+      // it still runs (a clock was ahead): it rings at its end. Counted from the question: a list may come late
+      if (asked + t.rest * 1000 > now + 2000) page.quiet.delete(t.id);
+      const start = this._timerCalledOff(t);
       if (start) { start.id = t.id; this._timerStop(t.id, this._timerKey(t)); }
     }
     return (list || []).filter((t) => !gone.has(t.id));
@@ -4556,6 +4568,7 @@ class AppleFooodieCard extends HTMLElement {
         let t = timers.find((x) => x.id === s.id);
         if (!t) {                             // started here, its answer still on its way: that one, not a second
           t = timers.find((x) => x.mine && !x.id && !x.waits && x.key === this._timerKey(s));
+          if (t && !t.marks.includes(s.start)) continue;   // begun on another device: the answer says so
           if (t) t.id = s.id;
         }
         if (!t) {
@@ -4591,7 +4604,8 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
     };
     let syncing = null;                                // one question at a time: a slow answer is not asked for again
-    const sync = () => syncing || (syncing = (() => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); })()
+    const look = (asked = Date.now()) => this._timerList().then((x) => fromServer(x.timers, asked));
+    const sync = () => syncing || (syncing = look().catch(() => { /* offline a moment: next round */ })
       .finally(() => { syncing = null; }));
     const pageOwner = this._timerPage().owner;
     const bar = this._tw || (pageOwner && pageOwner._tw);   // the page's bar (maybe in another card)
@@ -4642,10 +4656,15 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
       return Promise.all(before).then(() => {
         if (t.stopped) return null;                     // called off while it waited: never sent
+        t.mark = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;   // see _timerCalledOff
         t.asked = Date.now();                           // the list in the answer is as old as this question
         t.waits = false; t.end = t.asked + min * 60000;
-        this._timerPage().sent.set(t.key, t);
-        return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step }).then((x) => {
+        // and those of the starts before it: the server may hand back a timer one of them began
+        const sent = this._timerPage().sent, before = sent.get(t.key);
+        t.marks = [t.mark, ...(before ? before.marks : [])].slice(0, 9);
+        sent.set(t.key, t);
+        const body = { seconds: min * 60, label: t.label, recipe_id: r.id, step, mark: t.mark };
+        return this._api("timers", body).then((x) => {
           if (!x || !x.timer) throw new Error(T`App not responding (${T("no response")})`);
           started(t, x);
         });
@@ -4655,13 +4674,13 @@ class AppleFooodieCard extends HTMLElement {
       const id = x.timer.id, page = this._timerPage(), last = page.sent.get(t.key);
       if (t.stopped) {                                  // stopped before the answer came
         if (t.id) return;                               // … a list named it already: its stop is on its way
+        // begun by somebody else or on another device: not the one stopped here
+        if (x.timer.existing && !t.marks.includes(x.timer.start)) { t.over = 0; return; }
         // started again meanwhile (same step): the server gave that one this id too – it lives on, nothing to stop
         if (last !== t && last.over === undefined && (!last.id || last.id === id)) {
           if (!last.id) last.replaces = id;             // its start fails: then this one is stopped
           return;
         }
-        // somebody else was quicker: that person's timer, not the one stopped here
-        if (x.timer.existing && x.timer.who !== this._who) { t.over = 0; return; }
       }
       const twin = timers.find((o) => o !== t && o.id === id);   // a sync was quicker: one timer, not two
       if (twin) drop(twin);
@@ -5452,7 +5471,10 @@ class AppleFooodieCard extends HTMLElement {
     let data;
     this._timerDialog = f;
     const firstAsked = Date.now();                       // the rest the answer reports counts from here
-    try { data = await this._api("timers"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+    try { data = await this._timerList(); } catch (x) {
+      f.append(this._el("div", "none-yet", String(x.message || x)));
+      return;
+    }
     if (this._timerDialog !== f || !this.shadowRoot.contains(f)) return;   // closed (or another one opened) meanwhile
     const num = (max, v, name) => {
       const i = this._el("input", "input timer-num"); i.type = "number"; i.min = "0"; i.max = String(max); i.value = String(v);
@@ -5577,7 +5599,8 @@ class AppleFooodieCard extends HTMLElement {
       list.querySelectorAll(".text").forEach((el) => { const t = shown.find((x) => String(x.id) === el.dataset.id); if (t) el.textContent = line(t); });
       if (++ticks % 5) return;
       const asked = Date.now();                          // new timers, answered ones, the next time of a series
-      this._api("timers").then((x) => { if (f.isConnected) fill(x.timers || [], asked); }).catch(() => { /* offline a moment */ });
+      this._timerList().then((x) => { if (f.isConnected) fill(x.timers, asked); })
+        .catch(() => { /* offline a moment */ });
     }, 1000);
   }
 

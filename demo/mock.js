@@ -298,7 +298,11 @@
             return [200, { timer: this.timerShown(t), timers: this.timerList() }];
           }
           const stop = p.match(/^timers\/(\d+)\/stop$/);
-          if (stop) { for (const t of this.timers) if (t.id === Number(stop[1])) t.stopped = true; return [200, { timers: this.timerList() }]; }
+          if (stop) {
+            const open = this.timers.filter((t) => !t.stopped && t.id === Number(stop[1]));
+            for (const t of open) t.stopped = true;
+            return [200, { timers: this.timerList(), stopped: open.map((t) => t.id) }];
+          }
           if (p === "remember") { this.remembered[d.name] = d.value; return [200, { ok: true }]; }
           if (p === "settings") {
             if ((d.values || {}).language !== undefined) return fail(NOT[l2]);     // the demo switches language with its own button
