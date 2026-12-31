@@ -7206,7 +7206,7 @@ AppleFooodieCard.prototype._retailerBar = async function (box) {
   const ready = (r && r.offered ? r.retailers : []).filter((x) => x.state === "ok");
   box.replaceChildren();
   for (const x of ready) {
-    const b = this._button(T`🛒 Into the cart at: ${x.name}`, () => this._retailerSend(x, false), "button blue");
+    const b = this._button(T`🛒 Into the cart at: ${x.name}`, () => this._retailerSend(x, false), "button wide blue");
     box.append(b);
     if ((x.sent || []).length) box.append(this._el("div", "small", T`${x.sent.length} of the list already sent to ${x.name}`));
   }
