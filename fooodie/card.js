@@ -1884,7 +1884,7 @@ class AppleFooodieCard extends HTMLElement {
     const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
     const today = this._todayThere();
     // the pantry could not be read: this load is not saved as the last one
-    let stockFailed = false, stockRefused = false;
+    let stockFailed = false, stockRefused = false, stockBusy = false;
     // a refusal is no missing pantry: no access (any more) – handled below like a refused plan
     // no access (any more): every saved period of this source goes – at once for each request (a refusal is never
     // hidden behind another request failing first)
@@ -1910,6 +1910,7 @@ class AppleFooodieCard extends HTMLElement {
     // A pantry on screen goes at once, and so do the saved copies of every period of this source (they may hold the
     // pantry from an earlier load) – also when the plan fails this time; a complete load saves it again without the pantry
     const stockMissing = (e) => {
+      stockBusy = Number(e && e.status) === 429;
       if (locked(e) || ![401, 403].includes(Number(e && e.status))) { stockFailed = true; return null; }
       stockRefused = true;
       this._snapshot(snapSource, null);
@@ -1950,7 +1951,7 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._refused = false;
-      this._busyTries = 0;
+      if (stockFailed && stockBusy) this._loadLater(); else this._busyTries = 0;
       this._locked = this._noAccess = false; this._next = null; this._dataState = state;
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       this._loadedFrom = { at: loadStart, locks: fooodieRefusals("locked:" + snapSource) };        // (a lock does)
@@ -2118,15 +2119,13 @@ class AppleFooodieCard extends HTMLElement {
     this._voted = false; this._ts = 0;
     await this._load(); this._votesEverywhere();
   }
-  // a vote of the voting window; sure: it is stored, and this card has taken the dish off its number
-  _votesChanged(sure, closed) {
+  // a vote of the voting window (it may settle its day: another dish of that day no longer waits, either)
+  _votesChanged(closed) {
     fooodiePlanChanges++; this._voted = true;
-    if (closed) this._votesDone(); else this._votesEverywhere(!sure);
+    if (closed) this._votesDone(); else this._votesEverywhere();
   }
-  // which dishes still wait for a vote: this card (own) and every other one on the page ask anew
-  _votesEverywhere(own = true) {
-    for (const c of new Set([this, ...this._timerPage().cards])) if (own || c !== this) c._votesCheck();
-  }
+  // which dishes still wait for a vote: this card and every other one on the page ask anew
+  _votesEverywhere() { for (const c of new Set([this, ...this._timerPage().cards])) c._votesCheck(); }
   async _pollSend() {
     const [a] = this._dayName(this._plan.days[0].date), [b] = this._dayName(this._plan.days[this._plan.days.length - 1].date);
     if (!confirm(T`Send the plan ${a} to ${b} out for a vote? Everyone else gets a notification on their phone.`)) return;
@@ -6729,7 +6728,7 @@ class AppleFooodieCard extends HTMLElement {
           const refused = e.status >= 400 && e.status < 500;
           const why = refused ? `${T("Your vote was not saved.")} ${String(e.message || e)}`
             : `${k.title}: ${T("No answer – maybe your vote did not arrive. Please vote again, that does no harm.")} (${String(e.message || e)})`;
-          if (!refused) this._votesChanged(false, !f.isConnected);
+          if (!refused) this._votesChanged(!f.isConnected);
           if (!f.isConnected || i !== at) { this._message(refused ? `${k.title}: ${why}` : why, true); return; }   // closed, or “Later” meanwhile
           sending = false; dx = dy = 0; card.classList.remove("drops"); male();
           failed.textContent = why; failed.hidden = false;
@@ -6737,7 +6736,7 @@ class AppleFooodieCard extends HTMLElement {
         }
         rated++;
         this._votesNow((this._votes || []).filter((v) => v.suggestion_id !== k.suggestion_id));
-        this._votesChanged(true, !f.isConnected);           // (closed before the answer came)
+        this._votesChanged(!f.isConnected);                 // (closed before the answer came)
         if (w !== "no") yes.set(k.date, k.suggestion_id); else if (yes.get(k.date) === k.suggestion_id) yes.delete(k.date);
         if (i !== at) { if (i >= cards.length && f.isConnected) done(); return; }
         setTimeout(() => { if (f.isConnected && i === at) { sending = false; i++; show(); } }, 260);

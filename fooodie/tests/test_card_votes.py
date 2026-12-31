@@ -146,7 +146,7 @@ console.log(JSON.stringify(seen));
         r = go(VOTES + r"""
 const c = open(), other = open(), loads = []; c._load = () => new Promise((ok) => loads.push(ok));
 c._timerPage = () => ({ cards: new Set([c, other]) }); const asked = () => [loads.length, c.asked, other.asked];
-c._votesDone(); const seen = [asked()]; c._votesChanged(true, true); c._votesDone(); seen.push(asked());
+c._votesDone(); const seen = [asked()]; c._votesChanged(true); c._votesDone(); seen.push(asked());
 loads[0](); await wait(1); seen.push(asked());                               // the plan is there: now the votes
 console.log(JSON.stringify(seen));
 """)
@@ -196,14 +196,14 @@ c._timerPage = () => ({ cards: new Set([c, other]) });
 let loaded; c._load = () => { order.push("plan"); return new Promise((ok) => { loaded = ok; }); };
 const run = c._run(async () => 1); await wait(1); order.push(polls.length + c.asked);
 loaded(); await run; order.push(polls.length, c.asked);                      // it asks, too: its plan may have failed
-for (let i = 0; i < 14; i++) c._votesChanged(true);                              // votes faster than the answers
+for (let i = 0; i < 14; i++) c._votesChanged();                              // votes faster than the answers
 const fast = polls.length; polls.shift()({ cards: cards(2) }); await wait(1); const again = polls.length;
-c._votesChanged(true); polls.shift()({}); await wait(1);                         // failed, but a change came meanwhile
+c._votesChanged(); polls.shift()({}); await wait(1);                         // failed, but a change came meanwhile
 polls.shift()({ cards: cards(1) }); await wait(1); const idle = [polls.length, hint(other)];
-c._votesChanged(true); polls.shift()({}); await wait(1); idle.push(polls.length);     // failed: not again at once
+c._votesChanged(); polls.shift()({}); await wait(1); idle.push(polls.length);     // failed: not again at once
 const real = setTimeout; globalThis.setTimeout = (f, ms) => real(f, ms === 60e3 ? 1 : ms);
-c._votesChanged(true); const never = polls.splice(0).length; await wait(9);      // no answer: the next check asks again
-c._votesChanged(true); console.log(JSON.stringify([order, fast, again, idle, never, polls.length]));
+c._votesChanged(); const never = polls.splice(0).length; await wait(9);      // no answer: the next check asks again
+c._votesChanged(); console.log(JSON.stringify([order, fast, again, idle, never, polls.length]));
 """)
         self.assertEqual(r, [["plan", 0, 1, 1], 1, 1, [0, "Vote (1)", 0], 1, 1])
 

@@ -77,6 +77,25 @@ console.log(JSON.stringify([await load(429, true), await load(429, false), await
 """)
         self.assertEqual(r, [[[3000], 2], [[3000], 1], [[], 1]])
 
+    def test_only_the_pantry_was_too_much_at_once(self):
+        """The plan is there, the pantry was refused: it is asked for again soon, at most three times in a row."""
+        r = run(r"""
+const real = setTimeout; let answer = 429, off = false; const waits = [];
+globalThis.setTimeout = (f, ms) => { if (ms) waits.push(ms); return 0; };
+const c = card({ _h: {}, _days: () => 7, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {},
+  classList: { toggle() {} }, _trLoad() {}, _welcomeCheck: async () => {},
+  _newsCheck() {}, _tapCheck() {}, _votesCheck() {},
+  _api: async (p) => {
+    if (p === "stock") { if (answer) throw Object.assign(new Error("no"), { status: answer }); return { items: [] }; }
+    return p === "status" ? { pantry: !off } : { days: [] };
+  } });
+const out = [], look = async (n = 1) => { while (n--) await c._load(); out.push(waits.splice(0).length); };
+await look(); await look(4); answer = 0; await look(); answer = 429; await look();      // read once: counted anew
+answer = 500; await look(); answer = 429; off = true; await look();
+globalThis.setTimeout = real; console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [1, 2, 0, 1, 0, 0])
+
     def test_a_refused_pantry_leaves_the_saved_copy_even_when_none_is_on_screen(self):
         r = run(r"""
 const src = "fooodie_snapshot:Anna:src:";
