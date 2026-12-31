@@ -215,11 +215,11 @@ def _set_back(entity: str, until: float | None = None) -> bool:
             return True
         with runtime.keep_going() as outcome:
             if not (noted.failed and _set_since(entity, noted)):
-                now = time.monotonic()
                 if until is None:
-                    until = min(now + RESET_AT_MOST, _reset_end()) if _ending.is_set() else now + RESET_AT_MOST
+                    until = time.monotonic() + RESET_AT_MOST
+                    until = min(until, _reset_end()) if _ending.is_set() else until
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": noted.before},
-                                within=max(0.0, until - now))
+                                until=until)
         noted.failed = outcome.error is not None
         # not the one that speak() has noted since: the speaker got louder only after that
         if outcome.error is None and _loud.get(entity) is noted:
