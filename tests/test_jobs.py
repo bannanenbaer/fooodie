@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta
 import threading
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -102,15 +103,15 @@ async def test_a_service_not_done_in_time_is_withdrawn(hass: HomeAssistant, setu
     hass.services.async_register("media_player", "volume_set", volume)
 
     def ask(takes: float, seconds: float) -> None:
-        bridge.service_within("media_player", "volume_set", {"takes": takes}, seconds)
+        bridge.service_until("media_player", "volume_set", {"takes": takes}, time.monotonic() + seconds)
     await hass.async_add_executor_job(ask, 0, 5)
-    for takes, seconds in ((0.5, 0.1), (0, 0)):           # too slow; no time left at all
+    for takes, seconds in ((0.5, 0.1), (0, -1)):          # too slow; held up until after the deadline
         with pytest.raises(TimeoutError):
             await hass.async_add_executor_job(ask, takes, seconds)
     await asyncio.sleep(0.6)
     assert done == [0]
     with pytest.raises(BridgeError):
-        Stopped().service_within("media_player", "volume_set", {}, 1)
+        Stopped().service_until("media_player", "volume_set", {}, 1)
 
 
 async def test_bridge_answers_the_rest_paths(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:

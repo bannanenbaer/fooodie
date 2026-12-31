@@ -357,7 +357,7 @@ class Announce(unittest.TestCase):
         self.addCleanup(announce.begin)
         left = []
         noted = {"media_player.kitchen": announce._Loud(0.2, 0.6)}
-        with mock.patch.object(ha, "call_service", lambda *_call, within: left.append(within)), \
+        with mock.patch.object(ha, "call_service", lambda *_call, until: left.append(until - time.monotonic())), \
                 mock.patch.dict(announce._waiting, clear=True):
             long_ago = functools.partial(announce._ended.__setitem__, 0, time.monotonic() - 60)
             for before in (lambda: None, announce.ending, long_ago):         # running, ending, and still ending
@@ -368,15 +368,17 @@ class Announce(unittest.TestCase):
                 announce.stop(0)
             with mock.patch.dict(announce._loud, noted, clear=True):
                 announce._set_back("media_player.kitchen", until=0)          # it waited too long for another try
-        self.assertEqual([round(x, 1) for x in left], [8, 8, 0.8, 0.8, 0])
+        self.assertLess(left.pop(), 0)
+        for seconds, most in zip(left, (8, 8, 0.8, 0.8), strict=True):
+            self.assertTrue(most - 0.5 < seconds < most + 0.01, left)
         self.assertLess(announce.RESET_AT_MOST, announce.RESET_UNTIL)
 
     def test_the_end_waits_for_a_slow_reset(self):
         self.addCleanup(announce.begin)
         done = []
 
-        def slow(*_call, within):
-            self.assertGreater(within, 1.3)
+        def slow(*_call, until):
+            self.assertGreater(until - time.monotonic(), 1.3)
             time.sleep(1.3)
             done.append(True)
         with mock.patch.dict(announce._waiting, clear=True), mock.patch.object(ha, "call_service", slow), \
