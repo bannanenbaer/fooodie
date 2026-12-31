@@ -449,7 +449,8 @@ class Volume(unittest.TestCase):
         states.append({"state": "idle", "attributes": {"volume_level": while_speaking[-1]}})
         rest, calls, clock = iter(states), [], iter(range(100))
         with mock.patch("ha.state", side_effect=lambda e: next(rest, states[-1])), \
-                mock.patch("ha.call_service", side_effect=lambda d, s, data=None, answer=False: calls.append(data.get("volume_level"))):
+                mock.patch("ha.call_service",
+                           side_effect=lambda d, s, data=None, **_kw: calls.append(data.get("volume_level"))):
             announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=lambda s: None, clock=lambda: next(clock))
         return [v for v in calls if v is not None]
 
