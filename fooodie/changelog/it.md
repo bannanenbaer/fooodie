@@ -19,6 +19,7 @@
 
 ### Spesa
 - **Il mais surgelato ha una voce propria nella lista della spesa** e non diventa più mais in scatola. Se ne hai nella dispensa, toglilo dal mais e aggiungilo di nuovo: finora era salvato come mais.
+- **I prodotti surgelati sono indicati come tali nella lista della spesa:** «Spinaci surgelati» non diventa più «Spinaci» e sta tra i surgelati.
 
 ## 0.9.3.7 – ora gli indirizzi di origine delle ricette vengono controllati
 

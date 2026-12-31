@@ -495,6 +495,83 @@ class Jars(unittest.TestCase):
                 self.assertEqual(texts, [f"{pack} {name}" for name in names])
                 self.assertEqual(ingredients.display(None, "tk-gyoza"), "TK-Gyoza")       # not in the catalogue
 
+    def test_a_frozen_product_says_so_on_the_list(self):
+        """“TK-Himbeeren” became “Beeren”: for pantry and scanner it stays that product, the list says it is frozen."""
+        self.addCleanup(i18n.apply, None)
+        for language, line, name, text in (
+                ("de", "400 g TK-Blattspinat", "blattspinat", "TK-Blattspinat: 400 g"),
+                ("de", "300 g gefrorene Himbeeren", "beeren", "TK-Himbeeren: 300 g"),
+                ("de", "1 Packung Tiefkühl-Blätterteig", "blätterteig", "1 Packung TK-Blätterteig"),
+                ("de", "6 TK-Brötchen", "brötchen", "6 TK-Brötchen"),
+                ("de", "300 g Spinat (TK), aufgetaut", "spinat", "TK-Spinat: 300 g"),
+                ("de", "300 g TK-Bohnen", "bohnen", "TK-Bohnen: 300 g"),                # no cans
+                ("de", "500 g TK-Zwiebeln", "zwiebel", "TK-Zwiebeln: 500 g"),           # not counted
+                ("de", "3 Stiele TK-Petersilie", "petersilie", "TK-Petersilie: 3 Stiele"),
+                ("de", "2 Zehen TK-Knoblauch", "knoblauch", "TK-Knoblauch: 2 Zehen"),
+                ("de", "1 Packung TK-Bohnen", "bohnen", "1 Packung TK-Bohnen"),
+                ("en", "300 g TK-Spinat", "spinat", "TK-Spinat: 300 g"),        # a German recipe on an English list
+                ("en", "4 frozen salmon fillets", "salmon fillet", "4 frozen salmon fillets"),
+                ("en", "300 g spinach (frozen, thawed)", "spinach", "Frozen spinach: 300 g"),
+                ("es", "300 g de espinacas congeladas", "espinaca", "Espinacas congeladas: 300 g"),
+                ("fr", "300 g d'épinards hachés surgelés", "épinards", "Épinards surgelés: 300 g"),
+                ("it", "300 g di spinaci (surgelati)", "spinaci", "Spinaci surgelati: 300 g"),
+                ("nl", "300 g spinazie, bevroren", "spinazie", "Diepvries spinazie: 300 g")):
+            with self.subTest(line):
+                i18n.apply(language)
+                self.assertEqual((names(line), fill(line)), ([name], [text]))
+                self.assertEqual(fill(text), [text])                              # and read back
+                (entry,) = ingredients.sort(ingredients.summarize(ingredients.split(line)))
+                self.assertEqual(entry["section"], "Tiefkühl")
+
+    def test_what_is_not_surely_frozen_is_written_as_before(self):
+        self.addCleanup(i18n.apply, None)
+        for language, lines, text in (
+                ("de", ["200 g TK-Spinat", "300 g Spinat"], "Spinat: 500 g"),             # one entry for both
+                ("de", ["300 g Spinat, TK oder frisch"], "Spinat: 300 g"),
+                ("de", ["300 g nicht gefrorener Spinat"], "Spinat: 300 g"),
+                ("de", ["300 g Erbsen (TK)"], "Erbsen: 300 g"),          # “TK-Erbsen” are a product of their own
+                ("de", ["200 g TK-Himbeeren", "300 g TK-Erdbeeren"], "Beeren: 500 g"),
+                ("de", ["1 TK-Zwiebel", "1 TK-Zwiebel"], "2 Zwiebeln"),
+                ("de", ["1 Packung TK-Bohnen", "1 Dose Bohnen"], "2 Dosen Bohnen (je 400 g)"),
+                ("de", ["200 g Spinat, kein TK-Spinat"], "Spinat: 200 g"),
+                ("en", ["1 lb never frozen shrimp"], "Shrimp: 500 g"),
+                ("en", ["2 not previously frozen salmon fillets"], "2 salmon fillets"),
+                ("en", ["500 g frozen ground beef", "450 g frozen ground pork"], "Ground beef: 950 g"),
+                ("fr", ["6 crevettes jamais surgelées"], "6 crevettes"),
+                ("en", ["100 g frozen butter, grated"], "1 pack butter (250 g each)"),
+                ("es", ["300 g de espinacas congeladas o frescas"], "Espinaca: 300 g"),
+                ("nl", ["200 g spinazie, diepvries of vers"], "Spinazie: 200 g"),
+                ("de", ["1 Hähnchen mit TK-Spinat"], "1 Hähnchen"),
+                ("en", ["200 g rice (or corn (frozen))"], "Rice: 200 g")):
+            with self.subTest(lines):
+                i18n.apply(language)
+                self.assertEqual(fill(*lines), [text])
+        i18n.apply("de")
+        self.assertEqual(fill("Salz und TK-Spinat"), ["Salz", "TK-Spinat"])
+
+    def test_frozen_lines_add_up_in_any_order(self):
+        self.addCleanup(i18n.apply, None)
+        for language, lines, text in (
+                ("de", ["1 TK-Lachsfilet", "2 TK-Lachsfilets"], "3 TK-Lachsfilets"),
+                ("de", ["1 TK-Zwiebel", "1 TK-Zwiebel", "2 TK-Zwiebeln"], "4 TK-Zwiebeln"),
+                ("de", ["500 g TK-Zwiebeln", "1 TK-Zwiebel"], "TK-Zwiebeln: 500 g + 1"),
+                ("de", ["200 g TK-Spinat, nicht aufgetaut", "100 g Spinat (TK)"], "TK-Spinat: 300 g"),
+                ("fr", ["1 banane surgelée", "2 bananes surgelées"], "3 bananes surgelées"),
+                ("en", ["1 frozen banana", "2 frozen bananas, partially thawed"], "3 frozen bananas")):
+            for order in (lines, lines[::-1]):
+                with self.subTest(order):
+                    i18n.apply(language)
+                    self.assertEqual(fill(*order), [text])
+                    self.assertEqual(fill(*ingredients.entry_lines(text)), [text])          # and read back
+
+    def test_sorting_the_list_does_not_mix_fresh_and_frozen(self):
+        self.addCleanup(i18n.apply, None)
+        i18n.apply("de")
+        for lines, one in ((["TK-Spinat: 200 g", "Spinat: 300 g"], None),
+                           (["TK-Himbeeren: 200 g", "TK-Erdbeeren: 300 g"], None),
+                           (["TK-Spinat: 200 g", "TK-Spinat: 300 g"], "TK-Spinat: 500 g")):
+            self.assertEqual(shopping._one_line(lines), one, lines)
+
     def test_a_note_about_the_can_of_another_product_brings_no_liquid(self):
         lines = ["200 g falafel (canned chickpeas)", "100 ml aquafaba"]
         self.assertEqual(prep.to_buy(lines), lines)

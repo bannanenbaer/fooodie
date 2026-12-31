@@ -474,6 +474,8 @@ const FOOODIE_DE = {
 "withdraw": "zurückziehen",
 "{0} days": "{0} Tage",
 "{0} days left": "noch {0} Tage",
+"1 dish rated 👍.": "1 Gericht bewertet 👍.",
+"1 dish rated.": "1 Gericht bewertet.",
 "{0} dishes rated, {1} of them 👍.": "{0} Gerichte bewertet, {1} davon 👍.",
 "{0} for {1}": "{0} für {1}",
 "{0} is free again": "{0} ist wieder frei",
@@ -6679,7 +6681,9 @@ class AppleFooodieCard extends HTMLElement {
     };
     const done = () => {
       stack.replaceChildren(this._el("div", "w-done", "🎉"), this._el("h3", null, T("Done – thanks!")),
-        this._el("div", "small", T`${rated} dishes rated, ${yes.size} of them 👍.`));
+        this._el("div", "small", rated === 1
+          ? (yes.size ? T("1 dish rated 👍.") : T("1 dish rated."))
+          : T`${rated} dishes rated, ${yes.size} of them 👍.`));
       fresh(this._button(T("To the plan"), () => this._to(), "button blue"));
       counter.textContent = ""; help.hidden = true;
     };

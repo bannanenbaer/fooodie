@@ -715,6 +715,8 @@ def _one_line(lines):
     text = ingredients.summarize([p[0] for p in parts])[0]["text"]
     now, total = _entry(text), sum(p[0]["amount"] for p in parts)
     same = len(now) == 1 and now[0]["unit"] == parts[0][0]["unit"] and now[0]["amount"] is not None
+    if same and {bool(p[0]["frozen"]) for p in parts} != {bool(now[0]["frozen"])}:
+        return None                                             # frozen and fresh, or two frozen products of one kind
     return text if same and abs(now[0]["amount"] - total) < 1e-6 * max(total, 1) else None
 
 

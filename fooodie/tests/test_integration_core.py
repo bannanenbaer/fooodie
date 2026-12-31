@@ -209,6 +209,7 @@ class Voice(unittest.TestCase):
         self.assertIsNone(b.voice_set[-1])
 
     def test_answer_with_known_speaker(self):
+        self.addCleanup(i18n.apply, None)          # the answers are given in English
         db.reconnect(":memory:")
         with mock.patch("assist.who_speaks", side_effect=AssertionError("not asked")):
             r = assist.answer({"intent": "week", "language": "en"}, None, speaker=("household", None))
