@@ -13,6 +13,7 @@ import itertools
 import os
 import math
 import re
+import unicodedata
 from collections.abc import Collection, Iterable
 from fractions import Fraction
 from typing import Any
@@ -700,11 +701,19 @@ _FROZEN_AFTER = "congelad[oa]s?|surgelée?s?|surgelat[oaie]|diepvries|bevroren"
 _FROZEN = re.compile(rf"\b(?:tk|tiefkühl|(?:tief)?gefroren|tiefgekühlt|{_FROZEN_BEFORE}|{_FROZEN_AFTER})", re.I)
 
 _SAID_FROZEN = rf"(?:{_FROZEN_GERMAN}|{_FROZEN_BEFORE}|{_FROZEN_AFTER})"
+# what may stand between “not” and “frozen” (“never been frozen”, “not previously frozen”), unlike “non-GMO frozen”
+_HOW_FROZEN = (
+    r"(?:\w+ly|\w+ment|\w+mente|before|been|yet|longer|quite|already|still|ever|pre|zuvor|wieder|zu|stark|"
+    r"mehr|ganz|noch|vorher|vollständig|völlig|komplett|richtig|encore|été|plus|ancora|stat[oaie]|più|ya|aún|"
+    r"todavía|sido|eerder|meer|helemaal|volledig)")
 # “not frozen”, “partially frozen beef”, “frozen or fresh”, frozen butter to grate: bought like any other
 _NOT_SURELY_FROZEN = re.compile(
-    rf"\b(?:nicht|nie|kein\w*|never|not|non?|niet|nooit|geen|nunca|jamais|pas|mai)[ -](?:\w+ )?{_SAID_FROZEN}\b|"
-    r"\b(?:leicht|halb|teilweise|half|lightly|partially|partly|slightly|semi|parcialmente|medio|partiellement|"
-    rf"parzialmente|gedeeltelijk|deels|oder|or|ou|of|o)[ -]{_SAID_FROZEN}\b|\b{_SAID_FROZEN} (?:oder|or|ou|of|o)\b|"
+    r"\b(?:nicht|nie|kein\w*|never|not|non?|niet|nooit|geen|nunca|jamais|pas|mai)[ -]"
+    rf"(?:{_HOW_FROZEN}[ -]){{0,2}}{_SAID_FROZEN}\b|"
+    rf"\bfast (?:{_FROZEN_GERMAN})\b|"          # but English “fast-frozen”
+    r"\b(?:almost|nearly|casi|presque|quasi|bijna|leicht|halb|teilweise|half|lightly|partially|partly|slightly|"
+    r"semi|parcialmente|medio|partiellement|parzialmente|gedeeltelijk|deels|"
+    rf"oder|or|ou|of|o)[ -]{_SAID_FROZEN}\b|\b{_SAID_FROZEN} (?:oder|or|ou|of|o)\b|"
     r"\b(?:frisch\w*|fresh|fresc\w+|fresch\w|frais|fraîches?|verse?|"
     r"(?:butter|mantequilla|beurre|burro|boter)(?! beans))\b", re.I)
 
@@ -731,6 +740,25 @@ def _frozen_name(line: str, part: str, word: str) -> str | None:
     return _capital(f"{how} {product}" if front or how == "frozen" else f"{product} {how}")
 
 
+_WORD_ENDINGS = ("a", "e", "i", "o", "y", "s", "x", "n", "en", "er", "es", "he", "hi", "ia", "ies", "je", "jes", "tjes",
+                 "eren")
+
+
+def _word_stems(word: str) -> set[str]:
+    """The word without accents and doubled letters, whole and without each ending of singular or plural it may have:
+    “cipolla” and “cipolle”, “banaan” and “bananen”, “Apfel” and “Äpfel” have one in common."""
+    letters = "".join(c for c in unicodedata.normalize("NFD", word.casefold()) if not unicodedata.combining(c))
+    plain = re.sub(r"(.)\1", r"\1", letters)
+    stems = {plain, *(plain.removesuffix(end) for end in _WORD_ENDINGS if len(plain) > len(end) + 1)}
+    return {re.sub(r"v$", "f", stem) for stem in stems}           # “loaf”, “loaves”
+
+
+def _same_words(one: str, other: str) -> bool:
+    """Are two names the same but for singular and plural?"""
+    pairs = itertools.zip_longest(re.findall(r"\w+", one), re.findall(r"\w+", other), fillvalue="")
+    return all(_word_stems(a) & _word_stems(b) for a, b in pairs)
+
+
 def _frozen_together(lines: list[dict[str, Any]]) -> str | None:
     """The frozen name for all lines of one product; None: written like the product that is not frozen."""
     names = {z.get("frozen") or "" for z in lines}
@@ -738,12 +766,10 @@ def _frozen_together(lines: list[dict[str, Any]]) -> str | None:
         return None                                       # fresh and frozen spinach
     if len(lines) > 1 and all(z["unit"] is None and (z["amount"] or 2) <= 1 for z in lines):
         return None                                       # one and one more: only the catalogue has the plural
-    longest = max(names, key=lambda name: (len(name), name))
-    for name in names:                                    # “bananes surgelées” and “banane surgelée”, word by word
-        pairs = itertools.zip_longest(longest.casefold().split(), name.casefold().split(), fillvalue="-")
-        if not all(long.startswith(short) for long, short in pairs):
-            return None                                   # “TK-Himbeeren” and “TK-Erdbeeren” are both “beeren”
-    return longest
+    if not all(_same_words(max(names), name) for name in names):
+        return None                                       # “TK-Himbeeren” and “TK-Erdbeeren” are both “beeren”
+    most = max(lines, key=lambda z: (z["unit"] is None and (z["amount"] or 0) > 1, len(z["frozen"]), z["frozen"]))
+    return str(most["frozen"])                            # “2 uova surgelate” has the plural, “1 uovo surgelato” not
 
 
 def _is_jar_liquid(name: str) -> bool:
@@ -1191,6 +1217,8 @@ def summarize(ingredients):
     res = []
     for name, g in groups.items():
         e = entry(name) or {}
+        # “zucchine surgelate” has the plural already
+        said_as_many = g["frozen"] and (_mz(e, name) or " ").lower() in g["frozen"].lower().split()
         if g["frozen"]:                  # no cans, no pieces instead of grams and no plural of the fresh product
             e = {"clove": e.get("clove")}
             g.update(display=g["frozen"], mz=None)
@@ -1251,7 +1279,7 @@ def summarize(ingredients):
         elif len(parts) == 1 and re.match(r"^[\d½]+$", parts[0]):
             n = float(parts[0].replace("½", ".5") or 0.5)
             mz_text = plural if n > 1 else display
-            if n > 1 and mz_text == display and _language() != "de":
+            if n > 1 and mz_text == display and _language() != "de" and not said_as_many:
                 mz_text = _many(name, display)
             text = "%s %s" % (parts[0], mz_text)
         elif len(parts) == 1 and package:
