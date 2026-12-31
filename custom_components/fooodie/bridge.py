@@ -30,6 +30,9 @@ class Stopped:
     def call(self, path: str, data: Any = None, timeout: float = 30) -> Any:
         raise BridgeError("Fooodie is stopping")
 
+    def service_within(self, domain: str, service: str, data: dict[str, Any], seconds: float) -> None:
+        raise BridgeError("Fooodie is stopping")
+
     def versions(self) -> dict[str, str]:
         return {}
 
@@ -119,6 +122,18 @@ class Bridge:
                 return _state(s) if s else None
             return self._wait(read(), timeout)
         raise BridgeError("Not available in the Fooodie integration: %s" % p)
+
+    def service_within(self, domain: str, service: str, data: dict[str, Any], seconds: float) -> None:
+        """A service that is withdrawn after these seconds (TimeoutError), unless it is on its way to the device."""
+        loop = self.hass.loop
+        until = loop.time() + seconds
+
+        async def run() -> None:
+            if loop.time() >= until:                      # the event loop was busy for so long: not begun at all
+                raise TimeoutError
+            async with asyncio.timeout_at(until):
+                await self.hass.services.async_call(domain, service, dict(data), blocking=True)
+        self._wait(run(), seconds + 1)
 
     def versions(self) -> dict[str, str]:
         return {"version": self.version, "ha_version": HA_VERSION}
