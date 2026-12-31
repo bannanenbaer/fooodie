@@ -14,9 +14,8 @@ const cards = (n) => Array.from({ length: n }, (_, i) => ({ suggestion_id: i + 1
 const open = (o = {}, may = true) => {
   const c = stage({
     _c: { size: "week" }, open: 2, asked: 0, shown: [], said: [], _busy: () => false, _wk: () => el("button"),
-    _plan: { days: [] }, _message(m) { this.said.push(m); },
+    _plan: { days: [] }, _message(m, error) { this.said.push(error ? [m] : m); }, _run: Card.prototype._run,
     _show(kind, x) { this.shown.push([kind, x && x.cards.length]); },
-    _run: (act) => act().catch(() => null),
     _api: async function () {
       this.asked++; if (this.down) throw new Error("down");
       return { cards: cards(this.open) };
@@ -75,12 +74,13 @@ console.log(JSON.stringify(out));
 const c = open(); await c._votesCheck();
 await c.shadowRoot.querySelector(".votes-hint").act(); const tapped = [...c.shown];
 c.open = 0; await c._votesShow(); const none = [c.shown.length, c.said.splice(0), hint(c)];
-c.open = 2; c.down = true; await c._votesShow(); const down = c.shown.length; c.down = false;
+c.open = 2; c.down = true; await c._votesShow(); const down = [c.shown.length, c.said.splice(0)]; c.down = false;
 c._api = async () => ({}); await c._votesShow();                             // no answer of Fooodie
-const empty = [c.shown.length, c.said.length];
+const empty = [c.shown.length, c.said];
 console.log(JSON.stringify([tapped, none, down, empty, hint(c)]));
 """)
-        self.assertEqual(r, [[["swipe", 2]], [1, ["You have voted on everything."], "hidden"], 1, [1, 0], "hidden"])
+        self.assertEqual(r, [[["swipe", 2]], [1, ["You have voted on everything."], "hidden"],
+                             [1, [["down"]]], [1, [["no response"]]], "hidden"])      # an error, each time
 
     def test_a_tapped_notification_opens_it_once(self):
         r = go(VOTES + r"""
@@ -142,47 +142,66 @@ console.log(JSON.stringify(seen));
 """)
         self.assertEqual(r, ["Vote (4)", "Week", None, "Vote (1)", "Week", None])
 
-    def test_after_the_window_the_plan_and_the_other_cards_look_again(self):
+    def test_the_plan_loads_anew_after_a_window_with_a_vote(self):
         r = go(VOTES + r"""
-const c = open(), other = open(), loads = []; c._load = () => loads.push(1);
-c._timerPage = () => ({ cards: new Set([c, other]) });
-c._votesDone(); const none = [loads.length, other.asked]; c._voted = true; c._votesDone(); c._votesDone();
-console.log(JSON.stringify([none, loads.length, other.asked]));
+const c = open(), loads = []; c._load = () => loads.push(1);
+c._votesDone(); const none = loads.length; c._voted = true; c._votesDone(); c._votesDone();
+console.log(JSON.stringify([none, loads.length]));
 """)
-        self.assertEqual(r, [[0, 0], 1, 1])
+        self.assertEqual(r, [0, 1])
 
     def test_an_answer_from_before_a_vote_does_not_bring_the_dish_back(self):
         r = go(VOTES + SLOW + r"""
 const c = open({ _api: slow }), other = open({ _api: slow });
 const page = { cards: new Set([c, other]) }; top.append(c.dialog);
 for (const x of [c, other]) x._timerPage = () => page;
-c._votesNow(cards(2).reverse());
+c._votesNow(cards(2).reverse()); const left = () => [c, other].map((x) => (x._votes || []).map((v) => v.suggestion_id));
 const count = c._votesCheck(), shows = other._votesShow(true), old = polls.splice(0);
 c._f_swipe({ cards: cards(1) });                                            // a vote by the voting window
 await c.dialog.querySelectorAll("button").find((b) => b.textContent === "👍").act();
-const now = hint(c);
+const now = [left(), polls.splice(0).map((give) => give({ cards: [cards(2)[1]] })).length]; await wait(1);
+now.push(left());                                                            // the other card did not wait for the end
 for (const give of old) give({ cards: cards(2) });
-await wait(1); const again = [polls.length, hint(c), other.shown.length];
-for (const give of polls.splice(0)) give({ cards: cards(1) });
+await wait(1); const again = [polls.length, left(), other.shown.length];
+for (const give of polls.splice(0)) give({ cards: [cards(2)[1]] });
 await Promise.all([count, shows]);
-console.log(JSON.stringify([now, again, hint(c), other.shown]));
+console.log(JSON.stringify([now, again, left(), other.shown]));
 """)
-        self.assertEqual(r, ["Vote (1)", [2, "Vote (1)", 0], "Vote (1)", [["swipe", 1]]])
+        rest = [[2], [2]]
+        self.assertEqual(r, [[[[2], []], 1, rest], [2, rest, 0], rest, [["swipe", 1]]])
 
-    def test_a_vote_at_a_day_of_the_plan_reaches_the_other_cards(self):
+    def test_a_vote_at_a_day_or_a_dish_added_reaches_the_other_cards(self):
         r = go(VOTES + SLOW + r"""
-const c = open({ _api: slow, _load() {}, _run: Card.prototype._run }), other = open();
+const c = open({ _api: slow, _load() {} }), other = open();
 c._timerPage = () => ({ cards: new Set([c, other]) });
 const dish = { id: 1, votes: [], for_it: [], must: [], against: [], title: "Pasta" };
 c._kept = (k, x) => x; c._before = (n) => n;
 const yes = c._details({ suggestions: [dish] }).querySelectorAll("button").find((b) => b.textContent.startsWith("👍"));
-const look = c._votesCheck(), [old] = polls.splice(0); await yes.on.click(); await wait(1);
-const asked = other.asked; old({ cards: cards(2) }); await wait(1); const again = polls.length;
+const look = c._votesCheck(), [old] = polls.splice(0); await yes.on.click();
+const asked = [other.asked]; old({ cards: cards(2) }); await wait(1); const again = polls.length;
 polls[0]({ cards: cards(1) }); await look;
-refuse = true; await yes.on.click(); await wait(1);
-console.log(JSON.stringify([votes, asked, again, hint(c), other.asked, c.said]));
+refuse = true; await yes.on.click(); asked.push(other.asked, polls.length);  // refused or no answer: look all the same
+await c._run(async () => 1, false); asked.push(other.asked);                 // nothing was changed
+polls[1]({ cards: cards(1) });
+console.log(JSON.stringify([votes, asked, again, c._votes.length, c.said]));
 """)
-        self.assertEqual(r, [[[1, "yes"], [1, "yes"]], 1, 1, "Vote (1)", 1, ["no"]])
+        self.assertEqual(r, [[[1, "yes"], [1, "yes"]], [1, 2, 2, 2], 1, 1, [["no"]]])
+
+    def test_the_other_cards_ask_one_at_a_time_and_only_after_the_plan(self):
+        r = go(VOTES + SLOW + r"""
+const c = open({ _api: slow }), other = open({ _api: slow }), order = [];
+c._timerPage = () => ({ cards: new Set([c, other]) });
+let loaded; c._load = () => { order.push("plan"); return new Promise((ok) => { loaded = ok; }); };
+const run = c._run(async () => 1); await wait(1); order.push(polls.length);
+loaded(); await run; order.push(polls.length);
+for (let i = 0; i < 14; i++) c._votesChanged();                              // votes faster than the answers
+const fast = polls.length; polls.shift()({ cards: cards(2) }); await wait(1); const again = polls.length;
+polls.shift()({ cards: cards(1) }); await wait(1); const idle = [polls.length, hint(other)];
+const real = setTimeout; globalThis.setTimeout = (f, ms) => real(f, ms === 60e3 ? 1 : ms);
+c._votesChanged(); const never = polls.splice(0).length; await wait(9);      // no answer: the next check asks again
+c._votesChanged(); console.log(JSON.stringify([order, fast, again, idle, never, polls.length]));
+""")
+        self.assertEqual(r, [["plan", 0, 1], 1, 1, [0, "Vote (1)"], 1, 1])
 
     def test_a_tap_on_the_hint_opens_nothing_once_the_person_went_on(self):
         r = go(VOTES + SLOW + r"""
