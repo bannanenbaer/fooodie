@@ -17,6 +17,9 @@
 - **«Togli dal piano» toglie davvero tutto da un giorno** e prima lo elenca nella domanda.
 - **La finestra di voto non si apre più da sola.** Un piccolo «Vota (3)» in alto a destra mostra quanti piatti aspettano il tuo voto; un tocco li apre, e anche la notifica. I piatti rifiutati non contano più. Se sei già a favore di un piatto di un giorno, quel giorno ti chiede di nuovo solo per i piatti proposti dopo.
 
+### Spesa
+- **Il mais surgelato ha una voce propria nella lista della spesa** e non diventa più mais in scatola. Se ne hai nella dispensa, aggiungilo di nuovo una volta: finora era salvato come mais.
+
 ## 0.9.3.7 – ora gli indirizzi di origine delle ricette vengono controllati
 
 - **L'origine di una ricetta diventa un link solo se è un indirizzo web** (http:// o https://). Tutto il resto viene mantenuto e mostrato come testo.

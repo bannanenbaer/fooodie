@@ -17,6 +17,9 @@
 - **« Retirer du plan » retire vraiment tout d'un jour** et le nomme d'abord dans la question.
 - **La fenêtre de vote ne s'ouvre plus toute seule.** Un petit « Voter (3) » en haut à droite indique combien de plats attendent votre vote ; un appui les ouvre, la notification aussi. Les plats refusés ne comptent plus. Dès que vous êtes pour un plat d'un jour, ce jour ne vous interroge plus que sur les plats proposés ensuite.
 
+### Courses
+- **Le maïs surgelé a sa propre entrée sur la liste de courses** et ne devient plus du maïs en boîte. Si tu en as dans le garde-manger, ajoute-le-y encore une fois : jusqu'ici, il était enregistré comme maïs.
+
 ## 0.9.3.7 – les adresses source des recettes sont maintenant vérifiées
 
 - **La source d'une recette ne devient un lien que si c'est une adresse web** (http:// ou https://). Le reste est conservé et affiché comme du texte.

@@ -17,6 +17,9 @@
 - **„Aus dem Plan nehmen“ entfernt wirklich alles an diesem Tag** und nennt es vorher in der Rückfrage.
 - **Das Abstimmungsfenster öffnet sich nicht mehr von selbst.** Ein kleines „Abstimmen (3)“ oben rechts zeigt, wie viele Gerichte auf deine Stimme warten; ein Tipp öffnet sie, die Benachrichtigung ebenso. Abgelehnte Gerichte zählen nicht mehr. Bist du an einem Tag für ein Gericht, fragt dieser Tag dich nur noch zu später vorgeschlagenen Gerichten.
 
+### Einkauf
+- **TK-Mais hat einen eigenen Eintrag auf der Einkaufsliste** und wird nicht mehr zu Dosenmais. Hast du welchen im Vorrat, trage ihn dort einmal neu ein: Bisher ist er als Mais gespeichert.
+
 ## 0.9.3.7 – Quelladressen von Rezepten werden jetzt geprüft
 
 - **Die Quelle eines Rezepts wird nur dann ein Link, wenn sie eine Webadresse ist** (http:// oder https://). Alles andere bleibt als reiner Text erhalten und wird so angezeigt.
