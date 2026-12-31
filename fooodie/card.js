@@ -785,6 +785,8 @@ function fooodieSaidNo(error) {
   const status = Number(error && error.status) || 0;
   return status >= 400 && status < 500 && ![401, 408, 429].includes(status) && error.own !== false;
 }
+// votes this page has stored, on whichever card: an answer asked for before does not know them
+let fooodieVotesStored = 0;
 // locked (nobody's rights are known) counts like a refusal for the plan on screen and the saved ones, under a name of
 // its own: how far somebody cooked asks only for refusals and outlives a lock
 function fooodieShutAt(source) { return Math.max(fooodieRefusedAt(source), fooodieRefusedAt("locked:" + source)); }
@@ -2061,11 +2063,15 @@ class AppleFooodieCard extends HTMLElement {
     this._voteTapped = false;
     this._votesShow(true);
   }
-  // the dishes this person has not voted on yet; the number stays when a newer look or a vote came meanwhile
+  // the dishes this person has not voted on yet; the number stays when a newer look came meanwhile
   async _votesLoad() {
     const look = this._votesLook = (this._votesLook || 0) + 1;
-    const open = await this._api(`poll?who=${encodeURIComponent(this._who)}`);
-    if (!Array.isArray((open || {}).cards)) throw new Error(T("no response"));      // (an empty page of a proxy)
+    let open, stored;
+    do {                                 // an answer from before a vote would bring that dish back: ask again
+      stored = fooodieVotesStored;
+      open = await this._api(`poll?who=${encodeURIComponent(this._who)}`);
+      if (!Array.isArray((open || {}).cards)) throw new Error(T("no response"));      // (an empty page of a proxy)
+    } while (stored !== fooodieVotesStored);
     if (look === this._votesLook) this._votesNow(open.cards);
     return open;
   }
@@ -2085,22 +2091,36 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._asks || this._kiosk()) return;
     try { await this._votesLoad(); } catch (e) { /* the number stays until the next look */ }
   }
-  // the voting window: only when its hint or a notification was tapped
+  // the voting window: only when its hint or a notification (tapped) was tapped
   async _votesShow(tapped = false) {
+    const from = tapped ? undefined : this._asking();
+    if (!tapped) this._viewAsked();
+    const same = this._sameView(), page = fooodieCook(), starts = page.starts;
     const open = await this._run(() => this._votesLoad(), false);
-    if (!open) return;
-    if (this._busy()) {                              // something else was opened meanwhile: the notification waits
+    // the person went on to something else meanwhile, or tapped a cooking mode that still loads its recipe
+    if (!open || (!tapped && (!same() || starts !== page.starts))) return;
+    if (tapped ? this._busy() : this._cookElsewhere()) {             // the notification waits until that is closed
       if (tapped && !this.shadowRoot.querySelector(".level .swipe")) this._voteTapped = this._tapWaits = true;
       return;
     }
-    if (open.cards.length) await this._show("swipe", open);
+    if (open.cards.length) await this._show("swipe", open, from);
     else this._message(T("You have voted on everything."));
   }
   // the voting window was closed: the plan, and the number of every card on the page
   _votesDone() {
     if (!this._voted) return;
     this._voted = false; this._ts = 0; this._load();
-    for (const c of this._timerPage().cards) if (c !== this) c._votesCheck();
+    this._votesElsewhere();
+  }
+  _votesElsewhere() { for (const c of this._timerPage().cards) if (c !== this) c._votesCheck(); }
+  // a vote at a day of the plan; value null takes it back
+  async _vote(suggestion_id, value) {
+    const stored = await this._run(async () => {
+      const r = await this._api("vote", { suggestion_id, value });
+      fooodieVotesStored++;
+      return r;
+    });
+    if (stored) this._votesElsewhere();
   }
   async _pollSend() {
     const [a] = this._dayName(this._plan.days[0].date), [b] = this._dayName(this._plan.days[this._plan.days.length - 1].date);
@@ -3235,7 +3255,7 @@ class AppleFooodieCard extends HTMLElement {
         const b = this._el("button", "vote" + (my === value ? " on" : ""), `${sym} ${items.length || ""}`);
         this._kept(`vote:${v.id}:${value}`, b);
         b.title = items.map((n) => this._before(n)).join(", ") || (value === "must" ? "must" : value);
-        if (this._may) b.addEventListener("click", () => this._run(() => this._api("vote", { suggestion_id: v.id, value: my === value ? null : value })));
+        if (this._may) b.addEventListener("click", () => this._vote(v.id, my === value ? null : value));
         else b.disabled = true;
         st.append(b);
       }
@@ -5601,28 +5621,37 @@ class AppleFooodieCard extends HTMLElement {
 
   // another view is wanted now: what was asked for before and still loads opens nothing any more
   _viewAsked() { this._viewCall = (this._viewCall || 0) + 1; }
-  // a recipe read for a view; null: that view is no longer the one open, the recipe comes too late and opens nothing
-  // (something closed, replaced or asked for since, a cooking mode begun or ended). What opens by itself waits meanwhile
-  async _recipeForView(id) {
+  // -> asks later: is it still the view of now, with nothing opened, closed, replaced or asked for since, no cooking
+  // mode begun or ended?
+  _sameView() {
     const level = this.shadowRoot.querySelector(".level");
-    this._viewAsked();                       // two tapped in a row: only the later one opens
     const view = () => [level.lastChild, this._viewCall, this._cookRun], before = view();
+    return () => view().every((x, i) => x === before[i]);
+  }
+  // a recipe read for a view; null: that view is no longer the one open, the recipe comes too late and opens nothing
+  // (_sameView). What opens by itself waits meanwhile
+  async _recipeForView(id) {
+    this._viewAsked();                       // two tapped in a row: only the later one opens
+    const same = this._sameView();
     this._viewsLoading = (this._viewsLoading || 0) + 1;
     try {
       const r = await this._recipeReadLatest(id);
-      return view().every((x, i) => x === before[i]) ? r : null;
+      return same() ? r : null;
     } finally {
       this._viewsLoading -= 1;
       this._tapLater();                    // no view came of it: what waited for it goes on
     }
   }
-  async _show(kind, o = {}) {
-    // the control that asked for this view – taken before the view loads anything, so Tab pressed while it loads does
-    // not become the dialog's opener. Each call keeps its own; it counts only if no newer view was asked for meanwhile
-    // (that one's dialog is the one open then) and this call did open a dialog where none was open before
+  // the control that asks for a view now, its place remembered before the page is drawn anew; null: a dialog is open
+  _asking() {
     const level = this.shadowRoot.querySelector(".level"), now = this.shadowRoot.activeElement;
-    const from = level && !level.children.length && now && !level.contains(now) ? now : null;
-    this._placed(from);                              // (before the page is drawn anew)
+    return level && !level.children.length && now && !level.contains(now) ? this._placed(now) : null;
+  }
+  // from: the control that asked for this view – taken before the view loads anything, so Tab pressed while it loads
+  // does not become the dialog's opener. Each call keeps its own; it counts only if no newer view was asked for
+  // meanwhile (that one's dialog is the one open then) and this call did open a dialog where none was open before
+  async _show(kind, o = {}, from = this._asking()) {
+    const level = this.shadowRoot.querySelector(".level");
     const call = this._showCall = (this._showCall || 0) + 1, windows = this._windows || 0;
     this._viewAsked();
     try { await this["_f_" + kind](o); }
@@ -6692,7 +6721,7 @@ class AppleFooodieCard extends HTMLElement {
           return;
         }
         rated++; this._voted = true;
-        this._votesLook = (this._votesLook || 0) + 1;       // an answer still on its way does not know this vote
+        fooodieVotesStored++;
         this._votesNow((this._votes || []).filter((v) => v.suggestion_id !== k.suggestion_id));
         if (!f.isConnected) this._votesDone();              // closed before the answer came
         if (w !== "no") yes.set(k.date, k.suggestion_id); else if (yes.get(k.date) === k.suggestion_id) yes.delete(k.date);
