@@ -910,7 +910,7 @@ def _mz(e, name):
     return e.get("mz")
 
 
-def _capital(word):
+def _capital(word: str) -> str:
     """The word with a capital at the front (“tk-mais”: “TK-Mais”)."""
     start = 3 if word.startswith("tk-") else 0
     return word[:start].upper() + word[start:start + 1].upper() + word[start + 1:]
@@ -923,7 +923,7 @@ def display(key, text):
     return " ".join(_capital(w) if german or not i or w.startswith("tk-") else w for i, w in enumerate(key.split(" ")))
 
 
-def _within_a_sentence(text, names):
+def _within_a_sentence(text: str, names: set[str | None]) -> str:
     """The names behind an amount in lower case, but not “TK-Mais” or “BBQ sauce”; the longest name goes first."""
     for name in sorted(filter(None, names), key=lambda x: (-len(x), x)):
         if not text.startswith(name) and not name[:2].isupper():
