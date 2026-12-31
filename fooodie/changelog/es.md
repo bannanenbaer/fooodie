@@ -18,7 +18,7 @@
 - **La ventana de votación ya no se abre sola.** Un pequeño «Votar (3)» arriba a la derecha muestra cuántos platos esperan tu voto; un toque los abre, y la notificación también. Los platos rechazados ya no cuentan. Si ya estás a favor de un plato de un día, ese día solo te vuelve a preguntar por los platos propuestos después.
 
 ### Compra
-- **El maíz congelado tiene su propia entrada en la lista de la compra** y ya no se convierte en latas de maíz. Si tienes en la despensa, añádelo allí de nuevo una vez: hasta ahora estaba guardado como maíz.
+- **El maíz congelado tiene su propia entrada en la lista de la compra** y ya no se convierte en latas de maíz. Si ya lo tienes en la despensa, réstalo allí del maíz y añádelo de nuevo: hasta ahora estaba guardado como maíz.
 
 ## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
 

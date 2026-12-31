@@ -278,6 +278,11 @@ async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooo
         assert (r.status, (await r.json())["error"][:13]) == (503, "Zu viele Anfr")
     finally:
         fooodie.api_open = 0
+    core, fooodie.core = fooodie.core, None
+    try:
+        assert fooodie.said("Not valid JSON.", "de") == "Not valid JSON."              # not running: in English
+    finally:
+        fooodie.core = core
     pool, fooodie.api_pool = fooodie.api_pool, None
     try:
         assert (await c.get("/api/fooodie/status")).status == 503

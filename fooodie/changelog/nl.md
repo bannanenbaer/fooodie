@@ -18,7 +18,7 @@
 - **Het stemvenster gaat niet meer vanzelf open.** Een kleine “Stemmen (3)” rechtsboven toont hoeveel gerechten op je stem wachten; een tik opent ze, en de melding ook. Afgewezen gerechten tellen niet meer mee. Ben je voor een gerecht op een dag, dan vraagt die dag alleen nog naar gerechten die later zijn voorgesteld.
 
 ### Boodschappen
-- **Diepvriesmaïs heeft een eigen regel op de boodschappenlijst** en wordt geen maïs uit blik meer. Heb je het in de voorraad, voeg het daar dan één keer opnieuw toe: tot nu toe stond het er als maïs.
+- **Diepvriesmaïs heeft een eigen regel op de boodschappenlijst** en wordt geen maïs uit blik meer. Heb je het in de voorraad, haal het daar dan van de maïs af en voeg het opnieuw toe: tot nu toe stond het er als maïs.
 
 ## 0.9.3.7 – bronadressen van recepten worden nu gecontroleerd
 

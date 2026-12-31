@@ -18,7 +18,7 @@
 - **Das Abstimmungsfenster öffnet sich nicht mehr von selbst.** Ein kleines „Abstimmen (3)“ oben rechts zeigt, wie viele Gerichte auf deine Stimme warten; ein Tipp öffnet sie, die Benachrichtigung ebenso. Abgelehnte Gerichte zählen nicht mehr. Bist du an einem Tag für ein Gericht, fragt dieser Tag dich nur noch zu später vorgeschlagenen Gerichten.
 
 ### Einkauf
-- **TK-Mais hat einen eigenen Eintrag auf der Einkaufsliste** und wird nicht mehr zu Dosenmais. Hast du welchen im Vorrat, trage ihn dort einmal neu ein: Bisher ist er als Mais gespeichert.
+- **TK-Mais hat einen eigenen Eintrag auf der Einkaufsliste** und wird nicht mehr zu Dosenmais. Hast du welchen im Vorrat, zieh ihn dort beim Mais ab und trage ihn neu ein: Bisher ist er als Mais gespeichert.
 
 ## 0.9.3.7 – Quelladressen von Rezepten werden jetzt geprüft
 

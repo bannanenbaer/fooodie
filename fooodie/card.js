@@ -3489,13 +3489,21 @@ class AppleFooodieCard extends HTMLElement {
     const hint = this._el("div", "small filter-hint");
     const raster = this._el("div", "raster");
     w.append(z, filter.el, hint, raster);
+    // the keyboard stays on its recipe; one that is no longer there hands it to the order bar
+    const show = (nodes) => {
+      const at = this.shadowRoot.activeElement, held = at && raster.contains(at) ? at.closest(".tile") : null;
+      raster.replaceChildren(...nodes);
+      if (!held) return;
+      const again = nodes.find((x) => x.dataset.recipe === held.dataset.recipe);
+      const part = at.classList.contains("c-plus") ? ".c-plus" : ".tile-button";
+      (again?.querySelector(part) || sort.querySelector(".on"))?.focus({ preventScroll: true });
+    };
     const fill = (rz) => {
-      raster.replaceChildren();
       const f = filter.apply_now(rz, term.value);
       const l = this._inOrder(f.items, sort.value);
       hint.textContent = [f.active || f.terms ? this._recipeCount(l.length) : "", f.hint].filter(Boolean).join(" · ");
-      for (const r of l) raster.append(this._tile(r));
-      if (!l.length) raster.append(this._searchLeft(f.terms, f.active ? () => { term.value = ""; this._rsuche = ""; filter.off(); } : null));
+      const reset = f.active ? () => { term.value = ""; this._rsuche = ""; filter.off(); } : null;
+      show(l.length ? l.map((r) => this._tile(r)) : [this._searchLeft(f.terms, reset)]);
     };
     let wait = null;
     term.addEventListener("input", () => {
@@ -3504,7 +3512,7 @@ class AppleFooodieCard extends HTMLElement {
     });
     raster.append(this._el("div", "small", T("Loading recipes …")));
     const load = (again) => this._recipes().then(fill).catch((e) => {
-      raster.replaceChildren(this._el("div", "hint", e.message));
+      show([this._el("div", "hint", e.message)]);
       // too many requests at once: again in a moment, as for the plan (_loadLater) – also while the card is taken out
       // for a moment: put back, it would ask for nothing by itself
       if (again && Number(e.status) === 429) setTimeout(() => load(again - 1), 3e3);
@@ -3524,9 +3532,9 @@ class AppleFooodieCard extends HTMLElement {
     bar.follow = () => {
       const at = this.shadowRoot.activeElement;
       bar.choose(this._rsort); atChange();
-      // the keyboard was on a tile that is drawn anew: it goes on at the bar
-      const on = at && !this.shadowRoot.contains(at) && bar.querySelector(".on");
-      if (on) on.focus({ preventScroll: true });
+      // the keyboard was on a tile that is drawn anew, and nothing took it over: it goes on at the bar
+      if (!at || this.shadowRoot.contains(at) || this.shadowRoot.contains(this.shadowRoot.activeElement)) return;
+      bar.querySelector(".on")?.focus({ preventScroll: true });
     };
     return bar;
   }
@@ -3563,7 +3571,7 @@ class AppleFooodieCard extends HTMLElement {
 
   _tile(r) {
     // (tapping opens the recipe – it is mirrored to the TV)
-    const k = this._el("div", "tile new");
+    const k = this._el("div", "tile new"); k.dataset.recipe = r.id;
     const top = this._el("button", "tile-button");
     const image = this._imageBox(r, "tile-image");
     if (r.stars) image.append(this._el("span", "c-star", `★ ${String(r.stars).replace(".", ",")}`));

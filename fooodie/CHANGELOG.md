@@ -18,7 +18,7 @@
 - **The voting window no longer opens by itself.** A small “Vote (3)” at the top right shows how many dishes wait for your vote; a tap opens them, and so does the notification. Rejected dishes no longer count. Once you are in favour of a dish for a day, that day only asks you again about dishes suggested later.
 
 ### Shopping
-- **Frozen corn has its own entry on the shopping list** instead of becoming cans of corn. If you have some in the pantry, enter it there once more: until now it was kept as corn.
+- **Frozen corn has its own entry on the shopping list** instead of becoming cans of corn. If you have some in the pantry, take it off the corn there and enter it anew: until now it was kept as corn.
 
 ## 0.9.3.7 – recipe source addresses are now checked
 

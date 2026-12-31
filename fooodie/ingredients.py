@@ -655,20 +655,33 @@ _NAMES_ITS_SOURCE = re.compile(r"\s*$|\s+(?:von|vom|aus|der|des|from|of)\b", re.
 
 # frozen corn by one name per language, also where it is said behind (“corn, frozen”, “Mais (TK)”): only at the end of
 # that part, as “corn, frozen peas” are two products and “corn, frozen or canned” is either
-_BEHIND, _END = r"(?:,\s*|\s*\()", r"\b(?=\s*(?:$|[,;()]|and thawed|und aufgetaut))\)?"
+def _behind(word: str) -> str:
+    """The word for frozen behind the name: at a comma or in brackets of its own."""
+    end = r"(?=\s*(?:$|[.,;()]|and thawed|und aufgetaut))"
+    return rf"(?:,\s*{word}\b{end}|\s*\(\s*{word}\b{end}[^()]*(?:\)|$))"
+
+
+# made of corn, no corn itself (“tortillas de maíz congeladas”): the word for frozen goes, the dish keeps its name
+_MADE_OF_CORN = (r"\b((?:tortill\w+|tortitas?|arepas?|nachos|chips|galet\w+|gallet\w+|crêpes?|crepes?|"
+                 r"pan(?:e|es|ini)?|pains?|poll[oi]s?|poulets?|tamal(?:es)?|aceite|huile|amido|fideos|pâtes|crème|"
+                 r"harina|farin[ae]|semol\w+|semoule|polenta|copos|flocons|fiocchi|gnocchi|pasta) "
+                 r"(?:de|di) (?:maíz|maïs|mais)(?: (?:dulce|doux|dolce))?)")
 _CORN_FROZEN = tuple((re.compile(pattern, re.I), name) for pattern, name in (
-    # a dish of corn is none (“frozen corn tortillas”)
-    (r"\bfrozen (?=(?:sweet ?)?corn[ -]?(?:(?:flour )?tortillas?|bread|chips?|dogs?|chowder|"
-     r"fritters?|muffins?)\b)", ""),
-    (r"\b((?:poulet|pain|galettes?) de maïs) surgelée?s?\b", r"\1"),
     (r"\bfrozen (?:white|yellow) (?=(?:sweet ?)?corn\b)", "frozen "),
-    (r"\b((?:sweet ?)?corn)(?: kernels)?" + _BEHIND + "frozen" + _END, r"frozen \1"),
-    (r"\b(?:tk[ -]|tiefkühl[ -]?|(?:gefroren|tiefgekühlt|tiefgefroren)e[rn]? )mais\b(?!-)", "TK-Mais"),
-    (r"\b(?:zucker|gemüse)?mais" + _BEHIND + "(?:tk|gefroren|tiefgekühlt|tiefgefroren)" + _END, "TK-Mais"),
-    (r"\bmaíz(?: dulce)?" + _BEHIND + "congelado" + _END, "maíz congelado"),
-    (r"\bmaïs(?: doux)?" + _BEHIND + "surgelé" + _END, "maïs surgelé"),
-    (r"\bmais(?: dolce)?" + _BEHIND + "surgelato" + _END, "mais surgelato"),
-    (r"\bmaïs(?:korrels)?" + _BEHIND + "diepvries" + _END, "diepvriesmaïs"),
+    # a dish of corn is none (“frozen corn tortillas”)
+    (r"\bfrozen (?=(?:sweet ?)?corn[ -]?(?:(?:flour )?tortillas?|flour|meal|starch|bread|chips?|dogs?|flakes?|chowder|"
+     r"fritters?|muffins?)\b)", ""),
+    (_MADE_OF_CORN + r"(?: (?:congelad[oa]s?|surgelée?s?|surgelat[oaie])\b|" +
+     _behind("(?:congelad[oa]s?|surgelée?s?|surgelat[oaie])") + ")", r"\1"),
+    (r"\bfrozen (?:whole[ -]kernel |super )?(?:sweet ?)?corn(?: kernels| niblets)?\b", "frozen corn"),
+    (r"\b(?:whole[ -]kernel |super )?(?:sweet ?)?corn(?: kernels| niblets)?" + _behind("frozen"), "frozen corn"),
+    (r"\b(?:tk[ -]|tiefkühl[ -]?|(?:gefroren|tiefgekühlt|tiefgefroren)e[rn]? )(?:zucker|gemüse)?mais(?:körner)?\b(?!-)",
+     "TK-Mais"),
+    (r"\b(?:zucker|gemüse)?mais(?:körner)?" + _behind("(?:tk|gefroren|tiefgekühlt|tiefgefroren)"), "TK-Mais"),
+    (r"\bmaíz(?: dulce)?(?: congelados?\b|" + _behind("congelados?") + ")", "maíz congelado"),
+    (r"\bmaïs(?: doux)?(?: surgelés?\b|" + _behind("surgelés?") + ")", "maïs surgelé"),
+    (r"\bmais(?: dolce)?(?: surgelat[oi]\b|" + _behind("surgelat[oi]") + ")", "mais surgelato"),
+    (r"\bmaïs(?:korrels)?" + _behind("diepvries"), "diepvriesmaïs"),
     (r"\bdiepvries[ -]?maïs(?:korrels)?\b", "diepvriesmaïs")))
 
 
