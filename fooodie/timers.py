@@ -173,21 +173,72 @@ def check(now=None, rung=None):
     -> number of timers that rang now."""
     now = time.time() if now is None else now
     n = 0
-    for r in db.rows("SELECT * FROM timers WHERE stopped IS NULL AND rang IS NULL AND end_ts<=?", now):
-        claimed = 0
+    _settle()
+    for due in db.rows("SELECT id FROM timers WHERE stopped IS NULL AND rang IS NULL AND end_ts<=?", now):
+        tid, r = due["id"], None
         with db.transaction():          # rung and the next time of a series: both or none (tried again next round)
-            claimed = db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL AND stopped IS NULL", now, r["id"])
-            if claimed:                 # not answered meanwhile, not taken by a check at the same moment
+            if db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL AND stopped IS NULL", now, tid):
+                # not answered meanwhile, not taken by a check at the same moment
+                # read in here: a timer put back meanwhile does not repeat
+                r = db.one("SELECT * FROM timers WHERE id=?", tid)
                 _next(r, now)
-        if claimed:
+                if rung:
+                    _to_tell(tid)
+        if r:
             n += 1
             if rung:
                 with runtime.keep_going():          # an announcement that fails never stops the other timers
-                    rung(_shown(dict(r, rang=now), now))
+                    if not rung(_shown(r, now)) and tid in _telling:       # nothing is still on its way
+                        told(tid)
     # rung and never answered (nobody home): quiet after a while, so it does not ring on every card for days
     db.run("UPDATE timers SET stopped=? WHERE stopped IS NULL AND rang IS NOT NULL AND rang<?", now, now - RING_AT_MOST)
     db.run("DELETE FROM timers WHERE stopped IS NOT NULL AND stopped<?", now - KEEP_ANSWERED)
     return n
+
+
+_UNTOLD = "timer_untold:"            # stored with a timer that rings until somebody was told: a crash forgets nobody
+_telling: dict[int, bool] = {}       # announced by this process right now -> told, only the note is still to go
+
+
+def _to_tell(tid: int) -> None:
+    """In the transaction in which the timer rings: it is still to be announced."""
+    _telling[tid] = False
+    db.run("INSERT OR REPLACE INTO remembered VALUES ('_system', ?, '')", _UNTOLD + str(tid))
+
+
+def told(tid: int) -> None:
+    """Its announcement is over: it does not ring again after the next start."""
+    if tid not in _telling:
+        return
+    _telling[tid] = True
+    with runtime.keep_going():       # a locked database: the next check removes the note
+        _settle()
+
+
+def untold(tid: int) -> None:
+    """Fooodie ended before anybody was told: the next check – after the start or the reload – rings it again (late)."""
+    _telling.pop(tid, None)
+
+
+def _settle() -> None:
+    """The notes of the timers told of go; a timer with a note that nobody announces any more is open again. The next
+    time of a repeating one is stored already, so it does not repeat from here."""
+    if not db.one("SELECT 1 FROM remembered WHERE who='_system' AND name LIKE ?", _UNTOLD + "%"):
+        return
+    over = []
+    with db.transaction():
+        for note in db.rows("SELECT name FROM remembered WHERE who='_system' AND name LIKE ?", _UNTOLD + "%"):
+            tid = int(note["name"].removeprefix(_UNTOLD))
+            if _telling.get(tid) is False:
+                continue
+            if tid in _telling:
+                over.append(tid)
+            else:
+                db.run("UPDATE timers SET rang=NULL, every=NULL, times=0 "
+                       "WHERE id=? AND rang IS NOT NULL AND stopped IS NULL", tid)
+            db.run("DELETE FROM remembered WHERE who='_system' AND name=?", note["name"])
+    for tid in over:                 # not one opened again: it may ring already
+        _telling.pop(tid, None)
 
 
 def _next(r, now, quiet=True, gone=None):
@@ -212,9 +263,10 @@ def _next(r, now, quiet=True, gone=None):
            r["end_ts"] + k * every, now, every, times - k, r.get("remind"), series)
 
 
-def loop(rung=None, every=2.0, sleep=time.sleep):
-    """The app's thread: check() every two seconds, for good."""
-    while True:
+def loop(rung=None, every=2.0, sleep=time.sleep, ended=lambda: False):
+    """The app's thread: check() every two seconds, until the app ends – a timer that rings then is announced (late)
+    after the next start, as nobody would speak it any more."""
+    while not ended():
         with runtime.keep_going():      # one round that fails (a locked database …) is logged, the timers go on
             check(rung=rung)
         sleep(every)

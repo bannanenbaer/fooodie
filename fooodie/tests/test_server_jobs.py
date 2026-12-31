@@ -585,6 +585,7 @@ class Nas(Base):
 
 class Start(Base):
     def test_main_starts_everything(self):
+        self.addCleanup(server.announce.begin)                              # (it ends at the end)
         self.job(url="https://www.example.org/x", status="running")
         waiting = self.job(url="https://www.example.org/y")
         started = []

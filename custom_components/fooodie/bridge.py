@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from collections.abc import Callable, Coroutine
 from typing import Any
 
@@ -28,6 +29,9 @@ class Stopped:
     stopped = True
 
     def call(self, path: str, data: Any = None, timeout: float = 30) -> Any:
+        raise BridgeError("Fooodie is stopping")
+
+    def service_until(self, domain: str, service: str, data: dict[str, Any], until: float) -> None:
         raise BridgeError("Fooodie is stopping")
 
     def versions(self) -> dict[str, str]:
@@ -119,6 +123,17 @@ class Bridge:
                 return _state(s) if s else None
             return self._wait(read(), timeout)
         raise BridgeError("Not available in the Fooodie integration: %s" % p)
+
+    def service_until(self, domain: str, service: str, data: dict[str, Any], until: float) -> None:
+        """A service that is withdrawn at this time.monotonic() (TimeoutError), unless on its way to the device."""
+        async def run() -> None:
+            # asked in the event loop: it may have been busy, or the caller held up on the way – then it is not begun
+            left = until - time.monotonic()
+            if left <= 0:
+                raise TimeoutError
+            async with asyncio.timeout(left):
+                await self.hass.services.async_call(domain, service, dict(data), blocking=True)
+        self._wait(run(), max(0.0, until - time.monotonic()) + 1)
 
     def versions(self) -> dict[str, str]:
         return {"version": self.version, "ha_version": HA_VERSION}

@@ -502,16 +502,39 @@ def _tables():
     """db.SCHEMA creates the tables when connecting (once, under the lock) – nothing left to do here."""
 
 
-def rate(recipe_id, who, date, stars):
+def _overtaken(recipe_id: int, who: str, date: str, order: Any) -> bool:
+    """Has this page sent a newer rating that was saved already? order: {"page": its name, "number": counted up there –
+    no clock, a phone's may be wrong}. Without one (an older card) the last to arrive counts."""
+    page, number = (order.get("page"), order.get("number")) if isinstance(order, dict) else (None, None)
+    if not isinstance(page, str) or not isinstance(number, int):
+        return False
+    if not 0 <= number < 2 ** 62:                        # more than the database holds
+        return False
+    key = (who, recipe_id, date, page[:40])
+    known = db.one("SELECT number FROM rated WHERE who=? AND recipe_id=? AND date=? AND page=?", *key)
+    if known and number <= known["number"]:
+        return True
+    db.run("INSERT OR REPLACE INTO rated VALUES (?,?,?,?,?)", *key, number)
+    return False
+
+
+def rate(recipe_id, who, date, stars, order=None):
+    """Save the stars of a person for a dish on a day (0: take them back). One that arrives after a newer one of the
+    same page changes nothing. -> rating(), with the stars stored for the day now. In a transaction (api.py)."""
     _tables()
     stars = int(stars)
+    if not 0 <= stars <= 5:
+        raise ValueError("1 bis 5 Sterne")
+    if not _overtaken(recipe_id, who, date, order):
+        _store_stars(recipe_id, who, date, stars)
+    return dict(rating(recipe_id, who), stars=my_at(who, date).get(recipe_id, 0))
+
+
+def _store_stars(recipe_id: int, who: str, date: str, stars: int) -> None:
     if stars == 0:
         db.run("DELETE FROM ratings WHERE recipe_id=? AND who=? AND date=?", recipe_id, who, date)
-    elif 1 <= stars <= 5:
-        db.run("INSERT OR REPLACE INTO ratings VALUES (?,?,?,?,?)", recipe_id, who, date, stars, time.time())
     else:
-        raise ValueError("1 bis 5 Sterne")
-    return rating(recipe_id, who)
+        db.run("INSERT OR REPLACE INTO ratings VALUES (?,?,?,?,?)", recipe_id, who, date, stars, time.time())
 
 
 def rating(recipe_id, who=None):

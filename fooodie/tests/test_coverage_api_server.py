@@ -612,6 +612,7 @@ class HandlerDirect(Base):
             lm.assert_called_once_with("%s", "x")
 
     def test_stopped_while_a_change_is_under_way(self):
+        self.addCleanup(server.announce.begin)
         # under Docker's init the app ends at once when it is stopped: a list being written would stay half done
         begun, finish, done = threading.Event(), threading.Event(), []
 
@@ -648,6 +649,7 @@ class HandlerDirect(Base):
 
     def test_stopped_while_a_recipe_is_imported(self):
         """The import under way may finish within the time there is; the next one stays waiting for the next start."""
+        self.addCleanup(server.announce.begin)
         for wait, expected in ((5, "done"), (0, "running")):
             begun, finish = threading.Event(), threading.Event()
             first, second = (db.run("INSERT INTO imports (url, who, status, ts) VALUES (?,'Anna','waiting',1.0)", u) for u in ("a", "b"))

@@ -9,18 +9,19 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta
 import threading
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
 from homeassistant.components import conversation
-from homeassistant.core import Context, HomeAssistant, SupportsResponse
+from homeassistant.core import Context, HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.setup import async_setup_component
 import homeassistant.util.dt as dt_util
 
 from custom_components.fooodie import voice as voice_module
-from custom_components.fooodie.bridge import Bridge, BridgeError
+from custom_components.fooodie.bridge import Bridge, BridgeError, Stopped
 from custom_components.fooodie.const import DOMAIN, WORKERS
 
 from .conftest import ADMIN
@@ -89,6 +90,28 @@ async def test_a_running_job_is_not_started_twice(hass: HomeAssistant, setup_foo
     assert calls == [1]
     fooodie.spawn(lambda: 1 / 0)                 # a failing job is logged, the worker lives on
     assert await fooodie.job("y", lambda: 42) == 42
+
+
+async def test_a_service_not_done_in_time_is_withdrawn(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    """It does not take effect later, when Fooodie runs again."""
+    bridge: Bridge = hass.data[DOMAIN].core.ha.bridge
+    done: list[float] = []
+
+    async def volume(call: ServiceCall) -> None:
+        await asyncio.sleep(call.data["takes"])
+        done.append(call.data["takes"])
+    hass.services.async_register("media_player", "volume_set", volume)
+
+    def ask(takes: float, seconds: float) -> None:
+        bridge.service_until("media_player", "volume_set", {"takes": takes}, time.monotonic() + seconds)
+    await hass.async_add_executor_job(ask, 0, 5)
+    for takes, seconds in ((0.5, 0.1), (0, -1)):          # too slow; held up until after the deadline
+        with pytest.raises(TimeoutError):
+            await hass.async_add_executor_job(ask, takes, seconds)
+    await asyncio.sleep(0.6)
+    assert done == [0]
+    with pytest.raises(BridgeError):
+        Stopped().service_until("media_player", "volume_set", {}, 1)
 
 
 async def test_bridge_answers_the_rest_paths(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:

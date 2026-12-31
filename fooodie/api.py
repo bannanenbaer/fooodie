@@ -2163,7 +2163,7 @@ def route(c, method, p, q, d, own=None):
             with db.transaction():      # check and rating as one: a recipe deleted meanwhile leaves no rating behind
                 if not db.one("SELECT 1 FROM recipes WHERE id=?", rid):
                     raise plan.Error(_('Recipe does not exist.'))
-                return preferences.rate(rid, who, plan.iso(day), d.get("stars") or 0)
+                return preferences.rate(rid, who, plan.iso(day), d.get("stars") or 0, d.get("order"))
         except ValueError as e:
             raise plan.Error(str(e)) from e
     if p.startswith("/preferences"):

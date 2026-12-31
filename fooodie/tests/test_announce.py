@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """A kitchen timer that rings is announced through Home Assistant: speakers, an own script, a critical push."""
+import functools
 import itertools
 import os
 import threading
@@ -13,6 +14,7 @@ from unittest import mock
 import announce
 import api
 import db as db
+import ha
 import plan
 import settings
 
@@ -27,7 +29,8 @@ class Announce(unittest.TestCase):
         self.calls = []
         self.states = {}
         patches = [mock.patch("ha.available", return_value=True),
-                   mock.patch("ha.call_service", side_effect=lambda d, s, data=None, answer=False: self.calls.append((d, s, data))),
+                   mock.patch("ha.call_service",
+                              side_effect=lambda d, s, data=None, **_kw: self.calls.append((d, s, data))),
                    mock.patch("ha.state", side_effect=lambda e: self.states.get(e)),
                    mock.patch("ha.call", return_value=[{"entity_id": "media_player.kitchen"}, {"entity_id": "tts.google"}])]
         for p in patches:
@@ -68,6 +71,419 @@ class Announce(unittest.TestCase):
         self.assertEqual(self.calls[0][2]["volume_level"], 0.6)
         self.assertEqual(self.calls[1][2], {"entity_id": "tts.google", "media_player_entity_id": "media_player.kitchen", "message": "Pasta"})
         self.assertEqual(self.calls[2][2]["volume_level"], 0.2)                  # as it was before
+
+    def test_fooodie_ends_while_a_speaker_speaks(self):
+        """Its volume goes back at once, the one waiting behind it says nothing, and later ones speak again."""
+        self.addCleanup(announce.begin)
+        self.enterContext(mock.patch.dict(announce._waiting, clear=True))       # (what other tests left)
+        kitchen = {"state": "playing", "attributes": {"volume_level": 0.2}}
+        self.states["media_player.kitchen"] = kitchen
+        settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=60"],
+                                 "timer_tts": "tts.google"})
+        announce.rung({"label": "Pasta"})
+        announce.rung({"label": "Rice"})
+        end = time.monotonic() + 5
+        while len(self.calls) < 2 and time.monotonic() < end:
+            time.sleep(0.01)
+        began = time.monotonic()
+        announce.stop(5)
+        self.assertLess(time.monotonic() - began, 4)
+        self.assertEqual([(c[1], c[2].get("volume_level")) for c in self.calls],
+                         [("volume_set", 0.6), ("speak", None), ("volume_set", 0.2)])
+        self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), False)
+        with mock.patch.dict(announce._waiting, {"media_player.stuck": 1}):
+            announce.stop(0.1)                                              # one that hangs is not waited for
+        announce.begin()
+        kitchen["state"] = "idle"
+        with mock.patch.object(announce, "STARTING_AT_MOST", 0):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), True)
+
+    def test_fooodie_ends_while_the_speech_is_still_being_made(self):
+        """The one who waits for it does not get to set the volume back in time: the end does it."""
+        self.addCleanup(announce.begin)
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        asked, made, calls = threading.Event(), threading.Event(), []
+
+        def call(_domain, service, data, **_kw):
+            calls.append((service, data.get("volume_level")))
+            if service == "speak":
+                asked.set()
+                made.wait(5)
+        with mock.patch.dict(announce._waiting, clear=True), mock.patch.object(ha, "call_service", call):
+            t = threading.Thread(target=announce.speak, args=("media_player.kitchen", 0.6, "Pasta", "tts.google"))
+            t.start()
+            self.assertTrue(asked.wait(5))
+            announce.stop(0)
+            self.assertEqual(calls, [("volume_set", 0.6), ("speak", None), ("volume_set", 0.2)])
+            self.states["media_player.kitchen"]["attributes"]["volume_level"] = 0.35      # somebody turns it now
+            made.set()
+            t.join(5)
+        self.assertEqual((calls[3:], announce._loud), ([], {}))                           # … and that stays
+
+    def test_a_speaker_that_gets_louder_only_after_the_reset(self):
+        """It is quiet again before anything is said: Fooodie may be gone before the speech is over."""
+        self.addCleanup(announce.begin)
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        volumes = []
+
+        def call(_domain, _service, data, **_kw):
+            if data.get("volume_level") == 0.6:
+                announce.stop(0)                                              # Home Assistant takes its time
+            volumes.append(data.get("volume_level"))
+        with mock.patch.dict(announce._waiting, clear=True), mock.patch.object(ha, "call_service", call):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), False)
+        self.assertEqual((volumes, announce._loud), ([0.2, 0.6, 0.2], {}))
+
+    def test_such_a_speaker_is_left_to_the_end_when_its_reset_fails(self):
+        self.addCleanup(announce.begin)
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        volumes = []
+
+        def call(_domain, _service, data, **_kw):
+            volumes.append(data["volume_level"])
+            announce.ending()
+            if len(volumes) == 2:
+                raise OSError("away")
+        with mock.patch.dict(announce._waiting, clear=True), mock.patch.object(ha, "call_service", call):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), False)
+            announce.stop(0)
+        self.assertEqual((volumes, announce._loud), ([0.6, 0.2, 0.2], {}))
+
+    def test_refused_while_fooodie_ends_and_running_again_at_once(self):
+        """The worker began only while it ended; the reload is quicker than the note that this was the reason."""
+        self.addCleanup(announce.begin)
+        self.addCleanup(db.run, "DELETE FROM timers")
+        db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+
+        def refused():
+            said = announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google")
+            announce.begin()
+            return said
+        waiting = []
+        with mock.patch.object(announce, "jobs", return_value=[("media_player.kitchen", refused)]):
+            announce.timers.check(100, lambda timer: announce.rung(timer, start=waiting.append))
+        announce.ending()
+        waiting[0]()
+        self.assertEqual(self.calls, [])
+        self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
+
+    def test_a_job_given_up_keeps_the_run_it_was_given_up_in(self):
+        """A worker that finds it in its queue after the reload does not make it one of the new run."""
+        self.addCleanup(announce.begin)
+        result = {"run": announce._run_now(), "given_up": True}
+        announce.ending()
+        announce.begin()
+        self.assertIs(announce._begin(result), False)
+        announce._failed(result)
+        self.assertIs(result["ending"], True)
+
+    def test_running_again_before_such_a_speaker_is_quiet(self):
+        """Nothing is said, the timer rings again; a volume that could not be set back is not kept for later."""
+        self.addCleanup(announce.begin)
+        self.addCleanup(db.run, "DELETE FROM timers")
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        speaks = functools.partial(announce.speak, "media_player.kitchen", 0.6, "Pasta", "tts.google")
+        for begins, fails in ((0.6, False), (0.6, True), (0.2, False), (0.2, True)):   # while it gets louder, or quiet
+            db.run("DELETE FROM timers")
+            db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+            calls = []
+
+            def call(_domain, service, data, begins=begins, fails=fails, calls=calls, **_kw):
+                calls.append((service, data.get("volume_level")))
+                if calls[-1][1] == 0.6:
+                    announce.ending()
+                if calls[-1][1] == begins:
+                    announce.begin()
+                if calls[-1][1] == 0.2 and fails:
+                    raise OSError("away")
+            with self.subTest(begins=begins, fails=fails), mock.patch.object(ha, "call_service", call), \
+                    mock.patch.object(announce, "jobs", return_value=[("media_player.kitchen", speaks)]):
+                announce.timers.check(100, lambda timer: announce.rung(timer, start=lambda run: run()))
+                self.assertEqual(calls, [("volume_set", 0.6), *[("volume_set", 0.2)] * (2 if fails else 1)])
+                self.assertEqual(announce._loud, {})
+                self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
+
+    def test_a_volume_the_end_could_not_set_back(self):
+        """The speaker does it itself when the speech is over – unless somebody has set another volume since. Also when
+        Fooodie has started again meanwhile; the volume of a speaker that no longer speaks is forgotten then."""
+        self.addCleanup(announce.begin)
+        kitchen = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        self.states["media_player.kitchen"] = kitchen
+        self.enterContext(mock.patch.dict(announce._waiting, clear=True))
+        self.enterContext(mock.patch.object(announce, "STARTING_AT_MOST", 0))
+        reset = ("volume_set", 0.2)
+        for now, late in ((0.6, [reset]), (0.2, [reset]), (None, [reset]), (0.35, []), (0.25, [])):
+            asked, made, calls = threading.Event(), threading.Event(), []
+
+            def call(_domain, service, data, asked=asked, made=made, calls=calls, **_kw):
+                calls.append((service, data.get("volume_level")))
+                if service == "speak":
+                    asked.set()
+                    made.wait(5)
+                elif calls.count(reset) == 1 and calls[-1] == reset:
+                    raise OSError("away")
+            kitchen["attributes"]["volume_level"] = 0.2
+            with self.subTest(now=now), mock.patch.object(ha, "call_service", call):
+                t = threading.Thread(target=announce.speak, args=("media_player.kitchen", 0.6, "Pasta", "tts.google"))
+                t.start()
+                self.assertTrue(asked.wait(5))
+                announce.stop(0)
+                announce._loud["media_player.gone"] = announce._Loud(0.4, 0.6)
+                announce.begin()
+                self.assertEqual(list(announce._loud), ["media_player.kitchen"])
+                kitchen["attributes"]["volume_level"] = now
+                made.set()
+                t.join(5)
+                self.assertEqual((calls, announce._loud), ([("volume_set", 0.6), ("speak", None), reset, *late], {}))
+
+    def test_somebody_sets_a_volume_while_the_end_tries_in_vain(self):
+        """speak() waits for that try, and only then looks whether somebody has."""
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.6}}
+        trying, fails, calls = threading.Event(), threading.Event(), []
+
+        def call(*_call, **_kw):
+            calls.append(True)
+            trying.set()
+            fails.wait(5)
+            raise OSError("away")
+        noted = announce._Loud(0.2, 0.6)
+        with mock.patch.dict(announce._loud, {"media_player.kitchen": noted}, clear=True), \
+                mock.patch.object(ha, "call_service", call):
+            end = threading.Thread(target=announce._set_back, args=("media_player.kitchen",))
+            end.start()
+            self.assertTrue(trying.wait(5))
+            speaker = threading.Thread(target=announce._set_back, args=("media_player.kitchen",))
+            speaker.start()
+            self.states["media_player.kitchen"]["attributes"]["volume_level"] = 0.35
+            fails.set()
+            end.join(5)
+            speaker.join(5)
+            self.assertEqual((calls, announce._loud), ([True], {}))
+
+    def test_a_volume_nobody_can_ask_for_goes_back(self):
+        """The end could not set it back, and the state cannot be read either."""
+        noted = announce._Loud(0.2, 0.6, failed=True)
+        with mock.patch.dict(announce._loud, {"media_player.kitchen": noted}, clear=True), \
+                mock.patch.object(ha, "state", side_effect=RuntimeError("closed")):
+            self.assertIs(announce._set_back("media_player.kitchen"), True)
+        self.assertEqual([c[1] for c in self.calls], ["volume_set"])
+
+    def test_an_error_while_waiting_for_the_end_of_the_speech(self):
+        """It was announced all the same, and the volume goes back."""
+        states = iter([{"state": "idle", "attributes": {"volume_level": 0.2}}] * 2)
+        with mock.patch.object(ha, "state", lambda _entity: next(states)):        # then StopIteration, unlike ha.ERRORS
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), True)
+        self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak", "volume_set"])
+
+    def test_a_volume_that_could_not_be_set_back_is_forgotten_unless_fooodie_ends(self):
+        """Days later the end of Fooodie would overwrite what somebody has set since."""
+        self.addCleanup(announce.begin)
+        self.enterContext(mock.patch.dict(announce._waiting, clear=True))
+        self.enterContext(mock.patch.object(announce, "STARTING_AT_MOST", 0))
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        for ends in (False, True):                       # the second try is its own, or that of the end
+            announce.begin()
+            calls = []
+
+            def call(_domain, service, data, ends=ends, calls=calls, **_kw):
+                calls.append((service, data.get("volume_level")))
+                if service == "speak" and ends:
+                    announce.ending()
+                if calls[-1] == ("volume_set", 0.2):
+                    raise OSError("away")
+            with self.subTest(ends=ends), mock.patch.object(ha, "call_service", call):
+                # announced all the same: the timer does not ring again for it
+                self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), True)
+                announce.stop(0)
+                self.assertEqual(calls.count(("volume_set", 0.2)), 2)
+                announce.begin()                                             # loaded again, and ended days later
+                announce.stop(0)
+                self.assertEqual(calls.count(("volume_set", 0.2)), 2)
+
+    def test_no_timer_rings_unheard_while_fooodie_ends(self):
+        self.addCleanup(announce.begin)
+        with mock.patch.object(announce.timers, "check") as check:
+            announce.timers.loop(sleep=lambda _s: announce.ending(), ended=announce.is_ending)
+        self.assertEqual(check.call_count, 1)
+
+    def test_fooodie_ends_just_before_a_speaker_gets_louder(self):
+        self.addCleanup(announce.begin)
+
+        def state(_entity):
+            announce.ending()
+            return {"state": "idle", "attributes": {"volume_level": 0.2}}
+        with mock.patch.object(ha, "state", state):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), False)
+        self.assertEqual((self.calls, announce._loud), ([], {}))
+
+    def test_fooodie_ends_just_before_a_speaker_without_a_volume_speaks(self):
+        self.addCleanup(announce.begin)
+
+        def state(_entity):
+            announce.ending()
+            return {"state": "off", "attributes": {}}
+        with mock.patch.object(ha, "state", state):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), False)
+        self.assertEqual((self.calls, announce._loud), ([], {}))
+
+    def test_a_volume_turned_just_before_fooodie_ends_stays(self):
+        self.addCleanup(announce.begin)
+        volumes = iter([0.2, 0.2, 0.6, 0.6, 0.35])       # reachable, before, it begins, it speaks, somebody turned it
+
+        def wait(_seconds):
+            announce.ending()
+
+        def state(_entity):
+            return {"state": "playing", "attributes": {"volume_level": next(volumes)}}
+        with mock.patch.object(ha, "state", state):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=wait), True)
+        self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak"])
+
+    def test_a_speaker_too_slow_for_the_first_try_does_not_stay_loud(self):
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        volumes = []
+
+        def call(_domain, service, data, **_kw):
+            if service == "volume_set":
+                volumes.append(data["volume_level"])
+                if len(volumes) == 2:
+                    raise TimeoutError
+        with mock.patch.object(ha, "call_service", call), mock.patch.object(announce, "STARTING_AT_MOST", 0):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), True)
+        self.assertEqual((volumes, announce._loud), ([0.6, 0.2, 0.2], {}))
+
+    def test_no_reset_takes_effect_after_the_end(self):
+        """Fooodie may run again then: each try has to be over by the time stop() returns."""
+        self.addCleanup(announce.begin)
+        left = []
+        noted = {"media_player.kitchen": announce._Loud(0.2, 0.6)}
+        with mock.patch.object(ha, "call_service", lambda *_call, until: left.append(until - time.monotonic())), \
+                mock.patch.dict(announce._waiting, clear=True):
+            long_ago = functools.partial(announce._ended.__setitem__, 0, time.monotonic() - 60)
+            for before in (lambda: None, announce.ending, long_ago):         # running, ending, and still ending
+                before()
+                with mock.patch.dict(announce._loud, noted, clear=True):
+                    announce._set_back("media_player.kitchen")
+            with mock.patch.dict(announce._loud, noted, clear=True):
+                announce.stop(0)
+            with mock.patch.dict(announce._loud, noted, clear=True):
+                announce._set_back("media_player.kitchen", until=0)          # it waited too long for another try
+        self.assertLess(left.pop(), 0)
+        for seconds, most in zip(left, (8, 8, 0.8, 0.8), strict=True):
+            self.assertTrue(most - 0.5 < seconds < most + 0.01, left)
+        self.assertLess(announce.RESET_AT_MOST, announce.RESET_UNTIL)
+
+    def test_the_end_waits_for_a_slow_reset(self):
+        self.addCleanup(announce.begin)
+        done = []
+
+        def slow(*_call, until):
+            self.assertGreater(until - time.monotonic(), 1.3)
+            time.sleep(1.3)
+            done.append(True)
+        with mock.patch.dict(announce._waiting, clear=True), mock.patch.object(ha, "call_service", slow), \
+                mock.patch.dict(announce._loud, {"media_player.kitchen": announce._Loud(0.2, 0.6)}, clear=True):
+            with mock.patch.object(announce, "RESET_UNTIL", 3):
+                announce.stop(0)
+            self.assertEqual(done, [True])
+
+    def test_a_timer_nobody_was_told_of_because_fooodie_ended_rings_after_the_next_start(self):
+        """… but not one that was announced somewhere, was stopped, or could not be announced while Fooodie runs."""
+        self.addCleanup(announce.begin)
+        away, told = (lambda: False), (lambda: True)
+        for ends, does, stopped, again in ((True, [away, away], False, True), (True, [away, told], False, False),
+                                           (True, [away], True, False), (False, [away], False, False)):
+            with self.subTest(ends=ends, stopped=stopped, jobs=len(does)):
+                announce.begin()
+                tid = db.run("INSERT INTO timers (label, seconds, end_ts, created, every, times) "
+                             "VALUES ('Pasta', 1, 1, 0, 60, 3)")
+                self.addCleanup(db.run, "DELETE FROM timers")
+                if ends:
+                    announce.ending()
+
+                def rung(timer, stopped=stopped):
+                    if stopped:
+                        announce.timers.stop("Alex", timer["id"])
+                    announce.rung(timer, start=lambda run: run())
+                todo = [("script.%d" % i, f) for i, f in enumerate(does)]
+                with mock.patch.object(announce, "jobs", return_value=todo):
+                    self.assertEqual(announce.timers.check(100, rung), 1)
+                heard = []
+                self.assertEqual(announce.timers.check(100, heard.append), int(again))      # after the next start
+                r = db.one("SELECT * FROM timers WHERE id=?", tid)
+                self.assertEqual([x["id"] for x in heard], [tid] if again else [])
+                self.assertEqual(r["every"], None if again else 60)
+                # its next time, once
+                self.assertEqual(db.one("SELECT COUNT(*) n FROM timers WHERE series=?", tid)["n"], 1)
+                db.run("DELETE FROM timers")
+
+    def test_the_last_announcement_not_even_handed_over_puts_the_timer_back_once(self):
+        """The first one fails while the second is still to come, which then finds no place or no worker."""
+        self.addCleanup(announce.begin)
+
+        def none_left(_run):
+            raise RuntimeError("no thread")
+        for full in (True, False):
+            with self.subTest(full=full):
+                announce.begin()
+                tid = db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+                announce.ending()
+                starts = iter([lambda run: run(), none_left])
+                todo = [("script.a", lambda: False), ("script.b", lambda: True)]
+                waiting = {"script.b": announce.timers.MAX_RUNNING if full else 0}
+                with mock.patch.object(announce, "jobs", return_value=todo), \
+                        mock.patch.dict(announce._waiting, waiting, clear=True), \
+                        mock.patch.object(announce.timers, "untold", wraps=announce.timers.untold) as again:
+                    announce.timers.check(
+                        100, lambda timer, starts=starts: announce.rung(timer, start=lambda run: next(starts)(run)))
+                again.assert_called_once_with(tid)
+                self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
+                db.run("DELETE FROM timers")
+
+    def test_two_announcements_failing_at_once_put_the_timer_back_once(self):
+        self.addCleanup(announce.begin)
+        announce.ending()
+        results = [{"ok": False, "ending": True}, {"ok": False, "ending": False}]
+        with mock.patch.object(announce.timers, "untold") as again:
+            announce._over({"id": 7}, results)
+            announce._over({"id": 7}, results)
+        again.assert_called_once_with(7)
+
+    def test_everybody_is_told_also_when_the_first_one_is_done_at_once(self):
+        told = []
+        todo = [("script.%d" % i, functools.partial(told.append, i)) for i in range(3)]
+        with mock.patch.object(announce, "jobs", return_value=todo):
+            self.assertEqual(len(announce.rung({"id": 7}, start=lambda run: run())), 3)
+        self.assertEqual(told, [0, 1, 2])
+
+    def test_reloaded_before_the_last_announcement_failed(self):
+        """The first one was refused because Fooodie ended; the second one hangs until it runs again."""
+        self.addCleanup(announce.begin)
+        db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+        self.addCleanup(db.run, "DELETE FROM timers")
+        waiting = []
+        todo = [("script.a", lambda: False), ("script.b", lambda: False)]
+        with mock.patch.object(announce, "jobs", return_value=todo):
+            announce.timers.check(100, lambda timer: announce.rung(timer, start=waiting.append))
+        announce.ending()
+        waiting[0]()
+        announce.begin()
+        waiting[1]()
+        self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
+
+    def test_a_timer_whose_announcement_cannot_be_looked_up_rings_after_the_next_start(self):
+        """… when Fooodie ends just then; while it runs, the cards ring it."""
+        self.addCleanup(announce.begin)
+        for ends, again in ((True, 1), (False, 0)):
+            with self.subTest(ends=ends), mock.patch("traceback.print_exc"), \
+                    mock.patch.object(announce, "jobs", side_effect=OSError("database is locked")):
+                announce.begin()
+                db.run("INSERT INTO timers (label, seconds, end_ts, created) VALUES ('Pasta', 1, 1, 0)")
+                if ends:
+                    announce.ending()
+                self.assertEqual(announce.timers.check(100, announce.rung), 1)
+                self.assertEqual(announce.timers.check(100), again)
+                db.run("DELETE FROM timers")
 
     def test_a_slow_speaker_is_waited_for_before_the_volume_goes_back(self):
         states = iter([{"state": "idle"}, {"state": "idle", "attributes": {"volume_level": 0.2}}, {"state": "idle"}, {"state": "playing"},
@@ -138,7 +554,7 @@ class Announce(unittest.TestCase):
         self.assertIs(announce._lock("media_player.kitchen"), announce._lock("media_player.kitchen"))
         volume = {"v": 0.2}
 
-        def call(_domain, service, data=None, answer=False):
+        def call(_domain, service, data=None, **_kw):
             if service == "volume_set":
                 volume["v"] = data["volume_level"]
             else:
@@ -162,7 +578,7 @@ class Announce(unittest.TestCase):
 
     def test_a_speaker_without_volume_control_still_speaks(self):
         self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.3}}
-        def fake(_domain, service, data=None, answer=False):
+        def fake(_domain, service, data=None, **_kw):
             self.calls.append((service, data.get("volume_level")))
             if service == "volume_set" and data["volume_level"] == 0.5:
                 raise OSError("no volume control")
