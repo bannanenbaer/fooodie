@@ -458,7 +458,10 @@ class Jars(unittest.TestCase):
                 ("es", ["100 g de maíz congelado", "100 g maíz dulce congelado", "100 g maíz dulce, congelado"],
                  "Maíz congelado: 300 g"),
                 ("fr", ["100 g maïs doux surgelé", "100 g maïs doux (surgelé)"], "Maïs surgelé: 200 g"),
-                ("it", ["100 g mais dolce surgelato", "100 g mais, surgelato"], "Mais surgelato: 200 g")):
+                ("it", ["100 g mais dolce surgelato", "100 g mais, surgelato"], "Mais surgelato: 200 g"),
+                ("nl", ["100 g diepvriesmaïs", "100 g maïs, diepvries", "100 g diepvries maïskorrels"],
+                 "Diepvriesmaïs: 300 g"),
+                ("en", ["300 g TK-Mais"], "TK-Mais: 300 g")):       # a German recipe on an English list
             with self.subTest(language), mock.patch.object(ingredients, "list_language", return_value=language), \
                     mock.patch.object(ingredients, "_language", return_value=language):
                 (entry,) = ingredients.summarize([z for line in lines for z in ingredients.split(line)])

@@ -911,11 +911,10 @@ def _mz(e, name):
 
 
 def display(key, text):
-    if key and _language() != "de":
-        return key[:1].upper() + key[1:]
     if key:
-        return " ".join("TK-" + w[3:4].upper() + w[4:] if w.startswith("tk-") else w[:1].upper() + w[1:]
-                        for w in key.split(" "))
+        german = _language() == "de"           # nouns with a capital; elsewhere only the first word
+        return " ".join("TK-" + w[3:4].upper() + w[4:] if w.startswith("tk-") else
+                        w[:1].upper() + w[1:] if german or not i else w for i, w in enumerate(key.split(" ")))
     t = text.strip()
     return t[:1].upper() + t[1:]
 
