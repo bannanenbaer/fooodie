@@ -702,9 +702,9 @@ _FROZEN = re.compile(rf"\b(?:tk|tiefkühl|(?:tief)?gefroren|tiefgekühlt|{_FROZE
 _SAID_FROZEN = rf"(?:{_FROZEN_GERMAN}|{_FROZEN_BEFORE}|{_FROZEN_AFTER})"
 # “not frozen”, “partially frozen beef”, “frozen or fresh”, frozen butter to grate: bought like any other
 _NOT_SURELY_FROZEN = re.compile(
-    r"\b(?:nicht|nie|kein\w*|never|not|non?|niet|nooit|geen|nunca|jamais|pas|mai|leicht|halb|half|"
-    r"lightly|partially|partly|slightly|semi)[ -](?:\w+ )?"
-    rf"{_SAID_FROZEN}\b|\b(?:oder|or|ou|of|o) {_SAID_FROZEN}\b|\b{_SAID_FROZEN} (?:oder|or|ou|of|o)\b|"
+    rf"\b(?:nicht|nie|kein\w*|never|not|non?|niet|nooit|geen|nunca|jamais|pas|mai)[ -](?:\w+ )?{_SAID_FROZEN}\b|"
+    r"\b(?:leicht|halb|teilweise|half|lightly|partially|partly|slightly|semi|parcialmente|medio|partiellement|"
+    rf"parzialmente|gedeeltelijk|deels|oder|or|ou|of|o)[ -]{_SAID_FROZEN}\b|\b{_SAID_FROZEN} (?:oder|or|ou|of|o)\b|"
     r"\b(?:frisch\w*|fresh|fresc\w+|fresch\w|frais|fraîches?|verse?|"
     r"(?:butter|mantequilla|beurre|burro|boter)(?! beans))\b", re.I)
 
@@ -740,7 +740,7 @@ def _frozen_together(lines: list[dict[str, Any]]) -> str | None:
         return None                                       # one and one more: only the catalogue has the plural
     longest = max(names, key=lambda name: (len(name), name))
     for name in names:                                    # “bananes surgelées” and “banane surgelée”, word by word
-        pairs = itertools.zip_longest(longest.split(), name.split(), fillvalue="-")
+        pairs = itertools.zip_longest(longest.casefold().split(), name.casefold().split(), fillvalue="-")
         if not all(long.startswith(short) for long, short in pairs):
             return None                                   # “TK-Himbeeren” and “TK-Erdbeeren” are both “beeren”
     return longest
@@ -937,7 +937,7 @@ def split(line):
             t = brands.plain(raw, list_language())   # unknown and without an amount (e.g. "Geschenk für Oma"): as it is
         frozen = _frozen_name(raw if len(parts) == 1 else t, t, tr[2]) if key and tr else None
         own = catalog_hits(frozen) if frozen else None
-        if own and own[0] != key:           # “Erbsen (TK)”: read back as “TK-Erbsen” they were another product
+        if own and tr and own[0] != tr[0]:  # “Erbsen (TK)”: read back as “TK-Erbsen” they were another product
             frozen = None
         res.append({"original": raw, "amount": None if without or len(parts) > 1 else amount,
                         "unit": None if without or len(parts) > 1 else unit,

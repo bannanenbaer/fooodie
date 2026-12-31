@@ -311,6 +311,23 @@ class OnlySorted(Base):
         self.assertTrue([x for x in items if "Butter" in x])
 
 
+class FrozenBesideFresh(Base):
+    def test_each_line_stands_in_its_own_section(self):
+        lines = ["TK-Spinat: 200 g", "Spinat: 300 g", "2 Äpfel", "Fischstäbchen", "Milch"]
+        for order in (lines, lines[::-1]):
+            res = shopping.resort(order)
+            self.assertEqual(sorted(res["items"]), sorted(lines))                     # nothing added up, nothing lost
+            sections = {g["name"]: g["entries"] for g in res["sections"]}
+            self.assertEqual(sections["Tiefkühl"], ["Fischstäbchen", "TK-Spinat: 200 g"])
+            self.assertIn("Spinat: 300 g", sections["Obst & Gemüse"])
+            names = [name for name in ingredients.SECTIONS if name in sections]
+            self.assertEqual(list(sections), names)                                   # in the order of the supermarket
+        res = shopping.resort(["TK-Spinat: 200 g", "Spinat: 300 g"])                  # no other frozen product yet
+        self.assertEqual([g["name"] for g in res["sections"]], ["Obst & Gemüse", "Tiefkühl"])
+        (section,) = shopping.resort(["200 g TK-Rinderhack", "200 g gemischtes TK-Hack"])["sections"]
+        self.assertEqual(section["name"], "Tiefkühl")
+
+
 class Merged(Base):
     def setUp(self):
         super().setUp()
@@ -534,6 +551,8 @@ class Jars(unittest.TestCase):
                 ("de", ["1 TK-Zwiebel", "1 TK-Zwiebel"], "2 Zwiebeln"),
                 ("de", ["1 Packung TK-Bohnen", "1 Dose Bohnen"], "2 Dosen Bohnen (je 400 g)"),
                 ("de", ["200 g Spinat, kein TK-Spinat"], "Spinat: 200 g"),
+                ("de", ["300 g teilweise gefrorener Spinat"], "Spinat: 300 g"),
+                ("es", ["300 g de espinacas parcialmente congeladas"], "Espinaca: 300 g"),
                 ("en", ["1 lb never frozen shrimp"], "Shrimp: 500 g"),
                 ("en", ["2 not previously frozen salmon fillets"], "2 salmon fillets"),
                 ("en", ["500 g frozen ground beef", "450 g frozen ground pork"], "Ground beef: 950 g"),
@@ -555,6 +574,10 @@ class Jars(unittest.TestCase):
                 ("de", ["1 TK-Lachsfilet", "2 TK-Lachsfilets"], "3 TK-Lachsfilets"),
                 ("de", ["1 TK-Zwiebel", "1 TK-Zwiebel", "2 TK-Zwiebeln"], "4 TK-Zwiebeln"),
                 ("de", ["500 g TK-Zwiebeln", "1 TK-Zwiebel"], "TK-Zwiebeln: 500 g + 1"),
+                ("de", ["200 g TK-Spinat", "300 g TK-SPINAT"], "TK-Spinat: 500 g"),
+                ("de", ["300 g teilweise aufgetaute TK-Garnelen"], "TK-Garnelen: 300 g"),
+                ("es", ["1 medio pollo congelado"], "1 pollo congelado"),
+                ("en", ["300 g frozen courgette"], "Frozen courgette: 300 g"),      # listed as zucchini
                 ("de", ["200 g TK-Spinat, nicht aufgetaut", "100 g Spinat (TK)"], "TK-Spinat: 300 g"),
                 ("fr", ["1 banane surgelée", "2 bananes surgelées"], "3 bananes surgelées"),
                 ("en", ["1 frozen banana", "2 frozen bananas, partially thawed"], "3 frozen bananas")):
