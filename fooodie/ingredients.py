@@ -772,6 +772,16 @@ def _frozen_together(lines: list[dict[str, Any]]) -> str | None:
     return str(most["frozen"])                            # “2 uova surgelate” has the plural, “1 uovo surgelato” not
 
 
+def _frozen_plural(frozen: str, of: dict[str, Any], plural: str | None) -> str | None:
+    """“TK-Zwiebeln” for “TK-Zwiebel” on a German list, None if the name stays as it was said: the catalogue has another
+    word there (“TK-Himbeere”), a shorter one (“TK-Hähnchenbrüste”) or cannot read it back (“TK-Kürbisse”)."""
+    product = frozen.removeprefix("TK-")
+    if not plural or product == frozen or list_language() != "de" or entry_language(of) != "de":
+        return None
+    fits = len(plural) >= len(product) and _same_words(product, plural) and catalog_hits(plural)
+    return f"TK-{_capital(plural)}" if fits else None
+
+
 def _is_jar_liquid(name: str) -> bool:
     """Is it the liquid itself (“brine from the corn”, “olive brine”), not what lies in it?"""
     m = JAR_LIQUID.search(name)
@@ -1220,8 +1230,8 @@ def summarize(ingredients):
         # “zucchine surgelate” has the plural already
         said_as_many = g["frozen"] and (_mz(e, name) or " ").lower() in g["frozen"].lower().split()
         if g["frozen"]:                  # no cans, no pieces instead of grams and no plural of the fresh product
+            g.update(display=g["frozen"], mz=_frozen_plural(g["frozen"], e, _mz(e, name)))
             e = {"clove": e.get("clove")}
-            g.update(display=g["frozen"], mz=None)
         main = WORD_TO_KEY.get(name) == name or name in K
         plural = (_mz(e, name) if main else None) or g["mz"] or g["display"]
         s = dict(g["sums"])
