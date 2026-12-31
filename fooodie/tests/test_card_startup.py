@@ -871,7 +871,8 @@ await moved._retailerSend({ id: "picnic" }, false);
 const viewer = card({ _api: async () => { throw new Error("no"); } });
 Object.defineProperty(viewer, "_may", { value: false });
 const none = el("div"); await viewer._retailerBar(none);
-console.log(JSON.stringify({ bar, look, sent: calls.find((x) => x[0] === "retailers/send")[1], texts, buttons, chips, again, msgs, none: none.kids.length }));
+console.log(JSON.stringify({ bar, look, sent: calls.find((x) => x[0] === "retailers/send")[1],
+  texts, buttons, chips, again, msgs, none: none.kids.length }));
 """
 
 
@@ -880,7 +881,7 @@ class RetailerCard(unittest.TestCase):
     def test_only_ready_retailers_get_a_button_and_the_result_says_what_to_check(self):
         r = run(RETAILER_UI)
         self.assertEqual(r["bar"], ["🛒 Into the cart at: Picnic", "2 of the list already sent to Picnic"])   # a list not set: no button
-        self.assertIn("wide", r["look"].split())             # a long name wraps on a phone, instead of widening the dialog
+        self.assertIn("wide", r["look"].split())             # a long name wraps on a phone
         self.assertEqual(r["sent"], {"retailer": "picnic", "again": False})      # the card names the retailer only
         self.assertIn("2 put into the cart · 1 not found · 1 unclear – please check · 1 not sent this time", r["texts"])
         self.assertIn("3 more items – press again to send them.", r["texts"])   # 2 past the 100 + 1 past the time
