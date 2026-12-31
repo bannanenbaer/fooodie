@@ -58,6 +58,8 @@ let loads = 0; c._votesDone = () => loads++;
 slow = press("👍"); frame.isConnected = false; await slow; out.push(said.splice(0));
 refuse = false; frame.replaceChildren(); vote([dish(6), dish(7)]);
 slow = press("👍"); await slow; out.push(loads);     // stored when it was closed
+refuse = true; status = 504; frame.replaceChildren(); vote([dish(6), dish(7)]); c._voted = false; loads = 0;
+slow = press("👍"); await slow; out.push([loads, c._voted]); said.splice(0); status = 400;     // maybe stored
 refuse = true; frame.replaceChildren();
 frame.isConnected = true; refuse = false; frame.replaceChildren(); vote([dish(8), dish(9)]);
 await press("👍"); frame.isConnected = false; next(); out.push(state()[0]);
@@ -95,7 +97,8 @@ class VoteNotStored(unittest.TestCase):
         self.assertEqual(sent[:4], [[1, "yes"], [1, "yes"], [2, "no"], [3, "must"]])
         text = "No answer – maybe your vote did not arrive. Please vote again, that does no harm."
         unclear = text + " (Device not confirmed.)"
-        silent, on, late, told, before, after, timers, closed, late_load, *more = more
+        silent, on, late, told, before, after, timers, closed, late_load, unsure, *more = more
+        self.assertEqual(unsure, [1, True])
         still, not_skipped, wrong, hint, none, held = more
         self.assertEqual(silent, ["Dish 4", False, "Dish 4: " + unclear, [4, 5], 0])
         self.assertEqual((on, late), (["Dish 5", False, "", [4, 5], 0],) * 2)                # both stay open

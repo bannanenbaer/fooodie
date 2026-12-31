@@ -740,8 +740,8 @@ const viewName = (v) => (Object.prototype.hasOwnProperty.call(VIEWS, v) ? VIEWS[
 // a websocket call that Home Assistant leaves unanswered must not hold the card for ever: rejected after ms
 function _withDeadline(promise, ms = 15000) {
   let timer;
-  return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error("no answer")), ms); })])
-    .finally(() => clearTimeout(timer));
+  const over = new Promise((_, no) => { timer = setTimeout(() => no(new Error(T("no response"))), ms); });
+  return Promise.race([promise, over]).finally(() => clearTimeout(timer));
 }
 function _ingressState() {
   return window.__fooodieIngress = window.__fooodieIngress || { base: null, session: null, checked: 0, failed: 0, pending: null };
@@ -785,8 +785,8 @@ function fooodieSaidNo(error) {
   const status = Number(error && error.status) || 0;
   return status >= 400 && status < 500 && ![401, 408, 429].includes(status) && error.own !== false;
 }
-// votes this page has stored, on whichever card: an answer asked for before does not know them
-let fooodieVotesStored = 0;
+// changes this page made to votes or the plan, on whichever card: an answer asked for before does not know them
+let fooodiePlanChanges = 0;
 // locked (nobody's rights are known) counts like a refusal for the plan on screen and the saved ones, under a name of
 // its own: how far somebody cooked asks only for refusals and outlives a lock
 function fooodieShutAt(source) { return Math.max(fooodieRefusedAt(source), fooodieRefusedAt("locked:" + source)); }
@@ -2066,12 +2066,12 @@ class AppleFooodieCard extends HTMLElement {
   // the dishes this person has not voted on yet; the number stays when a newer look came meanwhile
   async _votesLoad() {
     const look = this._votesLook = (this._votesLook || 0) + 1;
-    let open, stored;
+    let open, before;
     do {                                 // an answer from before a vote would bring that dish back: ask again
-      stored = fooodieVotesStored;
-      open = await this._api(`poll?who=${encodeURIComponent(this._who)}`);
+      before = fooodiePlanChanges;
+      open = await _withDeadline(this._api(`poll?who=${encodeURIComponent(this._who)}`), 60e3);
       if (!Array.isArray((open || {}).cards)) throw new Error(T("no response"));      // (an empty page of a proxy)
-    } while (stored !== fooodieVotesStored);
+    } while (before !== fooodiePlanChanges);
     if (look === this._votesLook) this._votesNow(open.cards);
     return open;
   }
@@ -2087,9 +2087,12 @@ class AppleFooodieCard extends HTMLElement {
     const open = (this._votes || []).length;
     hint.hidden = !open; hint.textContent = T`Vote (${open})`;
   }
+  // one check at a time: the one under way asks again by itself after a change
   async _votesCheck() {
-    if (!this._asks || this._kiosk()) return;
+    if (!this._asks || this._kiosk() || this._votesChecks) return;
+    this._votesChecks = true;
     try { await this._votesLoad(); } catch (e) { /* the number stays until the next look */ }
+    this._votesChecks = false;
   }
   // the voting window: only when its hint or a notification (tapped) was tapped
   async _votesShow(tapped = false) {
@@ -2106,22 +2109,14 @@ class AppleFooodieCard extends HTMLElement {
     if (open.cards.length) await this._show("swipe", open, from);
     else this._message(T("You have voted on everything."));
   }
-  // the voting window was closed: the plan, and the number of every card on the page
+  // the voting window was closed
   _votesDone() {
     if (!this._voted) return;
     this._voted = false; this._ts = 0; this._load();
-    this._votesElsewhere();
   }
+  _votesChanged() { fooodiePlanChanges++; this._votesElsewhere(); }
+  // which dishes still wait for a vote: every other card asks anew
   _votesElsewhere() { for (const c of this._timerPage().cards) if (c !== this) c._votesCheck(); }
-  // a vote at a day of the plan; value null takes it back
-  async _vote(suggestion_id, value) {
-    const stored = await this._run(async () => {
-      const r = await this._api("vote", { suggestion_id, value });
-      fooodieVotesStored++;
-      return r;
-    });
-    if (stored) this._votesElsewhere();
-  }
   async _pollSend() {
     const [a] = this._dayName(this._plan.days[0].date), [b] = this._dayName(this._plan.days[this._plan.days.length - 1].date);
     if (!confirm(T`Send the plan ${a} to ${b} out for a vote? Everyone else gets a notification on their phone.`)) return;
@@ -2130,9 +2125,21 @@ class AppleFooodieCard extends HTMLElement {
       ? T`Sent to ${r.notified.map((n) => this._before(n)).join(", ")}` : T("Put up for a vote (no phones set up)"));
   }
 
+  // afterwards: fn changes the plan (a vote, a dish …), which is loaded anew then
   async _run(fn, afterwards = true) {
-    try { const r = await fn(); if (afterwards) { this._ts = 0; await this._load(); } return r; }
-    catch (e) { this._message(String(e.message || e), true); return null; }
+    try {
+      let r;
+      // also without an answer, or when only its first step went through: something may be stored all the same
+      try { r = await fn(); } finally { if (afterwards) fooodiePlanChanges++; }
+      if (afterwards) { this._ts = 0; await this._load(); }
+      return r;
+    }
+    catch (e) {
+      this._message(String(e.message || e), true);
+      if (afterwards) this._votesCheck();
+      return null;
+    }
+    finally { if (afterwards) this._votesElsewhere(); }      // after the plan: not all requests at once
   }
   _message(text, error, ms) {
     this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());      // one message at a time, never a stack
@@ -3255,7 +3262,8 @@ class AppleFooodieCard extends HTMLElement {
         const b = this._el("button", "vote" + (my === value ? " on" : ""), `${sym} ${items.length || ""}`);
         this._kept(`vote:${v.id}:${value}`, b);
         b.title = items.map((n) => this._before(n)).join(", ") || (value === "must" ? "must" : value);
-        if (this._may) b.addEventListener("click", () => this._vote(v.id, my === value ? null : value));
+        const vote = { suggestion_id: v.id, value: my === value ? null : value };
+        if (this._may) b.addEventListener("click", () => this._run(() => this._api("vote", vote)));
         else b.disabled = true;
         st.append(b);
       }
@@ -6715,13 +6723,17 @@ class AppleFooodieCard extends HTMLElement {
           const refused = e.status >= 400 && e.status < 500;
           const why = refused ? `${T("Your vote was not saved.")} ${String(e.message || e)}`
             : `${k.title}: ${T("No answer – maybe your vote did not arrive. Please vote again, that does no harm.")} (${String(e.message || e)})`;
+          if (!refused) {
+            this._voted = true; this._votesChanged();
+            if (!f.isConnected) this._votesDone();
+          }
           if (!f.isConnected || i !== at) { this._message(refused ? `${k.title}: ${why}` : why, true); return; }   // closed, or “Later” meanwhile
           sending = false; dx = dy = 0; card.classList.remove("drops"); male();
           failed.textContent = why; failed.hidden = false;
           return;
         }
         rated++; this._voted = true;
-        fooodieVotesStored++;
+        this._votesChanged();
         this._votesNow((this._votes || []).filter((v) => v.suggestion_id !== k.suggestion_id));
         if (!f.isConnected) this._votesDone();              // closed before the answer came
         if (w !== "no") yes.set(k.date, k.suggestion_id); else if (yes.get(k.date) === k.suggestion_id) yes.delete(k.date);

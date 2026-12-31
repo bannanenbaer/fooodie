@@ -34,7 +34,8 @@ console.log(JSON.stringify([out, waits.length]));
 """
 
 WAITS = r"""
-const waits = []; globalThis.setTimeout = (f) => { waits.push(f); return 1; }; globalThis.clearInterval = () => {};
+const waits = []; globalThis.clearInterval = () => {};
+globalThis.setTimeout = (f, ms) => { if (ms !== 60e3) waits.push(f); return 1; };    // (60 s: a deadline)
 globalThis.location = { href: "http://x/?fooodie=vote" };
 globalThis.history = { state: null, replaceState(s, t, to) { this.to = to; } };
 const level = { children: ["news"], contains: () => false, replaceChildren() { this.children = []; } }, shown = [];
