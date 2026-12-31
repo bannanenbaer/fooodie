@@ -484,6 +484,17 @@ class Jars(unittest.TestCase):
                      "1 pollo di mais surgelato", "tortillas di mais surgelato", "tortillas de maíz (congeladas)"):
             self.assertNotEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
 
+    def test_frozen_products_keep_their_capitals_behind_an_amount(self):
+        names = ("TK-Mais", "TK-Erbsen", "TK-Beeren", "TK-Kräuter", "TK Gyoza", "BBQ Sauce")
+        for language, pack in (("de", "1 Packung"), ("en", "1 pack"), ("es", "1 paquete de"), ("fr", "1 paquet de"),
+                               ("it", "1 confezione di"), ("nl", "1 pak")):
+            with self.subTest(language), mock.patch.object(ingredients, "list_language", return_value=language), \
+                    mock.patch.object(ingredients, "_language", return_value=language):
+                texts = [ingredients.summarize(ingredients.split("1 Packung " + name))[0]["text"]
+                         for name in names]
+                self.assertEqual(texts, [f"{pack} {name}" for name in names])
+                self.assertEqual(ingredients.display(None, "tk-gyoza"), "TK-Gyoza")       # not in the catalogue
+
     def test_a_note_about_the_can_of_another_product_brings_no_liquid(self):
         lines = ["200 g falafel (canned chickpeas)", "100 ml aquafaba"]
         self.assertEqual(prep.to_buy(lines), lines)

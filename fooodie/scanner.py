@@ -82,7 +82,7 @@ def _named(product):
     ingredient = (product.get("ingredient") or "").strip().lower()
     if ingredient and ingredients.entry(ingredient):
         return name, ingredient, ingredients.display(ingredient, ingredient)
-    return name, ingredient, name or ingredient[:1].upper() + ingredient[1:]
+    return name, ingredient, name or ingredients.display(None, ingredient)
 
 
 def text_of(ean):

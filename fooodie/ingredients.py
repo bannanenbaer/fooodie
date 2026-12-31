@@ -910,13 +910,25 @@ def _mz(e, name):
     return e.get("mz")
 
 
+def _capital(word):
+    """The word with a capital at the front (“tk-mais”: “TK-Mais”)."""
+    start = 3 if word.startswith("tk-") else 0
+    return word[:start].upper() + word[start:start + 1].upper() + word[start + 1:]
+
+
 def display(key, text):
-    if key:
-        german = _language() == "de"           # nouns with a capital; elsewhere only the first word
-        return " ".join("TK-" + w[3:4].upper() + w[4:] if w.startswith("tk-") else
-                        w[:1].upper() + w[1:] if german or not i else w for i, w in enumerate(key.split(" ")))
-    t = text.strip()
-    return t[:1].upper() + t[1:]
+    if not key:
+        return _capital(text.strip())
+    german = _language() == "de"           # nouns with a capital; elsewhere only the first word
+    return " ".join(_capital(w) if german or not i or w.startswith("tk-") else w for i, w in enumerate(key.split(" ")))
+
+
+def _within_a_sentence(text, names):
+    """The names behind an amount in lower case, but not “TK-Mais” or “BBQ sauce”; the longest name goes first."""
+    for name in sorted(filter(None, names), key=lambda x: (-len(x), x)):
+        if not text.startswith(name) and not name[:2].isupper():
+            text = text.replace(" " + name, " " + name[:1].lower() + name[1:])
+    return text
 
 
 def staple(name, extra=None):
@@ -1181,9 +1193,7 @@ def summarize(ingredients):
             text = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", text, flags=re.I)
             display = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", display, flags=re.I)
         if _language() != "de":                # English: “2 cans chopped tomatoes” (lower case within the sentence), capital at the front
-            for w in {display, plural, mz_text, g["display"]}:
-                if w and not text.startswith(w):
-                    text = text.replace(" " + w, " " + w[:1].lower() + w[1:])
+            text = _within_a_sentence(text, {display, plural, mz_text, g["display"]})
             text = text[:1].upper() + text[1:]
         res.append({"name": name, "display": display, "text": text.strip(), "recipes": g["recipes"]})
     return res
