@@ -71,7 +71,8 @@ const make = (name, o = {}) => {                                      // as Home
     _button: (text, act, cls) => Object.assign(el("button", cls, text), { act }), _timerSound: () => ({ unlock() {}, silence() {}, ring() {}, close() {} }),
     _awakeOn() { this._awake = true; this._awakeFetch = () => {}; awake.push("on"); },          // as a script on the tablet hooks in
     _awakeOff() { if (this._awake) { this._awake = false; awake.push("off"); } },
-    _message() {}, _load() { loads.push(name); }, _rememberLoad() {}, _swipeLater() {}, _factor: () => 1, _remembered: (n, d) => d, _to() {},
+    _message() {}, _load() { loads.push(name); }, _rememberLoad() {}, _tapLater() {},
+    _factor: () => 1, _remembered: (n, d) => d, _to() {},
     _portionsChoice: () => el("span"), _stepTips: () => [], _scaleText: (x) => x, _scale: (x) => x,
     _zLi: (x) => el("li", "", x), _sheetInert() {},
     _recipeSteps: (x) => ({ steps: x.steps, origin: x.steps.map((_, j) => j), mapping: [], components: [], tips: [] }),
@@ -441,10 +442,12 @@ for (const status of [0, 403]) {
         r = go(r"""
 const c = await start(); c.remove(); const d = make("d"); dash.append(d); await pass(5e3);
 const polls = [];
-d._plan = { voters: [d._who] }; d._c = { size: "week" }; delete d._swipeLater;
-Object.assign(d, { _api: async (p) => { if (p.startsWith("poll")) polls.push(p); return { cards: [] }; } });
+d._plan = { voters: [d._who] }; d._c = { size: "week" }; delete d._tapLater;
+Object.assign(d, { _votesShow: () => polls.push(1) });
+location.href = "http://ha/?fooodie=vote"; globalThis.history = { replaceState() {} };
 const slow = make("slow", { _api: () => new Promise(() => {}) }); dash.append(slow); await settle();
-await d._swipeCheck(); out.meanwhile = [d._busy(), d._levelOpen(), polls.length]; await tap(c, "✕"); await pass(5e3); out.after = [d._busy(), polls.length];
+await d._tapCheck(); out.meanwhile = [d._busy(), d._levelOpen(), polls.length];
+await tap(c, "✕"); await pass(5e3); out.after = [d._busy(), polls.length];
 slow._cooking_mode({ id: 7 }, "", null); out.loading = [d._busy(), slow._cookElsewhere()]; slow.remove(); out.gone = d._busy();
 """)
         self.assertEqual(r, {"meanwhile": [True, False, 0], "after": [False, 1], "loading": [True, False], "gone": False})
@@ -654,11 +657,11 @@ let search = "?fooodie=missing"; const shown = [], d = make("d"), other = make("
 globalThis.URL = class { constructor() { this.pathname = this.search = this.hash = "";
   this.searchParams = { get: () => (search ? "missing" : null), delete: () => { search = ""; } }; } };
 globalThis.history = { state: null, replaceState() {} };
-for (const x of [d, other]) { delete x._swipeLater;
+for (const x of [d, other]) { delete x._tapLater;
   Object.assign(x, { _plan: { voters: [x._who] }, _show: (n) => shown.push(n), _api: async () => ({ cards: [] }) }); }
 d._c = { size: "week" }; const c = await start(); dash.append(d); dash.append(other); await settle();
-await d._swipeCheck(); await other._swipeCheck(); out.meanwhile = [shown.length, search, d._swipeWaits, other._swipeWaits];
-await tap(c, "✕"); await pass(1e3); out.after = [shown, search, d._swipeWaits, other._swipeWaits];
+await d._tapCheck(); await other._tapCheck(); out.meanwhile = [shown.length, search, d._tapWaits, other._tapWaits];
+await tap(c, "✕"); await pass(1e3); out.after = [shown, search, d._tapWaits, other._tapWaits];
 """)
         self.assertEqual(r, {"meanwhile": [0, "?fooodie=missing", True, True], "after": [["missing"], "", False, False]})
 
@@ -684,7 +687,7 @@ const tapped = (href) => { ha.location.href = href; around["location-changed"]?.
 const ha = { location: { href: "http://ha/fooodie" }, addEventListener: (n, f) => { around[n] = f; },
   removeEventListener: (n, f) => { if (around[n] === f) delete around[n]; } };
 location.href = "http://ha/fooodie_static/panel.html"; window.parent = ha;
-const c = make("sidebar", { _swipeCheck() { heard.missing++; } }); dash.append(c); await settle();
+const c = make("sidebar", { _tapCheck() { heard.missing++; } }); dash.append(c); await settle();
 tapped("http://ha/fooodie"); out.other = heard.missing;
 tapped("http://ha/fooodie?fooodie=missing"); out.tapped = heard.missing;
 fire("pagehide", { type: "pagehide" }); out.gone = Object.keys(around);           // its page outlives the frame
@@ -695,7 +698,7 @@ c.remove(); out.removed = Object.keys(around);
 
     def test_a_reminder_that_leads_to_another_view_is_left_to_the_card_there(self):
         r = go(r"""
-let heard = 0; const c = make("old view", { _swipeCheck() { heard++; } });
+let heard = 0; const c = make("old view", { _tapCheck() { heard++; } });
 const open = (path) => { Object.assign(location, { href: "http://ha" + path + "?fooodie=missing", pathname: path });
   fire("location-changed"); };
 dash.append(c); await settle(); open("/essen-abstimmen/abstimmen"); out.leaving = heard;
@@ -713,18 +716,20 @@ c._loadLater(); await pass(4e3); c._loadLater(); await pass(4e3); out.three_time
         self.assertEqual(r, {"moved": 1, "hidden": 1, "three_times": 2})
 
     def test_the_other_cards_go_on_when_nothing_comes_of_a_start(self):
-        """A vote waited for a recipe another card was loading: no steps, an error, the card gone – it comes at once (CodeRabbit)."""
+        """A tapped vote waited for a recipe another card was loading: no steps, an error, the card gone – it comes at
+        once."""
         r = go(r"""
-const polls = [], d = make("d"); dash.append(d); await settle(); delete d._swipeLater;
-Object.assign(d, { _plan: { voters: [d._who] }, _c: { size: "week" }, _api: async (p) => { if (p.startsWith("poll")) polls.push(p); return { cards: [] }; } });
+const polls = [], d = make("d"); dash.append(d); await settle(); delete d._tapLater;
+Object.assign(d, { _plan: { voters: [d._who] }, _c: { size: "week" }, _votesShow: () => polls.push(1) });
+location.href = "http://ha/?fooodie=vote"; globalThis.history = { replaceState() {} };
 for (const how of ["no steps", "error", "gone", "cooking"]) {
   let come; const slow = new Promise((ok) => { come = ok; });
   const a = make("a", { _run: (f) => f().catch(() => null), _api: async (p) => { if (p !== "recipe/8") return api(p); await slow;
     if (how === "error") throw new Error("no"); return { ...recipe, id: 8, steps: how === "no steps" ? [] : recipe.steps }; } });
   dash.append(a); await settle(); polls.length = 0;
-  const tapped = a._cookFromPlan(8, ""); await d._swipeCheck(); const waits = [d._swipeWaits, polls.length];
+  const tapped = a._cookFromPlan(8, ""); await d._tapCheck(); const waits = [d._tapWaits, polls.length];
   if (how === "gone") { a.remove(); await pass(5e3); } else { come(); await tapped; await pass(1e3); }
-  out[how] = [...waits, polls.length, d._swipeWaits];
+  out[how] = [...waits, polls.length, d._tapWaits];
   if (how === "cooking") { await tap(a, "✕"); await pass(1e3); out.closed = polls.length; }
 }
 """)

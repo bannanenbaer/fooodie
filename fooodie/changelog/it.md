@@ -15,6 +15,7 @@
 ### Piano dei pasti
 - **Antipasti, contorni e dolci appartengono al loro giorno.** Si possono togliere in qualsiasi giorno, anche con gli avanzi o mangiando fuori, e seguono il giorno quando viene spostato o scambiato – con tutto ciò che è annotato per la spesa.
 - **«Togli dal piano» toglie davvero tutto da un giorno** e prima lo elenca nella domanda.
+- **La finestra di voto non si apre più da sola.** Un piccolo «Vota (3)» in alto a destra mostra quanti piatti aspettano il tuo voto; un tocco li apre, e anche la notifica. I piatti rifiutati non contano più. Se sei già a favore di un piatto di un giorno, quel giorno ti chiede di nuovo solo per i piatti proposti dopo.
 
 ## 0.9.3.7 – ora gli indirizzi di origine delle ricette vengono controllati
 

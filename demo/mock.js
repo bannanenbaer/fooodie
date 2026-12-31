@@ -155,8 +155,14 @@
       for (let d = new Date(Math.max(parse(this.poll.start), this.today)); iso(d) <= this.poll.end; d.setDate(d.getDate() + 1)) {
         const t = this.day(lang, iso(d));
         if (t.status === "fixed") continue;
+        // in favour of one dish that is not rejected: the older others of the day are done
+        const half = this.people.length / 2;
+        const rejected = new Set(t.suggestions.filter((v) => v.against.length > half).map((v) => v.id));
+        const chosen = this.suggestions.filter((s) => s.date === iso(d) && !rejected.has(s.id)).flatMap((s) => s.votes)
+          .filter((s) => s.who === who && s.value !== "no");
+        const since = Math.max(0, ...chosen.map((s) => s.ts));
         for (const v of t.suggestions) {
-          if (v.votes.some((s) => s.who === who)) continue;
+          if (v.ts <= since || rejected.has(v.id) || v.votes.some((s) => s.who === who)) continue;
           cards.push({ suggestion_id: v.id, date: v.date, recipe_id: v.recipe_id, title: v.title, image: v.image, minutes: v.minutes, author: v.author,
             source: v.source, note: v.note, for_it: v.for_it, against: v.against, other: t.suggestions.length - 1 });
         }

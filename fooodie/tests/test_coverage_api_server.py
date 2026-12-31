@@ -238,6 +238,15 @@ class RoundAndNotify(Base):
         cs.assert_not_called()
         self.assertEqual(res["notified"], [])
 
+    def test_a_tap_on_the_poll_notification_opens_the_vote(self):
+        poll = {"start": "2026-12-10", "end_date": "2026-12-16", "dishes": 3}
+        with mock.patch("plan.poll_create", return_value=poll), mock.patch("ha.available", return_value=True), \
+                mock.patch.object(plan, "voters", return_value=[A, B]), \
+                mock.patch.object(api, "_phones", return_value={B: ["b1"]}), mock.patch("ha.call_service") as cs:
+            api.poll_send(A, "2026-12-10", 7)
+        data = cs.call_args[0][2]["data"]
+        self.assertEqual({data["url"], data["clickAction"]}, {api.POLL_PATH + "?fooodie=vote"})
+
     def test_ha_language_from_cache(self):
         with mock.patch.dict(api._ha_language_cache, {"ts": time.time(), "value": "fr"}), mock.patch("ha.call") as call:
             self.assertEqual(api._ha_language(), "fr")

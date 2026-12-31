@@ -547,7 +547,7 @@ class Steps(unittest.TestCase):
         methods = card[card.index("  async _myPreferences(fresh) {"):card.index("  _unreadableLines(kind, again) {")]
         helper = card[card.index("function _withDeadline("):card.index("function _ingressState(")]
         self.assertIn("ms = 15000", helper)
-        js = helper.replace("ms = 15000", "ms = 200") + "class C {" + methods + """}
+        js = "const T = (t) => t;" + helper.replace("ms = 15000", "ms = 200") + "class C {" + methods + """}
 (async () => {
   const c = new C(), waiting = []; let reads = 0; const out = [];
   c._c = { direct: "x" }; c._api = () => { reads++; return new Promise((ok, no) => waiting.push([ok, no])); };

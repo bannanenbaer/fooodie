@@ -35,7 +35,7 @@ const day = (name, dish) => new Node("DIV", name, [button("Vote"), new Node("SPA
 const page = (dishes) => ["Mon", "Tue", "Wed"].map((d, n) => day(d, dishes[n]));
 const now = page(["Dal", "Dal", "Soup"]);
 const box = new Node("CARD", "", now), level = new Node("LEVEL"); box.live = level.live = true;
-const c = card({ _cookCalledOff() {}, _swipeLater() {} });
+const c = card({ _cookCalledOff() {}, _tapLater() {} });
 const at = (x) => (x ? [box.children.findIndex((k) => k.contains(x)), x.textContent] : null);
 const closed = (from, dishes) => {                              // opened by “from”, drawn anew meanwhile, closed
   c.shadowRoot = { activeElement: level, querySelector: (s) => (s === ".card" ? box : level) };
@@ -67,6 +67,10 @@ const last = pick(2, 2); c._opener = c._placed(last); box.replaceChildren(day("M
 focused = null; c._to(); out.shorter = at(focused);
 c._opener = null; focused = null; c._to(); out.nothing = at(focused);
 const window_ = button("In a dialog"); c._placed(window_); out.elsewhere = c._nowThere(window_);
+// the hint of the open votes: gone with the last vote
+const tab = button("Week"), gone = Object.assign(button("Vote (0)"), { hidden: true }); box.replaceChildren(gone, tab);
+c.shadowRoot = { activeElement: level, querySelector: (s) => ({ ".card": box, ".toggle .on": tab })[s] || level };
+c._opener = c._placed(gone); focused = null; c._to(); out.hidden = focused && focused.textContent;
 // the plan drawn anew by itself, e.g. after a rating in another card: the same control, else its day, else none
 const row = (date, ...marks) => {
   const kids = marks.map((x) => c._kept(x, button(x)));
@@ -108,6 +112,7 @@ console.log(JSON.stringify(out));"""
 class KeyboardAfterADialog(unittest.TestCase):
     def test_it_goes_back_to_what_opened_it(self):
         self.assertEqual(run(SCRIPT), {
+            "hidden": "Week",
             "vote_kept": "vote:1:yes", "dish_gone": "day:Mon", "unmarked": "day:Tue", "banner": None, "other": None,
             "marks": [[f"{what}:{dish}{vote}" for dish in (1, 2) for what, vote in (
                 ("dish", ""), ("vote", ":yes"), ("vote", ":must"), ("vote", ":no"))]

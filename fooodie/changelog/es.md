@@ -15,6 +15,7 @@
 ### Plan de comidas
 - **Entrantes, guarniciones y postres pertenecen a su día.** Se pueden quitar cualquier día, también con sobras o al comer fuera, y se mueven o se intercambian con el día, con todo lo anotado para la compra.
 - **«Quitar del plan» quita de verdad todo lo de un día** y antes lo nombra en la pregunta.
+- **La ventana de votación ya no se abre sola.** Un pequeño «Votar (3)» arriba a la derecha muestra cuántos platos esperan tu voto; un toque los abre, y la notificación también. Los platos rechazados ya no cuentan. Si ya estás a favor de un plato de un día, ese día solo te vuelve a preguntar por los platos propuestos después.
 
 ## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
 

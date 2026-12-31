@@ -634,7 +634,7 @@ const kept = () => !!localStorage.getItem(at7);
 const make = (api) => { const c = timers({ _status: {}, _h: { user: { name: "Ann" } }, _days: () => 7,
   _snapKey: () => at7, _snapSource: () => src, _deviceConfirm: async () => {}, _loadSoon() {}, _searchSoon() {},
   _render() {}, classList: { toggle() {} }, _trLoad: async () => {},
-  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, _apiAsk: api });
+  _welcomeCheck: async () => {}, _newsCheck() {}, _tapCheck() {}, _votesCheck() {}, _apiAsk: api });
   delete c._load; return c; };
 """
 

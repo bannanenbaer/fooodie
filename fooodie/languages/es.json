@@ -1614,5 +1614,7 @@
 "If you have a backup of Home Assistant, restore that instead: all settings are in it.": "Si tienes una copia de seguridad de Home Assistant, restáurala mejor: contiene todos los ajustes.",
 "All settings start empty: people and rights, AI keys, shopping list, reminders. Recipes, plan and allergies stay. Fooodie opens again as soon as people are entered.": "Todos los ajustes empiezan vacíos: personas y permisos, claves de IA, lista de la compra, recordatorios. Las recetas, el plan y las alergias se conservan. Fooodie se abre de nuevo en cuanto haya personas añadidas.",
 "⚠ Allergies are stored for names that are not entered here: {0}. They still count. Whoever has a new name has to enter their allergies again under it.": "⚠ Hay alergias guardadas de nombres que no están añadidos aquí: {0}. Siguen contando. Quien tenga un nombre nuevo debe volver a introducir sus alergias con ese nombre.",
-"Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.": "Fooodie está bloqueado: no hay ninguna persona añadida. Las recetas y las alergias se conservan. Se abre en cuanto un administrador de Home Assistant añada a las personas, en «Fooodie» en la barra lateral."
+"Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.": "Fooodie está bloqueado: no hay ninguna persona añadida. Las recetas y las alergias se conservan. Se abre en cuanto un administrador de Home Assistant añada a las personas, en «Fooodie» en la barra lateral.",
+"Vote ({0})": "Votar ({0})",
+"You have voted on everything.": "Ya has votado en todo."
 }
