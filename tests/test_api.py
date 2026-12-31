@@ -155,8 +155,9 @@ async def test_large_uploads_one_per_user(hass: HomeAssistant, setup_fooodie: Mo
     views._LARGE.add(hass_admin_user.id)          # this user's large upload is still running
     try:
         assert (await c.post("/api/fooodie/import", data=b" " * (8 * 1024 * 1024), headers=big)).status == 503
-        # a small URL import does not need a slot (0.9.2)
-        assert (await c.post("/api/fooodie/import", json={"url": "https://x.example/r"})).status != 503
+        # a small URL import does not need a slot (0.9.2). An address, not a name: looking up a name runs on a thread of
+        # its own, which could outlast this test
+        assert (await c.post("/api/fooodie/import", json={"url": "https://192.0.2.1/r"})).status != 503
     finally:
         views._LARGE.discard(hass_admin_user.id)
     # another user's stalled upload does not block this user (F38); only when all slots are taken.
@@ -263,7 +264,8 @@ async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooo
     c = await hass_client()
     views._BUSY[hass_admin_user.id] = views.MAX_PER_USER
     try:
-        assert (await c.get("/api/fooodie/status")).status == 429
+        r = await c.get("/api/fooodie/status", headers={"X-Language": "de"})
+        assert (r.status, (await r.json())["error"][:13]) == (429, "Zu viele Anfr")     # in the language of the card
     finally:
         views._BUSY.pop(hass_admin_user.id, None)
     assert (await c.get("/api/fooodie/status")).status == 200
@@ -272,9 +274,15 @@ async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooo
     from custom_components.fooodie import runner
     fooodie.api_open = runner.API_QUEUE
     try:
-        assert (await c.get("/api/fooodie/status")).status == 503
+        r = await c.get("/api/fooodie/status", headers={"X-Language": "de"})
+        assert (r.status, (await r.json())["error"][:13]) == (503, "Zu viele Anfr")
     finally:
         fooodie.api_open = 0
+    core, fooodie.core = fooodie.core, None
+    try:
+        assert fooodie.said("Not valid JSON.", "de") == "Not valid JSON."              # not running: in English
+    finally:
+        fooodie.core = core
     pool, fooodie.api_pool = fooodie.api_pool, None
     try:
         assert (await c.get("/api/fooodie/status")).status == 503

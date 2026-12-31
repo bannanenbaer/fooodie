@@ -10,6 +10,7 @@ from tests.test_card_timer_sheet import go
 
 STAGE = r"""
 El.prototype.replaceChildren = function (...k) { for (const x of [...this.children]) x.remove(); this.append(...k); };
+El.prototype.closest = function (sel) { return this.matches(sel) ? this : this.parent && this.parent.closest(sel); };
 globalThis.requestAnimationFrame = () => {};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // 124 recipes, sorted by name as the server sends them; every fourth without meat
@@ -119,6 +120,41 @@ console.log(JSON.stringify([before, tiles(c, ".choice-grid").length, tiles(away,
   tiles(closed, ".choice-grid").length]));
 """)
         self.assertEqual(r, [0, 31, 124, 0])       # nothing said before they are there, nothing drawn once it is closed
+
+    def test_the_recipes_page_asks_again_after_too_many_requests(self):
+        r = go(STAGE + r"""
+const res = [], real = setTimeout; setTimeout = (f, ms) => real(f, ms === 3e3 ? 1 : ms);
+for (const [status, answers] of [[429, 2], [429, 9], [500, 1]]) {
+  let asked = 0; const c = stage({ _recipes: async () => {
+    if (asked++ < answers) throw Object.assign(new Error("busy"), { status });
+    return recipes; } });
+  const page = c._recipesView(); c.dialog.append(page); await wait(0);
+  c.dialog.replaceChildren(); await wait(60); c.dialog.append(page);          // taken out meanwhile, then put back
+  res.push([asked, tiles(c, ".raster").filter((t) => t.children.length).length]);
+}
+console.log(JSON.stringify(res));
+""")
+        self.assertEqual(r, [[3, 124], [4, 0], [1, 0]])                  # three times again, and only after a 429
+
+    def test_the_keyboard_stays_on_its_recipe_when_the_page_asks_again(self):
+        r = go(STAGE + r"""
+const res = [], real = setTimeout; let again; setTimeout = (f, ms) => (ms === 3e3 ? (again = f, 0) : real(f, ms));
+const at = () => { const e = root.activeElement, t = e.closest(".tile");
+  return t && t.isConnected ? [t.dataset.recipe, e.className] : e.dataset.w; };
+for (const [then, part] of [[recipes, ".tile-button"], [recipes, ".c-plus"], [recipes.slice(9), ".c-plus"],
+                            [null, ".tile-button"]]) {
+  let first = true; const c = stage({ _tile: Card.prototype._tile, _rz: recipes,
+    _plan: { voters: ["Ann"] }, _h: { user: { name: "Ann" } }, _icon: () => el("i"),
+    _recipes: async () => {
+      if (first || !then) { first = false; throw Object.assign(new Error("busy"), { status: 429 }); }
+      return then; } });
+  c.dialog.append(c._recipesView()); await wait(5);
+  field(c).focus(); seg(c, "new"); seg(c, "az");                             // the list kept from before is shown
+  tiles(c, ".raster")[7].querySelector(part).focus(); await again(); await wait(5); res.push(at());
+}
+console.log(JSON.stringify(res));
+""")
+        self.assertEqual(r, [[7, "tile-button"], [7, "c-plus"], "az", "az"])    # gone: the order bar has it
 
     def test_the_recipes_page_sorts_as_well(self):
         r = go(STAGE + r"""

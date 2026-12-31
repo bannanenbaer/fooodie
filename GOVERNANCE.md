@@ -21,6 +21,8 @@ automatic checks pass and the maintainer agrees with it after the review describ
 | --- | --- |
 | Repository administration, merging to `main`, releases | @bannanenbaer (owner, the only member with write access) |
 | Package registry `ghcr.io/bannanenbaer/*-fooodie` | @bannanenbaer; images are pushed only by GitHub Actions with the automatic `GITHUB_TOKEN` |
+| Secret `INTEGRATION_REPO_TOKEN` (environment `release`, only for version tags): writes to `bannanenbaer/fooodie-integration`, nothing else | @bannanenbaer; used only by the workflow that publishes a release there |
+| Secret `CODECOV_TOKEN`: uploads the test coverage | @bannanenbaer; used only by the check workflow |
 | Private vulnerability reports | @bannanenbaer |
 | GitHub Apps on the repository | Dependabot (opens update pull requests), CodeRabbit (reads code, comments on pull requests), Claude (AI assistant used by the maintainer; pushes branches, changes reach `main` only through pull requests the maintainer merges) |
 
@@ -59,6 +61,7 @@ If the maintainer is unavailable, the project can continue without secrets that 
 
 - All code, history, issues and documentation are public on GitHub.
 - Images are built and signed by GitHub Actions from the public repository. The workflows use only the automatic
-  `GITHUB_TOKEN` and keyless signing (Cosign with GitHub's OIDC token): there are no private signing keys or
-  passwords to hand over.
+  `GITHUB_TOKEN` for this and keyless signing (Cosign with GitHub's OIDC token): there are no private signing keys or
+  passwords to hand over. The two secrets named above can be created anew by whoever continues; without them only the
+  coverage report and the copy of a release in the integration's repository are missing.
 - The license (AGPL-3.0-or-later) allows anyone to fork the repository and continue publishing it.

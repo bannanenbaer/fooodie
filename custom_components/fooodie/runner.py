@@ -300,7 +300,9 @@ class Fooodie:
             if room:
                 self.api_open += 1
         if pool is None or not room:
-            return 503, json.dumps({"error": "Fooodie is busy – try again in a moment."}).encode(), "json"
+            busy = await self.hass.async_add_executor_job(
+                self.said, "Too many requests at once – please try again in a moment.", language)
+            return 503, json.dumps({"error": busy}).encode(), "json"
         job = pool.submit(self._api, user, method, path, q, data, language)
         # its place is free when the job ends (or is cancelled before it began) – not when the request that waited for it
         # goes away: a job already running keeps its worker, and the queue must keep counting it (F10)
@@ -358,6 +360,14 @@ class Fooodie:
         self.core.i18n.apply(language)
         locked: str | None = self.core.plan.locked()
         return locked
+
+    def said(self, message: str, language: str) -> str:
+        """Executor: a text of Fooodie in this language (English while Fooodie is not running)."""
+        if self.core is None:
+            return message
+        self.core.i18n.apply(language)
+        translated: str = self.core.i18n._(message)
+        return translated
 
     def assist_answer(self, d: dict[str, Any], user_id: str | None) -> str:
         """Voice assistant (worker thread): answer a recognised sentence. Who speaks comes from the conversation."""

@@ -150,6 +150,7 @@ _k("cornflakes|haferflocken|müsli|cerealien", DRY)
 _k("wein|weißwein|rotwein|bier|wasser|mineralwasser|saft|orangensaft|apfelsaft", GETR)
 # frozen
 _k("erbsen|tk-erbsen|tiefkühlerbsen|tk-gemüse|rahmspinat|pommes|fischstäbchen|tk-beeren|beeren", TK)
+_k("tk-mais", TK)                                     # not a can of corn
 # drugstore
 _k("backpapier|alufolie|frischhaltefolie|spülmittel|küchenrolle|toilettenpapier|müllbeutel|zahnpasta|shampoo|duschgel", DRUGSTORE)
 
@@ -652,6 +653,45 @@ _LIES_IN_IT = re.compile(r"\b(?:in|with|mit|and|und|aus|from|samt|inkl\w*|incl\w
 _NAMES_ITS_SOURCE = re.compile(r"\s*$|\s+(?:von|vom|aus|der|des|from|of)\b", re.I)     # not “lake trout”
 
 
+# frozen corn by one name per language, also where it is said behind (“corn, frozen”, “Mais (TK)”): only at the end of
+# that part, as “corn, frozen peas” are two products and “corn, frozen or canned” is either
+def _behind(word: str) -> str:
+    """The word for frozen behind the name: at a comma or in brackets of its own."""
+    end = r"(?=\s*(?:$|[.,;()]|and thawed|und aufgetaut))"
+    return rf"(?:,\s*{word}\b{end}|\s*\(\s*{word}\b{end}[^()]*(?:\)|$))"
+
+
+# made of corn, no corn itself (“tortillas de maíz congeladas”): the word for frozen goes, the dish keeps its name
+_MADE_OF_CORN = (r"\b((?:tortill\w+|tortitas?|arepas?|nachos|chips|galet\w+|gallet\w+|crêpes?|crepes?|"
+                 r"pan(?:e|es|ini)?|pains?|poll[oi]s?|poulets?|tamal(?:es)?|aceite|huile|amido|fideos|pâtes|crème|"
+                 r"harina|farin[ae]|semol\w+|semoule|polenta|copos|flocons|fiocchi|gnocchi|pasta) "
+                 r"(?:de|di) (?:maíz|maïs|mais)(?: (?:dulce|doux|dolce))?)")
+_CORN_FROZEN = tuple((re.compile(pattern, re.I), name) for pattern, name in (
+    (r"\bfrozen (?:white|yellow) (?=(?:sweet ?)?corn\b)", "frozen "),
+    # a dish of corn is none (“frozen corn tortillas”)
+    (r"\bfrozen (?=(?:sweet ?)?corn[ -]?(?:(?:flour )?tortillas?|flour|meal|starch|bread|chips?|dogs?|flakes?|chowder|"
+     r"fritters?|muffins?)\b)", ""),
+    (_MADE_OF_CORN + r"(?: (?:congelad[oa]s?|surgelée?s?|surgelat[oaie])\b|" +
+     _behind("(?:congelad[oa]s?|surgelée?s?|surgelat[oaie])") + ")", r"\1"),
+    (r"\bfrozen (?:whole[ -]kernel |super )?(?:sweet ?)?corn(?: kernels| niblets)?\b", "frozen corn"),
+    (r"\b(?:whole[ -]kernel |super )?(?:sweet ?)?corn(?: kernels| niblets)?" + _behind("frozen"), "frozen corn"),
+    (r"\b(?:tk[ -]|tiefkühl[ -]?|(?:gefroren|tiefgekühlt|tiefgefroren)e[rn]? )(?:zucker|gemüse)?mais(?:körner)?\b(?!-)",
+     "TK-Mais"),
+    (r"\b(?:zucker|gemüse)?mais(?:körner)?" + _behind("(?:tk|gefroren|tiefgekühlt|tiefgefroren)"), "TK-Mais"),
+    (r"\bmaíz(?: dulce)?(?: congelados?\b|" + _behind("congelados?") + ")", "maíz congelado"),
+    (r"\bmaïs(?: doux)?(?: surgelés?\b|" + _behind("surgelés?") + ")", "maïs surgelé"),
+    (r"\bmais(?: dolce)?(?: surgelat[oi]\b|" + _behind("surgelat[oi]") + ")", "mais surgelato"),
+    (r"\bmaïs(?:korrels)?" + _behind("diepvries"), "diepvriesmaïs"),
+    (r"\bdiepvries[ -]?maïs(?:korrels)?\b", "diepvriesmaïs")))
+
+
+def _frozen_corn(s: str) -> str:
+    """A line about frozen corn with the name the catalogue knows; any other line as it is."""
+    for pattern, name in _CORN_FROZEN:
+        s = pattern.sub(name, s)
+    return s
+
+
 def _is_jar_liquid(name: str) -> bool:
     """Is it the liquid itself (“brine from the corn”, “olive brine”), not what lies in it?"""
     m = JAR_LIQUID.search(name)
@@ -746,6 +786,7 @@ def split(line):
     rest = rest.lstrip()
     if colon and name_ and rest and not any(c.isdigit() for c in name_) and _AMOUNT_RE.match(rest):
         s = rest + " " + name_
+    s = _frozen_corn(s)
     amount, unit = None, None
     # “1 lb / 500g beef mince”, “800g / 28 oz can …”: the second value is the same amount
     s = _drop_second_amount(s)
@@ -869,13 +910,25 @@ def _mz(e, name):
     return e.get("mz")
 
 
+def _capital(word: str) -> str:
+    """The word with a capital at the front (“tk-mais”: “TK-Mais”)."""
+    start = 3 if word.startswith("tk-") else 0
+    return word[:start].upper() + word[start:start + 1].upper() + word[start + 1:]
+
+
 def display(key, text):
-    if key and _language() != "de":
-        return key[:1].upper() + key[1:]
-    if key:
-        return " ".join(w[:1].upper() + w[1:] for w in key.split(" "))
-    t = text.strip()
-    return t[:1].upper() + t[1:]
+    if not key:
+        return _capital(text.strip())
+    german = _language() == "de"           # nouns with a capital; elsewhere only the first word
+    return " ".join(_capital(w) if german or not i or w.startswith("tk-") else w for i, w in enumerate(key.split(" ")))
+
+
+def _within_a_sentence(text: str, names: set[str | None]) -> str:
+    """The names behind an amount in lower case, but not “TK-Mais” or “BBQ sauce”; the longest name goes first."""
+    for name in sorted(filter(None, names), key=lambda x: (-len(x), x)):
+        if not text.startswith(name) and not name[:2].isupper():
+            text = text.replace(" " + name, " " + name[:1].lower() + name[1:])
+    return text
 
 
 def staple(name, extra=None):
@@ -1140,9 +1193,7 @@ def summarize(ingredients):
             text = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", text, flags=re.I)
             display = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", display, flags=re.I)
         if _language() != "de":                # English: “2 cans chopped tomatoes” (lower case within the sentence), capital at the front
-            for w in {display, plural, mz_text, g["display"]}:
-                if w and not text.startswith(w):
-                    text = text.replace(" " + w, " " + w[:1].lower() + w[1:])
+            text = _within_a_sentence(text, {display, plural, mz_text, g["display"]})
             text = text[:1].upper() + text[1:]
         res.append({"name": name, "display": display, "text": text.strip(), "recipes": g["recipes"]})
     return res

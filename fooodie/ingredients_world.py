@@ -43,6 +43,7 @@ ES = [
      "bunch", {}),
     ("radieschen", "rábano|rábanos", "rábanos", {}),
     ("mais", "maíz|maíz dulce", None, {}),
+    ("tk-mais", "maíz congelado|maíz dulce congelado", None, {}),
     ("brot", "pan|barra de pan|barras de pan|pan de molde|panecillo|panecillos|pan de hamburguesa|tortilla de trigo|"
              "tortillas de trigo|pan de pita|pan naan", "panes", {}),
     ("hotdogbrötchen", "pan de perrito caliente|panes de perrito caliente|pan de hot dog|panes de hot dog|pan para hot dog|"
@@ -147,6 +148,7 @@ FR = [
      "bunch", {}),
     ("radieschen", "radis", "radis", {}),
     ("mais", "maïs|maïs doux", None, {}),
+    ("tk-mais", "maïs surgelé|maïs doux surgelé", None, {}),
     ("brot", "pain|pains|baguette|baguettes|pain de mie|petit pain|petits pains|pains burger|tortilla|tortillas|wraps|pain pita|naan",
      "pains", {}),
     ("hotdogbrötchen", "pain à hot-dog|pains à hot-dog|pain à hot dog|pains à hot dog|pain hot-dog|pains hot-dog|pain hot dog|"
@@ -246,6 +248,7 @@ NL = [
      "bunch", {}),
     ("radieschen", "radijs|radijsjes", "bos radijsjes", {}),
     ("mais", "maïs|maïskorrels", None, {}),
+    ("tk-mais", "diepvriesmaïs|diepvries maïs", None, {}),
     ("brot", "brood|broden|stokbrood|stokbroden|boterham|bolletje|bolletjes|hamburgerbroodjes|broodje|broodjes|wraps|tortilla's|pitabroodjes|naan",
      "broden", {}),
     ("hotdogbrötchen", "hotdogbroodje|hotdogbroodjes|hotdog-broodje|hotdog-broodjes|hotdog broodje|hotdog broodjes|"
@@ -342,6 +345,7 @@ IT = [
      "bunch", {}),
     ("radieschen", "ravanello|ravanelli", "ravanelli", {}),
     ("mais", "mais|mais dolce", None, {}),
+    ("tk-mais", "mais surgelato|mais dolce surgelato", None, {}),
     ("brot", "pane|pani|baguette|pancarré|pan carré|panino|panini|panini per hamburger|piadina|piadine|tortilla|tortillas|pane arabo|naan",
      "pani", {}),
     ("hotdogbrötchen", "panino per hot dog|panini per hot dog|pane per hot dog|panini hot dog", "panini per hot dog", {}),
