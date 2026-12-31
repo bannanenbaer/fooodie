@@ -2091,7 +2091,10 @@ class AppleFooodieCard extends HTMLElement {
   async _votesCheck() {
     if (!this._asks || this._kiosk() || this._votesChecks) return;
     this._votesChecks = true;
-    try { await this._votesLoad(); } catch (e) { /* the number stays until the next look */ }
+    for (let before; before !== fooodiePlanChanges;) {              // failed, and a change came meanwhile: once more
+      before = fooodiePlanChanges;
+      try { await this._votesLoad(); break; } catch (e) { /* the number stays until the next look */ }
+    }
     this._votesChecks = false;
   }
   // the voting window: only when its hint or a notification (tapped) was tapped
@@ -2110,13 +2113,20 @@ class AppleFooodieCard extends HTMLElement {
     else this._message(T("You have voted on everything."));
   }
   // the voting window was closed
-  _votesDone() {
+  async _votesDone() {
     if (!this._voted) return;
-    this._voted = false; this._ts = 0; this._load();
+    this._voted = false; this._ts = 0;
+    await this._load(); this._votesEverywhere();
   }
-  _votesChanged() { fooodiePlanChanges++; this._votesElsewhere(); }
-  // which dishes still wait for a vote: every other card asks anew
-  _votesElsewhere() { for (const c of this._timerPage().cards) if (c !== this) c._votesCheck(); }
+  // a vote of the voting window; sure: it is stored, and this card has taken the dish off its number
+  _votesChanged(sure, closed) {
+    fooodiePlanChanges++; this._voted = true;
+    if (closed) this._votesDone(); else this._votesEverywhere(!sure);
+  }
+  // which dishes still wait for a vote: this card (own) and every other one on the page ask anew
+  _votesEverywhere(own = true) {
+    for (const c of new Set([this, ...this._timerPage().cards])) if (own || c !== this) c._votesCheck();
+  }
   async _pollSend() {
     const [a] = this._dayName(this._plan.days[0].date), [b] = this._dayName(this._plan.days[this._plan.days.length - 1].date);
     if (!confirm(T`Send the plan ${a} to ${b} out for a vote? Everyone else gets a notification on their phone.`)) return;
@@ -2134,12 +2144,8 @@ class AppleFooodieCard extends HTMLElement {
       if (afterwards) { this._ts = 0; await this._load(); }
       return r;
     }
-    catch (e) {
-      this._message(String(e.message || e), true);
-      if (afterwards) this._votesCheck();
-      return null;
-    }
-    finally { if (afterwards) this._votesElsewhere(); }      // after the plan: not all requests at once
+    catch (e) { this._message(String(e.message || e), true); return null; }
+    finally { if (afterwards) this._votesEverywhere(); }      // after the plan: not all requests at once
   }
   _message(text, error, ms) {
     this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());      // one message at a time, never a stack
@@ -6717,19 +6723,15 @@ class AppleFooodieCard extends HTMLElement {
           const refused = e.status >= 400 && e.status < 500;
           const why = refused ? `${T("Your vote was not saved.")} ${String(e.message || e)}`
             : `${k.title}: ${T("No answer – maybe your vote did not arrive. Please vote again, that does no harm.")} (${String(e.message || e)})`;
-          if (!refused) {
-            this._voted = true; this._votesChanged();
-            if (!f.isConnected) this._votesDone();
-          }
+          if (!refused) this._votesChanged(false, !f.isConnected);
           if (!f.isConnected || i !== at) { this._message(refused ? `${k.title}: ${why}` : why, true); return; }   // closed, or “Later” meanwhile
           sending = false; dx = dy = 0; card.classList.remove("drops"); male();
           failed.textContent = why; failed.hidden = false;
           return;
         }
-        rated++; this._voted = true;
-        this._votesChanged();
+        rated++;
         this._votesNow((this._votes || []).filter((v) => v.suggestion_id !== k.suggestion_id));
-        if (!f.isConnected) this._votesDone();              // closed before the answer came
+        this._votesChanged(true, !f.isConnected);           // (closed before the answer came)
         if (w !== "no") yes.set(k.date, k.suggestion_id); else if (yes.get(k.date) === k.suggestion_id) yes.delete(k.date);
         if (i !== at) { if (i >= cards.length && f.isConnected) done(); return; }
         setTimeout(() => { if (f.isConnected && i === at) { sending = false; i++; show(); } }, 260);

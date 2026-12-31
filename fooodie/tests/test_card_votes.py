@@ -144,11 +144,13 @@ console.log(JSON.stringify(seen));
 
     def test_the_plan_loads_anew_after_a_window_with_a_vote(self):
         r = go(VOTES + r"""
-const c = open(), loads = []; c._load = () => loads.push(1);
-c._votesDone(); const none = loads.length; c._voted = true; c._votesDone(); c._votesDone();
-console.log(JSON.stringify([none, loads.length]));
+const c = open(), other = open(), loads = []; c._load = () => new Promise((ok) => loads.push(ok));
+c._timerPage = () => ({ cards: new Set([c, other]) }); const asked = () => [loads.length, c.asked, other.asked];
+c._votesDone(); const seen = [asked()]; c._votesChanged(true, true); c._votesDone(); seen.push(asked());
+loads[0](); await wait(1); seen.push(asked());                               // the plan is there: now the votes
+console.log(JSON.stringify(seen));
 """)
-        self.assertEqual(r, [0, 1])
+        self.assertEqual(r, [[0, 0, 0], [1, 0, 0], [1, 1, 1]])
 
     def test_an_answer_from_before_a_vote_does_not_bring_the_dish_back(self):
         r = go(VOTES + SLOW + r"""
@@ -187,21 +189,23 @@ console.log(JSON.stringify([votes, asked, again, c._votes.length, c.said]));
 """)
         self.assertEqual(r, [[[1, "yes"], [1, "yes"]], [1, 2, 2, 2], 1, 1, [["no"]]])
 
-    def test_the_other_cards_ask_one_at_a_time_and_only_after_the_plan(self):
+    def test_the_cards_ask_one_at_a_time_and_only_after_the_plan(self):
         r = go(VOTES + SLOW + r"""
-const c = open({ _api: slow }), other = open({ _api: slow }), order = [];
+const c = open(), other = open({ _api: slow }), order = [];
 c._timerPage = () => ({ cards: new Set([c, other]) });
 let loaded; c._load = () => { order.push("plan"); return new Promise((ok) => { loaded = ok; }); };
-const run = c._run(async () => 1); await wait(1); order.push(polls.length);
-loaded(); await run; order.push(polls.length);
-for (let i = 0; i < 14; i++) c._votesChanged();                              // votes faster than the answers
+const run = c._run(async () => 1); await wait(1); order.push(polls.length + c.asked);
+loaded(); await run; order.push(polls.length, c.asked);                      // it asks, too: its plan may have failed
+for (let i = 0; i < 14; i++) c._votesChanged(true);                              // votes faster than the answers
 const fast = polls.length; polls.shift()({ cards: cards(2) }); await wait(1); const again = polls.length;
+c._votesChanged(true); polls.shift()({}); await wait(1);                         // failed, but a change came meanwhile
 polls.shift()({ cards: cards(1) }); await wait(1); const idle = [polls.length, hint(other)];
+c._votesChanged(true); polls.shift()({}); await wait(1); idle.push(polls.length);     // failed: not again at once
 const real = setTimeout; globalThis.setTimeout = (f, ms) => real(f, ms === 60e3 ? 1 : ms);
-c._votesChanged(); const never = polls.splice(0).length; await wait(9);      // no answer: the next check asks again
-c._votesChanged(); console.log(JSON.stringify([order, fast, again, idle, never, polls.length]));
+c._votesChanged(true); const never = polls.splice(0).length; await wait(9);      // no answer: the next check asks again
+c._votesChanged(true); console.log(JSON.stringify([order, fast, again, idle, never, polls.length]));
 """)
-        self.assertEqual(r, [["plan", 0, 1], 1, 1, [0, "Vote (1)"], 1, 1])
+        self.assertEqual(r, [["plan", 0, 1, 1], 1, 1, [0, "Vote (1)", 0], 1, 1])
 
     def test_a_tap_on_the_hint_opens_nothing_once_the_person_went_on(self):
         r = go(VOTES + SLOW + r"""
