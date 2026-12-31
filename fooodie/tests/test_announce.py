@@ -29,7 +29,8 @@ class Announce(unittest.TestCase):
         self.calls = []
         self.states = {}
         patches = [mock.patch("ha.available", return_value=True),
-                   mock.patch("ha.call_service", side_effect=lambda d, s, data=None, answer=False: self.calls.append((d, s, data))),
+                   mock.patch("ha.call_service",
+                              side_effect=lambda d, s, data=None, **_kw: self.calls.append((d, s, data))),
                    mock.patch("ha.state", side_effect=lambda e: self.states.get(e)),
                    mock.patch("ha.call", return_value=[{"entity_id": "media_player.kitchen"}, {"entity_id": "tts.google"}])]
         for p in patches:
@@ -198,7 +199,8 @@ class Announce(unittest.TestCase):
             with self.subTest(begins=begins, fails=fails), mock.patch.object(ha, "call_service", call), \
                     mock.patch.object(announce, "jobs", return_value=[("media_player.kitchen", speaks)]):
                 announce.timers.check(100, lambda timer: announce.rung(timer, start=lambda run: run()))
-                self.assertEqual((calls, announce._loud), ([("volume_set", 0.6), ("volume_set", 0.2)], {}))
+                self.assertEqual(calls, [("volume_set", 0.6), *[("volume_set", 0.2)] * (2 if fails else 1)])
+                self.assertEqual(announce._loud, {})
                 self.assertEqual([announce.timers.check(100) for _round in range(2)], [1, 0])
 
     def test_a_volume_the_end_could_not_set_back(self):
@@ -239,7 +241,7 @@ class Announce(unittest.TestCase):
         self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.6}}
         trying, fails, calls = threading.Event(), threading.Event(), []
 
-        def call(*_call):
+        def call(*_call, **_kw):
             calls.append(True)
             trying.set()
             fails.wait(5)
@@ -279,7 +281,7 @@ class Announce(unittest.TestCase):
         self.enterContext(mock.patch.dict(announce._waiting, clear=True))
         self.enterContext(mock.patch.object(announce, "STARTING_AT_MOST", 0))
         self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
-        for ends, tried in ((False, 1), (True, 2)):
+        for ends in (False, True):                       # the second try is its own, or that of the end
             announce.begin()
             calls = []
 
@@ -287,16 +289,16 @@ class Announce(unittest.TestCase):
                 calls.append((service, data.get("volume_level")))
                 if service == "speak" and ends:
                     announce.ending()
-                if calls.count(("volume_set", 0.2)) == 1 and calls[-1] == ("volume_set", 0.2):
+                if calls[-1] == ("volume_set", 0.2):
                     raise OSError("away")
             with self.subTest(ends=ends), mock.patch.object(ha, "call_service", call):
                 # announced all the same: the timer does not ring again for it
                 self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), True)
                 announce.stop(0)
-                self.assertEqual(calls.count(("volume_set", 0.2)), tried)
+                self.assertEqual(calls.count(("volume_set", 0.2)), 2)
                 announce.begin()                                             # loaded again, and ended days later
                 announce.stop(0)
-                self.assertEqual(calls.count(("volume_set", 0.2)), tried)
+                self.assertEqual(calls.count(("volume_set", 0.2)), 2)
 
     def test_no_timer_rings_unheard_while_fooodie_ends(self):
         self.addCleanup(announce.begin)
@@ -337,16 +339,50 @@ class Announce(unittest.TestCase):
             self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=wait), True)
         self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak"])
 
+    def test_a_speaker_too_slow_for_the_first_try_does_not_stay_loud(self):
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.2}}
+        volumes = []
+
+        def call(_domain, service, data, **_kw):
+            if service == "volume_set":
+                volumes.append(data["volume_level"])
+                if len(volumes) == 2:
+                    raise TimeoutError
+        with mock.patch.object(ha, "call_service", call), mock.patch.object(announce, "STARTING_AT_MOST", 0):
+            self.assertIs(announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google"), True)
+        self.assertEqual((volumes, announce._loud), ([0.6, 0.2, 0.2], {}))
+
+    def test_no_reset_takes_effect_after_the_end(self):
+        """Fooodie may run again then: each try has to be over by the time stop() returns."""
+        self.addCleanup(announce.begin)
+        left = []
+        noted = {"media_player.kitchen": announce._Loud(0.2, 0.6)}
+        with mock.patch.object(ha, "call_service", lambda *_call, within: left.append(within)), \
+                mock.patch.dict(announce._waiting, clear=True):
+            long_ago = functools.partial(announce._ended.__setitem__, 0, time.monotonic() - 60)
+            for before in (lambda: None, announce.ending, long_ago):         # running, ending, and still ending
+                before()
+                with mock.patch.dict(announce._loud, noted, clear=True):
+                    announce._set_back("media_player.kitchen")
+            with mock.patch.dict(announce._loud, noted, clear=True):
+                announce.stop(0)
+            with mock.patch.dict(announce._loud, noted, clear=True):
+                announce._set_back("media_player.kitchen", until=0)          # it waited too long for another try
+        self.assertEqual([round(x, 1) for x in left], [8, 8, 0.8, 0.8, 0])
+        self.assertLess(announce.RESET_AT_MOST, announce.RESET_UNTIL)
+
     def test_the_end_waits_for_a_slow_reset(self):
         self.addCleanup(announce.begin)
         done = []
 
-        def slow(*_call):
+        def slow(*_call, within):
+            self.assertGreater(within, 1.3)
             time.sleep(1.3)
             done.append(True)
         with mock.patch.dict(announce._waiting, clear=True), mock.patch.object(ha, "call_service", slow), \
                 mock.patch.dict(announce._loud, {"media_player.kitchen": announce._Loud(0.2, 0.6)}, clear=True):
-            announce.stop(0)
+            with mock.patch.object(announce, "RESET_UNTIL", 3):
+                announce.stop(0)
             self.assertEqual(done, [True])
 
     def test_a_timer_nobody_was_told_of_because_fooodie_ended_rings_after_the_next_start(self):
@@ -516,7 +552,7 @@ class Announce(unittest.TestCase):
         self.assertIs(announce._lock("media_player.kitchen"), announce._lock("media_player.kitchen"))
         volume = {"v": 0.2}
 
-        def call(_domain, service, data=None, answer=False):
+        def call(_domain, service, data=None, **_kw):
             if service == "volume_set":
                 volume["v"] = data["volume_level"]
             else:
@@ -540,7 +576,7 @@ class Announce(unittest.TestCase):
 
     def test_a_speaker_without_volume_control_still_speaks(self):
         self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.3}}
-        def fake(_domain, service, data=None, answer=False):
+        def fake(_domain, service, data=None, **_kw):
             self.calls.append((service, data.get("volume_level")))
             if service == "volume_set" and data["volume_level"] == 0.5:
                 raise OSError("no volume control")
