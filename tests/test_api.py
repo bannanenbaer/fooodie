@@ -155,8 +155,9 @@ async def test_large_uploads_one_per_user(hass: HomeAssistant, setup_fooodie: Mo
     views._LARGE.add(hass_admin_user.id)          # this user's large upload is still running
     try:
         assert (await c.post("/api/fooodie/import", data=b" " * (8 * 1024 * 1024), headers=big)).status == 503
-        # a small URL import does not need a slot (0.9.2)
-        assert (await c.post("/api/fooodie/import", json={"url": "https://x.example/r"})).status != 503
+        # a small URL import does not need a slot (0.9.2). An address, not a name: looking up a name runs on a thread of
+        # its own, which could outlast this test
+        assert (await c.post("/api/fooodie/import", json={"url": "https://192.0.2.1/r"})).status != 503
     finally:
         views._LARGE.discard(hass_admin_user.id)
     # another user's stalled upload does not block this user (F38); only when all slots are taken.
