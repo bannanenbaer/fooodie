@@ -12,6 +12,10 @@
 ### Instellingen
 - **Een beschadigd instellingenbestand wordt niet meer vervangen door een leeg bestand.** Fooodie gaat verder met de laatste goede stand, en een beheerder kan die in de instellingen terughalen. Is er ook geen kopie, dan blijft Fooodie vergrendeld tot een beheerder de instellingen opnieuw instelt.
 
+### Maaltijdplan
+- **Voorgerechten, bijgerechten en desserts horen bij hun dag.** Je kunt ze op elke dag verwijderen, ook bij restjes of uit eten, en ze gaan mee als een dag wordt verplaatst of geruild – met alles wat voor de boodschappen is genoteerd.
+- **“Uit het plan halen” verwijdert echt alles van een dag** en noemt het eerst in de vraag.
+
 ## 0.9.3.7 – bronadressen van recepten worden nu gecontroleerd
 
 - **De bron van een recept wordt alleen een link als het een webadres is** (http:// of https://). Al het andere blijft behouden en wordt als tekst getoond.

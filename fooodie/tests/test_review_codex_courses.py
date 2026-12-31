@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """External review (Codex, 21.12.2026, findings 6, 8, 9): a course's shopping marks belong to it – a replaced or
-removed course takes them along and its id is never given again; a rebuild of the list counts a course once; moving the
-main dish or emptying the day leaves the courses' marks where the courses are."""
+removed course takes them along and its id is never given again; a rebuild of the list counts a course once. Courses
+belong to the dish: they move with it and go when the day is emptied, with their marks."""
 import datetime as dt
 from unittest import mock
 
@@ -61,7 +61,7 @@ class CourseKeys(Base):
             again = shopping.new_compute(first["items"] + ["Kaffee"], start=day(1), days=1)
             self.assertEqual(sorted(again["items"]), sorted(first["items"] + ["Kaffee"]))
 
-    def test_moving_the_dish_or_emptying_the_day_keeps_the_courses_marks(self):
+    def test_courses_and_their_marks_go_with_the_day(self):
         gid = plan.course_add(day(1), "side", B, text="100 g Reis")["id"]
         shopping.compute([], start=day(1), days=1)
         db.run("DELETE FROM shopped")
@@ -71,16 +71,21 @@ class CourseKeys(Base):
         plan.suggest(day(3), soup, B)
         self.mark(day(3), soup)
         plan.move(day(1), day(3), B)
-        for table in ("shopped", "fresh_later", "left_out"):               # the side stays, so do its marks; the dishes swap
+        self.assertEqual(([g["id"] for g in plan.courses(day(3))], plan.courses(day(1))), ([gid], []))
+        for table in ("shopped", "fresh_later", "left_out"):
             self.assertEqual({(r["date"], r["recipe_id"]) for r in db.rows("SELECT date, recipe_id FROM %s" % table)},
-                             {(day(1), -gid), (day(1), soup), (day(3), self.curry)})
-        plan.move(day(1), day(4), B)
-        plan.suggest(day(1), self.curry, B)
-        db.run("INSERT INTO shopped VALUES (?,?,?)", day(1), self.curry, 1.0)
+                             {(day(3), -gid), (day(1), soup), (day(3), self.curry)})
         with mock.patch.object(plan, "check_admin"):
-            plan.day_empty(day(1), B)
-        self.assertEqual(self.shopped(day(1)), [-gid])
-        self.assertEqual(self.marks(-gid), [1, 1, 1])
+            t = plan.day_empty(day(3), B)
+        self.assertEqual((t["suggestions"], t["courses"]), ([], []))
+        self.assertEqual((self.marks(-gid), self.marks(self.curry), self.marks(soup)), ([0] * 3, [0] * 3, [1] * 3))
+
+    def test_a_day_of_courses_only_moves_and_swaps(self):
+        gid = plan.course_add(day(2), "dessert", B, text="Eis")["id"]
+        plan.move(day(2), day(5), B)
+        self.assertEqual([g["id"] for g in plan.courses(day(5))], [gid])
+        plan.move(day(5), day(1), B)
+        self.assertEqual((plan.winner_recipe(day(5)), [g["id"] for g in plan.courses(day(1))]), (self.curry, [gid]))
 
     def marks(self, key):
         return [db.one("SELECT COUNT(*) n FROM %s WHERE recipe_id=?" % t, key)["n"] for t in ("shopped", "fresh_later", "left_out")]

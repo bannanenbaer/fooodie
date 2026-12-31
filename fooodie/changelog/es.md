@@ -12,6 +12,10 @@
 ### Ajustes
 - **Un archivo de ajustes dañado ya no se sustituye por uno vacío.** Fooodie sigue con el último estado correcto y un administrador puede recuperarlo en los ajustes. Si tampoco hay copia, Fooodie queda bloqueado hasta que un administrador configure de nuevo los ajustes.
 
+### Plan de comidas
+- **Entrantes, guarniciones y postres pertenecen a su día.** Se pueden quitar cualquier día, también con sobras o al comer fuera, y se mueven o se intercambian con el día, con todo lo anotado para la compra.
+- **«Quitar del plan» quita de verdad todo lo de un día** y antes lo nombra en la pregunta.
+
 ## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
 
 - **El origen de una receta solo se convierte en enlace si es una dirección web** (http:// o https://). Lo demás se conserva y se muestra como texto.

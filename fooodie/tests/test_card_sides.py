@@ -191,11 +191,65 @@ console.log(JSON.stringify([c.dialog.querySelector(".act-list").children[0].text
         r = go(SIDES + r"""
 const seen = [], _imageBox = (g) => { seen.push(g.emoji); return el("div", "mini"); };
 const c = Object.defineProperty(open({ _imageBox }), "_may", { value: true });
-const [menu] = c._menu({ date: "d", suggestions: [], courses: [{ id: 1, kind: "side", title: "Rice", emoji: "🍚" }] });
+const [menu] = c._menu({ date: "d", suggestions: [],
+  courses: [{ id: 1, kind: "side", title: "Rice", emoji: "🍚" }] }, true);
 console.log(JSON.stringify([seen, menu.querySelector(".g-name").textContent,
   menu.querySelector(".course-buttons").children.map((b) => b.textContent)]));
 """)
         self.assertEqual(r, [["🍚"], "Side: Rice", ["＋ 🥗 Starter", "＋ 🍽️ Side", "＋ 🍰 Dessert"]])
+
+    def test_courses_can_go_from_any_day(self):
+        r = go(SIDES + r"""
+const side = { id: 1, kind: "side", title: "Rice" }, dish = (activity) => ({ id: 5, recipe_id: 9,
+  title: "Leftovers", activity, votes: [], for_it: [], against: [], must: [] });
+const out = {};
+for (const [name, suggestions] of [["leftovers", [dish(true)]], ["dish", [dish(false)]], ["courses only", []]]) {
+  const c = open({ _imageBox: () => el("div", "mini"), _dayName: () => ["Friday", ""],
+    _iso: () => "2026-12-30", _before: (x) => x });
+  Object.defineProperty(c, "_may", { value: true }); Object.defineProperty(c, "_admin", { value: true });
+  c.dialog.append(c._details({ date: "2026-12-31", winner: suggestions.length ? 5 : null, suggestions,
+    courses: [side] }));
+  const button = (start) => c.dialog.querySelectorAll("button").find((b) => b.textContent.startsWith(start));
+  const more = !!c.dialog.querySelector(".course-buttons"), clear = button("🗑 Remove from plan");
+  clear.act(); const asked = clear.textContent; clear.act(); await settle();
+  c.dialog.querySelector(".g-away").act(); await settle();
+  out[name] = [more, !!button("📅"), asked, c.sent];
+}
+console.log(JSON.stringify(out));
+""")
+        sent = [["day/empty", {"date": "2026-12-31"}], ["course/away", {"id": 1}]]
+        self.assertEqual(r, {"leftovers": [False, True, "Really remove everything from Friday? Leftovers, Rice", sent],
+                             "dish": [True, True, "Really remove everything from Friday? Leftovers, Rice", sent],
+                             "courses only": [True, True, "Really remove everything from Friday? Rice", sent]})
+
+    def test_a_day_of_leftovers_with_a_side_does_not_say_that_nothing_is_bought(self):
+        r = go(SIDES + r"""
+const dish = { id: 5, recipe_id: 9, title: "Leftovers", activity: true, for_it: [], must: [], votes: [] };
+const c = open({ _imageBox: () => el("div"), _dayName: () => ["Friday", ""], _dayWarning: () => [],
+  _avatars: () => el("div"), _details: () => el("div") });
+const says = (courses) => c._detailColumn({ date: "d", winner: 5, status: "fixed", suggestions: [dish], courses,
+  missing: [] })
+  .querySelector(".none-yet").textContent;
+console.log(JSON.stringify([says([{ id: 1, kind: "side", title: "Rice" }]), says([])]));
+""")
+        self.assertEqual(r, ["No cooking on this day", "No cooking on this day – nothing to buy."])
+
+    def test_a_day_of_courses_only_can_be_moved_and_swapped(self):
+        r = go(SIDES + r"""
+const c = open({ _imageBox: () => el("div", "mini"), _dayName: (d) => [d, ""], _window: () => c.dialog });
+Object.defineProperty(c, "_may", { value: true });
+const day = (date, suggestions, courses) => ({ date, winner: null, suggestions, courses });
+const rice = { id: 1, kind: "side", title: "Rice" }, rejected = { id: 5, title: "Liver" };
+c._plan = { days: [day("mon", [], [rice]), day("tue", [], []), day("wed", [], [rice]),
+  day("thu", [rejected], [rice])] };
+await c._f_move({ date: "mon" });
+const lines = c.dialog.querySelectorAll(".meta").map((x) => x.textContent), drag = {};
+for (const t of c._plan.days.slice(0, 2)) {
+  const box = el("div"); c._draggable(box, t); drag[t.date] = !!box.draggable;
+}
+console.log(JSON.stringify([lines, drag]));
+""")
+        self.assertEqual(r, [["still free", "swap with: Rice", "swap with: Liver, Rice"], {"mon": True, "tue": False}])
 
 
 if __name__ == "__main__":
