@@ -63,7 +63,7 @@ let looks = 0; c._votesCheck = () => looks++;
 slow = press("👍"); await slow; const unsure = [loads, c._voted, looks];     // maybe stored: the plan loads
 frame.isConnected = true; frame.replaceChildren(); vote([dish(6), dish(7)]); await press("👍");
 unsure.push(loads, looks);
-refuse = false; await press("👍"); out.push([...unsure, looks]);             // sure: only the other cards ask
+refuse = false; await press("👍"); out.push([...unsure, looks]);             // stored: it may have settled its day
 frame.isConnected = false; said.splice(0); later.splice(0); status = 400;
 refuse = true; frame.replaceChildren();
 frame.isConnected = true; refuse = false; frame.replaceChildren(); vote([dish(8), dish(9)]);
@@ -103,7 +103,7 @@ class VoteNotStored(unittest.TestCase):
         text = "No answer – maybe your vote did not arrive. Please vote again, that does no harm."
         unclear = text + " (Device not confirmed.)"
         silent, on, late, told, before, after, timers, closed, late_load, unsure, *more = more
-        self.assertEqual(unsure, [1, True, 0, 1, 1, 1])
+        self.assertEqual(unsure, [1, True, 0, 1, 1, 2])
         still, not_skipped, wrong, hint, none, held = more
         self.assertEqual(silent, ["Dish 4", False, "Dish 4: " + unclear, [4, 5], 0])
         self.assertEqual((on, late), (["Dish 5", False, "", [4, 5], 0],) * 2)                # both stay open
