@@ -48,14 +48,17 @@ def call(path, data=None, timeout=30):
     return json.loads(b) if b else None
 
 
-def call_service(domain, service, data=None, answer=False, within=None):
-    """within: seconds after which nobody waits for the call any more (TimeoutError). The integration withdraws it then:
-    what still waits in Home Assistant is not done later; what is on its way to the device already is. Without an answer
-    only."""
-    if within is not None:
+def call_service(domain, service, data=None, answer=False, until=None):
+    """until: the time.monotonic() after which nobody waits for the call any more (TimeoutError) – a point in time, so
+    that a thread that is held up on the way does not begin it later. The integration withdraws it then: what still
+    waits in Home Assistant is not done later; what is on its way to the device already is. Without an answer only."""
+    if until is not None:
         if bridge is not None:
-            return bridge.service_within(domain, service, data or {}, within)
-        return call("/services/%s/%s" % (domain, service), data or {}, within)
+            return bridge.service_until(domain, service, data or {}, until)
+        left = until - time.monotonic()
+        if left <= 0:
+            raise TimeoutError
+        return call("/services/%s/%s" % (domain, service), data or {}, left)
     return call("/services/%s/%s%s" % (domain, service, "?return_response" if answer else ""), data or {})
 
 

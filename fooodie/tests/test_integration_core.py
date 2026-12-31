@@ -142,11 +142,16 @@ class HaBridge(unittest.TestCase):
         """The integration withdraws it then; the app stops waiting for the answer."""
         volume = ("media_player", "volume_set", {"volume_level": 0.2})
         with mock.patch.object(ha, "bridge", mock.Mock()) as b:
-            ha.call_service(*volume, within=3)
-        b.service_within.assert_called_once_with(*volume, 3)
+            ha.call_service(*volume, until=3)
+        b.service_until.assert_called_once_with(*volume, 3)
         with mock.patch.object(ha, "call") as call:
-            ha.call_service(*volume, within=3)
-        call.assert_called_once_with("/services/media_player/volume_set", {"volume_level": 0.2}, 3)
+            ha.call_service(*volume, until=time.monotonic() + 3)
+            with self.assertRaises(TimeoutError):                         # held up on the way here: not begun any more
+                ha.call_service(*volume, until=time.monotonic() - 1)
+        call.assert_called_once()
+        path, data, left = call.call_args.args
+        self.assertEqual((path, data), ("/services/media_player/volume_set", {"volume_level": 0.2}))
+        self.assertTrue(2 < left <= 3, left)
 
     def test_without_bridge_or_token_not_available(self):
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": ""}):
