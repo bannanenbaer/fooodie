@@ -59,6 +59,7 @@ _loud: dict[str, _Loud] = {}
 # seconds after ending() that Home Assistant has to take the volumes of the speakers still loud (at least one second).
 # Later the speaker may stay loud: the app is killed 10 seconds after it was told to end
 RESET_UNTIL = 9
+RESET_AT_MOST = 8             # seconds for one try, always: one begun just before ending() is over before Fooodie is
 
 
 def _pairs(values, low=1, high=100):
@@ -204,21 +205,34 @@ def ending() -> None:
 is_ending = _ending.is_set
 
 
-def _set_back(entity: str) -> bool:
+def _set_back(entity: str, until: float | None = None) -> bool:
     """The volume from before the announcement, once: speak() and stop() may both come for it, the second one waits for
-    the first. False: it failed, and stays noted. The next try may come much later: not over a volume set since."""
+    the first. False: it failed, and stays noted. The next try may come much later: not over a volume set since.
+    until: stop() does not wait longer. A call is withdrawn then: Fooodie may run again already."""
     with _lock("volume of " + entity):
         noted = _loud.get(entity)
         if noted is None:
             return True
         with runtime.keep_going() as outcome:
             if not (noted.failed and _set_since(entity, noted)):
-                ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": noted.before})
+                now = time.monotonic()
+                if until is None:
+                    until = min(now + RESET_AT_MOST, _reset_end()) if _ending.is_set() else now + RESET_AT_MOST
+                ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": noted.before},
+                                within=max(0.0, until - now))
         noted.failed = outcome.error is not None
         # not the one that speak() has noted since: the speaker got louder only after that
         if outcome.error is None and _loud.get(entity) is noted:
             _loud.pop(entity, None)
         return outcome.error is None
+
+
+def _quiet_again(entity: str) -> None:
+    """speak() is done with a speaker. If its volume cannot be set back in time, there is one more try: from here, or by
+    stop() while Fooodie ends. Not days later, over what somebody has set since."""
+    done = _set_back(entity) or (not _ending.is_set() and _set_back(entity))
+    if done or not _ending.is_set():
+        _loud.pop(entity, None)
 
 
 def _set_since(entity: str, noted: _Loud) -> bool:
@@ -230,18 +244,23 @@ def _set_since(entity: str, noted: _Loud) -> bool:
     return now is not None and abs(now - noted.ours) > 0.051 and abs(now - noted.before) > 0.001
 
 
+def _reset_end() -> float:
+    """When the last reset has to be over if Fooodie ends (a moment before stop() returns)."""
+    return max(time.monotonic() + 1, _ended[0] + RESET_UNTIL) - 0.2
+
+
 def stop(seconds: float) -> None:
     """Fooodie ends: waits for the announcements, but not longer than these seconds after ending(). A speaker still loud
     then (Home Assistant takes its time with the speech) gets its volume back from here."""
     ending()
     while any(_waiting.values()) and time.monotonic() < _ended[0] + seconds:
         time.sleep(0.05)
-    resets = [threading.Thread(target=_set_back, args=(x,), daemon=True) for x in list(_loud)]
+    end = _reset_end()
+    resets = [threading.Thread(target=_set_back, args=(x, end), daemon=True) for x in list(_loud)]
     for t in resets:
         t.start()
-    end = max(time.monotonic() + 1, _ended[0] + RESET_UNTIL)
     for t in resets:
-        t.join(max(0.0, end - time.monotonic()))
+        t.join(max(0.0, end + 0.2 - time.monotonic()))
 
 
 def begin() -> None:
@@ -304,8 +323,7 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
             _loud[entity] = _Loud(before, volume)        # louder only now: a reset by stop() meanwhile came too early
             if _run_now() != run:                        # speaking may take longer than Fooodie has (or had) left
-                if _set_back(entity) or not _ending.is_set():
-                    _loud.pop(entity, None)
+                _quiet_again(entity)
                 return False
         seen: list[float | None] = [None]                # the volumes it reports
         heard = None                                     # … the one when it began to speak
@@ -314,11 +332,11 @@ def speak(entity, volume, message, tts=None, sleep=_ending.wait, clock=time.mono
             with runtime.keep_going():                   # it is heard, whatever goes wrong while waiting for its end
                 heard = _wait_for_the_end(entity, music, seen, sleep, clock)
         finally:
-            # a volume that cannot be set back does not make the announcement unheard. stop() tries once more if Fooodie
-            # is ending – not days later, over what somebody has set since
-            settled = before is None or _turned(volume, heard, seen[-1]) or _set_back(entity)
-            if settled or not _ending.is_set():
+            # (a volume that cannot be set back does not make the announcement unheard)
+            if before is None or _turned(volume, heard, seen[-1]):
                 _loud.pop(entity, None)
+            else:
+                _quiet_again(entity)
     return True
 
 
