@@ -4341,8 +4341,9 @@ class AppleFooodieCard extends HTMLElement {
   _awakeMissed(tapped) {
     clearTimeout(this._awakeLook);
     this._awakeLook = setTimeout(() => {
-      const video = this._awakeVideo;
-      if (!this._awake || document.visibilityState !== "visible" || (video && !video.paused && !video.error)) return;
+      const video = this._awakeVideo, locked = this._lock && !this._lock.released && this._awakeWay() === "lock";
+      const held = locked || (video && !video.paused && !video.error);
+      if (!this._awake || document.visibilityState !== "visible" || held) return;
       const sound = navigator.audioSession;                       // in use by another part of the page: no tap helps
       const ours = !sound || ["auto", "ambient"].includes(sound.type);
       if (video && !tapped && ours) this._message(T("Tap the screen once so that the display stays on."));

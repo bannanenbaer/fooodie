@@ -153,6 +153,15 @@ console.log(JSON.stringify([...out, videos.length, said]));
 """)
         self.assertEqual(r, [1, 1, 2, True, True, 0, 0, 0, [HINT]])
 
+    def test_a_refusal_that_comes_late_says_nothing_while_the_display_is_held(self):
+        r = run(PAGE + r"""
+let refuse; const late = { request: () => new Promise((ok, no) => { refuse = no; }) };
+const o = { userAgent: "Android", wakeLock: late }; device(o); await start(); o.wakeLock = wakeLock;
+await see("visible"); refuse(new Error("no")); await settle(); await later();
+console.log(JSON.stringify([locks.length, locks[0].released, said]));
+""")
+        self.assertEqual(r, [1, False, []])
+
     def test_firefox_without_https_plays_it_muted(self):
         r = run(PAGE + r"""
 device({ userAgent: "Mozilla/5.0 (Android 16; Mobile; rv:150.0) Gecko/150.0 Firefox/150.0" });
