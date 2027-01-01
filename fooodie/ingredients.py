@@ -1121,15 +1121,17 @@ def _open_kinds(parts: list[str], kinds: list[list[str]]) -> tuple[list[str], bo
     return (first if any(kind in colours for kind in first) else first + colours[:1]), is_open
 
 
-def _first_dutch(s: str) -> str:
+def _first_dutch(line: str) -> str:
     """“spinazie of broccoli en zout” → “spinazie en zout”, unlike “juice of 1 lemon” on a Dutch list."""
-    first, *rest = re.split(" of ", s, maxsplit=1, flags=re.I)
-    if not rest:
-        return s
-    others, *more = _JOINED.split(rest[0], maxsplit=1)
-    both = [entry(catalog_search(x)) for x in (first, re.split(" of ", others, flags=re.I)[0])]
-    # one Dutch word is enough: “broccoli” is an English one too
-    return first + "".join(more) if all(both) and "nl" in map(entry_language, both) else s
+    def chosen(food: str) -> str:
+        choices = re.split(" of ", food, flags=re.I)
+        both = [entry(catalog_search(x)) for x in choices[:2]]
+        # one word that is not English is enough: “spinazie of broccoli”, “maïs of paprika”
+        return choices[0] if all(both) and {*map(entry_language, both)} != {"en"} else food
+
+    foods = _JOINED.split(line)
+    foods[::2] = map(chosen, foods[::2])
+    return "".join(foods)
 
 
 def _first_choice(s: str, amount: float | None) -> str:
@@ -1196,6 +1198,8 @@ def _two_berries(s: str) -> str:
 _CAN = (r"(?:(?:konserven)?dosen?|gl[aä]s(?:er)?|konserven?|cans?|tins?|jars?|latas?|botes?|conserva|conserve|boîtes?|"
         r"bocal|bocaux|blik(?:ken|jes?)?|pot(?:ten|jes?)?|scatol[ae]|lattin[ae]|barattol[oi])\b")
 _FEW_CANS = r"(?:an?|one|two|three|eine?|zwei|drei|une?|una|deux|dos|een|twee|due)"
+_ABOUT = (r"(?:ca\.?|circa|etwa|ungefähr|je|jeweils|noch|ggf\.?|evtl\.?|about|approx\.?|approximately|environ|unos|unas|"
+          r"aproximadamente|ongeveer)")
 _CAN_SIZE = rf"(?:(?:oz|ounces?|g|ml)\b[\s.)-]*)?(?:{_SIZE_WORD} )?{_CAN}"
 # “grüne Bohnen, 1 Dose (400 g)”, but not “Himbeeren, 1 Glas Sekt”
 _CAN_BEHIND = (rf",\s+(?:[\d½¼¾]|{_FEW_CANS}\s)[\d\s.,/½¼¾x(-]*{_CAN_SIZE}(?:\s*\([^()]*\))?"
@@ -1203,7 +1207,7 @@ _CAN_BEHIND = (rf",\s+(?:[\d½¼¾]|{_FEW_CANS}\s)[\d\s.,/½¼¾x(-]*{_CAN_SIZE}
                r"drained|rinsed|abgetropft|égoutté\w*|escurrid\w*|scolat\w*|uitgelekt)\b)*\W*(?:,|$)")
 # the can right behind the count (“1 (14 oz) can …”), or said of the product (“… aus der Dose”, “… (Dose)”)
 _IN_A_CAN = re.compile(
-    rf"^(?:(?:ca\.?|circa|etwa|about|{_FEW_CANS})\s+)*[\d\s.,/½¼¾x(-]*{_CAN_SIZE}|{_CAN_BEHIND}|"
+    rf"^(?:(?:{_ABOUT}|{_FEW_CANS})\s+)*[\d\s.,/½¼¾x(-]*{_CAN_SIZE}|{_CAN_BEHIND}|"
     r"\b(?:canned|tinned)\b|"
     rf"(?:\baus (?:der|dem|einer|einem) |\b(?:en|in|uit|de(?= lata)) (?:(?:an?|une?|una|een) )?|"
     rf"\((?:\d+ )?){_CAN}\)?\s*(?:,|$)", re.I)
@@ -1312,10 +1316,13 @@ def _with_mixes(text: str) -> list[str]:
 
 def _without_extras(text: str) -> str:
     """Without “gehackt”, “klein”, “petits” …, unless the product is another one or unknown without them."""
+    foods = _JOINED.split(text)
+    if len(foods) > 1 and all(map(catalog_search, foods[::2])):
+        foods[::2] = map(_without_extras, foods[::2])                     # “haricots verts et thym frais”
+        return "".join(foods)
     short = re.sub(r"\s+", " ", AWAY_EN.sub(" ", AWAY.sub(" ", text))).strip(" .-")
     another = catalog_search(text) and catalog_search(text) != catalog_search(short)     # “gehackte Tomaten”
-    one_less = all(_foods(text)[1]) and not all(_foods(short)[1])                 # “haricots verts et petits pois”
-    return text if another or one_less else short
+    return text if another else short
 
 
 def split(line):

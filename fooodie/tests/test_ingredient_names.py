@@ -195,6 +195,7 @@ class Names(unittest.TestCase):
                                ("grüne Bohnen, 1 Dose, abgetropft", [canned]),
                                ("grüne Bohnen, 1 Dose (400 g)", [canned]),
                                ("grüne Bohnen, eine Dose", [canned]),
+                               ("ggf. 1 Dose grüne Bohnen", [canned]),
                                ("grüne Bohnen, ½ Dose (240 g Abtropfgewicht)", [canned]),
                                ("200 g Himbeeren, 1 Glas Sekt", [fresh]),
                                ("grüne Bohnen, 1 Dose Mais", [fresh]),
@@ -219,15 +220,23 @@ class Names(unittest.TestCase):
                 ("nl", "1 blik sperziebonen of 300 g diepvries sperziebonen", "1 blik sperziebonen (à 400 g)"),
                 ("nl", "1 blik maïs of 200 g sperziebonen", "1 blik maïs (à 285 g)"),
                 ("nl", "200 g spinazie of broccoli", "Spinazie: 200 g"),
+                ("nl", "1 blik maïs of paprika", "1 blik maïs (à 285 g)"),
                 ("nl", "juice of 1 lemon", "Lemon"),                           # an English line on a Dutch list
                 ("nl", "200 g rode of groene paprika", "2 paprika's")):
             with self.subTest(line):
                 i18n.apply(language)
                 self.assertEqual([x["text"] for x in ingredients.summarize(ingredients.split(line))], [text])
 
+    def test_fresh_counts_for_its_own_food(self):
+        for language, line, names in (("fr", "200 g de haricots verts et thym frais", ["haricots verts", "thym frais"]),
+                                      ("nl", "200 g sperziebonen en verse tijm", ["sperziebonen", "verse tijm"])):
+            with self.subTest(line):
+                i18n.apply(language)
+                self.assertEqual([z["name"] for z in ingredients.split(line)], names)
+
     def test_the_food_behind_a_dutch_choice_stays(self):
         i18n.apply("nl")
-        for line in ("boter of olie en zout", "boter of olie of margarine en zout"):
+        for line in ("boter of olie en zout", "boter of olie of margarine en zout", "boter of olie en zout of peper"):
             with self.subTest(line):
                 self.assertEqual([z["name"] for z in ingredients.split(line)], ["boter", "zout"])
 
