@@ -73,6 +73,7 @@ class Names(unittest.TestCase):
     def test_two_foods_joined_by_a_sign(self):
         for line, texts in (("Salz + Pfeffer", ["Salz", "Pfeffer"]),
                             ("100 g Butter&Mehl", ["Butter", "Mehl"]),
+                            ("Salz und Pfeffer und Salz", ["Salz", "Pfeffer"]),
                             ("200 g Mehl + Mehl", ["Mehl: 200 g"]),
                             ("100 g Butter + 50 g Zucker", ["Butter", "Zucker"]),
                             ("500 g Hackfleisch Rind + Schwein", ["Hackfleisch: 500 g"]),
@@ -122,6 +123,14 @@ class Names(unittest.TestCase):
                     ("en", "1 can green beans, not drained", "1 can green beans (400 g each)"),
                     ("en", "1 can no-salt-added green beans", "1 can green beans (400 g each)"),
                     ("de", "ca. 1 Dose grüne Bohnen", "1 Dose Grüne Bohnen (je 400 g)"),
+                    ("en", "1 can green beans, drained or undrained", "1 can green beans (400 g each)"),
+                    ("de", "200 g grüne Bohnen (Glas oder Dose)", "1 Dose Grüne Bohnen (je 400 g)"),
+                    ("de", "1 Dose oder 1 Glas grüne Bohnen", "1 Dose Grüne Bohnen (je 400 g)"),
+                    ("en", "1 can or jar green beans", "1 can green beans (400 g each)"),
+                    ("en", "1 jar of green beans", "1 can green beans (400 g each)"),
+                    ("es", "200 g de judías verdes frescas, no en conserva", "Judías verdes: 200 g"),
+                    ("en", "200 g green beans (canned or frozen)", "Green beans: 200 g"),
+                    ("nl", "200 g sperziebonen, blik of vers", "Sperziebonen: 200 g"),
                     ("en", "green beans (1 can)", "Canned green beans"),
                     ("nl", "200 g sperziebonen, 1 glas water", "Sperziebonen: 200 g"),
                     ("nl", "200 g sperziebonen voor in de pot", "Sperziebonen: 200 g"),
@@ -131,6 +140,15 @@ class Names(unittest.TestCase):
                     ("es", "1 lata de judías verdes", "1 lata de judías verdes (de 400 g)"),
                     ("it", "1 scatola di fagiolini", "1 lattina di fagiolini (da 400 g)"),
                     ("nl", "1 blik sperziebonen", "1 blik sperziebonen (à 400 g)")))
+
+    def test_of_two_foods_only_the_one_in_the_can_is_canned(self):
+        i18n.apply("de")
+        fresh, canned = "Obst & Gemüse", "Nudeln, Reis & Konserven"
+        for line, sections in (("1 Dose Himbeeren und 200 g Heidelbeeren", [canned, fresh]),
+                               ("200 g Himbeeren & 1 Glas Heidelbeeren", [fresh, canned]),
+                               ("1 Dose Mais und 200 g grüne Bohnen", [canned, fresh])):
+            with self.subTest(line):
+                self.assertEqual([ingredients.line_section(z) for z in ingredients.split(line)], sections)
 
     def test_a_step_may_name_only_the_kind(self):
         i18n.apply("de")

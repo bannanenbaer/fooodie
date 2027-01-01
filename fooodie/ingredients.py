@@ -1187,14 +1187,19 @@ _IN_A_CAN = re.compile(
     r"^(?:(?:ca\.?|circa|etwa|about|an?|one|two|three|eine|zwei|drei)\s+)*[\d\s.,/½¼¾x(-]*"
     rf"(?:(?:oz|ounces?|g|ml)\b[\s)-]*)?(?:{_SIZE_WORD} )?{_CAN}|\b(?:canned|tinned)\b|"
     rf"(?:\baus (?:der|dem) |\b(?:en|in|uit|de(?= lata)) |\((?:\d+ )?){_CAN}\)?\s*(?:,|$)", re.I)
+# a choice or a “not” about the can itself, unlike “1 can …, drained or undrained” and “1 jar of …”
 _MAYBE_A_CAN = re.compile(
-    rf"{_OR}|\b(?:nicht|kein\w*|not|non|pas|niet)\b (?:\w+ ){{0,2}}(?:{_CAN}|canned|tinned)", re.I)
+    rf"(?:\b(?!(?:cans?|tins?|jars?) of\b){_CAN}|\bcanned|\btinned)\)?,?(?:{_OR})|"
+    rf"(?:{_OR}|\b(?:nicht|kein\w*|not|non?|pas|niet)\b) ?(?:[^\W\d]+ ){{0,2}}(?:{_CAN}|canned|tinned)", re.I)
+_EITHER_CAN = re.compile(rf"\b{_CAN}(?:{_OR})(?:\d+ )?(?={_CAN})", re.I)            # “1 Dose oder 1 Glas …”
 _NEXT_FOOD = re.compile(r"(?:\bund|\band|[+&])\s*(?=\d)", re.I)
 
 
 def _in_a_can(name: str, line: str) -> bool:
     """Does the line say the product comes in a can or a jar? Of two foods only the part that names it counts."""
-    part = next((x.strip() for x in _NEXT_FOOD.split(line) if name.lower() in x.lower()), line)
+    part = next((x.strip() for x in _NEXT_FOOD.split(line)
+                 if name.lower() in x.lower() or catalog_search(x) == name), line)
+    part = _EITHER_CAN.sub("", part)
     return bool(_IN_A_CAN.search(part)) and not _MAYBE_A_CAN.search(part) and not _FROZEN.search(part)
 
 
@@ -1278,7 +1283,7 @@ def split(line):
     both = [x.strip() for x in re.split(rf"\s+(?:und|and|{_world.AND})\s+|\s*[&+]\s*", s, flags=re.I)]
     foods = [catalog_search(x) for x in both]
     one_mix = re.search(r"\+\s*[^\W\d]", s) and {section(f) for f in foods} == {MEAT}    # “Hack Rind + Schwein”
-    if len(both) > 1 and all(foods) and len(set(foods)) == len(foods) and not one_mix:
+    if len(both) > 1 and all(foods) and len(set(foods)) > 1 and not one_mix:
         parts = both
     res = []
     for t in parts:
