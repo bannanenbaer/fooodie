@@ -7,15 +7,15 @@
 #     --override tools/requirements-integration-overrides.txt tools/requirements-integration.in -o tools/requirements-integration.txt
 # (the overrides lift versions that Home Assistant pins lower, e.g. Pillow)
 # Home Assistant's own test helpers (published from home-assistant/core); its version is the Home Assistant version
-pytest-homeassistant==2026.12.3
+pytest-homeassistant==2026.12.4
 # the coverage gate (python -m pytest --cov) – the old test plugin used to bring it along
 pytest-cov==7.1.0
 # the hassio component, which tests/test_setup.py patches (Home Assistant itself only needs it on a Supervisor)
-aiohasupervisor==0.11.0
+aiohasupervisor==0.12.0
 # what the frontend and conversation components of this Home Assistant version need in the tests
 home-assistant-frontend==20261223.0
 hassil==3.13.1
-home-assistant-intents==2026.12.1
+home-assistant-intents==2026.12.28
 gazetteer-matcher==1.2.0
 # the integration's own requirement (manifest.json): tools/integration_build.py --check fails until manifest.json
 # has the same version, so a Dependabot update here is carried over to the manifest in the same pull request
