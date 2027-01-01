@@ -21,6 +21,9 @@
 - **El maíz congelado tiene su propia entrada en la lista de la compra** y ya no se convierte en latas de maíz. Si ya lo tienes en la despensa, réstalo allí del maíz y añádelo de nuevo: hasta ahora estaba guardado como maíz.
 - **Los productos congelados aparecen como tales en la lista de la compra:** «Espinacas congeladas» ya no se convierte en «Espinaca» y está con los congelados.
 - **Más líneas con una elección conservan su nombre:** una línea que empieza con dos opciones, por ejemplo fresco o congelado, ya no aparece en la lista de la compra sin el nombre del producto.
+- **Las judías verdes tienen su propio nombre en la lista de la compra** y ya no quedan fuera de las verduras. Lo que esté en la despensa con otro nombre no cuenta para ellas: añádelo allí de nuevo.
+- **Más líneas de ingredientes se leen como se entienden:** el tamaño de una lata ya no forma parte del nombre, «atún en aceite» es atún y «sal + pimienta» son dos entradas.
+- **Los productos congelados y en lata cuentan como disponibles en casa durante 60 días después de la compra**, aunque los frescos solo cuenten hasta el domingo.
 
 ## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
 

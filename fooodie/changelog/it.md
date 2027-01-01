@@ -21,6 +21,9 @@
 - **Il mais surgelato ha una voce propria nella lista della spesa** e non diventa più mais in scatola. Se ne hai nella dispensa, toglilo dal mais e aggiungilo di nuovo: finora era salvato come mais.
 - **I prodotti surgelati sono indicati come tali nella lista della spesa:** «Spinaci surgelati» non diventa più «Spinaci» e sta tra i surgelati.
 - **Più righe con una scelta mantengono il loro nome:** una riga che inizia con due possibilità, per esempio fresco o surgelato, non compare più nella lista della spesa senza il nome del prodotto.
+- **I fagiolini hanno una voce propria nella lista della spesa**, tra le verdure.
+- **Più righe degli ingredienti vengono lette come sono intese:** la grandezza di una scatola non fa più parte del nome, «tonno sott'olio» è tonno e «sale + pepe» sono due voci.
+- **I prodotti surgelati e in scatola contano come presenti in casa per 60 giorni dopo la spesa**, anche se quelli freschi contano solo fino a domenica.
 
 ## 0.9.3.7 – ora gli indirizzi di origine delle ricette vengono controllati
 

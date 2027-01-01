@@ -81,6 +81,8 @@ ES = [
     ("gehackte tomaten", "tomate triturado|tomate troceado|tomate en conserva|tomates pelados|tomate natural triturado|"
                          "tomate frito", None, {}),
     ("tomatenmark", "concentrado de tomate|tomate concentrado|pasta de tomate", None, {}),
+    ("grüne bohnen", "judías verdes|judía verde", None, {}),
+    ("getrocknete tomaten", "tomates secos|tomate seco", None, {}),
     ("kidneybohnen", "alubias rojas|judías rojas|frijoles|alubias|garbanzos|judías blancas|alubias blancas", None, {}),
     ("kokosmilch", "leche de coco", None, {}),
     ("brühe", "caldo|caldo de pollo|caldo de verduras|caldo de carne|pastilla de caldo|pastillas de caldo|cubito de caldo|"
@@ -183,6 +185,8 @@ FR = [
     ("couscous", "semoule|couscous|boulgour|quinoa|lentilles|lentilles corail|lentilles vertes", None, {"tbsp": 11}),
     ("gehackte tomaten", "tomates concassées|tomates pelées|coulis de tomate|purée de tomates|tomates en conserve|passata", None, {}),
     ("tomatenmark", "concentré de tomate|double concentré de tomate", None, {}),
+    ("grüne bohnen", "haricots verts", None, {}),
+    ("getrocknete tomaten", "tomates séchées|tomate séchée", None, {}),
     ("kidneybohnen", "haricots rouges|haricots blancs|haricots noirs|pois chiches|flageolets|haricots", None, {}),
     ("kokosmilch", "lait de coco", None, {}),
     ("brühe", "bouillon|bouillon de volaille|bouillon de légumes|bouillon de bœuf|cube de bouillon|cubes de bouillon|fond de veau|"
@@ -281,6 +285,8 @@ NL = [
     ("couscous", "couscous|bulgur|quinoa|linzen|rode linzen", None, {"tbsp": 11}),
     ("gehackte tomaten", "tomatenblokjes|gepelde tomaten|tomaten uit blik|passata|gezeefde tomaten|tomatenpassata", None, {}),
     ("tomatenmark", "tomatenpuree", None, {}),
+    ("grüne bohnen", "sperziebonen|snijbonen", None, {}),
+    ("getrocknete tomaten", "zongedroogde tomaten|gedroogde tomaten|zongedroogde tomaat", None, {}),
     ("kidneybohnen", "kidneybonen|bruine bonen|witte bonen|zwarte bonen|kikkererwten|bonen", None, {}),
     ("kokosmilch", "kokosmelk", None, {}),
     ("brühe", "bouillon|kippenbouillon|groentebouillon|runderbouillon|bouillonblokje|bouillonblokjes|bouillontablet|fond", None, {}),
@@ -379,6 +385,8 @@ IT = [
     ("couscous", "cous cous|couscous|bulgur|quinoa|lenticchie|lenticchie rosse|farro|orzo perlato", None, {"tbsp": 11}),
     ("gehackte tomaten", "polpa di pomodoro|pomodori pelati|passata di pomodoro|passata|pelati|pomodori in scatola", None, {}),
     ("tomatenmark", "concentrato di pomodoro|doppio concentrato di pomodoro", None, {}),
+    ("grüne bohnen", "fagiolini", None, {}),
+    ("getrocknete tomaten", "pomodori secchi|pomodoro secco", None, {}),
     ("kidneybohnen", "fagioli|fagioli rossi|fagioli borlotti|fagioli cannellini|fagioli neri|ceci", None, {}),
     ("kokosmilch", "latte di cocco", None, {}),
     ("brühe", "brodo|brodo vegetale|brodo di pollo|brodo di carne|dado|dadi|dado da brodo|dado vegetale|granulare", None, {}),
@@ -565,7 +573,8 @@ def connector(code, name):
     if code == "es":
         return "de "
     if code == "fr":
-        return "d’" if n[:1] in "aeiouyhéèêâîôœ" else "de "
+        said = n[:1] in "aeiouyhéèêâîôœ" and not n.startswith(("haricot", "hareng", "homard"))
+        return "d’" if said else "de "
     if code == "it":
         return "d’" if n[:1] in "aeiou" else "di "
     return ""

@@ -21,6 +21,9 @@
 - **Le maïs surgelé a sa propre entrée sur la liste de courses** et ne devient plus du maïs en boîte. Si tu en as dans le garde-manger, déduis-le du maïs et ajoute-le à nouveau : jusqu'ici, il était enregistré comme maïs.
 - **Les produits surgelés sont indiqués comme tels sur la liste de courses :** « Épinards surgelés » ne devient plus « Épinards » et se trouve avec les surgelés.
 - **Plus de lignes avec un choix gardent leur nom :** une ligne qui commence par deux possibilités, par exemple frais ou surgelé, n’apparaît plus sur la liste de courses sans le nom du produit.
+- **Les haricots verts ont leur propre nom sur la liste de courses** et ne deviennent plus des haricots en boîte. Ce qui est dans le garde-manger sous « haricots » ne compte plus pour eux : ajoute-le à nouveau.
+- **Plus de lignes d'ingrédients sont lues comme elles sont pensées :** la taille d'une boîte ne fait plus partie du nom, « thon à l'huile » est du thon et « sel + poivre » donne deux entrées.
+- **Les produits surgelés et en conserve comptent comme présents à la maison pendant 60 jours après les courses**, même si les produits frais ne comptent que jusqu'à dimanche.
 
 ## 0.9.3.7 – les adresses source des recettes sont maintenant vérifiées
 

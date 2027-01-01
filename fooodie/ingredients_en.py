@@ -63,16 +63,21 @@ ENTRIES = [
     ("parmesan", "parmesan|parmigiano reggiano|grana padano|pecorino", None, {}),
     ("feta", "feta|feta cheese", None, {}),
     ("schinken", "ham|bacon|pancetta|prosciutto|chorizo|salami|bacon rashers|streaky bacon|lardons", None, {}),
+    ("ravioli", "ravioli|tortellini", None, {}),
+    ("dosenravioli", "canned ravioli|tinned ravioli", None, {}),
     ("tofu", "tofu|firm tofu", None, {}),
     ("hefe", "yeast|dried yeast|instant yeast", None, {}),
     ("hackfleisch", "ground beef|beef mince|minced beef|mince|ground pork|pork mince|minced meat|ground meat|lamb mince", None, {}),
     ("hähnchenbrust", "chicken breast|chicken breasts|chicken breast fillets|chicken fillet|chicken fillets", "chicken breasts", {}),
-    ("hähnchen", "chicken|whole chicken|chicken thigh|chicken thighs|chicken drumsticks|chicken legs|turkey|turkey breast", None, {}),
+    ("hähnchen", "chicken|whole chicken|chicken thigh|chicken thighs|chicken drumsticks|chicken legs|"
+                 "turkey|turkey breast|turkey steak|turkey steaks", None, {}),
     ("rind", "beef|stewing beef|braising steak|steak|steaks|sirloin|rump steak|beef brisket", None, {}),
-    ("schwein", "pork|pork shoulder|pork chops|pork chop|pork belly|pork tenderloin|pork loin", None, {}),
+    ("schwein", "pork|pork shoulder|pork chops|pork chop|pork belly|pork tenderloin|pork loin|"
+                "pork steak|pork steaks", None, {}),
     ("wurst", "sausage|sausages|hot dogs|frankfurters", "sausages", {}),
-    ("lamm", "lamb|lamb shoulder|leg of lamb|lamb chops|duck|duck breast", None, {}),
-    ("lachs", "salmon|salmon fillet|salmon fillets|fish|white fish|cod|haddock|tuna|prawns|shrimp|trout", None, {}),
+    ("lamm", "lamb|lamb shoulder|leg of lamb|lamb chops|lamb steak|lamb steaks|duck|duck breast", None, {}),
+    ("lachs", "salmon|salmon fillet|salmon fillets|fish|white fish|cod|haddock|tuna|prawns|shrimp|trout|"
+              "tuna steak|tuna steaks|salmon steak|salmon steaks|swordfish steak|swordfish steaks", None, {}),
     ("nudeln", "pasta|spaghetti|penne|fusilli|tagliatelle|linguine|lasagne sheets|macaroni|gnocchi|noodles|egg noodles|"
                "rice noodles|rigatoni|farfalle", None, {}),
     ("reis", "rice|basmati rice|jasmine rice|risotto rice|arborio rice|long grain rice|brown rice", None, {"tbsp": 12}),
@@ -80,8 +85,11 @@ ENTRIES = [
     ("gehackte tomaten", "chopped tomatoes|chopped tomato|crushed tomato|diced tomato|canned tomato|tinned tomato|canned tomatoes|tinned "
                          "tomatoes|crushed tomatoes|diced tomatoes|passata|"
                          "tomato passata|plum tomatoes", None, {}),
+    ("getrocknete tomaten", "sun-dried tomatoes|sundried tomatoes|sun dried tomatoes|dried tomatoes|"
+                            "sun-dried tomato", None, {}),
     ("tomatenmark", "tomato paste|tomato purée|tomato puree", None, {}),
     ("kidneybohnen", "kidney beans|beans|black beans|cannellini beans|chickpeas|butter beans|pinto beans", None, {}),
+    ("grüne bohnen", "green beans|string beans|runner beans|french beans", None, {}),
     ("kokosmilch", "coconut milk", None, {}),
     ("brühe", "stock|broth|chicken stock|beef stock|vegetable stock|stock cube|stock cubes|bouillon|bouillon cube|bouillon cubes|"
               "beef bouillon cube|beef bouillon cubes|chicken bouillon cube|chicken bouillon cubes|beef stock cube|beef stock cubes|"
