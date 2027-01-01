@@ -327,8 +327,9 @@ class Fooodie:
 
     def _reason(self, user: Any) -> str:
         """Why the start failed: it may name paths of the server, so for administrators only."""
-        told = self.start_error and not self.stopping and getattr(user, "is_admin", False)
-        return " (%s)" % self.start_error[:200] if told else ""
+        if not self.start_error or self.stopping or not getattr(user, "is_admin", False):
+            return ""
+        return " (%s)" % self.start_error[:200]
 
     def _refusal(self) -> str | None:
         """Why no request is taken now: being unloaded, or the start failed (said at once, no wait)."""
