@@ -4,6 +4,7 @@
 
 """The shopping list read back and computed again: one product stays one entry, meals not computed again keep their share."""
 import datetime as dt
+import time
 import unittest
 from unittest import mock
 
@@ -485,9 +486,17 @@ class Jars(unittest.TestCase):
                 self.assertEqual((entry["text"], ingredients.section(entry["name"])), (text, "Tiefkühl"))
         for line in ("300 g maíz congelado", "300 g maïs surgelé", "300 g mais surgelato", "300 g diepvriesmaïs",
                      "granos de maíz congelados", "chicchi di mais surgelati",
-                     "maíz (congelado)", "maïs (surgelé)", "mais (surgelato)", "maïs (diepvries)",
+                     "maíz (congelado)", "maïs (surgelé)", "mais (surgelato)", "maïs congelé", "mais congelato",
+                     "maïs (diepvries)",
                      "diepvries maïskorrels",
-                     "corn kernels, frozen", "1 cup frozen white corn", "corn, frozen and thawed", "Zuckermais, TK"):
+                     "corn kernels, frozen", "1 cup frozen white corn", "corn, frozen and thawed", "Zuckermais, TK",
+                     "Mais TK, aufgetaut",
+                     "frozen qzxv or frozen qzxv", "TK- oder gefrorene Qzxv", "qzxv congelado o qzxv congelado",
+                     "frozen qzxv pies with fresh herbs", "bag of frozen qzxv", "frozen qzxv (or frozen kale)",
+                     "qzxv congeladas o col", "frozen qzxv or not frozen kale", "frozen qzxv (or not frozen kale)",
+                     "frozen qzxv or kale, not frozen", "frozen qzxv and not frozen kale",
+                     "dumplings or pierogi, frozen", "large or small frozen dumplings",
+                     "vegane oder vegetarische TK-Gyoza"):
             self.assertEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
         for line in ("1 can corn", "corn, frozen or canned", "1 Dose Mais oder 300 g TK-Mais", "300 g Mais",
                      "1 cup corn, frozen peas and carrots", "300 g Mais, TK-Erbsen", "frozen corn tortillas",
@@ -495,10 +504,19 @@ class Jars(unittest.TestCase):
                      "poulet de maïs surgelé", "frozen white corn tortillas", "200 g rice (or corn, frozen)",
                      "200 g rice (or corn (frozen))",
                      "8 tortillas de maïs surgelées", "1 paquet de tortillas de maïs surgelé",
+                     "1 paquet de tortillas de maïs congelé", "300 g de maïs congelé ou en boîte",
+                     "300 g de maïs congelé (ou en boîte)", "300 g Mais TK, oder frisch",
+                     "300 g Mais TK (oder eine Dose)",
+                     "300 g de maïs congelé ou du maïs en boîte", "300 g de maïs congelé ou 300 g de maïs en boîte",
+                     "salade de maïs congelé",
+                     "mais congelato o fresco",
                      "200 g frozen corn flakes", "1 paquete de tortillas de maíz congelado",
                      "4 pains de maïs surgelés", "2 pollos de maíz congelados", "4 panini di mais surgelati",
                      "200 g frozen corn flour", "1 pollo de maíz congelado", "harina de maíz congelado",
-                     "1 pollo di mais surgelato", "tortillas di mais surgelato", "tortillas de maíz (congeladas)"):
+                     "1 pollo di mais surgelato", "tortillas di mais surgelato", "tortillas de maíz (congeladas)",
+                     "frozen qzxv or fresh qzxv", "frozen qzxv or not frozen qzxv", "qzxv, not frozen",
+                     "un-frozen qzxv", "ungefrorene Qzxv",
+                     "qzxv or not frozen kale", "qzxv no congeladas o col congeladas", "TK-Qzxv oder frische Qzxv"):
             self.assertNotEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
 
     def test_frozen_products_keep_their_capitals_behind_an_amount(self):
@@ -540,6 +558,272 @@ class Jars(unittest.TestCase):
                 (entry,) = ingredients.sort(ingredients.summarize(ingredients.split(line)))
                 self.assertEqual(entry["section"], "Tiefkühl")
 
+    def test_a_choice_of_two_kinds_keeps_the_name(self):
+        for lang, line, text in (
+                ("de", "300 g frische oder TK-Himbeeren", "Beeren: 300 g"),
+                ("de", "300 g TK- oder frischer Spinat", "Spinat: 300 g"),
+                ("de", "2 EL frische oder getrocknete Petersilie", "Petersilie: 2 EL"),
+                ("de", "2 rote, gelbe oder grüne Paprika", "2 Paprika"),
+                ("de", "1 große oder 2 kleine, rote Zwiebeln", "1 Rote Zwiebel"),
+                ("de", "1 große oder zwei kleine Mangos", "1 Mango"),
+                ("de", "300 g weiße oder blaue Trauben", "Weiße Trauben: 300 g"),
+                ("de", "2 große, Saft davon", "2"),
+                ("de", "1 große oder 1,5 kleine Gurken", "1 Gurke"),
+                ("de", "2 große, in Scheiben", "2"),
+                ("de", "1 große oder 2 kleine Zwiebeln", "1 Zwiebel"),
+                ("de", "300 g frischer oder TK-Mais", "2 Dosen Mais (je 285 g)"),
+                ("de", "250 g weiche oder geschmolzene Butter", "1 Stück Butter (je 250 g)"),
+                ("de", "1 Bund Petersilie oder Schnittlauch", "Petersilie: 1 Bund"),
+                ("de", "50 g gemahlene, geschälte Mandeln", "Mandeln: 50 g"),
+                ("de", "1, 500 g", "1"),
+                ("en", "300 g frozen or fresh spinach", "Spinach: 300 g"),
+                ("en", "2 red, yellow or green peppers", "2 bell peppers"),
+                ("en", "2 red, yellow, or green peppers", "2 bell peppers"),
+                ("en", "2 red or orange bell peppers", "2 bell peppers"),
+                ("en", "1 large or 2 small pastries", "1 pastries"),
+                ("en", "1 large or 2 small blueberries", "1 blueberries"),
+                ("en", "2 orange or red bell peppers", "2 bell peppers"),
+                ("de", "2 orange oder rote Paprika", "2 Paprika"),
+                ("en", "1 orange or 1 red apple", "1 orange"),
+                ("en", "1 orange or red apple", "1 orange"),
+                ("en", "1 orange or 1 large lemon", "1 orange"),
+                ("de", "1 Orange oder 2 kleine Mandarinen", "1 Orange"),
+                ("de", "1 Orange, geriebene Schale und Saft", "1 Orange"),
+                ("en", "200 g fresh or frozen fillets of cod", "Cod: 200 g"),
+                ("en", "1 cup raw or roasted cashews", "Cashews: 1 cup"),
+                ("de", "200 g frischer oder geräucherter Lachs", "Lachs: 200 g"),
+                ("en", "1 cup light or dark brown sugar", "Brown sugar: 200 g"),
+                ("en", "1 tsp dried or 1 tbsp fresh thyme", "Dried thyme"),
+                ("de", "2 EL frischer oder 1 TL getrockneter Oregano", "Oregano"),
+                ("en", "1 large or 2 small cans of black beans", "1"),
+                ("de", "1 große oder 2 kleine Dosen Tomaten", "1"),
+                ("en", "1 large or 2 small brioches", "1 brioches"),
+                ("en", "1 large or 2 small papayas", "1 papaya"),
+                ("en", "1 cup fresh, frozen or canned corn", "Corn: 1 cup"),
+                ("en", "300 g frozen, chopped spinach", "Frozen spinach: 300 g"),
+                ("en", "50 g ground, peeled almonds", "Almonds: 50 g"),
+                ("en", "300 g frozen or fresh raspberries", "Raspberries: 300 g"),
+                ("en", "1 can black or kidney beans", "1 can black"),
+                ("es", "200 g de tomates pelados o picados", "1 lata de tomate triturado (de 400 g)"),
+                ("en", "300 g fresh or frozen raspberries", "Raspberries: 300 g"),
+                ("fr", "300 g de framboises fraîches ou surgelées", "Framboises: 300 g"),
+                ("it", "1 peperone rosso o giallo", "1 peperone"),
+                ("nl", "300 g verse of bevroren frambozen", "Frambozen: 300 g"),
+                ("nl", "300 g verse of diepvries spinazie", "Spinazie: 300 g")):
+            with self.subTest(line):
+                i18n.apply(lang)
+                self.addCleanup(i18n.apply, None)
+                self.assertEqual(ingredients.summarize(ingredients.split(line))[0]["text"], text)
+
+    def test_what_a_comma_adds_counts_in_any_order(self):
+        for lang, line, text in (
+                ("de", "300 g gehackter, TK-Spinat", "TK-Spinat: 300 g"),
+                ("de", "300 g TK, gehackter Spinat", "TK-Spinat: 300 g"),
+                ("de", "2 große, rote Zwiebeln", "2 rote Zwiebeln"),
+                ("de", "2 rote, große Zwiebeln", "2 rote Zwiebeln"),
+                ("de", "2 große, rote oder gelbe Zwiebeln", "2 rote Zwiebeln"),
+                ("en", "300 g chopped, frozen spinach", "Frozen spinach: 300 g"),
+                ("en", "2 large, red onions", "2 red onions"),
+                ("en", "2 red, large onions", "2 red onions"),
+                ("en", "1 large or 2 small, ripe mangoes", "1 mango"),
+                ("en", "2 large or 3 small, peeled and sliced", "2"),
+                ("nl", "300 g gesneden, bevroren spinazie", "Diepvries spinazie: 300 g"),
+                ("nl", "300 g bevroren, gehakte spinazie", "Diepvries spinazie: 300 g"),
+                ("en", "300 g diced, frozen mango", "Frozen mango: 300 g"),
+                ("en", "2 large, ripe mangoes", "2 mangoes"),
+                ("en", "2 large, finely cut", "2"),
+                ("en", "2 large, about 1 lb", "2"),
+                ("en", "2 medium, chopped fine", "2"),
+                ("en", "2 medium, rinsed under water", "2"),
+                ("en", "2 medium, peeled & diced", "2"),
+                ("de", "2 große, frisch vom Markt", "2"),
+                ("de", "2 große, gekocht am Vortag", "2"),
+                ("en", "2 medium, cooked as directions", "2"),
+                ("en", "2 dried, red chilies", "2 red chilies"),
+                ("en", "2 large, peeled whole", "2"),
+                ("en", "500 g ground, frozen beef", "Frozen ground beef: 500 g"),
+                ("en", "500 g frozen, ground beef", "Frozen ground beef: 500 g"),
+                ("en", "300 g frozen, whole kernel corn", "Frozen corn: 300 g"),
+                ("en", "2 medium, drained of oil", "2"),
+                ("en", "4 large or 6 small, chopped fine", "4"),
+                ("en", "300 g frozen, yellow corn", "Frozen corn: 300 g"),
+                ("en", "300 g yellow, frozen corn", "Frozen corn: 300 g"),
+                ("en", "300 g frozen yellow corn", "Frozen corn: 300 g"),
+                ("de", "300 g gelber, TK-Mais", "TK-Mais: 300 g"),
+                ("de", "300 g TK, gehackte Tomaten", "TK-Tomaten: 300 g"),
+                ("nl", "2 grote, rode of gele uien", "2 rode uien"),
+                ("en", "400 g peeled, chopped tomatoes", "1 can chopped tomatoes (400 g each)"),
+                ("en", "400 g chopped, peeled tomatoes", "1 can chopped tomatoes (400 g each)"),
+                ("nl", "2 rode, grote uien", "2 rode uien"),
+                ("nl", "2 grote, rode uien", "2 rode uien")):
+            with self.subTest(line):
+                i18n.apply(lang)
+                self.addCleanup(i18n.apply, None)
+                self.assertEqual(ingredients.summarize(ingredients.split(line))[0]["text"], text)
+
+    def test_only_the_choice_of_this_product_leaves_frozen_open(self):
+        for lang, line, text in (
+                ("en", "300 g frozen, chopped spinach or kale", "Frozen spinach: 300 g"),
+                ("en", "300 g frozen spinach or fresh kale", "Frozen spinach: 300 g"),
+                ("en", "300 g freshly chopped frozen spinach", "Frozen spinach: 300 g"),
+                ("de", "300 g frisch gehackter TK-Spinat", "TK-Spinat: 300 g"),
+                ("nl", "300 g vers gehakte, bevroren spinazie", "Diepvries spinazie: 300 g"),
+                ("en", "300 g frozen chopped or canned spinach", "Spinach: 300 g"),
+                ("en", "300 g frozen chopped or sliced spinach", "Frozen spinach: 300 g"),
+                ("en", "400 g chopped or frozen tomatoes", "1 can chopped tomatoes (400 g each)"),
+                ("de", "400 g gehackte oder TK-Tomaten", "1 Dose Gehackte Tomaten (je 400 g)"),
+                ("de", "300 g TK-Spinat oder 500 g frischer", "Spinat: 300 g"),
+                ("en", "300 g frozen spinach or 1 bunch fresh", "Spinach: 300 g"),
+                ("es", "300 g de espinacas congeladas o 500 g frescas", "Espinaca: 300 g"),
+                ("fr", "300 g d'épinards surgelés ou 500 g frais", "Épinards: 300 g"),
+                ("it", "300 g di spinaci surgelati o 500 g freschi", "Spinaci: 300 g"),
+                ("nl", "300 g diepvries spinazie of 500 g verse", "Spinazie: 300 g"),
+                ("nl", "300 g diepvriesspinazie of verse", "Spinazie: 300 g"),
+                ("nl", "300 g verse of diepvriesspinazie", "Spinazie: 300 g"),
+                ("nl", "300 g bevroren aardbeien of verse aardbeien", "Aardbeien: 300 g"),
+                ("en", "300 g frozen spinach or same amount fresh", "Spinach: 300 g"),
+                ("en", "300 g frozen pineapple or fresh apple", "Frozen pineapple: 300 g"),
+                ("en", "300 g frozen whole kernel corn or not frozen peas", "Frozen corn: 300 g"),
+                ("de", "300 g TK-Mais oder nicht gefrorene Erbsen", "TK-Mais: 300 g"),
+                ("en", "300 g frozen spinach or not frozen", "Spinach: 300 g"),
+                ("de", "300 g TK-Spinat oder nicht gefroren", "Spinat: 300 g"),
+                ("es", "300 g de espinacas congeladas o no congeladas", "Espinaca: 300 g"),
+                ("fr", "300 g d'épinards surgelés ou non surgelés", "Épinards: 300 g"),
+                ("it", "300 g di spinaci surgelati o non surgelati", "Spinaci: 300 g"),
+                ("nl", "300 g diepvries spinazie of niet bevroren", "Spinazie: 300 g"),
+                ("en", "300 g frozen peaches or fresh peaches", "Peaches: 300 g"),
+                ("en", "300 g frozen peaches or not frozen", "Peaches: 300 g"),
+                ("nl", "300 g bevroren aardbeien of niet bevroren", "Aardbeien: 300 g"),
+                ("en", "300 g frozen cherries or fresh cherry tomatoes", "Frozen cherries: 300 g"),
+                ("en", "300 g frozen salmon or fresh salmon fillets", "Salmon: 300 g"),
+                ("en", "300 g frozen tuna or fresh tuna steaks", "Tuna: 300 g"),
+                ("en", "300 g frozen salmon fillets or fresh salmon", "Salmon fillet: 300 g"),
+                ("it", "300 g di filetti di salmone surgelati o salmone fresco", "Filetti di salmone: 300 g"),
+                ("en", "300 g frozen spring rolls or fresh rolls", "Frozen spring rolls: 300 g"),
+                ("en", "300 g frozen peaches or frozen sliced peaches", "Frozen peaches: 300 g"),
+                ("en", "300 g frozen peaches or not frozen peaches", "Peaches: 300 g"),
+                ("en", "300 g fresh peaches or frozen peaches", "Peaches: 300 g"),
+                ("de", "300 g TK oder tiefgefrorene Himbeeren", "TK-Himbeeren: 300 g"),
+                ("de", "300 g TK-Kichererbsen oder frische Erbsen", "TK-Kichererbsen: 300 g"),
+                ("de", "300 g TK- oder gefrorener Spinat", "TK-Spinat: 300 g"),
+                ("de", "300 g TK- oder nicht gefrorener Spinat", "Spinat: 300 g"),
+                ("de", "300 g TK- oder nicht gefrorener Mais", "2 Dosen Mais (je 285 g)"),
+                ("de", "300 g nicht gefrorene oder TK-Feigen", "Feigen: 300 g"),
+                ("en", "300 g not frozen, or frozen peaches", "Peaches: 300 g"),
+                ("en", "300 g frozen chopped spinach or frozen whole spinach", "Frozen spinach: 300 g"),
+                ("en", "300 g frozen spinach or frozen spinach or unfrozen spinach", "Spinach: 300 g"),
+                ("en", "300 g frozen or unfrozen peaches", "Peaches: 300 g"),
+                ("en", "300 g frozen spinach or unfrozen spinach", "Spinach: 300 g"),
+                ("en", "300 g frozen spinach, thawed", "Frozen spinach: 300 g"),
+                ("en", "300 g shrimp (previously frozen)", "Shrimp: 300 g"),
+                ("en", "300 g shrimp ( previously frozen)", "Shrimp: 300 g"),
+                ("en", "2 cups of frozen peaches", "Frozen peaches: 2 cups"),
+                ("en", "1 bag of sliced frozen peaches", "1 pack frozen peaches"),
+                ("en", "300 g spinach (frozen or canned or fresh)", "Spinach: 300 g"),
+                ("de", "300 g Spinat (TK oder Dose)", "Spinat: 300 g"),
+                ("en", "1 handful of frozen spinach", "Frozen spinach: 1 handful"),
+                ("en", "300 g spinach (frozen or fresh)", "Spinach: 300 g"),
+                ("de", "300 g Spinat (TK oder getrocknet)", "Spinat: 300 g"),
+                ("en", "300 g frozen qzxv (or fresh)", "Qzxv: 300 g"),
+                ("fr", "300 g de maïs congelé (ou en boîte)", "2 boîtes de maïs (de 285 g)"),
+                ("fr", "300 g de maïs congelé ou 1 boîte de 300 g", "2 boîtes de maïs (de 285 g)"),
+                ("fr", "300 g d'épinards surgelés ou une boîte", "Épinards: 300 g"),
+                ("en", "300 g frozen spinach or 1 can of beans", "Frozen spinach: 300 g"),
+                ("de", "1 Dose oder Mais TK", "1 Dose Mais (je 285 g)"),
+                ("en", "2 canned or frozen peaches", "2 canned peaches"),
+                ("en", "300 g un-frozen peaches or frozen peaches", "Peaches: 300 g"),
+                ("en", "300 g quick-frozen peaches or fresh peaches", "Peaches: 300 g"),
+                ("en", "300 g frozen peaches or frozen sliced peaches or frozen diced peaches",
+                 "Frozen peaches: 300 g"),
+                ("de", "300 g TK-Spinat oder schockgefrorener Spinat", "TK-Spinat: 300 g"),
+                ("es", "300 g de espinacas congeladas o espinacas ultracongeladas", "Espinacas congeladas: 300 g"),
+                ("de", "300 g TK-Spinat oder TK-Spinat oder ungefrorener Spinat", "Spinat: 300 g"),
+                ("es", "300 g de espinacas congeladas o espinacas congeladas", "Espinacas congeladas: 300 g"),
+                ("de", "300 g TK-gehackter oder gefrorener ganzer Spinat", "TK-Spinat: 300 g"),
+                ("en", "300 g frozen or partially frozen spinach", "Spinach: 300 g"),
+                ("en", "300 g frozen chopped or frozen whole spinach", "Frozen spinach: 300 g"),
+                ("nl", "300 g diepvries bloemkool of verse bloemkoolroosjes", "1 bloemkool"),
+                ("en", "300 g frozen cherry pie or fresh cherries", "Frozen cherry pie: 300 g"),
+                ("en", "300 g frozen sweet potatoes or fresh potatoes", "Frozen sweet potatoes: 300 g"),
+                ("it", "300 g di salmone surgelato o filetti di salmone fresco", "Salmone: 300 g"),
+                ("de", "300 g TK-Mango oder frischer Mangold", "TK-Mango: 300 g"),
+                ("en", "300 g frozen peaches or fresh plums", "Frozen peaches: 300 g"),
+                ("es", "300 g de fresas congeladas o fresas frescas", "Fresas: 300 g"),
+                ("nl", "300 g bevroren aardbeien of verse kersen", "Bevroren aardbeien of kersen: 300 g"),
+                ("es", "300 g de espinacas congeladas o espinacas frescas", "Espinaca: 300 g"),
+                ("de", "300 g TK-Blattspinat oder frischer Spinat", "Blattspinat: 300 g"),
+                ("de", "300 g TK-Lachsfilet oder frischer Lachs", "Lachsfilet: 300 g"),
+                ("es", "300 g de fresas congeladas o frescas", "Fresas: 300 g"),
+                ("de", "300 g TK-Mango oder frische", "Mango: 300 g"),
+                ("en", "300 g frozen peaches or fresh", "Peaches: 300 g"),
+                ("en", "1 cup fresh, frozen, or canned corn", "Corn: 1 cup"),
+                ("de", "300 g frische, oder TK-Himbeeren", "Beeren: 300 g"),
+                ("de", "300 g rohe oder TK-Garnelen", "Garnelen: 300 g"),
+                ("en", "300 g fresh or frozen ground beef", "Ground beef: 300 g"),
+                ("it", "300 g di spinaci surgelati o freschi", "Spinaci: 300 g"),
+                ("nl", "300 g bevroren spinazie of vers", "Spinazie: 300 g"),
+                ("es", "300 g de espinacas congeladas o muy frescas", "Espinaca: 300 g"),
+                ("fr", "300 g d'épinards surgelés ou du marché", "Épinards: 300 g"),
+                ("de", "300 g Spinat TK oder vom Markt", "Spinat: 300 g"),
+                ("de", "300 g TK-Spinat oder frisch gepflückt", "Spinat: 300 g"),
+                ("en", "300 g frozen spinach or freshly picked", "Spinach: 300 g"),
+                ("nl", "500 g gehakt, rode ui", "Gehakt: 500 g"),
+                ("es", "300 g de espinacas congeladas o acelgas frescas", "Espinacas congeladas: 300 g"),
+                ("fr", "300 g d'épinards surgelés ou de blettes fraîches", "Épinards surgelés: 300 g"),
+                ("it", "300 g di spinaci surgelati o bietole fresche", "Spinaci surgelati: 300 g"),
+                ("es", "300 g de espinacas congeladas o kale", "Espinacas congeladas: 300 g"),
+                ("fr", "300 g d'épinards surgelés ou de blettes", "Épinards surgelés: 300 g"),
+                ("it", "300 g di spinaci surgelati o bietole", "Spinaci surgelati: 300 g"),
+                ("en", "300 g frozen spinach or fresh peas", "Frozen spinach: 300 g"),
+                ("en", "300 g spinach, frozen or fresh, with butter", "Spinach: 300 g"),
+                ("en", "300 g fresh or thawed, frozen spinach", "Spinach: 300 g"),
+                ("de", "300 g TK-Spinat oder frischer Grünkohl", "TK-Spinat: 300 g"),
+                ("de", "300 g Spinat, TK oder frisch gepflückt", "Spinat: 300 g"),
+                ("nl", "300 g bevroren, gesneden spinazie of boerenkool", "Diepvries spinazie: 300 g")):
+            with self.subTest(line):
+                i18n.apply(lang)
+                self.addCleanup(i18n.apply, None)
+                self.assertEqual(ingredients.summarize(ingredients.split(line))[0]["text"], text)
+
+    def test_thawed_and_not_frozen_is_no_frozen_product(self):
+        frozen = ("TK-Kirschtaschen", "TK-Kirschtaschen mit frischer Füllung", "halbgefrorene Kirschtaschen",
+                  "fresh frozen gooseberries", "eingefrorene Kirschtaschen", "frozen gooseberries", "fresas congeladas",
+                  "fraises surgelées", "fraises congelées", "fragole congelate", "bevroren aardbeien",
+                  "diepvriesaardbeien")
+        other = ("nicht gefrorene Kirschtaschen", "ungefrorene Kirschtaschen", "aufgetaute Kirschtaschen",
+                 "unfrozen gooseberries", "gooseberries, not frozen", "fresas descongeladas", "fresas no congeladas",
+                 "fraises décongelées", "fraises non congelées", "fragole scongelate", "fragole non congelate",
+                 "ontdooide aardbeien", "niet bevroren aardbeien", "onbevroren aardbeien")
+        for name in frozen + other:
+            with self.subTest(name):
+                self.assertEqual(ingredients.section(name) == ingredients.TK, name in frozen)
+        self.addCleanup(i18n.apply, None)
+        for lang, line, name in (("de", "nicht gefrorener Mais", "mais"), ("en", "not frozen corn", "corn"),
+                                 ("nl", "niet bevroren maïs", "maïs"),
+                                 ("en", "partially frozen corn", "frozen corn")):
+            i18n.apply(lang)
+            self.assertEqual(ingredients.split(line)[0]["name"], name)
+
+    def test_a_long_row_of_kinds_is_read_at_once(self):
+        """Up to the 400 characters that are read of a line, in every language and with every way to go on."""
+        self.addCleanup(i18n.apply, None)
+        for lang, words, product in (
+                ("de", ("kleine", "fein", "gefrorene", "rote"), "Kartoffeln"),
+                ("en", ("medium", "good quality", "frozen", "red"), "potatoes"),
+                ("es", ("grandes", "congelados", "rojos"), "patatas"),
+                ("fr", ("petites", "surgelées", "rouges"), "pommes"),
+                ("it", ("grandi", "surgelate", "rosse"), "patate"), ("nl", ("kleine", "bevroren", "rode"), "uien")):
+            i18n.apply(lang)
+            for word in (*words, " ".join(words)):
+                for between in (" ", ", ", "-", " or ", " oder ", " o ", " ou ", " of "):
+                    for end in (product, "", "?"):
+                        line = "1 " + (word + between) * 200
+                        line = line[:400 - len(end)] + end
+                        with self.subTest(lang=lang, word=word, between=between, end=end):
+                            start = time.thread_time()                 # its own work: a busy machine does not count
+                            ingredients.split(line)
+                            self.assertLess(time.thread_time() - start, 1)
+
     def test_what_is_not_surely_frozen_is_written_as_before(self):
         self.addCleanup(i18n.apply, None)
         for language, lines, text in (
@@ -579,6 +863,10 @@ class Jars(unittest.TestCase):
                 ("de", ["1 TK-Zwiebel", "1 TK-Zwiebel", "2 TK-Zwiebeln"], "4 TK-Zwiebeln"),
                 ("de", ["500 g TK-Zwiebeln", "1 TK-Zwiebel"], "TK-Zwiebeln: 500 g + 1"),
                 ("de", ["200 g TK-Spinat", "300 g TK-SPINAT"], "TK-Spinat: 500 g"),
+                ("de", ["500 g Brokkoli TK"], "TK-Brokkoli: 500 g"),
+                ("de", ["150 g Mais TK"], "TK-Mais: 150 g"),
+                ("fr", ["2 bananes congelées"], "2 bananes congelées"),
+                ("it", ["300 g di spinaci congelati"], "Spinaci congelati: 300 g"),
                 ("de", ["300 g teilweise aufgetaute TK-Garnelen"], "TK-Garnelen: 300 g"),
                 ("es", ["1 medio pollo congelado"], "1 pollo congelado"),
                 ("en", ["300 g frozen courgette"], "Frozen courgette: 300 g"),      # listed as zucchini

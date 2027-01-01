@@ -20,6 +20,7 @@
 ### Boodschappen
 - **Diepvriesmaïs heeft een eigen regel op de boodschappenlijst** en wordt geen maïs uit blik meer. Heb je het in de voorraad, haal het daar dan van de maïs af en voeg het opnieuw toe: tot nu toe stond het er als maïs.
 - **Diepvriesproducten heten op de boodschappenlijst ook zo:** ‘Diepvries spinazie’ wordt geen ‘Spinazie’ meer en staat bij de diepvriesproducten.
+- **Meer regels met een keuze houden hun naam:** ‘300 g verse of bevroren frambozen’ staat als ‘Frambozen’ op de boodschappenlijst.
 
 ## 0.9.3.7 – bronadressen van recepten worden nu gecontroleerd
 
