@@ -1621,7 +1621,7 @@
 "You have voted on everything.": "Je hebt overal over gestemd.",
 "Fooodie is stopping – try again in a moment.": "Fooodie wordt afgesloten – probeer het zo nog eens.",
 "Fooodie is still starting – try again in a moment.": "Fooodie is nog aan het starten – probeer het zo nog eens.",
-"Fooodie could not start – it tries again by itself; see the Home Assistant log.": "Fooodie kon niet starten – het probeert het vanzelf opnieuw; zie het logboek van Home Assistant.",
-"Fooodie could not start – reload the integration; see the Home Assistant log.": "Fooodie kon niet starten – laad de integratie opnieuw; zie het logboek van Home Assistant.",
+"Fooodie could not start – it tries again by itself; see the Home Assistant log.": "Fooodie kon niet starten – het probeert het vanzelf opnieuw; zie de logs van Home Assistant.",
+"Fooodie could not start – reload the integration; see the Home Assistant log.": "Fooodie kon niet starten – laad de integratie opnieuw; zie de logs van Home Assistant.",
 "JSON object expected.": "Er wordt een JSON-object verwacht."
 }
