@@ -1148,7 +1148,7 @@ def _first_choice(s: str, amount: float | None) -> str:
     if not (last and named and kinds[-1]) or no_product:
         first, *others = re.split(r",| oder | or |" + _world.OR, s)
         only_kinds = first and not _kinds_before(first)[1] and not _IS_FROZEN.search(first) and not a_fruit
-        other = _without_amount(others[0]) if only_kinds and others and parts[1] != "," else ""
+        other = _without_amount(others[0]) if only_kinds and others and len(parts) > 1 and parts[1] != "," else ""
         # “weißer oder Apfelessig”, “black or kidney beans”; “Trockenhefe” is only known as “Hefe”
         base = next((word for word in K if len(word) > 3 and other.casefold().endswith(word)), first)
         return other if catalog_search(other) else base

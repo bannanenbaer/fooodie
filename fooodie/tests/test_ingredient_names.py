@@ -67,6 +67,7 @@ class Names(unittest.TestCase):
                     ("en", "1 lb white or sweet potatoes", "Sweet potato: 500 g"),
                     ("en", "2 orange, red or yellow bell peppers", "2 bell peppers"),
                     ("en", "1 orange, red apples", "1 orange"),
+                    ("de", "2 große,501g", "2"),                  # a comma before a digit is no list of kinds
                     ("de", "1 Orange oder Zitrone", "1 Orange")))
 
     def test_two_foods_joined_by_a_sign(self):
