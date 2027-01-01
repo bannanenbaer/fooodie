@@ -188,6 +188,7 @@ class Names(unittest.TestCase):
         for line, sections in (("1 Dose Tomaten + 200 g grüne Bohnen", [canned, fresh]),
                                ("1 Dose Tomatenmark und 200 g Tomaten", [canned, fresh]),
                                ("200 g Tomaten und 1 Dose Tomatenmark", [fresh, canned]),
+                               ("1 Dose Tomaten oder Tomatenmark und 200 g Tomaten", [canned]),
                                ("1 Dose Ananas und 200 g Tomaten", [fresh]),
                                ("1 Dose grüne Bohnen, 200 g TK-Erbsen", [canned]),
                                ("1 Dose grüne Bohnen, abgetropft", [canned]),
@@ -223,6 +224,12 @@ class Names(unittest.TestCase):
             with self.subTest(line):
                 i18n.apply(language)
                 self.assertEqual([x["text"] for x in ingredients.summarize(ingredients.split(line))], [text])
+
+    def test_the_food_behind_a_dutch_choice_stays(self):
+        i18n.apply("nl")
+        for line in ("boter of olie en zout", "boter of olie of margarine en zout"):
+            with self.subTest(line):
+                self.assertEqual([z["name"] for z in ingredients.split(line)], ["boter", "zout"])
 
     def test_minced_meat_of_two_animals_is_one_product(self):
         for language, line in (("en", "500 g minced beef + pork"), ("es", "500 g de carne picada ternera + cerdo"),

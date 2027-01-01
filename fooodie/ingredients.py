@@ -1121,12 +1121,22 @@ def _open_kinds(parts: list[str], kinds: list[list[str]]) -> tuple[list[str], bo
     return (first if any(kind in colours for kind in first) else first + colours[:1]), is_open
 
 
+def _first_dutch(s: str) -> str:
+    """“spinazie of broccoli en zout” → “spinazie en zout”, unlike “juice of 1 lemon” on a Dutch list."""
+    first, *rest = re.split(" of ", s, maxsplit=1, flags=re.I)
+    if not rest:
+        return s
+    others, *more = _JOINED.split(rest[0], maxsplit=1)
+    both = [entry(catalog_search(x)) for x in (first, re.split(" of ", others, flags=re.I)[0])]
+    # one Dutch word is enough: “broccoli” is an English one too
+    return first + "".join(more) if all(both) and "nl" in map(entry_language, both) else s
+
+
 def _first_choice(s: str, amount: float | None) -> str:
     """The first of “a, b oder c”. Is it only a kind (“rote oder grüne Paprika”), the product comes from behind the next
     kinds: “rote Paprika”; what a comma adds counts too: “chopped, frozen spinach” is frozen."""
-    both = [entry(catalog_search(x)) for x in re.split(" of ", s, flags=re.I)[:2]] if list_language() == "nl" else []
-    if len(both) > 1 and all(both) and "nl" in map(entry_language, both):     # one of them is enough: “broccoli”
-        s = re.split(" of ", s, flags=re.I)[0]                # “spinazie of broccoli”, unlike “juice of 1 lemon”
+    if list_language() == "nl":
+        s = _first_dutch(s)
     parts = re.split(rf"({_OR_A_KIND}|,(?!\d))", s, flags=re.I)
     kinds: list[list[str]] = []
     product, counted = "", False
@@ -1234,7 +1244,8 @@ def _has_in_cans(text: str) -> bool | None:
 def _own_part(name: str, line: str) -> str:
     """What the line says of this product alone, neither of a second food nor of another one to choose instead."""
     def is_it(text: str) -> bool:
-        return own in _foods(text)[1]                            # not “Tomaten” in “Tomatenmark”
+        choices = (_foods(x)[1] for x in re.split(_OR, text, flags=re.I))
+        return own in next(filter(any, choices), [])             # not “Tomaten” in “Tomatenmark”
 
     def names_it(text: str) -> bool:
         return name.lower() in text.lower()
