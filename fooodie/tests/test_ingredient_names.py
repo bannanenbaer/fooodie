@@ -186,6 +186,17 @@ class Names(unittest.TestCase):
                             self.assertEqual(sections, [canned])
         i18n.apply("de")
         for line, sections in (("1 Dose Tomaten + 200 g grüne Bohnen", [canned, fresh]),
+                               ("1 Dose Tomatenmark und 200 g Tomaten", [canned, fresh]),
+                               ("200 g Tomaten und 1 Dose Tomatenmark", [fresh, canned]),
+                               ("1 Dose Ananas und 200 g Tomaten", [fresh]),
+                               ("1 Dose grüne Bohnen, 200 g TK-Erbsen", [canned]),
+                               ("1 Dose grüne Bohnen, abgetropft", [canned]),
+                               ("grüne Bohnen, 1 Dose, abgetropft", [canned]),
+                               ("grüne Bohnen, 1 Dose (400 g)", [canned]),
+                               ("grüne Bohnen, eine Dose", [canned]),
+                               ("grüne Bohnen, ½ Dose (240 g Abtropfgewicht)", [canned]),
+                               ("200 g Himbeeren, 1 Glas Sekt", [fresh]),
+                               ("grüne Bohnen, 1 Dose Mais", [fresh]),
                                ("200 g Tomaten und 1 Dose Mais", [fresh, canned])):
             with self.subTest(line):
                 self.assertEqual([ingredients.line_section(z) for z in ingredients.split(line)], sections)

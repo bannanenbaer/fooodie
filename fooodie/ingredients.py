@@ -1185,11 +1185,16 @@ def _two_berries(s: str) -> str:
 
 _CAN = (r"(?:(?:konserven)?dosen?|gl[aä]s(?:er)?|konserven?|cans?|tins?|jars?|latas?|botes?|conserva|conserve|boîtes?|"
         r"bocal|bocaux|blik(?:ken|jes?)?|pot(?:ten|jes?)?|scatol[ae]|lattin[ae]|barattol[oi])\b")
+_FEW_CANS = r"(?:an?|one|two|three|eine?|zwei|drei|une?|una|deux|dos|een|twee|due)"
+_CAN_SIZE = rf"(?:(?:oz|ounces?|g|ml)\b[\s.)-]*)?(?:{_SIZE_WORD} )?{_CAN}"
+# “grüne Bohnen, 1 Dose (400 g)”, but not “Himbeeren, 1 Glas Sekt”
+_CAN_BEHIND = (rf",\s+(?:[\d½¼¾]|{_FEW_CANS}\s)[\d\s.,/½¼¾x(-]*{_CAN_SIZE}(?:\s*\([^()]*\))?"
+               r"(?:\W*(?:\d+|à|a|de|da|di|van|von|of|ca|je|each|g|kg|ml|oz|ounces?|and|und|et|y|e|en|"
+               r"drained|rinsed|abgetropft|égoutté\w*|escurrid\w*|scolat\w*|uitgelekt)\b)*\W*(?:,|$)")
 # the can right behind the count (“1 (14 oz) can …”), or said of the product (“… aus der Dose”, “… (Dose)”)
 _IN_A_CAN = re.compile(
-    r"^(?:(?:ca\.?|circa|etwa|about|an?|one|two|three|eine?|zwei|drei|une?|una|deux|dos|een|twee|due)"
-    r"\s+)*[\d\s.,/½¼¾x(-]*"
-    rf"(?:(?:oz|ounces?|g|ml)\b[\s)-]*)?(?:{_SIZE_WORD} )?{_CAN}|\b(?:canned|tinned)\b|"
+    rf"^(?:(?:ca\.?|circa|etwa|about|{_FEW_CANS})\s+)*[\d\s.,/½¼¾x(-]*{_CAN_SIZE}|{_CAN_BEHIND}|"
+    r"\b(?:canned|tinned)\b|"
     rf"(?:\baus (?:der|dem|einer|einem) |\b(?:en|in|uit|de(?= lata)) (?:(?:an?|une?|una|een) )?|"
     rf"\((?:\d+ )?){_CAN}\)?\s*(?:,|$)", re.I)
 # a choice or a “not” about the can itself, unlike “1 can …, drained or undrained” and “1 jar of …”
@@ -1199,6 +1204,7 @@ _MAYBE_A_CAN = re.compile(
 _EITHER_CAN = re.compile(rf"\b{_CAN}(?:{_OR})(?:\d+ )?(?={_CAN})", re.I)            # “1 Dose oder 1 Glas …”
 # what a second food of the line begins with: an own count, or fresh where the other one is not
 _JOINED = re.compile(rf"(\s+(?:und|and|{_world.AND})\s+|\s*[&+]\s*)", re.I)
+_NEXT_FOOD = re.compile(rf"(\s+(?:und|and|{_world.AND})\s+|\s*[&+]\s*|,\s+)", re.I)
 _OWN_COUNT = re.compile(
     rf"(?!\s*(?:\w+ )?{_CAN}\W*$)"                                # “judías verdes en una lata” is one food
     r"\s*(?:[\d½¼¾⅓⅔]|(?:an?|one|two|three|eine?n?|zwei|drei|un[aeo]?|deux|trois|dos|tres|due|tre|"
@@ -1227,22 +1233,28 @@ def _has_in_cans(text: str) -> bool | None:
 
 def _own_part(name: str, line: str) -> str:
     """What the line says of this product alone, neither of a second food nor of another one to choose instead."""
+    def is_it(text: str) -> bool:
+        return own in _foods(text)[1]                            # not “Tomaten” in “Tomatenmark”
+
     def names_it(text: str) -> bool:
-        return name.lower() in text.lower() or catalog_search(text) == own
+        return name.lower() in text.lower()
 
     own = catalog_search(name) or name
-    first, *others = _JOINED.split(_NOT_FROZEN.sub("", _plain_frozen(_bare(line))))
+    first, *others = _NEXT_FOOD.split(_NOT_FROZEN.sub("", _plain_frozen(_bare(line))))
     foods, kind = [first], _has_in_cans(first)
     for joint, food in zip(others[::2], others[1::2], strict=True):
+        if "," in joint and not (_OWN_COUNT.match(food) and catalog_search(food)):
+            foods[-1] += joint + food                            # “grüne Bohnen, abgetropft”, “Tomaten, 400 g”
+            continue
         before, kind = kind, _has_in_cans(food)
         unlike = {before, kind} == {True, False} or _FRESH_OR_FROZEN.search(foods[-1] + joint + food)
         if unlike or _OWN_COUNT.match(food):
             foods.append(food)
         else:
             foods[-1] += joint + food                            # “1 Dose Erbsen und Möhren”: one can
-    part = next(filter(names_it, foods), line)
+    part = next(filter(is_it, foods), None) or next(filter(names_it, foods), line)
     first, *others = re.split(rf"({_OR})", part, flags=re.I)
-    first_names_it = names_it(first)
+    first_names_it = is_it(first) or names_it(first)
     for choice, other in zip(others[::2], others[1::2], strict=True):
         food = re.sub(rf"\b{_SAID_FROZEN}[ -]?", "", other, flags=re.I)
         if not first_names_it or not catalog_search(food):
@@ -1542,11 +1554,11 @@ def _for_the_freezer(name: str, pattern: str) -> bool:
 
 def _by_the_can(z: dict[str, Any]) -> bool:
     """Is it counted in cans? One of two foods has lost its amount: “1 Dose Tomaten + 200 g grüne Bohnen”."""
-    if z.get("unit") == "Dose" or z.get("amount") is not None:
-        return z.get("unit") == "Dose"
     line = z.get("original", "")
-    part = _own_part(z["name"], line)
-    return part != _bare(line) and any(x["unit"] == "Dose" for x in split(part))
+    part = _own_part(z["name"], line) if z.get("unit") == "Dose" or z.get("amount") is None else _bare(line)
+    if part == _bare(line):
+        return z.get("unit") == "Dose"
+    return any(x["unit"] == "Dose" for x in split(part))         # not the can of “1 Dose Ananas und 200 g Tomaten”
 
 
 def line_section(z: dict[str, Any], remembered: dict[str, str] | None = None) -> str | None:
