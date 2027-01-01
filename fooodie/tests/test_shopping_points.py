@@ -4,6 +4,7 @@
 
 """The shopping list read back and computed again: one product stays one entry, meals not computed again keep their share."""
 import datetime as dt
+import time
 import unittest
 from unittest import mock
 
@@ -546,8 +547,8 @@ class Jars(unittest.TestCase):
                 ("de", "300 g TK- oder frischer Spinat", "Spinat: 300 g"),
                 ("de", "2 EL frische oder getrocknete Petersilie", "Petersilie: 2 EL"),
                 ("de", "2 rote, gelbe oder grüne Paprika", "2 Paprika"),
-                ("de", "1 große oder 2 kleine, rote Zwiebeln", "1 Zwiebel"),
-                ("de", "1 große oder zwei kleine Mangos", "1 Mangos"),
+                ("de", "1 große oder 2 kleine, rote Zwiebeln", "1 Rote Zwiebel"),
+                ("de", "1 große oder zwei kleine Mangos", "1 Mango"),
                 ("de", "300 g weiße oder blaue Trauben", "Weiße Trauben: 300 g"),
                 ("de", "2 große, Saft davon", "2"),
                 ("de", "1 große oder 1,5 kleine Gurken", "1 Gurke"),
@@ -575,6 +576,98 @@ class Jars(unittest.TestCase):
                 i18n.apply(lang)
                 self.addCleanup(i18n.apply, None)
                 self.assertEqual(ingredients.summarize(ingredients.split(line))[0]["text"], text)
+
+    def test_what_a_comma_adds_counts_in_any_order(self):
+        for lang, line, text in (
+                ("de", "300 g gehackter, TK-Spinat", "TK-Spinat: 300 g"),
+                ("de", "300 g TK, gehackter Spinat", "TK-Spinat: 300 g"),
+                ("de", "2 große, rote Zwiebeln", "2 rote Zwiebeln"),
+                ("de", "2 rote, große Zwiebeln", "2 rote Zwiebeln"),
+                ("de", "2 große, rote oder gelbe Zwiebeln", "2 rote Zwiebeln"),
+                ("en", "300 g chopped, frozen spinach", "Frozen spinach: 300 g"),
+                ("en", "2 large, red onions", "2 red onions"),
+                ("en", "2 red, large onions", "2 red onions"),
+                ("en", "1 large or 2 small, ripe mangoes", "1 mango"),
+                ("en", "2 large or 3 small, peeled and sliced", "2"),
+                ("nl", "300 g gesneden, bevroren spinazie", "Diepvries spinazie: 300 g"),
+                ("nl", "300 g bevroren, gehakte spinazie", "Diepvries spinazie: 300 g"),
+                ("en", "300 g diced, frozen mango", "Frozen mango: 300 g"),
+                ("en", "400 g peeled, chopped tomatoes", "1 can chopped tomatoes (400 g each)"),
+                ("en", "400 g chopped, peeled tomatoes", "1 can chopped tomatoes (400 g each)"),
+                ("nl", "2 rode, grote uien", "2 rode uien"),
+                ("nl", "2 grote, rode uien", "2 rode uien")):
+            with self.subTest(line):
+                i18n.apply(lang)
+                self.addCleanup(i18n.apply, None)
+                self.assertEqual(ingredients.summarize(ingredients.split(line))[0]["text"], text)
+
+    def test_only_the_choice_of_this_product_leaves_frozen_open(self):
+        for lang, line, text in (
+                ("en", "300 g frozen, chopped spinach or kale", "Frozen spinach: 300 g"),
+                ("en", "300 g frozen spinach or fresh kale", "Frozen spinach: 300 g"),
+                ("it", "300 g di spinaci surgelati o freschi", "Spinaci: 300 g"),
+                ("nl", "300 g bevroren spinazie of vers", "Spinazie: 300 g"),
+                ("es", "300 g de espinacas congeladas o muy frescas", "Espinaca: 300 g"),
+                ("fr", "300 g d'épinards surgelés ou du marché", "Épinards: 300 g"),
+                ("de", "300 g Spinat TK oder vom Markt", "Spinat: 300 g"),
+                ("de", "300 g TK-Spinat oder frisch gepflückt", "Spinat: 300 g"),
+                ("en", "300 g frozen spinach or freshly picked", "Spinach: 300 g"),
+                ("nl", "500 g gehakt, rode ui", "Gehakt: 500 g"),
+                ("es", "300 g de espinacas congeladas o acelgas frescas", "Espinacas congeladas: 300 g"),
+                ("fr", "300 g d'épinards surgelés ou de blettes fraîches", "Épinards surgelés: 300 g"),
+                ("it", "300 g di spinaci surgelati o bietole fresche", "Spinaci surgelati: 300 g"),
+                ("es", "300 g de espinacas congeladas o kale", "Espinacas congeladas: 300 g"),
+                ("fr", "300 g d'épinards surgelés ou de blettes", "Épinards surgelés: 300 g"),
+                ("it", "300 g di spinaci surgelati o bietole", "Spinaci surgelati: 300 g"),
+                ("en", "300 g frozen spinach or fresh peas", "Frozen spinach: 300 g"),
+                ("en", "300 g spinach, frozen or fresh, with butter", "Spinach: 300 g"),
+                ("en", "300 g fresh or thawed, frozen spinach", "Spinach: 300 g"),
+                ("de", "300 g TK-Spinat oder frischer Grünkohl", "TK-Spinat: 300 g"),
+                ("de", "300 g Spinat, TK oder frisch gepflückt", "Spinat: 300 g"),
+                ("nl", "300 g bevroren, gesneden spinazie of boerenkool", "Diepvries spinazie: 300 g")):
+            with self.subTest(line):
+                i18n.apply(lang)
+                self.addCleanup(i18n.apply, None)
+                self.assertEqual(ingredients.summarize(ingredients.split(line))[0]["text"], text)
+
+    def test_thawed_and_not_frozen_is_no_frozen_product(self):
+        frozen = ("TK-Kirschtaschen", "TK-Kirschtaschen mit frischer Füllung", "halbgefrorene Kirschtaschen",
+                  "fresh frozen gooseberries", "eingefrorene Kirschtaschen", "frozen gooseberries", "fresas congeladas",
+                  "fraises surgelées", "fraises congelées", "fragole congelate", "bevroren aardbeien",
+                  "diepvriesaardbeien")
+        other = ("nicht gefrorene Kirschtaschen", "ungefrorene Kirschtaschen", "aufgetaute Kirschtaschen",
+                 "unfrozen gooseberries", "gooseberries, not frozen", "fresas descongeladas", "fresas no congeladas",
+                 "fraises décongelées", "fraises non congelées", "fragole scongelate", "fragole non congelate",
+                 "ontdooide aardbeien", "niet bevroren aardbeien", "onbevroren aardbeien")
+        for name in frozen + other:
+            with self.subTest(name):
+                self.assertEqual(ingredients.section(name) == ingredients.TK, name in frozen)
+        self.addCleanup(i18n.apply, None)
+        for lang, line, name in (("de", "nicht gefrorener Mais", "mais"), ("en", "not frozen corn", "corn"),
+                                 ("nl", "niet bevroren maïs", "maïs"),
+                                 ("en", "partially frozen corn", "frozen corn")):
+            i18n.apply(lang)
+            self.assertEqual(ingredients.split(line)[0]["name"], name)
+
+    def test_a_long_row_of_kinds_is_read_at_once(self):
+        """Up to the 400 characters that are read of a line, in every language and with every way to go on."""
+        self.addCleanup(i18n.apply, None)
+        for lang, words, product in (
+                ("de", ("kleine", "fein", "gefrorene", "rote"), "Kartoffeln"),
+                ("en", ("medium", "good quality", "frozen", "red"), "potatoes"),
+                ("es", ("grandes", "congelados", "rojos"), "patatas"),
+                ("fr", ("petites", "surgelées", "rouges"), "pommes"),
+                ("it", ("grandi", "surgelate", "rosse"), "patate"), ("nl", ("kleine", "bevroren", "rode"), "uien")):
+            i18n.apply(lang)
+            for word in (*words, " ".join(words)):
+                for between in (" ", ", ", "-", " or ", " oder ", " o ", " ou ", " of "):
+                    for end in (product, "", "?"):
+                        line = "1 " + (word + between) * 200
+                        line = line[:400 - len(end)] + end
+                        with self.subTest(lang=lang, word=word, between=between, end=end):
+                            start = time.thread_time()                 # its own work: a busy machine does not count
+                            ingredients.split(line)
+                            self.assertLess(time.thread_time() - start, 1)
 
     def test_what_is_not_surely_frozen_is_written_as_before(self):
         self.addCleanup(i18n.apply, None)
