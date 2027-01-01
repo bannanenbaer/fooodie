@@ -666,25 +666,31 @@ def _behind(word: str) -> str:
 # made of corn, no corn itself (“tortillas de maíz congeladas”): the word for frozen goes, the dish keeps its name
 _MADE_OF_CORN = (r"\b((?:tortill\w+|tortitas?|arepas?|nachos|chips|galet\w+|gallet\w+|crêpes?|crepes?|"
                  r"pan(?:e|es|ini)?|pains?|poll[oi]s?|poulets?|tamal(?:es)?|aceite|huile|amido|fideos|pâtes|crème|"
-                 r"harina|farin[ae]|semol\w+|semoule|polenta|copos|flocons|fiocchi|gnocchi|pasta) "
+                 r"salades?|insalat[ae]|harina|farin[ae]|semol\w+|semoule|polenta|copos|flocons|fiocchi|gnocchi|pasta) "
                  r"(?:de|di) (?:maíz|maïs|mais)(?: (?:dulce|doux|dolce))?)")
+# not “maïs congelé (ou en boîte)”, “Mais TK, oder frisch”: either, as “corn, frozen or canned”
+_OR_CANNED = (r"(?!.*\b(?:oder|ou|o) "
+              r"(?:(?:\d+|eine?|aus|der|dem|en|in|une?|de|du|la|au|una?|di|del|della|al|maïs|mais|doux|dolce) )*"
+              r"(?:frisch|dose|glas|frai|fres|boîte|bocal|bocaux|conserve|latt|scatola|barattol|vasett))")
 _CORN_FROZEN = tuple((re.compile(pattern, re.I), name) for pattern, name in (
     (r"\bfrozen (?:white|yellow) (?=(?:sweet ?)?corn\b)", "frozen "),
     # a dish of corn is none (“frozen corn tortillas”)
     (r"\bfrozen (?=(?:sweet ?)?corn[ -]?(?:(?:flour )?tortillas?|flour|meal|starch|bread|chips?|dogs?|flakes?|chowder|"
      r"fritters?|muffins?)\b)", ""),
-    (_MADE_OF_CORN + r"(?: (?:congelad[oa]s?|surgelée?s?|surgelat[oaie])\b|" +
-     _behind("(?:congelad[oa]s?|surgelée?s?|surgelat[oaie])") + ")", r"\1"),
+    (_MADE_OF_CORN + r"(?: (?:congelad[oa]s?|(?:sur|con)gelée?s?|(?:sur|con)gelat[oaie])\b|" +
+     _behind("(?:congelad[oa]s?|(?:sur|con)gelée?s?|(?:sur|con)gelat[oaie])") + ")", r"\1"),
     (r"\bfrozen (?:yellow |white )?"
      r"(?:whole[ -]kernel |super )?(?:sweet ?)?corn(?: kernels| niblets)?\b", "frozen corn"),
     (r"\b(?:whole[ -]kernel |super )?(?:sweet ?)?corn(?: kernels| niblets)?" + _behind("frozen"), "frozen corn"),
     (r"\b(?:tk[ -]|tiefkühl[ -]?|(?:gefroren|tiefgekühlt|tiefgefroren)e[rn]? )(?:zucker|gemüse)?mais(?:körner)?\b(?!-)",
      "TK-Mais"),
-    (r"\b(?:zucker|gemüse)?mais(?:körner)?(?: (?:tk|gefroren|tiefgekühlt|tiefgefroren)$|" +
-     _behind("(?:tk|gefroren|tiefgekühlt|tiefgefroren)") + ")", "TK-Mais"),
+    (r"\b(?:zucker|gemüse)?mais(?:körner)?(?: (?:tk|gefroren|tiefgekühlt|tiefgefroren)(?=\s*(?:$|[,(]))" + _OR_CANNED +
+     "|" + _behind("(?:tk|gefroren|tiefgekühlt|tiefgefroren)") + ")", "TK-Mais"),
     (r"\bmaíz(?: dulce)?(?: congelados?\b|" + _behind("congelados?") + ")", "maíz congelado"),
-    (r"\bmaïs(?: doux)?(?: surgelés?\b|" + _behind("surgelés?") + ")", "maïs surgelé"),
-    (r"\bmais(?: dolce)?(?: surgelat[oi]\b|" + _behind("surgelat[oi]") + ")", "mais surgelato"),
+    (rf"\bmaïs(?: doux)?(?: (?:surgelés?|congelés?{_OR_CANNED})\b|" + _behind(f"(?:surgelés?|congelés?{_OR_CANNED})") +
+     ")", "maïs surgelé"),
+    (rf"\bmais(?: dolce)?(?: (?:surgelat[oi]|congelat[oi]{_OR_CANNED})\b|" +
+     _behind(f"(?:surgelat[oi]|congelat[oi]{_OR_CANNED})") + ")", "mais surgelato"),
     (r"\bmaïs(?:korrels)?" + _behind("diepvries"), "diepvriesmaïs"),
     (r"\bdiepvries[ -]?maïs(?:korrels)?\b", "diepvriesmaïs")))
 
@@ -779,6 +785,8 @@ _NOT_SURELY_FROZEN = re.compile(
     rf"\bfast (?:{_FROZEN_GERMAN})\b|"          # but English “fast-frozen”
     rf"{_HALF_FROZEN}|"
     r"\b(?:frische[rnms]?|fresh|fresc\w+|fresch\w|frais|fraîches?|verse)\b|"
+    r"\b(?:oder|or|ou|o|of) (?:aus der |en |in |uit )?(?:dosen?|canned|tinned|boîte|conserve|lata|scatola|lattina|blik)"
+    r"(?=\s*(?:$|[,)]))|"                            # “surgelés (ou en boîte)”
     # “oder frisch gepflückt”, but not “frisch gehackter TK-Spinat”
     r"\b(?:frisch|vers)\b(?! ge\w)|\b(?:oder|or|of) (?:frisch|freshly|vers)\b", re.I)
 # behind “spinaci surgelati o …” still the same product: “molto freschi”, “frisch gepflückt”, “vom Markt”, unlike
@@ -833,6 +841,10 @@ def _same_choice(one: str, other: str) -> bool:
 
 def _without_kinds(text: str) -> str:
     return " ".join(word for word in _kinds_before(text)[1].split() if not _KIND.fullmatch(word))
+
+
+def _plain_frozen(text: str) -> str:
+    return _UNFROZEN.sub("fresh", _FROZEN_COMPOUND.sub("", text))
 
 
 def _all_frozen(text: str) -> bool:
@@ -1108,7 +1120,7 @@ def split(line):
     if is_heading(line):
         return []
     raw = re.sub(r"\s+", " ", str(line or "")[:400]).strip()      # recipes have no longer lines (regex run time)
-    said = _UNFROZEN.sub("fresh", _FROZEN_COMPOUND.sub("", raw))
+    said = _plain_frozen(raw)
     s = brands.plain(said.lstrip("-•* ").strip(), list_language())    # “REWE Beste Wahl Butter” is butter on the list
     if not s:
         return []
@@ -1326,7 +1338,7 @@ _RULES = [   # (pattern in the name, section) – when the catalogue knows nothi
      r"spice|powder\b|seeds?\b|\bnuts?\b|sugar|vinegar|\boil\b|flour|extract|seasoning", SPICE),
     (r"dose|konserve|nudel|pasta|reis\b|bohnen|linsen|kichererbsen|flocken|sauce\b|soße\b|brühe|"
      r"\bcanned|\btinned|noodle|\brice\b|beans\b|lentils|chickpeas|stock\b|broth", DRY),
-    (r"\btk\b|tiefkühl|(?<!\bun)gefroren|tiefgekühlt|\bfrozen\b|\bdiepvries|\bbevroren\b|"
+    (r"\btk\b|tiefkühl|gefroren|tiefgekühlt|\bfrozen\b|\bdiepvries|\bbevroren\b|"
      rf"\b(?:{_FROZEN_AFTER})\b", TK),
     (r"wein\b|saft\b|bier\b|wasser\b|sekt|likör|\brum\b|\bwine\b|juice|\bbeer\b|\bwater\b", GETR),
     (r"salat|kraut\b|kohl\b|beere|obst|gemüse|zwiebel|lauch|rübe|bete|pilz|kraut|minze|petersilie|salbei|kräuter\b|schote|"
@@ -1336,6 +1348,7 @@ _RULES = [   # (pattern in the name, section) – when the catalogue knows nothi
 
 def _for_the_freezer(name: str, pattern: str) -> bool:
     """“frozen qzxv or not frozen kale”, but not “qzxv, not frozen” or “frozen or fresh qzxv”."""
+    name = _plain_frozen(name)
     first = re.split(_OR, name)[0]
     said = first if _NOT_FROZEN.search(first) else name             # “not frozen qzxv or frozen kale”
     return bool(re.search(pattern, _NOT_FROZEN.sub("", said))) and not _left_open(name, name)
