@@ -488,7 +488,10 @@ class Jars(unittest.TestCase):
                      "granos de maíz congelados", "chicchi di mais surgelati",
                      "maíz (congelado)", "maïs (surgelé)", "mais (surgelato)", "maïs (diepvries)",
                      "diepvries maïskorrels",
-                     "corn kernels, frozen", "1 cup frozen white corn", "corn, frozen and thawed", "Zuckermais, TK"):
+                     "corn kernels, frozen", "1 cup frozen white corn", "corn, frozen and thawed", "Zuckermais, TK",
+                     "frozen qzxv or frozen qzxv", "TK- oder gefrorene Qzxv", "qzxv congelado o qzxv congelado",
+                     "frozen qzxv pies with fresh herbs", "bag of frozen qzxv", "frozen qzxv (or frozen kale)",
+                     "qzxv congeladas o col"):
             self.assertEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
         for line in ("1 can corn", "corn, frozen or canned", "1 Dose Mais oder 300 g TK-Mais", "300 g Mais",
                      "1 cup corn, frozen peas and carrots", "300 g Mais, TK-Erbsen", "frozen corn tortillas",
@@ -499,7 +502,8 @@ class Jars(unittest.TestCase):
                      "200 g frozen corn flakes", "1 paquete de tortillas de maíz congelado",
                      "4 pains de maïs surgelés", "2 pollos de maíz congelados", "4 panini di mais surgelati",
                      "200 g frozen corn flour", "1 pollo de maíz congelado", "harina de maíz congelado",
-                     "1 pollo di mais surgelato", "tortillas di mais surgelato", "tortillas de maíz (congeladas)"):
+                     "1 pollo di mais surgelato", "tortillas di mais surgelato", "tortillas de maíz (congeladas)",
+                     "frozen qzxv or fresh qzxv", "frozen qzxv or not frozen qzxv", "TK-Qzxv oder frische Qzxv"):
             self.assertNotEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
 
     def test_frozen_products_keep_their_capitals_behind_an_amount(self):
@@ -699,6 +703,15 @@ class Jars(unittest.TestCase):
                 ("en", "300 g frozen spinach or unfrozen spinach", "Spinach: 300 g"),
                 ("en", "300 g frozen spinach, thawed", "Frozen spinach: 300 g"),
                 ("en", "300 g shrimp (previously frozen)", "Shrimp: 300 g"),
+                ("en", "300 g shrimp ( previously frozen)", "Shrimp: 300 g"),
+                ("en", "2 cups of frozen peaches", "Frozen peaches: 2 cups"),
+                ("en", "1 bag of sliced frozen peaches", "1 pack frozen peaches"),
+                ("en", "300 g spinach (frozen or canned or fresh)", "Spinach: 300 g"),
+                ("de", "300 g Spinat (TK oder Dose)", "Spinat: 300 g"),
+                ("en", "1 handful of frozen spinach", "Frozen spinach: 1 handful"),
+                ("en", "300 g spinach (frozen or fresh)", "Spinach: 300 g"),
+                ("de", "300 g Spinat (TK oder getrocknet)", "Spinat: 300 g"),
+                ("en", "300 g frozen qzxv (or fresh)", "Qzxv: 300 g"),
                 ("en", "300 g un-frozen peaches or frozen peaches", "Peaches: 300 g"),
                 ("en", "300 g quick-frozen peaches or fresh peaches", "Peaches: 300 g"),
                 ("en", "300 g frozen peaches or frozen sliced peaches or frozen diced peaches",
