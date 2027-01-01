@@ -711,8 +711,15 @@ _FROZEN = re.compile(rf"\b(?:tk|tiefkühl|(?:tief)?gefroren|tiefgekühlt|{_FROZE
 
 _SAID_FROZEN = rf"(?:{_FROZEN_GERMAN}|{_FROZEN_BEFORE}|{_FROZEN_AFTER})"
 
+# “quick-frozen”, “schockgefroren”, “ultracongeladas” are no more than frozen; “unfrozen” is bought like fresh
+_FROZEN_COMPOUND = re.compile(
+    r"\b(?:individually )?(?:quick|deep|flash|fast|snap|blast|shock|pre)[ -](?=frozen\b)|"
+    r"(?<!, )(?<!\()\bpreviously (?=frozen\b)|\b(?:schock|frisch)(?=gefroren)|\bultra-?(?=congel)", re.I)
+_UNFROZEN = re.compile(r"(?<!not )(?<!nicht )(?<!niet )\b(?:un-?frozen|ungefroren(?:e[rnms]?)?|onbevroren)\b", re.I)
+
 # another way to buy a product than frozen
 _KEPT = (r"frische?[rnms]?|fresh|fresc\w+|fresch\w|frais|fraîches?|verse?|canned|tinned|dried|thawed|chilled|"
+         r"descongelad[oa]s?|décongelée?s?|scongelat[oaie]|"
          r"gekühlte?[rnms]?|getrocknete?[rnms]?|aufgetaute?[rnms]?|enlatad[oa]s?|sec[oa]s?|"
          r"séchée?s?|secc\w+|gedroogde?|ontdooide?")
 _KEPT_OTHERWISE = re.compile(_KEPT, re.I)
@@ -729,7 +736,7 @@ _KIND = re.compile(
     r"raw|whole|lean|unsalted|bone-in|skim|skimmed|heavy|dry|roasted|smoked|orange|"
     r"(?:roh|ganz|mager|ungesalzen|stückig|trocken|geräuchert)e[rnms]?|trockne[rnms]?|"
     rf"{_KEPT}", re.I)
-_IS_FROZEN = re.compile(_SAID_FROZEN, re.I)
+_IS_FROZEN = re.compile(rf"\b{_SAID_FROZEN}", re.I)          # not “unfrozen”, “descongeladas”
 # what is sold in orange, among other colours
 _ORANGE_TOO = re.compile(r"pepper|paprika|poivron|lentil|linsen|linzen", re.I)
 # kinds of the languages that say them in front of the name, and what goes on with them without one (“2 large, finely
@@ -828,6 +835,12 @@ def _without_kinds(text: str) -> str:
     return " ".join(word for word in _kinds_before(text)[1].split() if not _KIND.fullmatch(word))
 
 
+def _all_frozen(text: str) -> bool:
+    """Is every choice surely a frozen one (“TK- oder gefrorener Spinat”)?"""
+    return all(_IS_FROZEN.search(choice) and not _NOT_SURELY_FROZEN.search(choice)
+               for choice in re.split(_OR, text, flags=re.I))
+
+
 def _left_open(line: str, name: str) -> bool:
     """May the product be bought fresh as well: “fresas congeladas o frescas”, “TK-Mango oder 500 g frische”?"""
     one = _without_kinds(re.split(_OR, name)[0])
@@ -836,8 +849,7 @@ def _left_open(line: str, name: str) -> bool:
         product = _without_kinds(_NOT_FROZEN.sub("", other))
         same = not product or _same_words(one, product) or _same_choice(one, product)
         kinds = [*_kinds_before(other)[0], *other.split()]
-        only_frozen = (_IS_FROZEN.search(line[:choice.start()]) and _IS_FROZEN.search(other)
-                       and not _NOT_SURELY_FROZEN.search(line[:choice.start()] + "," + other))
+        only_frozen = _all_frozen(line[:choice.start()]) and _all_frozen(other)
         if same and not only_frozen and any(_KEPT_OR_FROZEN.fullmatch(kind) for kind in kinds):
             return True
     return False
@@ -863,9 +875,8 @@ def _frozen_name(line: str, part: str, word: str) -> str | None:
 
     line: the ingredient line, part: the product in it, word: the word of the catalogue found there (“beeren”)."""
     line = _without_other_product(line, word)
-    choices = re.split(_OR, line, flags=re.I)
-    if all(_IS_FROZEN.search(choice) and not _NOT_SURELY_FROZEN.search(choice) for choice in choices):
-        # “TK- oder gefrorener Spinat”, “frozen chopped spinach or frozen whole spinach”: frozen either way
+    if _all_frozen(line):                     # “frozen chopped spinach or frozen whole spinach”: frozen either way
+        choices = re.split(_OR, line, flags=re.I)
         line = next((choice for choice in choices if word.casefold() in choice.casefold()), line)
     if not _FROZEN.search(line) or _NOT_SURELY_FROZEN.search(line) or _BUTTER.search(line):
         return None
@@ -1094,7 +1105,8 @@ def split(line):
     if is_heading(line):
         return []
     raw = re.sub(r"\s+", " ", str(line or "")[:400]).strip()      # recipes have no longer lines (regex run time)
-    s = brands.plain(raw.lstrip("-•* ").strip(), list_language())    # “REWE Beste Wahl Butter” is butter on the list
+    said = _UNFROZEN.sub("fresh", _FROZEN_COMPOUND.sub("", raw))
+    s = brands.plain(said.lstrip("-•* ").strip(), list_language())    # “REWE Beste Wahl Butter” is butter on the list
     if not s:
         return []
     # read our own output form "Zucker: 40 g" back in
@@ -1164,7 +1176,7 @@ def split(line):
     res = []
     for t in parts:
         t = re.sub(r"\bmeat[ -]?loa(f|ves)\b", r"meat loa\1", t, flags=re.I)
-        if amount is not None and not catalog_hits(t) and _left_open(raw, t):       # “fresas congeladas o frescas”
+        if amount is not None and not catalog_hits(t) and _left_open(said, t):      # “fresas congeladas o frescas”
             t = re.sub(rf"\b(\w+){_OR}\1$", r"\1", t, flags=re.I)        # “aardbeien of aardbeien”, its “verse” is gone
             t = re.sub(rf"{_OR}$", "", t + " ", flags=re.I)                     # “frozen peaches or not frozen”
             t = re.split(_OR_A_KIND, t, flags=re.I)[0]
@@ -1203,7 +1215,7 @@ def split(line):
             key, mz = None, None
         if not key and amount is None and not liquid_of:
             t = brands.plain(raw, list_language())   # unknown and without an amount (e.g. "Geschenk für Oma"): as it is
-        frozen = _frozen_name(raw if len(parts) == 1 else t, t, tr[2]) if key and tr else None
+        frozen = _frozen_name(said if len(parts) == 1 else t, t, tr[2]) if key and tr else None
         own = catalog_hits(frozen) if frozen else None
         if own and tr and own[0] != tr[0]:  # “Erbsen (TK)”: read back as “TK-Erbsen” they were another product
             frozen = None
