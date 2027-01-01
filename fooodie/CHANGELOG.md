@@ -12,6 +12,10 @@
 ### Settings
 - **A damaged settings file is no longer replaced by an empty one.** Fooodie goes on with the last good state, and an administrator can bring it back in the settings. If there is no copy either, Fooodie stays closed until an administrator sets up the settings anew.
 
+### Cooking mode
+- **The display of an iPhone or iPad stays on in cooking mode**, also in the Home Assistant app without https. Music goes on playing. Where a device does not allow it, Fooodie says so once.
+- Messages no longer hide behind cooking mode.
+
 ### Meal plan
 - **Starters, sides and desserts belong to their day.** They can be removed on every day, also with leftovers or eating out, and go along when a day is moved or swapped – with everything noted for shopping.
 - **“Remove from plan” really removes everything of a day** and names it in the question first.
