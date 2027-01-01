@@ -1187,12 +1187,13 @@ _IN_A_CAN = re.compile(
     r"^(?:(?:ca\.?|circa|etwa|about|an?|one|two|three|eine|zwei|drei)\s+)*[\d\s.,/½¼¾x(-]*"
     rf"(?:(?:oz|ounces?|g|ml)\b[\s)-]*)?(?:{_SIZE_WORD} )?{_CAN}|\b(?:canned|tinned)\b|"
     rf"(?:\baus (?:der|dem) |\b(?:en|in|uit|de(?= lata)) |\((?:\d+ )?){_CAN}\)?\s*(?:,|$)", re.I)
-_MAYBE_A_CAN = re.compile(rf"{_OR}|\b(?:nicht|kein\w*|not|non|pas|niet)\b (?:\w+ ){{0,2}}(?:{_CAN}|canned|tinned)", re.I)
+_MAYBE_A_CAN = re.compile(
+    rf"{_OR}|\b(?:nicht|kein\w*|not|non|pas|niet)\b (?:\w+ ){{0,2}}(?:{_CAN}|canned|tinned)", re.I)
 _NEXT_FOOD = re.compile(r"(?:\bund|\band|[+&])\s*(?=\d)", re.I)
 
 
 def _in_a_can(name: str, line: str) -> bool:
-    """Does the line say the product comes in a can or a jar? Of two foods in a line only the part that names it counts."""
+    """Does the line say the product comes in a can or a jar? Of two foods only the part that names it counts."""
     part = next((x.strip() for x in _NEXT_FOOD.split(line) if name.lower() in x.lower()), line)
     return bool(_IN_A_CAN.search(part)) and not _MAYBE_A_CAN.search(part) and not _FROZEN.search(part)
 
@@ -1461,7 +1462,7 @@ def line_section(z: dict[str, Any], remembered: dict[str, str] | None = None) ->
         return TK
     fresh = section(z["name"], remembered)
     if (entry(z["name"]) or {}).get("in_cans"):
-        canned = _in_a_can(z["name"], z.get("original", ""))                  # “1 Glas Himbeeren”, but not “1 Glas Petersilie”
+        canned = _in_a_can(z["name"], z.get("original", ""))       # “1 Glas Himbeeren”, but not “1 Glas Petersilie”
     else:
         canned = z.get("unit") == "Dose" and fresh == OG           # “1 Dose Tomaten”
     return DRY if canned else fresh
