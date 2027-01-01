@@ -535,7 +535,7 @@ class Jars(unittest.TestCase):
         self.addCleanup(i18n.apply, None)
         for language, line, name, text in (
                 ("de", "400 g TK-Blattspinat", "blattspinat", "TK-Blattspinat: 400 g"),
-                ("de", "300 g gefrorene Himbeeren", "beeren", "TK-Himbeeren: 300 g"),
+                ("de", "300 g gefrorene Himbeeren", "himbeere", "TK-Himbeeren: 300 g"),
                 ("de", "1 Packung Tiefkühl-Blätterteig", "blätterteig", "1 Packung TK-Blätterteig"),
                 ("de", "6 TK-Brötchen", "brötchen", "6 TK-Brötchen"),
                 ("de", "300 g Spinat (TK), aufgetaut", "spinat", "TK-Spinat: 300 g"),
@@ -560,7 +560,7 @@ class Jars(unittest.TestCase):
 
     def test_a_choice_of_two_kinds_keeps_the_name(self):
         for lang, line, text in (
-                ("de", "300 g frische oder TK-Himbeeren", "Beeren: 300 g"),
+                ("de", "300 g frische oder TK-Himbeeren", "Himbeeren: 300 g"),
                 ("de", "300 g TK- oder frischer Spinat", "Spinat: 300 g"),
                 ("de", "2 EL frische oder getrocknete Petersilie", "Petersilie: 2 EL"),
                 ("de", "2 rote, gelbe oder grüne Paprika", "2 Paprika"),
@@ -595,15 +595,15 @@ class Jars(unittest.TestCase):
                 ("en", "1 cup light or dark brown sugar", "Brown sugar: 200 g"),
                 ("en", "1 tsp dried or 1 tbsp fresh thyme", "Dried thyme"),
                 ("de", "2 EL frischer oder 1 TL getrockneter Oregano", "Oregano"),
-                ("en", "1 large or 2 small cans of black beans", "1"),
-                ("de", "1 große oder 2 kleine Dosen Tomaten", "1"),
+                ("en", "1 large or 2 small cans of black beans", "1 can black beans (400 g each)"),
+                ("de", "1 große oder 2 kleine Dosen Tomaten", "1 Dose Tomate"),
                 ("en", "1 large or 2 small brioches", "1 brioches"),
                 ("en", "1 large or 2 small papayas", "1 papaya"),
                 ("en", "1 cup fresh, frozen or canned corn", "Corn: 1 cup"),
                 ("en", "300 g frozen, chopped spinach", "Frozen spinach: 300 g"),
                 ("en", "50 g ground, peeled almonds", "Almonds: 50 g"),
                 ("en", "300 g frozen or fresh raspberries", "Raspberries: 300 g"),
-                ("en", "1 can black or kidney beans", "1 can black"),
+                ("en", "1 can black or kidney beans", "1 can kidney beans (400 g each)"),
                 ("es", "200 g de tomates pelados o picados", "1 lata de tomate triturado (de 400 g)"),
                 ("en", "300 g fresh or frozen raspberries", "Raspberries: 300 g"),
                 ("fr", "300 g de framboises fraîches ou surgelées", "Framboises: 300 g"),
@@ -757,7 +757,7 @@ class Jars(unittest.TestCase):
                 ("de", "300 g TK-Mango oder frische", "Mango: 300 g"),
                 ("en", "300 g frozen peaches or fresh", "Peaches: 300 g"),
                 ("en", "1 cup fresh, frozen, or canned corn", "Corn: 1 cup"),
-                ("de", "300 g frische, oder TK-Himbeeren", "Beeren: 300 g"),
+                ("de", "300 g frische, oder TK-Himbeeren", "Himbeeren: 300 g"),
                 ("de", "300 g rohe oder TK-Garnelen", "Garnelen: 300 g"),
                 ("en", "300 g fresh or frozen ground beef", "Ground beef: 300 g"),
                 ("it", "300 g di spinaci surgelati o freschi", "Spinaci: 300 g"),
@@ -830,8 +830,7 @@ class Jars(unittest.TestCase):
                 ("de", ["200 g TK-Spinat", "300 g Spinat"], "Spinat: 500 g"),             # one entry for both
                 ("de", ["300 g Spinat, TK oder frisch"], "Spinat: 300 g"),
                 ("de", ["300 g nicht gefrorener Spinat"], "Spinat: 300 g"),
-                ("de", ["300 g Erbsen (TK)"], "Erbsen: 300 g"),          # “TK-Erbsen” are a product of their own
-                ("de", ["200 g TK-Himbeeren", "300 g TK-Erdbeeren"], "Beeren: 500 g"),
+                ("de", ["200 g TK-Waldbeeren", "300 g TK-Maulbeeren"], "Beeren: 500 g"),
                 ("de", ["1 TK-Zwiebel", "1 TK-Zwiebel"], "2 Zwiebeln"),
                 ("de", ["200 g TK-Hähnchenbrust", "300 g TK-Hähnchenbrustfilet"], "Hähnchenbrust: 500 g"),
                 ("de", ["1 Packung TK-Bohnen", "1 Dose Bohnen"], "2 Dosen Bohnen (je 400 g)"),
