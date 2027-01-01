@@ -150,6 +150,72 @@ class Names(unittest.TestCase):
             with self.subTest(line):
                 self.assertEqual([ingredients.line_section(z) for z in ingredients.split(line)], sections)
 
+    def test_only_the_part_of_the_product_says_whether_it_is_canned(self):
+        fresh, canned = "Obst & Gemüse", "Nudeln, Reis & Konserven"
+        two = {"de": ("1 Dose Mais und 200 g grüne Bohnen", "1 Dose Himbeeren und frische Heidelbeeren"),
+               "en": ("1 can corn and 200 g green beans", "1 can corn and fresh green beans"),
+               "es": ("1 lata de maíz y 200 g de judías verdes", "1 lata de maíz y judías verdes frescas"),
+               "fr": ("1 boîte de maïs et 200 g de haricots verts", "1 boîte de maïs et des haricots verts frais"),
+               "it": ("1 scatola di mais e 200 g di fagiolini", "1 scatola di mais e fagiolini freschi"),
+               "nl": ("1 blik maïs en 200 g sperziebonen", "1 blik maïs en verse sperziebonen")}
+        one = {"de": ("• 1 Dose grüne Bohnen", "1 Dose grüne Bohnen oder TK-Spinat",
+                      "1 Dose grüne Bohnen, nicht gefroren",
+                      "• 1 Glas Himbeeren", "1 Dose Himbeeren oder TK-Spinat", "Himbeeren: 1 Glas"),
+               "en": ("• 1 can green beans", "1 can green beans or frozen spinach",
+                      "200 g green beans (canned), not frozen", "1 can ravioli or canned corn"),
+               "es": ("• 1 lata de judías verdes", "1 lata de judías verdes o espinacas congeladas",
+                      "judías verdes en conserva, no congeladas", "200 g de judías verdes en una lata"),
+               "fr": ("• 1 boîte de haricots verts", "1 boîte de haricots verts ou des épinards surgelés",
+                      "haricots verts (en boîte), pas surgelés"),
+               "it": ("• 1 scatola di fagiolini", "1 scatola di fagiolini o spinaci surgelati",
+                      "fagiolini in scatola, non surgelati"),
+               "nl": ("• 1 blik sperziebonen", "1 blik sperziebonen of diepvriesspinazie",
+                      "sperziebonen uit blik, niet bevroren")}
+        for language in two:
+            i18n.apply(language)
+            lines = [(x, [canned, fresh]) for x in two[language]] + [(x, [canned]) for x in one[language]]
+            for line, sections in lines:
+                with self.subTest(line):
+                    read = ingredients.split(line)
+                    self.assertEqual([ingredients.line_section(z) for z in read], sections)
+                    for z in read:
+                        if ingredients.entry(z["name"]).get("shown"):    # the canned product, not the fresh one
+                            self.assertEqual(sections, [canned])
+        i18n.apply("de")
+        for line, sections in (("1 Dose Tomaten + 200 g grüne Bohnen", [canned, fresh]),
+                               ("200 g Tomaten und 1 Dose Mais", [fresh, canned])):
+            with self.subTest(line):
+                self.assertEqual([ingredients.line_section(z) for z in ingredients.split(line)], sections)
+        for line in ("1 Glas Himbeeren oder 300 g TK-Himbeeren", "1 Dose Himbeeren oder gefrorene Himbeeren",
+                     "– 1 Glas Himbeeren", "☐ 1 Dose grüne Bohnen", "1 Dose grüne Bohnen oder 300 g TK-Bohnen"):
+            with self.subTest(line):
+                self.assertEqual([ingredients.line_section(z) for z in ingredients.split(line)], [canned])
+        self.assertEqual([ingredients.line_section(z) for z in ingredients.split("1 Dose Kichererbsen und Himbeeren")],
+                         [canned, fresh])
+        shared = ingredients.split("1 Dose Himbeeren und Heidelbeeren")              # both in the one can
+        self.assertEqual([ingredients.line_section(z) for z in shared], [canned, canned])
+
+    def test_the_first_choice_is_bought_in_its_can(self):
+        for language, line, text in (
+                ("en", "1 can green beans or 300 g frozen green beans", "1 can green beans (400 g each)"),
+                ("fr", "1 boîte de haricots verts ou 300 g de haricots verts surgelés",
+                 "1 boîte de haricots verts (de 400 g)"),
+                ("it", "1 scatola di fagiolini o 300 g di fagiolini surgelati", "1 lattina di fagiolini (da 400 g)"),
+                ("nl", "1 blik sperziebonen of 300 g diepvries sperziebonen", "1 blik sperziebonen (à 400 g)"),
+                ("nl", "1 blik maïs of 200 g sperziebonen", "1 blik maïs (à 285 g)"),
+                ("nl", "200 g spinazie of broccoli", "Spinazie: 200 g"),
+                ("nl", "juice of 1 lemon", "Lemon"),                           # an English line on a Dutch list
+                ("nl", "200 g rode of groene paprika", "2 paprika's")):
+            with self.subTest(line):
+                i18n.apply(language)
+                self.assertEqual([x["text"] for x in ingredients.summarize(ingredients.split(line))], [text])
+
+    def test_a_word_taken_away_loses_no_second_food(self):
+        i18n.apply("fr")
+        for line in ("haricots verts et petits pois", "200 g de petits pois et haricots verts"):
+            with self.subTest(line):
+                self.assertEqual({z["name"] for z in ingredients.split(line)}, {"haricots verts", "petits pois"})
+
     def test_a_step_may_name_only_the_kind(self):
         i18n.apply("de")
         for line, step, found in (("300 g Erdbeeren", "Beeren waschen.", [[0]]),

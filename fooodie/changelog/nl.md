@@ -21,7 +21,7 @@
 - **Diepvriesmaïs heeft een eigen regel op de boodschappenlijst** en wordt geen maïs uit blik meer. Heb je het in de voorraad, haal het daar dan van de maïs af en voeg het opnieuw toe: tot nu toe stond het er als maïs.
 - **Diepvriesproducten heten op de boodschappenlijst ook zo:** ‘Diepvries spinazie’ wordt geen ‘Spinazie’ meer en staat bij de diepvriesproducten.
 - **Meer regels met een keuze houden hun naam:** ‘300 g verse of bevroren frambozen’ staat als ‘Frambozen’ op de boodschappenlijst.
-- **Sperziebonen hebben een eigen regel op de boodschappenlijst**, bij de groente.
+- **Sperziebonen hebben een eigen regel op de boodschappenlijst**, bij de groente, ook die uit Duitse, Engelse of Franse recepten. In Duitse recepten geldt hetzelfde voor elke soort bessen. Wat in de voorraad, bij de minimumvoorraad of onder ‘altijd in huis’ met de algemene naam bonen of bessen staat (‘beans’, ‘haricots’, ‘Bohnen’, ‘Beeren’), telt daar niet meer voor: voeg het daar opnieuw toe.
 - **Meer ingrediëntregels worden gelezen zoals ze bedoeld zijn:** de grootte van een blik hoort niet meer bij de naam, ‘tonijn in olie’ is tonijn en ‘zout + peper’ zijn twee regels.
 - **Diepvriesproducten en groente en fruit uit blik tellen na het winkelen 60 dagen als in huis**, ook als de verse maar tot zondag tellen.
 
