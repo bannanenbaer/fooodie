@@ -1198,8 +1198,8 @@ def _two_berries(s: str) -> str:
 _CAN = (r"(?:(?:konserven)?dosen?|gl[aä]s(?:er)?|konserven?|cans?|tins?|jars?|latas?|botes?|conserva|conserve|boîtes?|"
         r"bocal|bocaux|blik(?:ken|jes?)?|pot(?:ten|jes?)?|scatol[ae]|lattin[ae]|barattol[oi])\b")
 _FEW_CANS = r"(?:an?|one|two|three|eine?|zwei|drei|une?|una|deux|dos|een|twee|due)"
-_ABOUT = (r"(?:ca\.?|circa|etwa|ungefähr|je|jeweils|noch|ggf\.?|evtl\.?|about|approx\.?|approximately|environ|unos|unas|"
-          r"aproximadamente|ongeveer)")
+_ABOUT = (r"(?:ca\.?|circa|etwa|ungefähr|je|jeweils|noch|ggf\.?|evtl\.?|about|approx\.?|approximately|environ|"
+          r"unos|unas|aproximadamente|ongeveer)")
 _CAN_SIZE = rf"(?:(?:oz|ounces?|g|ml)\b[\s.)-]*)?(?:{_SIZE_WORD} )?{_CAN}"
 # “grüne Bohnen, 1 Dose (400 g)”, but not “Himbeeren, 1 Glas Sekt”
 _CAN_BEHIND = (rf",\s+(?:[\d½¼¾]|{_FEW_CANS}\s)[\d\s.,/½¼¾x(-]*{_CAN_SIZE}(?:\s*\([^()]*\))?"
