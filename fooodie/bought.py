@@ -39,9 +39,9 @@ _LASTING_NAME = re.compile(r"(?:paste|pulver|würze|gewürz|brühe|fond|sauce|so
                            r"mehl|reis|nudeln|pasta|konserve|paste|powder|stock|vinegar|oil|sauce)$", re.I)
 
 
-def until(name, day):
-    """Until when a line bought on `day` counts as at home."""
-    section = ingredients.section(name, _remembered())
+def until(line, day):
+    """Until when a line (as `ingredients.split` reads it) bought on `day` counts as at home."""
+    name, section = line["name"], ingredients.line_section(line, _remembered())
     if section in LASTING or (section is None and _LASTING_NAME.search(name)):
         return day + dt.timedelta(days=LASTING_DAYS)
     return day + dt.timedelta(days=6 - day.weekday())         # fresh: until Sunday
@@ -54,10 +54,10 @@ def note(text, day, kept=False):
     for t in ingredients.split(str(text or "")):
         amount = None if kept else t.get("amount")
         db.run("INSERT OR REPLACE INTO bought (name, amount, unit, day, until) VALUES (?,?,?,?,?)", t["name"], amount,
-               None if kept else t.get("unit"), day.isoformat(), until(t["name"], day).isoformat())
+               None if kept else t.get("unit"), day.isoformat(), until(t, day).isoformat())
         names.append(t["name"])
         if not kept and runtime.get("FOOODIE_PANTRY") == "true":     # the pantry switched on: there too
-            _to_pantry(t, until(t["name"], day))
+            _to_pantry(t, until(t, day))
     return names
 
 

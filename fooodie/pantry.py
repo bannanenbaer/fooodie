@@ -198,7 +198,9 @@ def product(ean, turn=None):
     except (OSError, ValueError, TypeError, AttributeError, RecursionError, http.client.HTTPException):
         pass
     ingredient = ingredient_by(name) if name else ""
-    dept = ingredients.section(ingredient) or "Sonstiges"
+    # “TK-Himbeeren” keep longer than fresh ones
+    line = next((z for z in ingredients.split(name) if z["name"] == ingredient), {"name": ingredient})
+    dept = ingredients.line_section(line) or "Sonstiges"
     return {"ean": ean, "name": name, "brand": brand, "ingredient": ingredient, "amount": amount, "unit": unit,
             "shelf_life_days": SHELF_LIFE.get(dept, 30), "known": False, "source": source}
 
