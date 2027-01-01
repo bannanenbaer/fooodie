@@ -162,6 +162,9 @@ async def test_a_failed_start_is_said_and_tried_again(hass: HomeAssistant, hass_
         assert status == 503
         assert "database is locked" in json.loads(body)["error"]     # at once, not after 20 s
         assert "tries again by itself" in json.loads(body)["error"]
+        _status, body, _kind = await fooodie.async_api(hass_admin_user, "GET", "/status", {}, {}, "de")
+        assert json.loads(body)["error"] == ("Fooodie konnte nicht starten – es versucht es von selbst noch einmal; "
+                                             "siehe Protokoll von Home Assistant. (database is locked)")
         _status, body, _kind = await fooodie.async_api(None, "GET", "/status", {}, {}, "en")
         assert "database is locked" not in json.loads(body)["error"]    # the reason is for administrators
         await asyncio.wait_for(fooodie.ready.wait(), 10)
@@ -186,6 +189,27 @@ async def test_a_start_that_keeps_failing_gives_up(hass: HomeAssistant) -> None:
     assert (status, json.loads(body)["error"]) == (503, "Fooodie could not start – reload the integration; see the Home "
                                                         "Assistant log.")
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_starting_and_stopping_are_said_in_the_persons_language(hass: HomeAssistant,
+                                                                      setup_fooodie: MockConfigEntry) -> None:
+    from custom_components.fooodie import runner
+    fooodie = hass.data[DOMAIN]
+    settled, fooodie.settled = fooodie.settled, asyncio.Event()
+    fooodie.ready.clear()
+    real = asyncio.wait_for
+    waits = SimpleNamespace(**{**vars(asyncio), "wait_for": lambda job, _seconds: real(job, 0.01)})
+    with patch.object(runner, "asyncio", waits):
+        status, body, _kind = await fooodie.async_api(None, "GET", "/status", {}, {}, "de")
+    fooodie.settled = settled
+    fooodie.ready.set()
+    assert (status, json.loads(body)["error"]) == (503, "Fooodie startet noch – bitte gleich noch einmal versuchen.")
+    fooodie.stopping = True
+    try:
+        status, body, _kind = await fooodie.async_api(None, "GET", "/status", {}, {}, "nl")
+    finally:
+        fooodie.stopping = False
+    assert (status, json.loads(body)["error"]) == (503, "Fooodie wordt afgesloten – probeer het zo nog eens.")
 
 
 async def test_a_start_that_ends_during_unloading_starts_no_timers(hass: HomeAssistant) -> None:

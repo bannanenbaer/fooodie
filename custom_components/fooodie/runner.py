@@ -51,7 +51,10 @@ API_WORKERS = 6                  # API requests answered at once (Fooodie's own 
 _PREPARING = threading.Lock()    # one preparation at a time, also across a reload (the core's modules are the same)
 PREPARE_WAIT = 60                # seconds a preparation waits for the one before
 PREPARE_RETRY = (30, 60, 120, 300, 600, 900)   # seconds before the next try of a failed start; then once more and give up
-STOPPING = "Fooodie is stopping – try again in a moment."
+STOPPING = "Fooodie is stopping – try again in a moment."      # these are translated like the core's texts, see said()
+STARTING = "Fooodie is still starting – try again in a moment."
+FAILED = "Fooodie could not start – it tries again by itself; see the Home Assistant log."
+GIVEN_UP = "Fooodie could not start – reload the integration; see the Home Assistant log."
 API_QUEUE = 24                   # requests running or waiting; more: 503
 CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "ha", "i18n", "pantry", "plan", "recipe_search",
                 "reminders", "settings", "timers", "announce")
@@ -286,23 +289,21 @@ class Fooodie:
     async def async_api(self, user: Any, method: str, path: str, q: dict[str, str], data: dict[str, Any],
                         language: str) -> tuple[int, Any, str]:
         """One API request in the executor -> (status, body, kind): kind "json" or "image" (bytes), "file" (a path)."""
-        if not self.ready.is_set() and not self._refusal(user):
+        if not self.ready.is_set() and not self._refusal():
             try:
                 await asyncio.wait_for(self.settled.wait(), 20)
             except TimeoutError:
-                return 503, json.dumps({"error": "Fooodie is still starting – try again in a moment."}).encode(), "json"
-        refusal = self._refusal(user)                       # also when it failed or stopped while this request waited
+                return await self._unavailable(STARTING, language)
+        refusal = self._refusal()                           # also when it failed or stopped while this request waited
         if refusal:
-            return 503, json.dumps({"error": refusal}).encode(), "json"
+            return await self._unavailable(refusal, language, self._reason(user))
         pool = self.api_pool
         with self._open_lock:
             room = pool is not None and self.api_open < API_QUEUE
             if room:
                 self.api_open += 1
         if pool is None or not room:
-            busy = await self.hass.async_add_executor_job(
-                self.said, "Too many requests at once – please try again in a moment.", language)
-            return 503, json.dumps({"error": busy}).encode(), "json"
+            return await self._unavailable("Too many requests at once – please try again in a moment.", language)
         job = pool.submit(self._api, user, method, path, q, data, language)
         # its place is free when the job ends (or is cancelled before it began) – not when the request that waited for it
         # goes away: a job already running keeps its worker, and the queue must keep counting it (F10)
@@ -314,21 +315,28 @@ class Fooodie:
             if task is None or task.cancelling():            # the request went away
                 raise
             # the job was dropped while it waited for a worker: Fooodie is being unloaded
-            return 503, json.dumps({"error": STOPPING}).encode(), "json"
+            return await self._unavailable(STOPPING, language)
         if method == "POST" and code == 200 and (path.startswith("/import") or path.endswith("/new_import")):
             self._tick_imports()            # start the import right away instead of on the next timer round
         return code, body, kind
 
-    def _refusal(self, user: Any) -> str | None:
+    async def _unavailable(self, message: str, language: str, reason: str = "") -> tuple[int, Any, str]:
+        """The answer when no request is taken, in the language of the person; a reason stays as it is."""
+        said = await self.hass.async_add_executor_job(self.said, message, language)
+        return 503, json.dumps({"error": said + reason}).encode(), "json"
+
+    def _reason(self, user: Any) -> str:
+        """Why the start failed: it may name paths of the server, so for administrators only."""
+        told = self.start_error and not self.stopping and getattr(user, "is_admin", False)
+        return " (%s)" % self.start_error[:200] if told else ""
+
+    def _refusal(self) -> str | None:
         """Why no request is taken now: being unloaded, or the start failed (said at once, no wait)."""
         if self.stopping:                                    # the pools are being shut down: not one more job
             return STOPPING
         if self.ready.is_set() or not self.start_error:
             return None
-        # the reason may name paths of the server: for administrators only
-        why = " (%s)" % self.start_error[:200] if getattr(user, "is_admin", False) else ""
-        then = "reload the integration" if self.start_given_up else "it tries again by itself"
-        return "Fooodie could not start%s – %s; see the Home Assistant log." % (why, then)
+        return GIVEN_UP if self.start_given_up else FAILED
 
     def _api_free(self, _job: Any) -> None:
         with self._open_lock:
