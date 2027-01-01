@@ -1261,6 +1261,11 @@ def _canned(key: str | None, name: str, line: str) -> str | None:
     return (entry(key) or {}).get("canned", key) if _in_a_can(name, line) else key
 
 
+_MINCED = re.compile(r"hack|gulasch|goulash|minced?\b|\bground\b|picada|hachée?|macinat|\btrita|gehakt", re.I)
+_ANIMAL = (r"(?:rind|schwein|lamm|kalb|beef|pork|lamb|veal|ternera|cerdo|cordero|b(?:oe|œ)uf|porc|agneau|veau|manzo|maiale|"
+           r"agnello|vitello|rund|varken|kalf)")
+
+
 def _foods(text: str) -> tuple[list[str], list[str | None]]:
     """The parts of “Salz und Pfeffer” and what the catalogue knows them as."""
     parts = [x.strip() for x in _JOINED.split(text)[::2]]
@@ -1341,7 +1346,8 @@ def split(line):
     s = _without_extras(s)
     parts = [s]
     both, foods = _foods(s)
-    one_mix = re.search(r"\+\s*[^\W\d]", s) and {section(f) for f in foods} == {MEAT}    # “Hack Rind + Schwein”
+    of_animals = section(foods[0]) == MEAT and re.search(rf"\+\s*{_ANIMAL}", s, re.I)
+    one_mix = of_animals and _MINCED.search(s)                                    # “Hack Rind + Schwein”
     if len(both) > 1 and all(foods) and len(set(foods)) > 1 and not one_mix:
         parts = both
     res = []

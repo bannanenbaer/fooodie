@@ -77,6 +77,9 @@ class Names(unittest.TestCase):
                             ("200 g Mehl + Mehl", ["Mehl: 200 g"]),
                             ("100 g Butter + 50 g Zucker", ["Butter", "Zucker"]),
                             ("500 g Hackfleisch Rind + Schwein", ["Hackfleisch: 500 g"]),
+                            ("500 g Rinderhack + Schweinehack", ["Hackfleisch: 500 g"]),
+                            ("200 g Hähnchenbrust + Garnelen", ["Hähnchenbrust", "Garnelen"]),
+                            ("500 g Rind + Schwein", ["Rind", "Schwein"]),
                             ("200 g Speck + 100 g Wurst", ["Speck", "Wurst"]),
                             ("100 g Butter & 50 g Mehl", ["Butter", "Mehl"])):
             with self.subTest(line):
@@ -209,6 +212,16 @@ class Names(unittest.TestCase):
             with self.subTest(line):
                 i18n.apply(language)
                 self.assertEqual([x["text"] for x in ingredients.summarize(ingredients.split(line))], [text])
+
+    def test_minced_meat_of_two_animals_is_one_product(self):
+        for language, line in (("en", "500 g minced beef + pork"), ("es", "500 g de carne picada ternera + cerdo"),
+                               ("fr", "500 g de viande hachée bœuf + porc"), ("nl", "500 g gehakt rund + varken"),
+                               ("it", "500 g di carne trita manzo + maiale")):
+            with self.subTest(line):
+                i18n.apply(language)
+                self.assertEqual(len(ingredients.split(line)), 1)
+        i18n.apply("en")
+        self.assertEqual(len(ingredients.split("ground cumin + pork")), 2)
 
     def test_a_word_taken_away_loses_no_second_food(self):
         i18n.apply("fr")
