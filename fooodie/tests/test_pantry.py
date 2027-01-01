@@ -49,6 +49,15 @@ class Pantry(unittest.TestCase):
         self.assertEqual(pantry._amount_off("6 x 0,33 l"), (1980, "ml"))
         self.assertEqual(pantry._amount_off("Stück"), (1.0, "stk"))
 
+    def test_a_frozen_product_keeps_longer_than_a_fresh_one(self):
+        for name, days in (("TK-Himbeeren", 180), ("Himbeeren", 6)):
+            answer = mock.MagicMock()
+            answer.__enter__.return_value.read.return_value = (
+                '{"status":1,"product":{"product_name":"%s"}}' % name).encode()
+            with self.subTest(name), mock.patch("urllib.request.urlopen", return_value=answer):
+                product = pantry.product("4008452027701")
+                self.assertEqual((product["ingredient"], product["shelf_life_days"]), ("himbeere", days))
+
     def test_product_by_open_food_facts_and_remembered(self):
         answer = mock.MagicMock()
         answer.__enter__.return_value.read.return_value = (
