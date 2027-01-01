@@ -491,7 +491,10 @@ class Jars(unittest.TestCase):
                      "corn kernels, frozen", "1 cup frozen white corn", "corn, frozen and thawed", "Zuckermais, TK",
                      "frozen qzxv or frozen qzxv", "TK- oder gefrorene Qzxv", "qzxv congelado o qzxv congelado",
                      "frozen qzxv pies with fresh herbs", "bag of frozen qzxv", "frozen qzxv (or frozen kale)",
-                     "qzxv congeladas o col"):
+                     "qzxv congeladas o col", "frozen qzxv or not frozen kale", "frozen qzxv (or not frozen kale)",
+                     "frozen qzxv or kale, not frozen", "frozen qzxv and not frozen kale",
+                     "dumplings or pierogi, frozen", "large or small frozen dumplings",
+                     "vegane oder vegetarische TK-Gyoza"):
             self.assertEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
         for line in ("1 can corn", "corn, frozen or canned", "1 Dose Mais oder 300 g TK-Mais", "300 g Mais",
                      "1 cup corn, frozen peas and carrots", "300 g Mais, TK-Erbsen", "frozen corn tortillas",
@@ -503,7 +506,8 @@ class Jars(unittest.TestCase):
                      "4 pains de maïs surgelés", "2 pollos de maíz congelados", "4 panini di mais surgelati",
                      "200 g frozen corn flour", "1 pollo de maíz congelado", "harina de maíz congelado",
                      "1 pollo di mais surgelato", "tortillas di mais surgelato", "tortillas de maíz (congeladas)",
-                     "frozen qzxv or fresh qzxv", "frozen qzxv or not frozen qzxv", "TK-Qzxv oder frische Qzxv"):
+                     "frozen qzxv or fresh qzxv", "frozen qzxv or not frozen qzxv", "qzxv, not frozen",
+                     "qzxv or not frozen kale", "qzxv no congeladas o col congeladas", "TK-Qzxv oder frische Qzxv"):
             self.assertNotEqual(ingredients.section(ingredients.split(line)[0]["name"]), "Tiefkühl", line)
 
     def test_frozen_products_keep_their_capitals_behind_an_amount(self):

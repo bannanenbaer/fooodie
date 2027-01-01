@@ -848,7 +848,9 @@ def _left_open(line: str, name: str) -> bool:
     for choice in re.finditer(_OR, line):
         other = _without_amount(re.split(r"[,)]", line[choice.end():])[0])
         product = _without_kinds(_NOT_FROZEN.sub("", other))
-        same = not one or not product or _same_words(one, product) or _same_choice(one, product)
+        # “frozen or fresh qzxv”, unlike “large or small frozen qzxv”
+        same = (not product or _same_words(one, product) or _same_choice(one, product)
+                if one else _KEPT_OR_FROZEN.search(line[:choice.start()]))
         kinds = [*_kinds_before(other)[0], *other.split()]
         only_frozen = _all_frozen(line[:choice.start()]) and _all_frozen(other)
         if same and not only_frozen and any(_KEPT_OR_FROZEN.fullmatch(kind) for kind in kinds):
@@ -1332,10 +1334,17 @@ _RULES = [   # (pattern in the name, section) – when the catalogue knows nothi
 ]
 
 
+def _for_the_freezer(name: str, pattern: str) -> bool:
+    """“frozen qzxv or not frozen kale”, but not “qzxv, not frozen” or “frozen or fresh qzxv”."""
+    first = re.split(_OR, name)[0]
+    said = first if _NOT_FROZEN.search(first) else name             # “not frozen qzxv or frozen kale”
+    return bool(re.search(pattern, _NOT_FROZEN.sub("", said))) and not _left_open(name, name)
+
+
 def section_rule(name):
     n = (name or "").lower()
-    return next((a for pattern, a in _RULES if re.search(pattern, n)
-                 and (a != TK or not (_NOT_FROZEN.search(n) or _left_open(n, n)))), None)
+    return next((a for pattern, a in _RULES
+                 if re.search(pattern, n) and (a != TK or _for_the_freezer(n, pattern))), None)
 
 
 def is_spice(name):
