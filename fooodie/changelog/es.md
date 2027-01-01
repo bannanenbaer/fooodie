@@ -24,6 +24,7 @@
 ### Compra
 - **El maíz congelado tiene su propia entrada en la lista de la compra** y ya no se convierte en latas de maíz. Si ya lo tienes en la despensa, réstalo allí del maíz y añádelo de nuevo: hasta ahora estaba guardado como maíz.
 - **Los productos congelados aparecen como tales en la lista de la compra:** «Espinacas congeladas» ya no se convierte en «Espinaca» y está con los congelados.
+- **Más líneas con una elección conservan su nombre:** una línea que empieza con dos opciones, por ejemplo fresco o congelado, ya no aparece en la lista de la compra sin el nombre del producto.
 
 ## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
 
