@@ -20,6 +20,7 @@
 ### Courses
 - **Le maïs surgelé a sa propre entrée sur la liste de courses** et ne devient plus du maïs en boîte. Si tu en as dans le garde-manger, déduis-le du maïs et ajoute-le à nouveau : jusqu'ici, il était enregistré comme maïs.
 - **Les produits surgelés sont indiqués comme tels sur la liste de courses :** « Épinards surgelés » ne devient plus « Épinards » et se trouve avec les surgelés.
+- **Un choix garde son nom :** une ligne qui commence par deux possibilités, par exemple frais ou surgelé, n’apparaît plus sur la liste de courses sans le nom du produit.
 
 ## 0.9.3.7 – les adresses source des recettes sont maintenant vérifiées
 

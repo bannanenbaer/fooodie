@@ -540,6 +540,42 @@ class Jars(unittest.TestCase):
                 (entry,) = ingredients.sort(ingredients.summarize(ingredients.split(line)))
                 self.assertEqual(entry["section"], "Tiefkühl")
 
+    def test_a_choice_of_two_kinds_keeps_the_name(self):
+        for lang, line, text in (
+                ("de", "300 g frische oder TK-Himbeeren", "Beeren: 300 g"),
+                ("de", "300 g TK- oder frischer Spinat", "Spinat: 300 g"),
+                ("de", "2 EL frische oder getrocknete Petersilie", "Petersilie: 2 EL"),
+                ("de", "2 rote, gelbe oder grüne Paprika", "2 Paprika"),
+                ("de", "1 große oder 2 kleine, rote Zwiebeln", "1 Zwiebel"),
+                ("de", "1 große oder zwei kleine Mangos", "1 Mangos"),
+                ("de", "300 g weiße oder blaue Trauben", "Weiße Trauben: 300 g"),
+                ("de", "2 große, Saft davon", "2"),
+                ("de", "1 große oder 1,5 kleine Gurken", "1 Gurke"),
+                ("de", "2 große, in Scheiben", "2"),
+                ("de", "1 große oder 2 kleine Zwiebeln", "1 Zwiebel"),
+                ("de", "300 g frischer oder TK-Mais", "2 Dosen Mais (je 285 g)"),
+                ("de", "250 g weiche oder geschmolzene Butter", "1 Stück Butter (je 250 g)"),
+                ("de", "1 Bund Petersilie oder Schnittlauch", "Petersilie: 1 Bund"),
+                ("de", "50 g gemahlene, geschälte Mandeln", "Mandeln: 50 g"),
+                ("de", "1, 500 g", "1"),
+                ("en", "300 g frozen or fresh spinach", "Spinach: 300 g"),
+                ("en", "2 red, yellow or green peppers", "2 bell peppers"),
+                ("en", "1 cup fresh, frozen or canned corn", "Corn: 1 cup"),
+                ("en", "300 g frozen, chopped spinach", "Frozen spinach: 300 g"),
+                ("en", "50 g ground, peeled almonds", "Almonds: 50 g"),
+                ("en", "300 g frozen or fresh raspberries", "Raspberries: 300 g"),
+                ("en", "1 can black or kidney beans", "1 can black"),
+                ("es", "200 g de tomates pelados o picados", "1 lata de tomate triturado (de 400 g)"),
+                ("en", "300 g fresh or frozen raspberries", "Raspberries: 300 g"),
+                ("fr", "300 g de framboises fraîches ou surgelées", "Framboises: 300 g"),
+                ("it", "1 peperone rosso o giallo", "1 peperone"),
+                ("nl", "300 g verse of bevroren frambozen", "Frambozen: 300 g"),
+                ("nl", "300 g verse of diepvries spinazie", "Spinazie: 300 g")):
+            with self.subTest(line):
+                i18n.apply(lang)
+                self.addCleanup(i18n.apply, None)
+                self.assertEqual(ingredients.summarize(ingredients.split(line))[0]["text"], text)
+
     def test_what_is_not_surely_frozen_is_written_as_before(self):
         self.addCleanup(i18n.apply, None)
         for language, lines, text in (
@@ -579,6 +615,10 @@ class Jars(unittest.TestCase):
                 ("de", ["1 TK-Zwiebel", "1 TK-Zwiebel", "2 TK-Zwiebeln"], "4 TK-Zwiebeln"),
                 ("de", ["500 g TK-Zwiebeln", "1 TK-Zwiebel"], "TK-Zwiebeln: 500 g + 1"),
                 ("de", ["200 g TK-Spinat", "300 g TK-SPINAT"], "TK-Spinat: 500 g"),
+                ("de", ["500 g Brokkoli TK"], "TK-Brokkoli: 500 g"),
+                ("de", ["150 g Mais TK"], "TK-Mais: 150 g"),
+                ("fr", ["2 bananes congelées"], "2 bananes congelées"),
+                ("it", ["300 g di spinaci congelati"], "Spinaci congelati: 300 g"),
                 ("de", ["300 g teilweise aufgetaute TK-Garnelen"], "TK-Garnelen: 300 g"),
                 ("es", ["1 medio pollo congelado"], "1 pollo congelado"),
                 ("en", ["300 g frozen courgette"], "Frozen courgette: 300 g"),      # listed as zucchini

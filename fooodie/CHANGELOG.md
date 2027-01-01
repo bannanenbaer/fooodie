@@ -20,6 +20,7 @@
 ### Shopping
 - **Frozen corn has its own entry on the shopping list** instead of becoming cans of corn. If you have some in the pantry, take it off the corn there and enter it anew: until now it was kept as corn.
 - **Frozen products say so on the shopping list:** “Frozen spinach” no longer becomes “Spinach”, and it stands with the frozen products.
+- **A choice keeps its name:** “300 g fresh or frozen raspberries” or “ground, peeled almonds” no longer stand on the shopping list as an amount without a name.
 
 ## 0.9.3.7 – recipe source addresses are now checked
 
