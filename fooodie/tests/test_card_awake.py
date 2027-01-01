@@ -106,6 +106,43 @@ await click(); await later(); console.log(JSON.stringify(said));
                         + "console.log(JSON.stringify([videos.length, said]));")
                 self.assertEqual(r, [0, [HINT]])
 
+    def test_the_sound_of_the_page_is_set_back_as_soon_as_the_video_rests(self):
+        r = run(PAGE + r"""
+const sound = { type: "auto" }; device({ userAgent: iPhone, audioSession: sound }); const out = [];
+await start(); out.push(sound.type);                                                // refused: no tap after a reload
+await click(); out.push(sound.type); videos[0].pause(); out.push(sound.type);       // a call
+await click(); out.push(sound.type); console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, ["auto", "ambient", "auto", "ambient"])
+
+    def test_after_siri_the_video_goes_on_beside_the_music(self):
+        r = run(PAGE + r"""
+const sound = { type: "auto" }; device({ userAgent: iPhone, audioSession: sound }); const out = [];
+await start(); await click(); const v = videos[0]; v.pause(); out.push(state(), sound.type);
+v.paused = false; v.on.play(); await settle(); await later(); out.push(state(), sound.type);
+console.log(JSON.stringify([...out, said]));
+""")
+        self.assertEqual(r, [[[True, True, True]], "auto", [[True, False, False]], "ambient", []])
+
+    def test_no_tap_is_asked_for_while_another_part_of_the_page_uses_the_sound(self):
+        r = run(PAGE + r"""
+const sound = { type: "auto" }; device({ userAgent: iPhone, audioSession: sound });
+await start(); await click(); sound.type = "play-and-record"; videos[0].pause(); await later();
+console.log(JSON.stringify([said, sound.type]));
+""")
+        self.assertEqual(r, [[HINT], "play-and-record"])
+
+    def test_the_sound_another_part_of_the_page_has_chosen_stays(self):
+        r = run(PAGE + r"""
+const sound = { type: "auto" }; device({ userAgent: iPhone, audioSession: sound }); const out = [];
+await start(); await click(); sound.type = "play-and-record"; await click(); out.push(state(), sound.type);
+await click(); out.push(state(), sound.type); sound.type = "auto"; await click(); out.push(state(), sound.type);
+sound.type = "playback"; c._awakeOff(); out.push(sound.type); console.log(JSON.stringify(out));
+""")
+        resting = [[True, True, True]]
+        self.assertEqual(r, [resting, "play-and-record", resting, "play-and-record", [[True, False, False]], "ambient",
+                             "playback"])
+
     def test_other_devices_use_the_lock_of_the_browser(self):
         r = run(PAGE + r"""
 device({ userAgent: "Android", wakeLock }); c._awakeTap(); await start(); const out = [locks.length];

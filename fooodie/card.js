@@ -4295,17 +4295,23 @@ class AppleFooodieCard extends HTMLElement {
   // “ambient” plays beside the music of other apps; where that is not possible, the video would stop it
   _awakeBesideMusic() {
     const sound = navigator.audioSession;
-    if (sound && sound.type === "auto") { sound.type = "ambient"; this._awakeSound = sound.type === "ambient"; }
-    return Boolean(this._awakeSound);
+    if (sound && sound.type === "auto") { sound.type = "ambient"; this._awakeSound = true; }
+    return Boolean(this._awakeSound && sound.type === "ambient");     // no other part of the page has changed it
+  }
+  _awakeSoundBack() {
+    if (this._awakeSound && navigator.audioSession.type === "ambient") navigator.audioSession.type = "auto";
+    this._awakeSound = false;
   }
   async _awakePlay() {
     const muted = this._awakeWay() === "muted";
-    if (!muted && !this._awakeBesideMusic()) return false;
+    if (!muted && !this._awakeBesideMusic()) { this._awakeRest(); return false; }
     const v = this._awakeVideo = this._awakeVideo || this._awakeVideoNew();
     if (!v.isConnected) this.shadowRoot.append(v);
     v.muted = muted;
-    try { if (v.paused) await v.play(); } catch (x) { return false; }          // needs a tap, or cannot be read
-    return !v.paused && !v.error;
+    try { if (v.paused) await v.play(); } catch (x) { /* needs a tap, or cannot be read */ }
+    const plays = !v.paused && !v.error;
+    if (!plays) this._awakeSoundBack();
+    return plays;
   }
   _awakeVideoNew() {
     const v = document.createElement("video");
@@ -4314,7 +4320,14 @@ class AppleFooodieCard extends HTMLElement {
     v.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;";
     v.addEventListener("timeupdate", () => { if (v.currentTime > 20) v.currentTime = 0; });
     // stopped by something else, such as a call: not at once again, it would stop another player of this page
-    v.addEventListener("pause", () => { if (document.visibilityState === "visible") this._awakeMissed(false); });
+    v.addEventListener("pause", () => {
+      if (v.paused) { v.muted = true; this._awakeSoundBack(); }                       // else it plays again already
+      if (document.visibilityState === "visible") this._awakeMissed(false);
+    });
+    // Safari goes on by itself after Siri: first beside the music again, then with its sound
+    v.addEventListener("play", () => {
+      if (v.muted && this._awake && this._awakeWay() === "sound") this._awakeFetch();
+    });
     v.src = AWAKE_VIDEO;
     return v;
   }
@@ -4322,8 +4335,7 @@ class AppleFooodieCard extends HTMLElement {
   _awakeRest() {
     clearTimeout(this._awakeLook);
     if (this._awakeVideo) { this._awakeVideo.muted = true; this._awakeVideo.pause(); }
-    if (this._awakeSound) navigator.audioSession.type = "auto";
-    this._awakeSound = false;
+    this._awakeSoundBack();
   }
   // the display may go dark: say so, unless it is held after all a moment later
   _awakeMissed(tapped) {
@@ -4331,7 +4343,9 @@ class AppleFooodieCard extends HTMLElement {
     this._awakeLook = setTimeout(() => {
       const video = this._awakeVideo;
       if (!this._awake || document.visibilityState !== "visible" || (video && !video.paused && !video.error)) return;
-      if (video && !tapped) this._message(T("Tap the screen once so that the display stays on."));
+      const sound = navigator.audioSession;                       // in use by another part of the page: no tap helps
+      const ours = !sound || ["auto", "ambient"].includes(sound.type);
+      if (video && !tapped && ours) this._message(T("Tap the screen once so that the display stays on."));
       else this._awakeHint();
     }, 2000);
   }
