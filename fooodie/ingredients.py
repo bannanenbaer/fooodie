@@ -1262,14 +1262,29 @@ def _canned(key: str | None, name: str, line: str) -> str | None:
 
 
 _MINCED = re.compile(r"hack|gulasch|goulash|minced?\b|\bground\b|picada|hachée?|macinat|\btrita|gehakt", re.I)
-_ANIMAL = (r"(?:rind|schwein|lamm|kalb|beef|pork|lamb|veal|ternera|cerdo|cordero|b(?:oe|œ)uf|porc|agneau|veau|manzo|"
-           r"maiale|agnello|vitello|rund|varken|kalf)")
+_ANIMAL = re.compile(
+    r"(?:(?:vom|de|di|van|ground|minced) )?(?:rinder?|schweine?|lamm|kalbs?|beef|pork|lamb|veal|ternera|cerdo|cordero|"
+    r"b(?:oe|œ)uf|porc|agneau|veau|manzo|maiale|agnello|vitello|rund(?:er)?|varkens?|kalfs?)"
+    r"(?:[ -]?(?:hack(?:fleisch)?|mince|gehakt))?", re.I)
 
 
 def _foods(text: str) -> tuple[list[str], list[str | None]]:
     """The parts of “Salz und Pfeffer” and what the catalogue knows them as."""
     parts = [x.strip() for x in _JOINED.split(text)[::2]]
     return parts, [catalog_search(x) for x in parts]
+
+
+def _with_mixes(text: str) -> list[str]:
+    """The foods of a line, minced meat of two animals as one: “Hack Rind + Schwein + Zwiebeln” are two."""
+    first, *others = _JOINED.split(text)
+    foods = [first.strip()]
+    for joint, food in zip(others[::2], map(str.strip, others[1::2]), strict=True):
+        meat = section(catalog_search(foods[-1])) == MEAT and _ANIMAL.fullmatch(food)
+        if meat and "+" in joint and _MINCED.search(f"{foods[-1]} {food}"):
+            foods[-1] += f" + {food}"
+        else:
+            foods.append(food)
+    return foods
 
 
 def _without_extras(text: str) -> str:
@@ -1345,10 +1360,9 @@ def split(line):
     s = _LIES_IN.sub("", s)
     s = _without_extras(s)
     parts = [s]
-    both, foods = _foods(s)
-    of_animals = section(foods[0]) == MEAT and re.search(rf"\+\s*{_ANIMAL}", s, re.I)
-    one_mix = of_animals and _MINCED.search(s)                                    # “Hack Rind + Schwein”
-    if len(both) > 1 and all(foods) and len(set(foods)) > 1 and not one_mix:
+    both = _with_mixes(s)
+    foods = [catalog_search(x) for x in both]
+    if len(both) > 1 and all(foods) and len(set(foods)) > 1:
         parts = both
     res = []
     for t in parts:

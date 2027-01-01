@@ -221,7 +221,13 @@ class Names(unittest.TestCase):
                 i18n.apply(language)
                 self.assertEqual(len(ingredients.split(line)), 1)
         i18n.apply("en")
-        self.assertEqual(len(ingredients.split("ground cumin + pork")), 2)
+        for line, foods in (("ground cumin + pork", 2), ("500 g minced beef + pork + onions", 2),
+                            ("500 g minced beef + pork + prawns + onions", 3), ("500 g beef + pork mince", 1)):
+            with self.subTest(line):
+                self.assertEqual(len(ingredients.split(line)), foods)
+        i18n.apply("de")
+        names = [z["name"] for z in ingredients.split("500 g Hackfleisch + Schweinefilet")]
+        self.assertEqual(names, ["hackfleisch", "schweinefilet"])
 
     def test_a_word_taken_away_loses_no_second_food(self):
         i18n.apply("fr")
