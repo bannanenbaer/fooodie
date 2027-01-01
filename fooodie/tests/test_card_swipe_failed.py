@@ -84,6 +84,7 @@ for (let i = 0; i < 2; i++) {
   await press("⭐"); next(); held.push(active.textContent);
 }
 out.push(held);
+frame.replaceChildren(); vote([dish(15)]); await press("👎"); next(); out.push(end());
 console.log(JSON.stringify(out));"""
 
 
@@ -104,16 +105,17 @@ class VoteNotStored(unittest.TestCase):
         unclear = text + " (Device not confirmed.)"
         silent, on, late, told, before, after, timers, closed, late_load, unsure, *more = more
         self.assertEqual(unsure, [1, True, 0, 1, 1, 2])
-        still, not_skipped, wrong, hint, none, held = more
+        still, not_skipped, wrong, hint, none, held, one_against = more
         self.assertEqual(silent, ["Dish 4", False, "Dish 4: " + unclear, [4, 5], 0])
         self.assertEqual((on, late), (["Dish 5", False, "", [4, 5], 0],) * 2)                # both stay open
         self.assertEqual(told, ["Dish 4: " + unclear])
-        self.assertEqual((before, after, timers), ("0 dishes rated, 0 of them 👍.", "1 dishes rated, 1 of them 👍.", 0))
+        self.assertEqual((before, after, timers), ("0 dishes rated, 0 of them 👍.", "1 dish rated 👍.", 0))
         self.assertEqual((closed, late_load), (["Dish 6: " + reason], 1))
         self.assertEqual((still, not_skipped), ("Dish 8", "Dish 11"))
         self.assertEqual(wrong, [["Dish 11", False, "Dish 11: " + text + " (no response)"]] * 3)     # never “done” for these
         self.assertEqual((hint, none), (["Vote (2)", False], [[], True]))
         self.assertEqual(held, ["⭐", "To the plan"])
+        self.assertEqual(one_against, "1 dish rated.")
 
 
 if __name__ == "__main__":

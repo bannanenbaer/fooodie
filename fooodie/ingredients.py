@@ -9,9 +9,11 @@ A line like "2 EL Zucker" becomes {"amount": 2, "unit": "EL", "name": "zucker"}.
 The catalogue below knows typical ingredients with section, pantry flag, spoon weight and package size.
 """
 import functools
+import itertools
 import os
 import math
 import re
+import unicodedata
 from collections.abc import Collection, Iterable
 from fractions import Fraction
 from typing import Any
@@ -692,6 +694,94 @@ def _frozen_corn(s: str) -> str:
     return s
 
 
+# the word for frozen in the languages of the catalogue
+_FROZEN_GERMAN = "tk|tiefkühl|(?:gefroren|tiefgekühlt|tiefgefroren)(?:e[rnms]?)?"
+_FROZEN_BEFORE = "frozen|diepvries|bevroren"
+_FROZEN_AFTER = "congelad[oa]s?|surgelée?s?|surgelat[oaie]|diepvries|bevroren"
+_FROZEN = re.compile(rf"\b(?:tk|tiefkühl|(?:tief)?gefroren|tiefgekühlt|{_FROZEN_BEFORE}|{_FROZEN_AFTER})", re.I)
+
+_SAID_FROZEN = rf"(?:{_FROZEN_GERMAN}|{_FROZEN_BEFORE}|{_FROZEN_AFTER})"
+# what may stand between “not” and “frozen” (“never been frozen”, “not previously frozen”), unlike “non-GMO frozen”
+_HOW_FROZEN = (
+    r"(?:\w+ly|\w+ment|\w+mente|before|been|yet|longer|quite|already|still|ever|pre|zuvor|wieder|zu|stark|"
+    r"mehr|ganz|noch|vorher|vollständig|völlig|komplett|richtig|encore|été|plus|ancora|stat[oaie]|più|ya|aún|"
+    r"todavía|sido|eerder|meer|helemaal|volledig)")
+# “not frozen”, “partially frozen beef”, “frozen or fresh”, frozen butter to grate: bought like any other
+_NOT_SURELY_FROZEN = re.compile(
+    r"\b(?:nicht|nie|kein\w*|never|not|non?|niet|nooit|geen|nunca|jamais|pas|mai)[ -]"
+    rf"(?:{_HOW_FROZEN}[ -]){{0,2}}{_SAID_FROZEN}\b|"
+    rf"\bfast (?:{_FROZEN_GERMAN})\b|"          # but English “fast-frozen”
+    r"\b(?:almost|nearly|casi|presque|quasi|bijna|leicht|halb|teilweise|half|lightly|partially|partly|slightly|"
+    r"semi|parcialmente|medio|partiellement|parzialmente|gedeeltelijk|deels|"
+    rf"oder|or|ou|of|o)[ -]{_SAID_FROZEN}\b|\b{_SAID_FROZEN} (?:oder|or|ou|of|o)\b|"
+    r"\b(?:frisch\w*|fresh|fresc\w+|fresch\w|frais|fraîches?|verse?|"
+    r"(?:butter|mantequilla|beurre|burro|boter)(?! beans))\b", re.I)
+
+
+def _frozen_name(line: str, part: str, word: str) -> str | None:
+    """How a frozen product is written on the list (“TK-Himbeeren”, “Frozen spinach”), None if it is not a frozen one.
+
+    line: the ingredient line, part: the product in it, word: the word of the catalogue found there (“beeren”)."""
+    if not _FROZEN.search(line) or _NOT_SURELY_FROZEN.search(line):
+        return None
+    name = rf"(?P<name>[^\W\d_]*{re.escape(word)})\b"
+    behind = _behind(f"(?:{_FROZEN_GERMAN}|frozen|{_FROZEN_AFTER})")
+    front = re.search(rf"\b(?P<how>{_FROZEN_GERMAN}|{_FROZEN_BEFORE})[ -]?(?:[\w-]+ )?{name}", part, re.I)
+    said = (front or re.search(rf"{name}(?: [\w-]+)? (?P<how>{_FROZEN_AFTER})\b", part, re.I)
+            or re.search(rf"{name}[^,(]*?(?P<how>{behind})", line, re.I))
+    if not said:
+        return None
+    how = re.findall(r"\w+", said["how"].lower())[0]             # “ (frozen, thawed)”: “frozen”
+    if re.fullmatch(_FROZEN_GERMAN, how):
+        return "TK-" + _capital(said["name"])
+    product = said["name"].lower()
+    if how in ("diepvries", "bevroren"):
+        return f"Diepvries {product}"
+    return _capital(f"{how} {product}" if front or how == "frozen" else f"{product} {how}")
+
+
+_WORD_ENDINGS = ("a", "e", "i", "o", "y", "s", "x", "n", "en", "er", "es", "he", "hi", "ia", "ies", "je", "jes", "tjes",
+                 "eren")
+
+
+def _word_stems(word: str) -> set[str]:
+    """The word without accents and doubled letters, whole and without each ending of singular or plural it may have:
+    “cipolla” and “cipolle”, “banaan” and “bananen”, “Apfel” and “Äpfel” have one in common."""
+    letters = "".join(c for c in unicodedata.normalize("NFD", word.casefold()) if not unicodedata.combining(c))
+    plain = re.sub(r"(.)\1", r"\1", letters)
+    stems = {plain, *(plain.removesuffix(end) for end in _WORD_ENDINGS if len(plain) > len(end) + 1)}
+    return {re.sub(r"v$", "f", stem) for stem in stems}           # “loaf”, “loaves”
+
+
+def _same_words(one: str, other: str) -> bool:
+    """Are two names the same but for singular and plural?"""
+    pairs = itertools.zip_longest(re.findall(r"\w+", one), re.findall(r"\w+", other), fillvalue="")
+    return all(_word_stems(a) & _word_stems(b) for a, b in pairs)
+
+
+def _frozen_together(lines: list[dict[str, Any]]) -> str | None:
+    """The frozen name for all lines of one product; None: written like the product that is not frozen."""
+    names = {z.get("frozen") or "" for z in lines}
+    if "" in names:
+        return None                                       # fresh and frozen spinach
+    if len(lines) > 1 and all(z["unit"] is None and (z["amount"] or 2) <= 1 for z in lines):
+        return None                                       # one and one more: only the catalogue has the plural
+    if not all(_same_words(max(names), name) for name in names):
+        return None                                       # “TK-Himbeeren” and “TK-Erdbeeren” are both “beeren”
+    most = max(lines, key=lambda z: (z["unit"] is None and (z["amount"] or 0) > 1, len(z["frozen"]), z["frozen"]))
+    return str(most["frozen"])                            # “2 uova surgelate” has the plural, “1 uovo surgelato” not
+
+
+def _frozen_plural(frozen: str, of: dict[str, Any], plural: str | None) -> str | None:
+    """“TK-Zwiebeln” for “TK-Zwiebel” on a German list, None if the name stays as it was said: the catalogue has another
+    word there (“TK-Himbeere”), a shorter one (“TK-Hähnchenbrüste”) or cannot read it back (“TK-Kürbisse”)."""
+    product = frozen.removeprefix("TK-")
+    if not plural or product == frozen or list_language() != "de" or entry_language(of) != "de":
+        return None
+    fits = len(plural) >= len(product) and _same_words(product, plural) and catalog_hits(plural)
+    return f"TK-{_capital(plural)}" if fits else None
+
+
 def _is_jar_liquid(name: str) -> bool:
     """Is it the liquid itself (“brine from the corn”, “olive brine”), not what lies in it?"""
     m = JAR_LIQUID.search(name)
@@ -881,10 +971,15 @@ def split(line):
             key, mz = None, None
         if not key and amount is None and not liquid_of:
             t = brands.plain(raw, list_language())   # unknown and without an amount (e.g. "Geschenk für Oma"): as it is
+        frozen = _frozen_name(raw if len(parts) == 1 else t, t, tr[2]) if key and tr else None
+        own = catalog_hits(frozen) if frozen else None
+        if own and tr and own[0] != tr[0]:  # “Erbsen (TK)”: read back as “TK-Erbsen” they were another product
+            frozen = None
         res.append({"original": raw, "amount": None if without or len(parts) > 1 else amount,
                         "unit": None if without or len(parts) > 1 else unit,
                         "name": key or t.lower(), "display": display(key, t), "known": bool(key),
                         "liquid_of": liquid_of,     # the product a brine is named after
+                        "frozen": frozen,           # the same product for pantry and scanner, but written “TK-…”
                         "mz": display(mz, mz) if mz else None})
     return res
 
@@ -1102,15 +1197,28 @@ def amount_bought(x):
     return dim, value
 
 
+# units of a frozen product that are not turned into the package or bunch of the fresh one
+_KEPT_WHEN_FROZEN = ("Becher", "Dose", "Packung", "Glas", "Blatt", "Stiel", "Zweig")
+
+
 def summarize(ingredients):
     """List of split ingredients -> list {name, display, text}. Adds up equal ingredients."""
     groups: dict[str, dict[str, Any]] = {}
+    lines: dict[str, list[dict[str, Any]]] = {}
     for z in ingredients:
-        g = groups.setdefault(z["name"], {"display": z["display"], "sums": {}, "without": False, "raw": [], "mz": None, "recipes": []})
+        lines.setdefault(z["name"], []).append(z)
+    for z in (z for same in lines.values() for z in same):
+        g = groups.get(z["name"])
+        if not g:
+            g = groups[z["name"]] = {"display": z["display"], "sums": {}, "without": False, "raw": [], "mz": None,
+                                     "recipes": [], "frozen": _frozen_together(lines[z["name"]])}
         if z.get("recipe") and z["recipe"] not in g["recipes"]:
             g["recipes"].append(z["recipe"])
         g["mz"] = g["mz"] or z.get("mz")
-        dim, value = in_base(z)
+        if g["frozen"] and z["amount"] and z["unit"] in _KEPT_WHEN_FROZEN:
+            dim, value = "stk:" + z["unit"], z["amount"]      # frozen beans come in no can, frozen parsley in no bunch
+        else:
+            dim, value = in_base(z)
         if dim is None:
             g["without"] = True
             g["raw"].append(z["original"])
@@ -1119,6 +1227,11 @@ def summarize(ingredients):
     res = []
     for name, g in groups.items():
         e = entry(name) or {}
+        # “zucchine surgelate” has the plural already
+        said_as_many = g["frozen"] and (_mz(e, name) or " ").lower() in g["frozen"].lower().split()
+        if g["frozen"]:                  # no cans, no pieces instead of grams and no plural of the fresh product
+            g.update(display=g["frozen"], mz=_frozen_plural(g["frozen"], e, _mz(e, name)))
+            e = {"clove": e.get("clove")}
         main = WORD_TO_KEY.get(name) == name or name in K
         plural = (_mz(e, name) if main else None) or g["mz"] or g["display"]
         s = dict(g["sums"])
@@ -1176,7 +1289,7 @@ def summarize(ingredients):
         elif len(parts) == 1 and re.match(r"^[\d½]+$", parts[0]):
             n = float(parts[0].replace("½", ".5") or 0.5)
             mz_text = plural if n > 1 else display
-            if n > 1 and mz_text == display and _language() != "de":
+            if n > 1 and mz_text == display and _language() != "de" and not said_as_many:
                 mz_text = _many(name, display)
             text = "%s %s" % (parts[0], mz_text)
         elif len(parts) == 1 and package:
@@ -1195,7 +1308,8 @@ def summarize(ingredients):
         if _language() != "de":                # English: “2 cans chopped tomatoes” (lower case within the sentence), capital at the front
             text = _within_a_sentence(text, {display, plural, mz_text, g["display"]})
             text = text[:1].upper() + text[1:]
-        res.append({"name": name, "display": display, "text": text.strip(), "recipes": g["recipes"]})
+        res.append({"name": name, "display": display, "text": text.strip(), "recipes": g["recipes"],
+                    **({"section": TK} if g["frozen"] else {})})
     return res
 
 

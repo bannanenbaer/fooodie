@@ -715,7 +715,23 @@ def _one_line(lines):
     text = ingredients.summarize([p[0] for p in parts])[0]["text"]
     now, total = _entry(text), sum(p[0]["amount"] for p in parts)
     same = len(now) == 1 and now[0]["unit"] == parts[0][0]["unit"] and now[0]["amount"] is not None
+    if same and {bool(p[0]["frozen"]) for p in parts} != {bool(now[0]["frozen"])}:
+        return None                                             # frozen and fresh, or two frozen products of one kind
     return text if same and abs(now[0]["amount"] - total) < 1e-6 * max(total, 1) else None
+
+
+def _frozen_to_their_section(sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """“TK-Spinat” to the frozen products, also where fresh spinach on the list put both with the vegetables."""
+    frozen_section = ingredients.section_display(ingredients.TK)
+    moved = [p for g in sections if g["name"] != frozen_section for p in g["post"]
+             if any(x["frozen"] for x in _entry(p["text"])[:1])]      # “Salz und TK-Spinat” stays with the salt
+    if not moved:
+        return sections
+    posts = {g["name"]: [p for p in g["post"] if p not in moved] for g in sections}
+    posts[frozen_section] = sorted(posts.get(frozen_section, []) + moved, key=lambda p: p["text"].lower())
+    order = {ingredients.section_display(a): i for i, a in enumerate(ingredients.SECTIONS)}
+    return [{"name": name, "entries": [p["text"] for p in posts[name]], "post": posts[name]}
+            for name in sorted(posts, key=lambda name: order.get(name, 99)) if posts[name]]
 
 
 def resort(pending, merge=True):
@@ -733,7 +749,6 @@ def resort(pending, merge=True):
             rest.append(t)               # “## Party” is no product
     present = {x["name"] for x in parts}
     res = _finish(parts)
-    items: list[str] = []
     for g in res["sections"]:
         post = []
         for p in g["post"]:
@@ -742,8 +757,9 @@ def resort(pending, merge=True):
             texts = [one] if one else lines if p["name"] in present else [p["text"]]
             post += [dict(p, text=t) for t in texts]
         g["post"], g["entries"] = post, [p["text"] for p in post]
-        items += g["entries"]
-    return dict(res, items=items + rest, days=[], left_out=[])
+    sections = _frozen_to_their_section(res["sections"])
+    items = [t for g in sections for t in g["entries"]]
+    return dict(res, sections=sections, items=items + rest, days=[], left_out=[])
 
 
 def _name_sides(days_list: list[str]) -> None:
