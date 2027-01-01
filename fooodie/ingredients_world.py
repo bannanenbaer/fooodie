@@ -8,8 +8,10 @@ Each entry copies shop section, pack size and piece weight from the German entry
 plural forms are listed explicitly. Units, pack words and shop sections are written in the language of the request.
 """
 
+from typing import Any
+
 # common format per entry: (German catalogue key, words – the first is the display, plural or None, extras)
-ES = [
+ES: list[tuple[str, str, str | None, dict[str, Any]]] = [
     ("zwiebel", "cebolla|cebollas|chalota|chalotas|cebolla blanca|cebollas blancas", "cebollas", {}),
     ("rote zwiebel", "cebolla morada|cebollas moradas|cebolla roja|cebollas rojas", "cebollas moradas", {}),
     ("frühlingszwiebel", "cebolleta|cebolletas|cebollino tierno", "cebolletas", {}),
@@ -81,7 +83,8 @@ ES = [
     ("gehackte tomaten", "tomate triturado|tomate troceado|tomate en conserva|tomates pelados|tomate natural triturado|"
                          "tomate frito", None, {}),
     ("tomatenmark", "concentrado de tomate|tomate concentrado|pasta de tomate", None, {}),
-    ("grüne bohnen", "judías verdes|judía verde", None, {}),
+    ("grüne bohnen", "judías verdes|judía verde", None, {"canned": "judías verdes en lata"}),
+    ("dosenbohnen", "judías verdes en lata", None, {"shown": "judías verdes"}),
     ("getrocknete tomaten", "tomates secos|tomate seco", None, {}),
     ("kidneybohnen", "alubias rojas|judías rojas|frijoles|alubias|garbanzos|judías blancas|alubias blancas", None, {}),
     ("kokosmilch", "leche de coco", None, {}),
@@ -115,7 +118,7 @@ ES = [
     ("backpapier", "papel de horno|papel de aluminio|film transparente|papel de cocina", None, {}),
 ]
 
-FR = [
+FR: list[tuple[str, str, str | None, dict[str, Any]]] = [
     ("zwiebel", "oignon|oignons|échalote|échalotes|oignon jaune|oignons jaunes|oignon blanc|oignons blancs", "oignons", {}),
     ("rote zwiebel", "oignon rouge|oignons rouges", "oignons rouges", {}),
     ("frühlingszwiebel", "oignon nouveau|oignons nouveaux|cébette|cébettes|ciboule|ciboules", "oignons nouveaux", {}),
@@ -185,7 +188,8 @@ FR = [
     ("couscous", "semoule|couscous|boulgour|quinoa|lentilles|lentilles corail|lentilles vertes", None, {"tbsp": 11}),
     ("gehackte tomaten", "tomates concassées|tomates pelées|coulis de tomate|purée de tomates|tomates en conserve|passata", None, {}),
     ("tomatenmark", "concentré de tomate|double concentré de tomate", None, {}),
-    ("grüne bohnen", "haricots verts", None, {}),
+    ("grüne bohnen", "haricots verts", None, {"canned": "haricots verts en boîte"}),
+    ("dosenbohnen", "haricots verts en boîte", None, {"shown": "haricots verts"}),
     ("getrocknete tomaten", "tomates séchées|tomate séchée", None, {}),
     ("kidneybohnen", "haricots rouges|haricots blancs|haricots noirs|pois chiches|flageolets|haricots", None, {}),
     ("kokosmilch", "lait de coco", None, {}),
@@ -218,7 +222,7 @@ FR = [
     ("backpapier", "papier sulfurisé|papier cuisson|papier aluminium|film alimentaire|essuie-tout", None, {}),
 ]
 
-NL = [
+NL: list[tuple[str, str, str | None, dict[str, Any]]] = [
     ("zwiebel", "ui|uien|sjalot|sjalotten|gele ui|gele uien|witte ui|witte uien", "uien", {}),
     ("rote zwiebel", "rode ui|rode uien", "rode uien", {}),
     ("frühlingszwiebel", "lente-ui|lente-uien|bosui|bosuitjes|lenteui|lenteuitjes", "lente-uien", {}),
@@ -285,7 +289,8 @@ NL = [
     ("couscous", "couscous|bulgur|quinoa|linzen|rode linzen", None, {"tbsp": 11}),
     ("gehackte tomaten", "tomatenblokjes|gepelde tomaten|tomaten uit blik|passata|gezeefde tomaten|tomatenpassata", None, {}),
     ("tomatenmark", "tomatenpuree", None, {}),
-    ("grüne bohnen", "sperziebonen|snijbonen", None, {}),
+    ("grüne bohnen", "sperziebonen|snijbonen", None, {"canned": "sperziebonen uit blik"}),
+    ("dosenbohnen", "sperziebonen uit blik", None, {"shown": "sperziebonen"}),
     ("getrocknete tomaten", "zongedroogde tomaten|gedroogde tomaten|zongedroogde tomaat", None, {}),
     ("kidneybohnen", "kidneybonen|bruine bonen|witte bonen|zwarte bonen|kikkererwten|bonen", None, {}),
     ("kokosmilch", "kokosmelk", None, {}),
@@ -317,7 +322,7 @@ NL = [
     ("backpapier", "bakpapier|aluminiumfolie|vershoudfolie|keukenpapier", None, {}),
 ]
 
-IT = [
+IT: list[tuple[str, str, str | None, dict[str, Any]]] = [
     ("zwiebel", "cipolla|cipolle|scalogno|scalogni|cipolla bianca|cipolle bianche|cipolla dorata|cipolle dorate", "cipolle", {}),
     ("rote zwiebel", "cipolla rossa|cipolle rosse|cipolla di tropea|cipolle di tropea", "cipolle rosse", {}),
     ("frühlingszwiebel", "cipollotto|cipollotti|cipolla novella|cipolle novelle", "cipollotti", {}),
@@ -385,7 +390,8 @@ IT = [
     ("couscous", "cous cous|couscous|bulgur|quinoa|lenticchie|lenticchie rosse|farro|orzo perlato", None, {"tbsp": 11}),
     ("gehackte tomaten", "polpa di pomodoro|pomodori pelati|passata di pomodoro|passata|pelati|pomodori in scatola", None, {}),
     ("tomatenmark", "concentrato di pomodoro|doppio concentrato di pomodoro", None, {}),
-    ("grüne bohnen", "fagiolini", None, {}),
+    ("grüne bohnen", "fagiolini", None, {"canned": "fagiolini in scatola"}),
+    ("dosenbohnen", "fagiolini in scatola", None, {"shown": "fagiolini"}),
     ("getrocknete tomaten", "pomodori secchi|pomodoro secco", None, {}),
     ("kidneybohnen", "fagioli|fagioli rossi|fagioli borlotti|fagioli cannellini|fagioli neri|ceci", None, {}),
     ("kokosmilch", "latte di cocco", None, {}),
@@ -465,7 +471,7 @@ BEFORE = (r"^(?:de la|de las|de los|del|de|des|du|di|della|dello|delle|degli|dei
 AND = r"y|et|e|en"
 OR = r" o | ou "
 
-LANGUAGES = {"es": ES, "fr": FR, "nl": NL, "it": IT}
+LANGUAGES: dict[str, list[tuple[str, str, str | None, dict[str, Any]]]] = {"es": ES, "fr": FR, "nl": NL, "it": IT}
 NAMES = {"es": "Spanish", "fr": "French", "nl": "Dutch", "it": "Italian"}
 
 # words for writing the shopping lines: German -> (singular, plural)

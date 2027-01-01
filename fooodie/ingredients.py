@@ -70,15 +70,16 @@ _k("limette|limetten|limettensaft", OG, st=1, mz="Limetten")
 _k("apfel|äpfel", OG, st=150, mz="Äpfel")
 _k("banane|bananen", OG, st=120, mz="Bananen")
 _k("avocado|avocados", OG, st=1, mz="Avocados")
-_k("erdbeere|erdbeeren", OG, one=True, weigh=True, st=15, mz="Erdbeeren")
-_k("himbeere|himbeeren", OG, one=True, weigh=True, st=4, mz="Himbeeren")
-_k("blaubeere|blaubeeren|heidelbeeren|heidelbeere", OG, one=True, weigh=True, st=2, mz="Blaubeeren")
-_k("brombeere|brombeeren", OG, one=True, weigh=True, st=5, mz="Brombeeren")
-_k("johannisbeere|johannisbeeren", OG, one=True, weigh=True, st=1, mz="Johannisbeeren")
-_k("stachelbeere|stachelbeeren", OG, one=True, weigh=True, st=5, mz="Stachelbeeren")
-_k("preiselbeere|preiselbeeren", OG, one=True, weigh=True, st=1, mz="Preiselbeeren")
-_k("holunderbeere|holunderbeeren", OG, one=True, weigh=True, st=1, mz="Holunderbeeren")
-_k("grüne bohnen|prinzessbohnen|buschbohnen|stangenbohnen|brechbohnen", OG, mz="grüne Bohnen")   # no can
+_k("erdbeere|erdbeeren", OG, one=True, weigh=True, in_cans=True, st=15, mz="Erdbeeren")
+_k("himbeere|himbeeren", OG, one=True, weigh=True, in_cans=True, st=4, mz="Himbeeren")
+_k("blaubeere|blaubeeren|heidelbeeren|heidelbeere", OG, one=True, weigh=True, in_cans=True, st=2, mz="Blaubeeren")
+_k("brombeere|brombeeren", OG, one=True, weigh=True, in_cans=True, st=5, mz="Brombeeren")
+_k("johannisbeere|johannisbeeren", OG, one=True, weigh=True, in_cans=True, st=1, mz="Johannisbeeren")
+_k("stachelbeere|stachelbeeren", OG, one=True, weigh=True, in_cans=True, st=5, mz="Stachelbeeren")
+_k("preiselbeere|preiselbeeren", OG, one=True, weigh=True, in_cans=True, st=1, mz="Preiselbeeren")
+_k("holunderbeere|holunderbeeren", OG, one=True, weigh=True, in_cans=True, st=1, mz="Holunderbeeren")
+_k("grüne bohnen|prinzessbohnen|buschbohnen|stangenbohnen|brechbohnen", OG, mz="grüne Bohnen",
+   canned="dosenbohnen")
 _k("petersilie|schnittlauch|basilikum|dill|koriander|minze|thymian frisch|rosmarin frisch|salbei|estragon|kerbel|"
    "zitronenmelisse|liebstöckel|bärlauch|kresse", OG, st=1, mz="Bund")
 _k("radieschen", OG, st=1, mz="Bund Radieschen")
@@ -107,6 +108,7 @@ _k("feta|schafskäse|hirtenkäse", CHILLED, p=(200, "g", "Packung"), round=True)
 _k("schinken|kochschinken|speck|bacon|schinkenwürfel|speckwürfel|salami|chorizo", CHILLED, kind="meat")
 _k("tofu", CHILLED)
 _k("ravioli|tortellini|maultaschen", CHILLED, in_cans=True)
+_k("dosenbohnen", DRY, p=(400, "g", "Dose"), round=True, shown="grüne bohnen")
 _k("dosenravioli|ravioli aus der dose", DRY, one=True)
 _k("hefe|frischhefe", CHILLED)
 # meat & fish
@@ -297,6 +299,9 @@ _SIZE_WORD = (r"(?:(?:mittel)?gro(?:ße|ss)[rns]?|kleine?[rns]?|large|small|medi
               r"grandes?|pequeñ[oa]s?|petite?s?|piccol[oaie]|groo?te?|kleine?)")
 _SIZE_OF_UNIT = re.compile(
     rf"^{_SIZE_WORD}(?: (?:oder|or|o|ou|of) {_NUMBER} {_SIZE_WORD})? (?={_UNIT_RE.pattern[1:]})", re.I)
+# “1 Schale Erdbeeren”: no single berry
+_BASKET = re.compile(
+    r"^(?:schalen?|schälchen|körbchen|punnets?|baskets?)(?: of)? (?=[\w-]*(?:beeren|berries)\b)", re.I)
 # “Thunfisch in Öl”, “black olives in oil”: the product is what lies in it
 _LIES_IN = re.compile(
     r"(?<=\w) (?:in (?:(?:oliven|sonnenblumen|raps|pflanzen)?öl|(?:olive |sunflower |vegetable )?oil|water|"
@@ -1169,6 +1174,34 @@ def _first_choice(s: str, amount: float | None) -> str:
     return " ".join([*dict.fromkeys(others), *frozen, *dict.fromkeys(defining), *colours, product])
 
 
+def _two_berries(s: str) -> str:
+    """Short ways to write them: “Him- & Brombeeren” (both), “Him- oder Brombeeren” (the first)."""
+    s = re.sub(r"\b(\w+-) ?(?:[&+/]|und/oder) ?(?=\w+beeren\b)", r"\1 und ", s)
+    return re.sub(r"\b(\w+)- oder \w+(beeren)\b", r"\1\2", s)
+
+
+_CAN = (r"(?:(?:konserven)?dosen?|gl[aä]s(?:er)?|konserven?|cans?|tins?|jars?|latas?|botes?|conserva|conserve|boîtes?|"
+        r"bocal|bocaux|blik(?:ken|jes?)?|pot(?:ten|jes?)?|scatol[ae]|lattin[ae]|barattol[oi])\b")
+# the can right behind the count (“1 (14 oz) can …”), or said of the product (“… aus der Dose”, “… (Dose)”)
+_IN_A_CAN = re.compile(
+    r"^(?:(?:ca\.?|circa|etwa|about|an?|one|two|three|eine|zwei|drei)\s+)*[\d\s.,/½¼¾x(-]*"
+    rf"(?:(?:oz|ounces?|g|ml)\b[\s)-]*)?(?:{_SIZE_WORD} )?{_CAN}|\b(?:canned|tinned)\b|"
+    rf"(?:\baus (?:der|dem) |\b(?:en|in|uit|de(?= lata)) |\((?:\d+ )?){_CAN}\)?\s*(?:,|$)", re.I)
+_MAYBE_A_CAN = re.compile(rf"{_OR}|\b(?:nicht|kein\w*|not|non|pas|niet)\b (?:\w+ ){{0,2}}(?:{_CAN}|canned|tinned)", re.I)
+_NEXT_FOOD = re.compile(r"(?:\bund|\band|[+&])\s*(?=\d)", re.I)
+
+
+def _in_a_can(name: str, line: str) -> bool:
+    """Does the line say the product comes in a can or a jar? Of two foods in a line only the part that names it counts."""
+    part = next((x.strip() for x in _NEXT_FOOD.split(line) if name.lower() in x.lower()), line)
+    return bool(_IN_A_CAN.search(part)) and not _MAYBE_A_CAN.search(part) and not _FROZEN.search(part)
+
+
+def _canned(key: str | None, name: str, line: str) -> str | None:
+    """The key of the canned product where the catalogue keeps one apart from the fresh: “1 Dose grüne Bohnen”."""
+    return (entry(key) or {}).get("canned", key) if _in_a_can(name, line) else key
+
+
 def split(line):
     """Split an ingredient line into amount, unit and name. Returns a list ("Salz und Pfeffer" = two)."""
     if is_heading(line):
@@ -1183,8 +1216,7 @@ def split(line):
     rest = rest.lstrip()
     if colon and name_ and rest and not any(c.isdigit() for c in name_) and _AMOUNT_RE.match(rest):
         s = rest + " " + name_
-    s = re.sub(r"\b(\w+)- oder \w+(beeren)\b", r"\1\2", s)                            # “Him- oder Brombeeren”
-    s = _frozen_corn(s)
+    s = _frozen_corn(_two_berries(s))
     amount, unit = None, None
     # “1 lb / 500g beef mince”, “800g / 28 oz can …”: the second value is the same amount
     s = _drop_second_amount(s)
@@ -1213,6 +1245,7 @@ def split(line):
         s = s[m.end():]
     s = re.sub(r"^(\w+)\((?:n|en|e|s|er)\)", r"\1", s)
     s = _SIZE_OF_UNIT.sub("", s)
+    s = _BASKET.sub("Becher ", s)
     m = _UNIT_RE.match(s)
     if m and len(m.group(1)) > 3 and not _without_brackets(s[m.end():]).split(",")[0].strip(" ."):
         m = None                      # nothing behind it: “2 cloves” are the thing itself, no unit of nothing
@@ -1243,7 +1276,8 @@ def split(line):
     parts = [s]
     both = [x.strip() for x in re.split(rf"\s+(?:und|and|{_world.AND})\s+|\s*[&+]\s*", s, flags=re.I)]
     foods = [catalog_search(x) for x in both]
-    if len(both) > 1 and all(foods) and len(set(foods)) == len(foods):
+    one_mix = re.search(r"\+\s*[^\W\d]", s) and {section(f) for f in foods} == {MEAT}    # “Hack Rind + Schwein”
+    if len(both) > 1 and all(foods) and len(set(foods)) == len(foods) and not one_mix:
         parts = both
     res = []
     for t in parts:
@@ -1295,6 +1329,7 @@ def split(line):
         own = catalog_hits(frozen) if frozen else None
         if own and tr and own[0] != tr[0]:  # “Erbsen (TK)”: “TK-Erbsen” are a product of their own
             key, mz, frozen = own[0], None, None
+        key = _canned(key, t, raw)
         res.append({"original": raw, "amount": None if without or len(parts) > 1 else amount,
                         "unit": None if without or len(parts) > 1 else unit,
                         "name": key or t.lower(), "display": display(key, t), "known": bool(key),
@@ -1336,6 +1371,11 @@ def display(key, text):
         return _capital(text.strip())
     german = _language() == "de"           # nouns with a capital; elsewhere only the first word
     return " ".join(_capital(w) if german or not i or w.startswith("tk-") else w for i, w in enumerate(key.split(" ")))
+
+
+def _in_its_can(e: dict[str, Any], name: str) -> str:
+    """The name behind “1 can”: “green beans”, not “canned green beans” once more."""
+    return display(e["shown"], name) if "shown" in e else name
 
 
 def _within_a_sentence(text: str, names: set[str | None]) -> str:
@@ -1415,13 +1455,16 @@ def _for_the_freezer(name: str, pattern: str) -> bool:
     return bool(re.search(pattern, _NOT_FROZEN.sub("", said))) and not _left_open(name, name)
 
 
-def line_section(z, remembered=None):
+def line_section(z: dict[str, Any], remembered: dict[str, str] | None = None) -> str | None:
     """The section of one line: frozen and canned products stand apart from the fresh ones of the same name."""
     if z.get("frozen"):
         return TK
     fresh = section(z["name"], remembered)
-    in_cans = fresh == OG or (entry(z["name"]) or {}).get("in_cans")
-    return DRY if z.get("unit") == "Dose" and in_cans else fresh                       # “1 Dose Tomaten”
+    if (entry(z["name"]) or {}).get("in_cans"):
+        canned = _in_a_can(z["name"], z.get("original", ""))                  # “1 Glas Himbeeren”, but not “1 Glas Petersilie”
+    else:
+        canned = z.get("unit") == "Dose" and fresh == OG           # “1 Dose Tomaten”
+    return DRY if canned else fresh
 
 
 def section_rule(name):
@@ -1633,6 +1676,7 @@ def summarize(ingredients):
                 mz_text = _many(name, display)
             text = "%s %s" % (parts[0], mz_text)
         elif len(parts) == 1 and package:
+            display = _in_its_can(e, display)
             text = "%d %s %s%s %s" % (package[0], package[1], vb, display, package[2])
         elif len(parts) == 1 and re.match(r"^\d+ (Becher|Dosen?|Packung(?:en)?|Stück|Glas|Gläser|tubs?|cans?|packs?|pieces?|jars?|"
                                           + "|".join(re.escape(w) for d in _world.WORDS.values()
@@ -2013,8 +2057,10 @@ def step_mapping(ingredients_list, steps, title=""):
             if k and k in t["name"]:          # “olivenöl” -> also “öl” (but not oregano -> collective spice name)
                 terms.add(k)
             # olive oil, strawberries: the step often just says “Öl” or “Beeren”
-            terms |= {kind for kind in ("öl", "beeren", "bohnen", "steak")
+            terms |= {kind for kind in ("öl", "beeren", "steak")
                       if t["name"].removesuffix("n").endswith(kind.removesuffix("n")) and not is_spice(t["name"])}
+            if t["name"] in (*K["grüne bohnen"]["w"], "dosenbohnen"):
+                terms.add("bohnen")                 # “Prinzessbohnen”
         # words of the line itself without notes in brackets; state words (“zimmerwarm”, “Größe M”) are dropped below
         line = str(z)[:500]                # bracket patterns below are quadratic on a crafted line of “((((…”
         line = re.sub(r"\([^)]*\)", " ", re.sub(r"\([^()]*\([^)]*\)[^)]*\)", " ", line))

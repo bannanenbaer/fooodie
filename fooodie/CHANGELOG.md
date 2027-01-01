@@ -23,7 +23,7 @@
 - **More lines with a choice keep their name:** “300 g fresh or frozen raspberries” or “ground, peeled almonds” no longer stand on the shopping list as an amount without a name.
 - **Green beans stand on the shopping list under their own name** and no longer become cans of beans. In German recipes the same goes for the single kinds of berries. What the pantry, the minimum stock or “always at home” keep as beans or berries no longer counts for them: enter it anew there.
 - **More ingredient lines are read as they are meant:** “1 large can of beans” is a can, “olives in oil” are olives, “salt + pepper” are two entries, a can of tomatoes stands with the cans, and “peas (frozen)” stand with the frozen products.
-- **Frozen and canned products count as at home for 60 days after shopping**, like other things that keep, also when the fresh ones only count until Sunday.
+- **Frozen products and canned fruit and vegetables count as at home for 60 days after shopping**, like other things that keep, also when the fresh ones only count until Sunday.
 
 ## 0.9.3.7 – recipe source addresses are now checked
 

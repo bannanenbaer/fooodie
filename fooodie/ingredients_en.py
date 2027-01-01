@@ -9,9 +9,10 @@ English key and plural, so an English recipe gives English shopping-list lines (
 English words only match as whole words (no compound-word matching: “pineapple” is not “apple”).
 """
 import re
+from typing import Any
 
 # (German catalog key, English words – first one is the key, plural for display or None, extra attributes)
-ENTRIES = [
+ENTRIES: list[tuple[str, str, str | None, dict[str, Any]]] = [
     ("zwiebel", "onion|onions|shallot|shallots|brown onion|brown onions|yellow onion|yellow onions|white onion|white onions", "onions", {}),
     ("rote zwiebel", "red onion|red onions", "red onions", {}),
     ("frühlingszwiebel", "spring onion|spring onions|green onion|green onions|scallion|scallions", "spring onions", {}),
@@ -64,6 +65,7 @@ ENTRIES = [
     ("feta", "feta|feta cheese", None, {}),
     ("schinken", "ham|bacon|pancetta|prosciutto|chorizo|salami|bacon rashers|streaky bacon|lardons", None, {}),
     ("ravioli", "ravioli|tortellini", None, {}),
+    ("dosenbohnen", "canned green beans|tinned green beans", None, {"shown": "green beans"}),
     ("dosenravioli", "canned ravioli|tinned ravioli", None, {}),
     ("tofu", "tofu|firm tofu", None, {}),
     ("hefe", "yeast|dried yeast|instant yeast", None, {}),
@@ -89,7 +91,7 @@ ENTRIES = [
                             "sun-dried tomato", None, {}),
     ("tomatenmark", "tomato paste|tomato purée|tomato puree", None, {}),
     ("kidneybohnen", "kidney beans|beans|black beans|cannellini beans|chickpeas|butter beans|pinto beans", None, {}),
-    ("grüne bohnen", "green beans|string beans|runner beans|french beans", None, {}),
+    ("grüne bohnen", "green beans|string beans|runner beans|french beans", None, {"canned": "canned green beans"}),
     ("kokosmilch", "coconut milk", None, {}),
     ("brühe", "stock|broth|chicken stock|beef stock|vegetable stock|stock cube|stock cubes|bouillon|bouillon cube|bouillon cubes|"
               "beef bouillon cube|beef bouillon cubes|chicken bouillon cube|chicken bouillon cubes|beef stock cube|beef stock cubes|"

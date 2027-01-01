@@ -23,7 +23,7 @@
 - **Meer regels met een keuze houden hun naam:** ‘300 g verse of bevroren frambozen’ staat als ‘Frambozen’ op de boodschappenlijst.
 - **Sperziebonen hebben een eigen regel op de boodschappenlijst**, bij de groente.
 - **Meer ingrediëntregels worden gelezen zoals ze bedoeld zijn:** de grootte van een blik hoort niet meer bij de naam, ‘tonijn in olie’ is tonijn en ‘zout + peper’ zijn twee regels.
-- **Diepvries- en blikproducten tellen na het winkelen 60 dagen als in huis**, ook als de verse maar tot zondag tellen.
+- **Diepvriesproducten en groente en fruit uit blik tellen na het winkelen 60 dagen als in huis**, ook als de verse maar tot zondag tellen.
 
 ## 0.9.3.7 – bronadressen van recepten worden nu gecontroleerd
 

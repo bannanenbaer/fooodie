@@ -38,6 +38,9 @@ class Names(unittest.TestCase):
         self.check((("de", "1 Erdbeere", "Erdbeeren: 20 g"),
                     ("de", "100 g Him- und Brombeeren", "Him- und Brombeeren: 100 g"),
                     ("de", "100 g Him- und Brombeeren (TK)", "TK-Him- und Brombeeren: 100 g"),
+                    ("de", "100 g Him- & Brombeeren", "Him- und Brombeeren: 100 g"),
+                    ("de", "100 g Him- und/oder Brombeeren", "Him- und Brombeeren: 100 g"),
+                    ("de", "1 Schale Erdbeeren", "1 Becher Erdbeeren"),
                     ("de", "100 g Him- oder Brombeeren", "Himbeeren: 100 g")))
         self.assertEqual(self.on_the_list("de", "400 g weiße Bohnen"), ["1 Dose Weiße Bohnen (je 400 g)"])
 
@@ -71,6 +74,8 @@ class Names(unittest.TestCase):
                             ("100 g Butter&Mehl", ["Butter", "Mehl"]),
                             ("200 g Mehl + Mehl", ["Mehl: 200 g"]),
                             ("100 g Butter + 50 g Zucker", ["Butter", "Zucker"]),
+                            ("500 g Hackfleisch Rind + Schwein", ["Hackfleisch: 500 g"]),
+                            ("200 g Speck + 100 g Wurst", ["Speck", "Wurst"]),
                             ("100 g Butter & 50 g Mehl", ["Butter", "Mehl"])):
             with self.subTest(line):
                 self.assertEqual(self.on_the_list("de", line), texts)
@@ -89,6 +94,12 @@ class Names(unittest.TestCase):
         i18n.apply("de")
         for lines, section in ((["1 Dose Tomaten"], "Nudeln, Reis & Konserven"),
                                (["1 Dose grüne Bohnen"], "Nudeln, Reis & Konserven"),
+                               (["1 Glas Himbeeren"], "Nudeln, Reis & Konserven"),
+                               (["200 g Himbeeren (Glas)"], "Nudeln, Reis & Konserven"),
+                               (["200 g Erdbeeren, in Gläser füllen"], "Obst & Gemüse"),
+                               (["1 Glas Petersilie"], "Obst & Gemüse"),
+                               (["200 g grüne Bohnen aus der Dose"], "Nudeln, Reis & Konserven"),
+                               (["200 g grüne Bohnen (Dose)"], "Nudeln, Reis & Konserven"),
                                (["1 Dose Tomaten", "3 Tomaten"], "Obst & Gemüse"),
                                (["1 Dose Thunfisch"], "Fleisch & Fisch"),
                                (["Ravioli aus der Dose"], "Nudeln, Reis & Konserven")):
@@ -96,11 +107,37 @@ class Names(unittest.TestCase):
                 foods = [z for line in lines for z in ingredients.split(line)]
                 self.assertEqual([e["section"] for e in ingredients.sort(ingredients.summarize(foods))], [section])
 
+    def test_green_beans_from_a_can_are_one_product_however_they_are_written(self):
+        self.check((("de", "200 g grüne Bohnen (Dose)", "1 Dose Grüne Bohnen (je 400 g)"),
+                    ("de", "2 Dosen Buschbohnen", "2 Dosen Grüne Bohnen (je 400 g)"),
+                    ("de", "1 Glas grüne Bohnen", "1 Dose Grüne Bohnen (je 400 g)"),
+                    ("de", "grüne Bohnen aus der Dose", "Dosenbohnen"),
+                    ("de", "300 g grüne Bohnen, frisch oder aus der Dose", "Grüne Bohnen: 300 g"),
+                    ("en", "200 g green beans (canned)", "1 can green beans (400 g each)"),
+                    ("en", "300 g fresh or canned green beans", "Green beans: 300 g"),
+                    ("en", "1 (14 oz) can green beans", "1 canned green beans"),
+                    ("fr", "200 g de haricots verts en conserve", "1 boîte de haricots verts (de 400 g)"),
+                    ("de", "2 Konservendosen grüne Bohnen", "2 Dosenbohnen"),
+                    ("en", "1 can green beans, not drained", "1 can green beans (400 g each)"),
+                    ("en", "1 can no-salt-added green beans", "1 can green beans (400 g each)"),
+                    ("de", "ca. 1 Dose grüne Bohnen", "1 Dose Grüne Bohnen (je 400 g)"),
+                    ("en", "green beans (1 can)", "Canned green beans"),
+                    ("nl", "200 g sperziebonen, 1 glas water", "Sperziebonen: 200 g"),
+                    ("nl", "200 g sperziebonen voor in de pot", "Sperziebonen: 200 g"),
+                    ("it", "200 g di fagiolini freschi, non in scatola", "Fagiolini: 200 g"),
+                    ("en", "200 g frozen green beans, can be replaced", "Frozen green beans: 200 g"),
+                    ("fr", "1 boîte de haricots verts", "1 boîte de haricots verts (de 400 g)"),
+                    ("es", "1 lata de judías verdes", "1 lata de judías verdes (de 400 g)"),
+                    ("it", "1 scatola di fagiolini", "1 lattina di fagiolini (da 400 g)"),
+                    ("nl", "1 blik sperziebonen", "1 blik sperziebonen (à 400 g)")))
+
     def test_a_step_may_name_only_the_kind(self):
         i18n.apply("de")
         for line, step, found in (("300 g Erdbeeren", "Beeren waschen.", [[0]]),
                                   ("4 Nackensteaks", "Die Steaks grillen.", [[0]]),
                                   ("300 g Buschbohnen", "Bohnen kochen.", [[0]]),
+                                  ("1 Dose Prinzessbohnen", "Bohnen abgießen.", [[0]]),
+                                  ("1 Dose Kidneybohnen", "Grüne Bohnen putzen.", [[]]),
                                   ("5 Wacholderbeeren", "Beeren waschen.", [[]])):
             with self.subTest(line):
                 self.assertEqual(ingredients.step_mapping([line], [step]), found)

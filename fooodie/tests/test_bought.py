@@ -315,7 +315,7 @@ class Ticked(Base):
 
     def test_lasting_things(self):
         for line in ("1 Dose Kokosmilch (je 400 ml)", "Currypulver", "1 Glas Currypaste", "TK-Himbeeren: 300 g",
-                     "TK-Spinat: 300 g", "1 Dose Tomate"):
+                     "TK-Spinat: 300 g", "1 Dose Tomate", "1 Glas Himbeeren"):
             name = bought.note(line, THURSDAY)[0]
             self.assertEqual(db.one("SELECT until FROM bought WHERE name=?", name)["until"], "2027-02-08", line)
 
