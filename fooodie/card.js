@@ -4288,7 +4288,14 @@ class AppleFooodieCard extends HTMLElement {
     try {
       const lock = await navigator.wakeLock.request("screen");
       const needed = this._awake && (!this._lock || this._lock.released);      // not ended or answered twice meanwhile
-      if (needed) this._lock = lock; else lock.release();
+      if (!needed) { lock.release(); return true; }
+      this._lock = lock;
+      // given back by the browser while cooking mode is open (a low battery): asked for again a moment later. Only the
+      // lock: a video may be resting for another player of this page
+      lock.onrelease = () => setTimeout(async () => {
+        if (!this._awake || this._lock !== lock) return;
+        if (!await this._awakeLock() && this._awakeWay() === "lock") this._awakeMissed(false);
+      }, 1000);
       return true;
     } catch (x) { return false; }                               // not there without https, or refused
   }

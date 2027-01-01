@@ -162,6 +162,28 @@ console.log(JSON.stringify([locks.length, locks[0].released, said]));
 """)
         self.assertEqual(r, [1, False, []])
 
+    def test_a_lock_the_browser_gives_back_is_asked_for_again(self):
+        r = run(PAGE + r"""
+const o = { userAgent: "Android", wakeLock }; device(o); await start(); const out = [];
+const back = async (l) => { l.released = true; l.onrelease(); await later(); await settle(); await later(); };
+await back(locks[0]); out.push(locks.length, said.length);
+o.wakeLock = { request: async () => { throw new Error("battery"); } };
+await back(locks[1]); out.push(locks.length, said.length);
+o.wakeLock = wakeLock; await see("visible"); c._awakeOff(); await back(locks[2]); out.push(locks.length);
+console.log(JSON.stringify([...out, said]));
+""")
+        self.assertEqual(r, [2, 0, 2, 1, 3, [HINT]])
+
+    def test_a_lock_given_back_leaves_the_resting_video_alone(self):
+        r = run(PAGE + r"""
+device({ userAgent: iPhone, wakeLock, audioSession: { type: "auto" } }); await start(); await click();
+videos[0].pause(); await later(); const before = [state(), said.length];
+locks[0].released = true; locks[0].onrelease(); await later(); await settle(); await later();
+console.log(JSON.stringify([before, [state(), said.length], locks.length]));
+""")
+        self.assertEqual(r[0], r[1])
+        self.assertEqual(r[2], 2)
+
     def test_firefox_without_https_plays_it_muted(self):
         r = run(PAGE + r"""
 device({ userAgent: "Mozilla/5.0 (Android 16; Mobile; rv:150.0) Gecko/150.0 Firefox/150.0" });
