@@ -1262,8 +1262,8 @@ def _canned(key: str | None, name: str, line: str) -> str | None:
 
 
 _MINCED = re.compile(r"hack|gulasch|goulash|minced?\b|\bground\b|picada|hachée?|macinat|\btrita|gehakt", re.I)
-_ANIMAL = (r"(?:rind|schwein|lamm|kalb|beef|pork|lamb|veal|ternera|cerdo|cordero|b(?:oe|œ)uf|porc|agneau|veau|manzo|maiale|"
-           r"agnello|vitello|rund|varken|kalf)")
+_ANIMAL = (r"(?:rind|schwein|lamm|kalb|beef|pork|lamb|veal|ternera|cerdo|cordero|b(?:oe|œ)uf|porc|agneau|veau|manzo|"
+           r"maiale|agnello|vitello|rund|varken|kalf)")
 
 
 def _foods(text: str) -> tuple[list[str], list[str | None]]:
