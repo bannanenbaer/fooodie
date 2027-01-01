@@ -19,7 +19,7 @@
 
 ### Courses
 - **Le maïs surgelé a sa propre entrée sur la liste de courses** et ne devient plus du maïs en boîte. Si tu en as dans le garde-manger, déduis-le du maïs et ajoute-le à nouveau : jusqu'ici, il était enregistré comme maïs.
-- **Les produits surgelés sont indiqués comme tels sur la liste de courses :** « Épinards surgelés » ne devient plus « Épinards » et se trouve avec les surgelés.
+- **Les produits surgelés sont indiqués comme tels sur la liste de courses :** « Épinards surgelés » ne devient plus « Épinards » et se trouve avec les surgelés. Chez le commerçant aussi, c’est désormais le produit surgelé qui est recherché.
 - **Plus de lignes avec un choix gardent leur nom :** une ligne qui commence par deux possibilités, par exemple frais ou surgelé, n’apparaît plus sur la liste de courses sans le nom du produit.
 - **Les haricots verts ont leur propre nom sur la liste de courses** et ne deviennent plus des haricots en boîte. Dans les recettes en allemand, il en va de même pour chaque sorte de baies. Ce qui est noté de façon générale comme haricots ou baies (« haricots », « Beeren ») dans le garde-manger, le stock minimum ou « toujours à la maison » ne compte plus pour eux : ajoute-le à nouveau.
 - **Plus de lignes d'ingrédients sont lues comme elles sont pensées :** la taille d'une boîte ne fait plus partie du nom, « thon à l'huile » est du thon et « sel + poivre » donne deux entrées.
