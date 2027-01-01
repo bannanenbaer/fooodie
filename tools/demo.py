@@ -287,7 +287,8 @@ def pictures(out, d):
 # Only the demo's own files: the browser itself refuses anything else (e.g. the barcode library card.js would load from unpkg
 # when the camera cannot read barcodes on its own) – the demo never reaches out to another server.
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-       "media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'")
+       "media-src 'self' data: blob:; connect-src 'self'; "
+       "font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'")
 
 
 def page(panel):

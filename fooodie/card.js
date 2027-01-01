@@ -276,6 +276,9 @@ const FOOODIE_DE = {
 "Shopping": "Einkauf",
 "Shopping list": "Einkaufsliste",
 "Shopping list: {0} items": "Einkaufsliste: {0} Einträge",
+"Tap the screen once so that the display stays on.": "Tippe einmal auf den Bildschirm, damit das Display anbleibt.",
+"Fooodie cannot keep the display on here. Set a longer time in the settings of your device.":
+  "Fooodie kann das Display hier nicht anlassen. Stell in den Einstellungen deines Geräts eine längere Zeit ein.",
 "Show cooking mode in landscape even if screen rotation is locked": "Kochmodus quer anzeigen, auch wenn die Bildschirmdrehung gesperrt ist",
 "Show or hide recipe and step pictures": "Rezept- und Schrittbilder ein- oder ausblenden",
 "Side/bread/dip": "Beilage/Brot/Dip",
@@ -708,8 +711,53 @@ const fooodieBookmark = () => {
     + ':' + say(T("No recipe data found – page text copied.\nPaste it in Fooodie under “Paste recipe text”."))
     + ');const alt=()=>{const a=document.createElement(\'textarea\');a.value=txt;document.body.appendChild(a);a.select();document.execCommand(\'copy\');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()';
 };
-// 2 s black, silent mini video (16×16) – keeps iPads/iPhones awake without wake lock
-const AWAKE_VIDEO = "data:video/mp4;base64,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MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS00IHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NjAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4yMACAAAAAD2WIggL5z///h6KAAKvPwAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0GaHAXznUABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBw==";
+// 30 s of a black picture (16×16) and a silent sound track, see _awakeOn
+// ffmpeg -f lavfi -i color=black:s=16x16:r=1:d=30 -f lavfi -i anullsrc=r=8000:cl=mono -t 30 -c:v libx264
+//   -profile:v baseline -pix_fmt yuv420p -g 30 -c:a aac -b:a 8k -map_metadata -1 -movflags +faststart
+const AWAKE_VIDEO = "data:video/mp4;base64," + [
+  "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAZXbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAfQAADqYAAAQAAAQAAAAAAAAAAAAAA",
+  "AAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAvl0cmFrAAAAXHRraGQAAAAD",
+  "AAAAAAAAAAAAAAABAAAAAAADqYAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAk",
+  "ZWR0cwAAABxlbHN0AAAAAAAAAAEAA6mAAAAAAAABAAAAAAJxbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAHgABVxAAAAAAALWhkbHIAAAAA",
+  "AAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACHG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAA",
+  "AQAAAAx1cmwgAAAAAQAAAdxzdGJsAAAAuHN0c2QAAAAAAAAAAQAAAKhhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAA",
+  "AAABDExhdmMgbGlieDI2NAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAALmF2Y0MBQsAK/+EAFmdCwArZHsBEAAADAAQAAAMACDxImSABAAVoy4PL",
+  "IAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAADyAAAAAAAAABhzdHRzAAAAAAAAAAEAAAAeAABAAAAAABRzdHNzAAAAAAAAAAEAAAABAAAA",
+  "KHN0c2MAAAAAAAAAAgAAAAEAAAAUAAAAAQAAAAIAAAABAAAAAQAAAIxzdHN6AAAAAAAAAAAAAAAeAAAChQAAAAoAAAAKAAAACQAAAAkAAAAJAAAA",
+  "CQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAA",
+  "CQAAAAkAAAAJAAAAPHN0Y28AAAAAAAAACwAACPsAAAwxAAAMWgAADH8AAAyoAAAM0QAADPoAAA0jAAANSAAADXEAAA2aAAACrXRyYWsAAABcdGto",
+  "ZAAAAAMAAAAAAAAAAAAAAAIAAAAAAAOpgAAAAAAAAAAAAAAAAQEAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAA",
+  "AAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQADqYAAAAQAAAEAAAAAAiVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAB9AAAOtgFXEAAAAAAAtaGRs",
+  "cgAAAAAAAAAAc291bgAAAAAAAAAAAAAAAFNvdW5kSGFuZGxlcgAAAAHQbWluZgAAABBzbWhkAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAA",
+  "AAEAAAAMdXJsIAAAAAEAAAGUc3RibAAAAH5zdHNkAAAAAAAAAAEAAABubXA0YQAAAAAAAAABAAAAAAAAAAAAAQAQAAAAAB9AAAAAAAA2ZXNkcwAA",
+  "AAADgICAJQACAASAgIAXQBUAAAAAAB9AAAAA+gWAgIAFFYhW5QAGgICAAQIAAAAUYnRydAAAAAAAAB9AAAAA+gAAACBzdHRzAAAAAAAAAAIAAADr",
+  "AAAEAAAAAAEAAAGAAAAAZHN0c2MAAAAAAAAABwAAAAEAAACdAAAAAQAAAAIAAAABAAAAAQAAAAMAAAAIAAAAAQAAAAQAAAAHAAAAAQAAAAUAAAAI",
+  "AAAAAQAAAAkAAAAHAAAAAQAAAAoAAAAIAAAAAQAAABRzdHN6AAAAAAAAAAQAAADsAAAAQHN0Y28AAAAAAAAADAAABocAAAwtAAAMOgAADGMAAAyI",
+  "AAAMsQAADNoAAA0DAAANLAAADVEAAA16AAANowAAABpzZ3BkAQAAAHJvbGwAAAACAAAAAf//AAAAHHNiZ3AAAAAAcm9sbAAAAAEAAADsAAAAAQAA",
+  "AD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAACGlsc3QAAAAIZnJlZQAAB0RtZGF0ARggBwEYIAcB",
+  "GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB",
+  "GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB",
+  "GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB",
+  "GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB",
+  "GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB",
+  "GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB",
+  "GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB",
+  "GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAm8GBf//a9xF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjMgMDQ4MGNi",
+  "MCAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwg",
+  "LSBvcHRpb25zOiBjYWJhYz0wIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxMTEgbWU9aGV4IHN1Ym1lPTcgcHN5PTEgcHN5X3Jk",
+  "PTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEs",
+  "MTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBu",
+  "cj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAg",
+  "a2V5aW50PTMwIGtleWludF9taW49MSBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTMwIHJjPWNyZiBtYnRyZWU9MSBj",
+  "cmY9MjMuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAAA5liIQF////D0UA",
+  "AVefgAAAAAZBmjgL+oAAAAAGQZpUAv6gAAAABUGaYBf1AAAABUGagBf1AAAABUGaoBf1AAAABUGawBf1AAAABUGa4Bf1AAAABUGbABf1AAAABUGb",
+  "IBf1AAAABUGbQBf1AAAABUGbYBf1AAAABUGbgBf1AAAABUGboBf1AAAABUGbwBf1AAAABUGb4Bf1AAAABUGaABf1AAAABUGaIBf1AAAABUGaQBf1",
+  "AAAABUGaYBf1ARggBwAAAAVBmoAX9QEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAABUGaoBf1ARggBwEYIAcBGCAHARggBwEYIAcB",
+  "GCAHARggBwAAAAVBmsAX9QEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAABUGa4Bf1ARggBwEYIAcBGCAHARggBwEYIAcBGCAHARgg",
+  "BwEYIAcAAAAFQZsAF/UBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAVBmyAX9QEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB",
+  "GCAHAAAABUGbQBf1ARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAVBm2AX9QEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAA",
+  "BUGbgBb1ARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAFQZugFfUBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBw==",
+].join("");
 
 // Card configuration and device settings written by Fooodie 0.7.0 used German names – take them over.
 const LEGACY_CONFIG = { groesse: "size", tage: "days", basis: "base", direkt: "direct" };
@@ -4199,48 +4247,113 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   // ---------- cooking mode: full screen, step by step, ingredients per step, servings, notes, timer
-  // keep the screen on in cooking mode – on every device:
-  // wake lock (Chrome, Edge, Safari from iOS 16.4, Android) and request it again after returning to the app
-  // (the browser releases the lock when switching); where that does not exist (older iPads, some app views):
-  // a silent mini video in an endless loop also keeps the screen awake.
-  _awakeOn(k) {
+  // Keep the display on in cooking mode. The browser's own lock exists only over https, and in the Home Assistant app
+  // on an iPhone it often does not hold. There a silent video helps, but Safari lets the display sleep while a video is
+  // muted, has no sound track or runs in a loop. So it plays with its silent sound and jumps back before its end.
+  // Firefox is content with a muted one. Chrome would need it large or audible, there only the lock counts.
+  _awakeWay() {
+    const agent = navigator.userAgent;
+    const apple = /iPad|iPhone|iPod/.test(agent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (apple && (!navigator.wakeLock || /Home Assistant/.test(agent))) return "sound";
+    return !navigator.wakeLock && /Firefox/.test(agent) ? "muted" : "lock";
+  }
+  _awakeOn() {
     this._awakeOff();
     this._awake = true;
-    const grab = async () => {
-      if (!this._awake || document.visibilityState !== "visible") return;
-      // iPad/iPhone: in the HA app (web view) the lock often reports success but does not hold – there the video always runs too
-      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-      try {
-        if (navigator.wakeLock) {
-          if (!this._lock || this._lock.released) this._lock = await navigator.wakeLock.request("screen");
-          if (!ios) return;
-        }
-      } catch (x) { /* refused -> fallback */ }
-      if (!this._awakeVideo) {
-        const v = document.createElement("video");
-        v.muted = true; v.loop = true; v.playsInline = true;
-        v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("aria-hidden", "true");
-        v.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;";
-        v.src = AWAKE_VIDEO;
-        this.shadowRoot.append(v);
-        this._awakeVideo = v;
-      }
-      if (this._awakeVideo.paused) this._awakeVideo.play().catch(() => { /* works on the next tap */ });
+    const way = this._awakeWay(), rest = () => this._awakeRest();
+    const grab = async (event) => {
+      if (!this._awake) return;
+      if (document.visibilityState !== "visible") { rest(); return; }
+      const lock = this._awakeLock();
+      const held = await (way === "lock" ? lock : this._awakePlay());
+      if (held) clearTimeout(this._awakeLook);
+      else this._awakeMissed(Boolean(event && event.type === "click"));
     };
+    const listen = (how) => {
+      document[how]("visibilitychange", grab);
+      this.shadowRoot[how]("click", grab, true);           // before the buttons, which keep their click to themselves
+      window[how]("pagehide", rest); window[how]("pageshow", grab);           // Home Assistant takes the frame away
+    };
+    listen("addEventListener");
+    this._awakeQuit = () => listen("removeEventListener");
     this._awakeFetch = grab;
-    document.addEventListener("visibilitychange", grab);
-    k.addEventListener("pointerdown", grab);      // iOS allows some things only after a touch
     grab();
+  }
+  // in the tap that opens cooking mode, before the recipe loads: only a video started by a tap may play by itself later
+  _awakeTap() {
+    if (this._awakeWay() === "sound") this._awakePlay().then(() => { if (!this._awake) this._awakeOff(); });
+  }
+  async _awakeLock() {
+    if (this._lock && !this._lock.released) return true;
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      const needed = this._awake && (!this._lock || this._lock.released);      // not ended or answered twice meanwhile
+      if (needed) this._lock = lock; else lock.release();
+      return true;
+    } catch (x) { return false; }                               // not there without https, or refused
+  }
+  // “ambient” plays beside the music of other apps; where that is not possible, the video would stop it
+  _awakeBesideMusic() {
+    const sound = navigator.audioSession;
+    if (sound && sound.type === "auto") { sound.type = "ambient"; this._awakeSound = sound.type === "ambient"; }
+    return Boolean(this._awakeSound);
+  }
+  async _awakePlay() {
+    const muted = this._awakeWay() === "muted";
+    if (!muted && !this._awakeBesideMusic()) return false;
+    const v = this._awakeVideo = this._awakeVideo || this._awakeVideoNew();
+    if (!v.isConnected) this.shadowRoot.append(v);
+    v.muted = muted;
+    try { if (v.paused) await v.play(); } catch (x) { return false; }          // needs a tap, or cannot be read
+    return !v.paused && !v.error;
+  }
+  _awakeVideoNew() {
+    const v = document.createElement("video");
+    v.playsInline = true;
+    v.setAttribute("playsinline", ""); v.setAttribute("aria-hidden", "true");
+    v.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;";
+    v.addEventListener("timeupdate", () => { if (v.currentTime > 20) v.currentTime = 0; });
+    // stopped by something else, such as a call: not at once again, it would stop another player of this page
+    v.addEventListener("pause", () => { if (document.visibilityState === "visible") this._awakeMissed(false); });
+    v.src = AWAKE_VIDEO;
+    return v;
+  }
+  // the app is in the background or the phone locked: muted, so that no player shows on the lock screen
+  _awakeRest() {
+    clearTimeout(this._awakeLook);
+    if (this._awakeVideo) { this._awakeVideo.muted = true; this._awakeVideo.pause(); }
+    if (this._awakeSound) navigator.audioSession.type = "auto";
+    this._awakeSound = false;
+  }
+  // the display may go dark: say so, unless it is held after all a moment later
+  _awakeMissed(tapped) {
+    clearTimeout(this._awakeLook);
+    this._awakeLook = setTimeout(() => {
+      const video = this._awakeVideo;
+      if (!this._awake || document.visibilityState !== "visible" || (video && !video.paused && !video.error)) return;
+      if (video && !tapped) this._message(T("Tap the screen once so that the display stays on."));
+      else this._awakeHint();
+    }, 2000);
+  }
+  _awakeHint() {
+    try {
+      if (localStorage.getItem("fooodie_awake_hint")) return;
+      localStorage.setItem("fooodie_awake_hint", "1");
+    } catch (x) { /* then it comes each time */ }
+    this._message(T("Fooodie cannot keep the display on here. Set a longer time in the settings of your device."));
   }
   _awakeOff() {
     this._awake = false;
-    if (this._awakeFetch) document.removeEventListener("visibilitychange", this._awakeFetch);
-    try { if (this._lock) this._lock.release(); } catch (x) { /* never mind */ }
+    if (this._awakeQuit) this._awakeQuit();
+    this._awakeQuit = null;
+    if (this._lock) this._lock.release().catch(() => { /* released already */ });
     this._lock = null;
-    if (this._awakeVideo) { this._awakeVideo.pause(); this._awakeVideo.remove(); this._awakeVideo = null; }
+    this._awakeRest();
+    if (this._awakeVideo) this._awakeVideo.remove();              // kept: started by a tap once, it may play again
   }
   // phone: the recipe is loaded first – the cooking mode already counts as opening (no welcome/news dialog in between)
   async _cookFromPlan(id, date) {
+    this._awakeTap();
     const from = this.shadowRoot.activeElement;      // before loading: the button that was pressed
     this._cookLoading = (this._cookLoading || 0) + 1;      // a count: another start (or _cooking_mode) keeps its own mark
     const gone = this._cookGone, asked = this._viewCall, page = fooodieCook();
@@ -4488,6 +4601,7 @@ class AppleFooodieCard extends HTMLElement {
     const page = fooodieCook();
     this._cookPlace = fooodieCookPlace();
     if (page.card && page.card !== this) page.card._cookCleanup?.();       // one cooking mode on a page
+    this._awakeTap();
     const e = this.shadowRoot.querySelector(".level");
     // opened from the recipe dialog: the dialog stays underneath (hidden) and comes back when the cooking mode closes
     let under = [...e.children];
@@ -4604,7 +4718,7 @@ class AppleFooodieCard extends HTMLElement {
       if (page.card === this) page.card = null;
       this._cookEnded(r.id, i, session);
     };
-    this._awakeOn(k);
+    this._awakeOn();
     // hold the page behind while the cooking mode is open (otherwise the plan scrolls along on the iPad)
     const roots = [document.documentElement, document.body];
     const previous = roots.map((w) => w.style.overflow);
@@ -9437,7 +9551,10 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .filter-buttons { display:grid; grid-template-columns: repeat(4, 40px); gap:4px; flex:none; }
 .filter-buttons .button { padding:6px 0; text-align:center; }
 .log { margin:0; max-height:220px; overflow:auto; font-size:12px; background: var(--ef-surface); padding:8px 10px; border-radius:10px; white-space:pre-wrap; }
-.toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); z-index:20; padding:10px 16px; font-family: var(--ef-font); border-radius:14px; background: rgba(40,40,42,.95); color:#fff; font-size:14px; line-height:1.35; text-align:center; box-shadow: 0 8px 30px rgba(0,0,0,.4); width:max-content; max-width:min(90vw, 420px); box-sizing:border-box; overflow-wrap:anywhere; }
+.toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%);
+  z-index:31; padding:10px 16px; font-family: var(--ef-font); border-radius:14px; background: rgba(40,40,42,.95);
+  color:#fff; font-size:14px; line-height:1.35; text-align:center; box-shadow: 0 8px 30px rgba(0,0,0,.4);
+  width:max-content; max-width:min(90vw, 420px); box-sizing:border-box; overflow-wrap:anywhere; }
 [data-busy] { opacity:.6; cursor:progress; }
 .step-tip { margin-top:8px; font-size:14px; }
 .step-tip summary { cursor:pointer; display:inline-block; padding:3px 10px; border-radius:999px; background: var(--ef-surface);
@@ -9451,6 +9568,8 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
   border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation: fooodie-spin .8s linear infinite; }
 @keyframes fooodie-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { [data-busy]::after { animation:none; border-right-color:currentColor; opacity:.5; } }
+/* above the buttons of cooking mode; a tap goes through to what lies below */
+.level:has(.cook) ~ .toast { bottom:calc(104px + env(safe-area-inset-bottom, 0px)); pointer-events:none; }
 .toast.red { background: rgba(160,30,30,.95); }
 .f-buttons { gap:8px; flex-wrap:nowrap; }
 .f-bar { display:flex; flex-direction:column; gap:6px; margin:4px 0 6px; }

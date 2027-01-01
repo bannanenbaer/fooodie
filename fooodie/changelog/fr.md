@@ -12,6 +12,10 @@
 ### Réglages
 - **Un fichier de réglages endommagé n'est plus remplacé par un fichier vide.** Fooodie continue avec le dernier bon état, et un administrateur peut le récupérer dans les réglages. S'il n'y a pas de copie non plus, Fooodie reste verrouillé jusqu'à ce qu'un administrateur configure de nouveau les réglages.
 
+### Mode cuisine
+- **L’écran de l’iPhone et de l’iPad reste allumé en mode cuisine**, même dans l’app Home Assistant sans https. La musique continue. Si un appareil ne le permet pas, Fooodie le dit une fois.
+- Les messages ne sont plus cachés derrière le mode cuisine.
+
 ### Plan de repas
 - **Entrées, accompagnements et desserts font partie de leur jour.** Ils peuvent être retirés n'importe quel jour, même avec des restes ou un repas à l'extérieur, et suivent quand un jour est déplacé ou échangé – avec tout ce qui est noté pour les courses.
 - **« Retirer du plan » retire vraiment tout d'un jour** et le nomme d'abord dans la question.

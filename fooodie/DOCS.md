@@ -124,6 +124,13 @@ Ingress and never needs an update. The Fooodie sidebar entry must be visible to 
 such a card needs an API key in `fooodie_get` (e.g. a “Read only” key) and then shows the plan; voting and planning go
 through the sidebar. The voice assistant always needs `fooodie_post`.
 
+**Display in cooking mode:** it stays on as long as cooking mode is open. Over https the browser does that itself,
+except in the Home Assistant app on an iPhone or iPad. There, and on these devices without https (iOS 16.4 or later),
+a silent video plays beside the music of other apps; a player in the Home Assistant page itself pauses. Firefox works
+without https as well. Other devices need https, otherwise a message says so once; then set a longer display time on
+the device. In the Home Assistant app for iOS you can also switch on Settings → Companion app → Kiosk mode → “Keep
+screen on”, which then holds all the time.
+
 **Cooking mode as an event:** when cooking mode opens and closes, the card sends the browser event `fooodie-cooking` on
 the page (`window`), with `detail.active` (`true`/`false`) and `detail.recipe_id` – for a script on a wall tablet that hides
 its bars or keeps its screen on meanwhile. Opened from the sidebar, Fooodie runs in a frame: there the event is sent on the

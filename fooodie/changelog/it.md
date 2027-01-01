@@ -12,6 +12,10 @@
 ### Impostazioni
 - **Un file delle impostazioni danneggiato non viene più sostituito da uno vuoto.** Fooodie continua con l'ultimo stato valido e un amministratore può ripristinarlo nelle impostazioni. Se manca anche la copia, Fooodie resta bloccato finché un amministratore non configura di nuovo le impostazioni.
 
+### Modalità cucina
+- **Lo schermo di iPhone e iPad resta acceso in modalità cucina**, anche nell’app Home Assistant senza https. La musica continua. Se un dispositivo non lo consente, Fooodie lo dice una volta.
+- I messaggi non restano più nascosti dietro la modalità cucina.
+
 ### Piano dei pasti
 - **Antipasti, contorni e dolci appartengono al loro giorno.** Si possono togliere in qualsiasi giorno, anche con gli avanzi o mangiando fuori, e seguono il giorno quando viene spostato o scambiato – con tutto ciò che è annotato per la spesa.
 - **«Togli dal piano» toglie davvero tutto da un giorno** e prima lo elenca nella domanda.
