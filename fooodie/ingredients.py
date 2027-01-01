@@ -730,7 +730,6 @@ _KIND = re.compile(
     r"(?:roh|ganz|mager|ungesalzen|stückig|trocken|geräuchert)e[rnms]?|trockne[rnms]?|"
     rf"{_KEPT}", re.I)
 _IS_FROZEN = re.compile(_SAID_FROZEN, re.I)
-_FROZEN_EITHER_WAY = re.compile(rf"\b{_SAID_FROZEN}-?(?:[ -]?\w+)?,? (?:oder|or|ou|of|o) (?={_SAID_FROZEN}\b)", re.I)
 # what is sold in orange, among other colours
 _ORANGE_TOO = re.compile(r"pepper|paprika|poivron|lentil|linsen|linzen", re.I)
 # kinds of the languages that say them in front of the name, and what goes on with them without one (“2 large, finely
@@ -863,7 +862,11 @@ def _frozen_name(line: str, part: str, word: str) -> str | None:
     """How a frozen product is written on the list (“TK-Himbeeren”, “Frozen spinach”), None if it is not a frozen one.
 
     line: the ingredient line, part: the product in it, word: the word of the catalogue found there (“beeren”)."""
-    line = _FROZEN_EITHER_WAY.sub("", _without_other_product(line, word))
+    line = _without_other_product(line, word)
+    choices = re.split(_OR, line, flags=re.I)
+    if all(_IS_FROZEN.search(choice) and not _NOT_SURELY_FROZEN.search(choice) for choice in choices):
+        # “TK- oder gefrorener Spinat”, “frozen chopped spinach or frozen whole spinach”: frozen either way
+        line = next((choice for choice in choices if word.casefold() in choice.casefold()), line)
     if not _FROZEN.search(line) or _NOT_SURELY_FROZEN.search(line) or _BUTTER.search(line):
         return None
     name = rf"(?P<name>[^\W\d_]*{re.escape(word)})\b"

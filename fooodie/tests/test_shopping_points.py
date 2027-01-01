@@ -693,6 +693,8 @@ class Jars(unittest.TestCase):
                 ("de", "300 g TK- oder nicht gefrorener Mais", "2 Dosen Mais (je 285 g)"),
                 ("de", "300 g nicht gefrorene oder TK-Feigen", "Feigen: 300 g"),
                 ("en", "300 g not frozen, or frozen peaches", "Peaches: 300 g"),
+                ("en", "300 g frozen chopped spinach or frozen whole spinach", "Frozen spinach: 300 g"),
+                ("es", "300 g de espinacas congeladas o espinacas congeladas", "Espinacas congeladas: 300 g"),
                 ("de", "300 g TK-gehackter oder gefrorener ganzer Spinat", "TK-Spinat: 300 g"),
                 ("en", "300 g frozen or partially frozen spinach", "Spinach: 300 g"),
                 ("en", "300 g frozen chopped or frozen whole spinach", "Frozen spinach: 300 g"),
