@@ -100,7 +100,8 @@ class OlderDatabase(unittest.TestCase):
         """Home Assistant matches each pattern with the whole path of a file (PurePath.match)."""
         with open(os.path.join(os.path.dirname(db.__file__), "config.yaml"), encoding="utf-8") as f:
             pattern = re.search(r'^backup_exclude:\n  - "(.+)"$', f.read(), re.MULTILINE).group(1)
-        for name, out in (("fooodie.db", False), ("fooodie.db" + db.COPY_SUFFIX, True),
+        for name, out in (("fooodie.db", False), ("fooodie.db-wal", False), ("fooodie.db-shm", False),
+                          ("fooodie.db" + db.COPY_SUFFIX, True),
                           ("fooodie.db" + db.COPY_SUFFIX + ".part", True)):
             self.assertEqual(pathlib.PurePosixPath("/data/" + name).match(pattern), out, name)
 
