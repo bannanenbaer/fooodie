@@ -12,6 +12,9 @@
 ### Impostazioni
 - **Un file delle impostazioni danneggiato non viene più sostituito da uno vuoto.** Fooodie continua con l'ultimo stato valido e un amministratore può ripristinarlo nelle impostazioni. Se manca anche la copia, Fooodie resta bloccato finché un amministratore non configura di nuovo le impostazioni.
 
+### Integrazione di Home Assistant
+- **Quando Fooodie si avvia, si chiude o non è riuscito ad avviarsi, lo dice nella tua lingua** e non più in inglese.
+
 ### Piano dei pasti
 - **Antipasti, contorni e dolci appartengono al loro giorno.** Si possono togliere in qualsiasi giorno, anche con gli avanzi o mangiando fuori, e seguono il giorno quando viene spostato o scambiato – con tutto ciò che è annotato per la spesa.
 - **«Togli dal piano» toglie davvero tutto da un giorno** e prima lo elenca nella domanda.

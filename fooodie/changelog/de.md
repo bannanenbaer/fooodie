@@ -12,6 +12,9 @@
 ### Einstellungen
 - **Eine beschädigte Einstellungsdatei wird nicht mehr durch eine leere ersetzt.** Fooodie arbeitet mit dem letzten guten Stand weiter, und ein Admin kann ihn in den Einstellungen zurückholen. Gibt es auch keine Kopie, bleibt Fooodie gesperrt, bis ein Admin die Einstellungen neu einrichtet.
 
+### Home-Assistant-Integration
+- **Wenn Fooodie startet, beendet wird oder nicht starten konnte, steht das jetzt in deiner Sprache da** statt auf Englisch.
+
 ### Essensplan
 - **Vorspeise, Beilagen und Nachtisch gehören zum Tag.** Sie lassen sich an jedem Tag löschen, auch bei Resten oder auswärts essen, und gehen beim Verschieben und Tauschen mit – samt allem, was für den Einkauf vermerkt ist.
 - **„Aus dem Plan nehmen“ entfernt wirklich alles an diesem Tag** und nennt es vorher in der Rückfrage.

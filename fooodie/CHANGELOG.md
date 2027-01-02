@@ -12,6 +12,9 @@
 ### Settings
 - **A damaged settings file is no longer replaced by an empty one.** Fooodie goes on with the last good state, and an administrator can bring it back in the settings. If there is no copy either, Fooodie stays closed until an administrator sets up the settings anew.
 
+### Home Assistant integration
+- **While Fooodie is starting or stopping, or if it could not start, it says so in your language** instead of in English.
+
 ### Meal plan
 - **Starters, sides and desserts belong to their day.** They can be removed on every day, also with leftovers or eating out, and go along when a day is moved or swapped – with everything noted for shopping.
 - **“Remove from plan” really removes everything of a day** and names it in the question first.
