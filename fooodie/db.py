@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS left_out (date TEXT, recipe_id INTEGER, name TEXT, PR
 CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, date TEXT NOT NULL, kind TEXT NOT NULL, recipe_id INTEGER,
                                    text TEXT, who TEXT, ts REAL);   -- menu: starter, side, dessert for the day's dish
 CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, emoji TEXT,
-                                         recipe_id INTEGER, frequency REAL DEFAULT 0, weekdays TEXT, position INTEGER);   -- leftovers, eating out …
+                                         recipe_id INTEGER, frequency REAL DEFAULT 0, weekdays TEXT,
+                                         position INTEGER);   -- leftovers, eating out …
 CREATE TABLE IF NOT EXISTS ingredient_line_cache (raw TEXT, language TEXT, new TEXT, ts REAL, PRIMARY KEY (raw, language));
 CREATE TABLE IF NOT EXISTS remembered (who TEXT, name TEXT, value TEXT, PRIMARY KEY (who, name));
 CREATE TABLE IF NOT EXISTS api_keys (
@@ -96,7 +97,8 @@ CREATE TABLE IF NOT EXISTS comments (
 );
 CREATE TABLE IF NOT EXISTS learn_log (id INTEGER PRIMARY KEY, ts REAL, date TEXT, recipe_id INTEGER, kind TEXT, who TEXT, reason TEXT);
 CREATE TABLE IF NOT EXISTS filter (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT,
-                                   rule TEXT, group_name TEXT, position INTEGER, preselected INTEGER DEFAULT 0, changed REAL, rule_old TEXT);
+                                   rule TEXT, group_name TEXT, position INTEGER, preselected INTEGER DEFAULT 0,
+                                   changed REAL, rule_old TEXT);
 CREATE TABLE IF NOT EXISTS recipe_tags (recipe_id INTEGER, filter_id INTEGER, fits INTEGER, source TEXT, ts REAL,
                                         PRIMARY KEY (recipe_id, filter_id));
 -- “fresh shortly before”: fresh lines of a meal held back from the list until a few days before it (shopping.py)

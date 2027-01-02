@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""A new suggestion, allergy, package, note … never gets the number of a deleted one: an open page would change the new one."""
+"""A new suggestion, allergy, package, note … never gets the number of a deleted one, which an open page may still show."""
 import contextlib
 import io
 import os
@@ -23,7 +23,8 @@ import server
 from tests.test_plan_more import A, B, Base, day_in
 
 ALL = set(db.NUMBERS_ONCE)
-OLD_SCHEMA = re.sub(r"(CREATE TABLE IF NOT EXISTS (?:%s) \(\s*id INTEGER PRIMARY KEY) AUTOINCREMENT" % "|".join(ALL), r"\1",
+OLD_SCHEMA = re.sub(r"(CREATE TABLE IF NOT EXISTS (?:%s) \(\s*id INTEGER PRIMARY KEY) AUTOINCREMENT"
+                    % "|".join(ALL), r"\1",
                     db.SCHEMA + pantry.SCHEMA)
 TABLES = (*sorted(ALL), "recipes", "votes", "plans", "approvals", "ratings", "courses", "recipe_tags")
 
@@ -74,7 +75,8 @@ class OldView(Base):
         pantry.setup()
         row = {"suggestions": "(date, recipe_id) VALUES ('2026-12-24', 1)", "preferences": "(who) VALUES ('Anna')",
                "stock": "(ingredient) VALUES ('milk')", "comments": "(recipe_id, text) VALUES (1, 'good')",
-               "filter": "(name) VALUES ('fast')", "activities": "(name) VALUES ('out')", "api_keys": "(name) VALUES ('tablet')"}
+               "filter": "(name) VALUES ('fast')",
+               "activities": "(name) VALUES ('out')", "api_keys": "(name) VALUES ('tablet')"}
         self.assertEqual(set(row), ALL)
         for table, values in row.items():
             with self.subTest(table):
@@ -104,7 +106,8 @@ class OlderDatabase(unittest.TestCase):
             c.execute("INSERT INTO votes VALUES (3, 'Ben', 'yes', 1), (8, 'Anna', 'no', 2), (12, 'Ben', 'yes', 3)")
             c.execute("INSERT INTO plans (id, kind) VALUES (1, 'manual')")
             c.execute("INSERT INTO approvals VALUES (1, 'Ben', 1)")
-            c.execute("INSERT INTO preferences VALUES (4, 'Anna', 'allergy', 'secret', 1.5), (9, 'Ben', NULL, NULL, NULL)")
+            c.execute("INSERT INTO preferences VALUES (4, 'Anna', 'allergy', 'secret', 1.5), "
+                      "(9, 'Ben', NULL, NULL, NULL)")
             c.execute("INSERT INTO stock (id, ingredient, amount, unit) VALUES (5, 'milk', 1.5, 'l')")
             c.execute("INSERT INTO comments VALUES (6, 1, 'Anna', 'less salt', 2, 1)")
             c.execute("INSERT INTO filter (id, name, rule) VALUES (7, 'fast', '{}')")
@@ -134,7 +137,8 @@ class OlderDatabase(unittest.TestCase):
         c.execute("INSERT INTO suggestions (date, recipe_id) VALUES ('2026-12-26', 1)")
         c.execute("INSERT INTO filter (name) VALUES ('cheap')")
         # above the vote on a suggestion, and the mark of a filter, that is gone, and what was deleted without a trace
-        self.assertEqual([c.execute("SELECT MAX(id) FROM " + table).fetchone()[0] for table in ("suggestions", "filter")], [13 + db.NUMBERS_GAP, 21 + db.NUMBERS_GAP])
+        given = [c.execute("SELECT MAX(id) FROM " + table).fetchone()[0] for table in ("suggestions", "filter")]
+        self.assertEqual(given, [13 + db.NUMBERS_GAP, 21 + db.NUMBERS_GAP])
 
     def test_a_pantry_never_used(self):
         with contextlib.closing(sqlite3.connect(self.path)) as c:

@@ -63,10 +63,13 @@ def seed():
     for n, who in enumerate(("Anna", "Ben", "Anna"), 1):
         # no key fits this text: it stays as it is, and must never be lost either
         c.execute("INSERT INTO preferences (who, kind, value, ts) VALUES (?,'allergy',?,9.0)", (who, "text %d" % n))
-        c.execute("INSERT INTO stock (ingredient, name, amount, unit, who, ts) VALUES ('milch',?,1,'l',?,9.0)", ("Milch %d" % n, who))
+        c.execute("INSERT INTO stock (ingredient, name, amount, unit, who, ts) VALUES ('milch',?,1,'l',?,9.0)",
+                  ("Milch %d" % n, who))
         c.execute("INSERT INTO activities (name, position) VALUES (?,?)", ("Ausflug %d" % n, 90 + n))
-        c.execute("INSERT INTO filter (name, description, rule, position) VALUES (?,'','{}',?)", ("Eigener Filter %d" % n, 90 + n))
-        c.execute("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,'read',9.0)", ("Gerät %d" % n, "hash %d" % n, who))
+        c.execute("INSERT INTO filter (name, description, rule, position) VALUES (?,'','{}',?)",
+                  ("Eigener Filter %d" % n, 90 + n))
+        c.execute("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,'read',9.0)",
+                  ("Gerät %d" % n, "hash %d" % n, who))
     c.execute("COMMIT")
     c.close()
 
@@ -80,13 +83,13 @@ def dump():
     for path in glob.glob("/data/images/*.jpg"):
         with open(path, "rb") as f:
             pictures[os.path.basename(path)] = hashlib.sha256(f.read()).hexdigest()
-    used_again = [name for name, sql in c.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
+    tables = c.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
+    used_again = [name for name, sql in tables
                   if name in ("recipes", *ONCE) and "AUTOINCREMENT" not in sql.upper()]
     json.dump({"tables": tables, "pictures": pictures, "built_again": "recipes" not in used_again,
                "used_again": used_again,
                "version": c.execute("PRAGMA user_version").fetchone()[0], "whole": c.execute("PRAGMA integrity_check").fetchone()[0],
-               "left_over": [r[0] for r in c.execute("SELECT name FROM sqlite_master "
-                                                     "WHERE type='table' AND name LIKE '%@_new' ESCAPE '@'")]}, sys.stdout)
+               "left_over": [name for name, _ in tables if name.endswith("_new")]}, sys.stdout)
 
 
 def serves():
