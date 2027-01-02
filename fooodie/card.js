@@ -2111,11 +2111,15 @@ class AppleFooodieCard extends HTMLElement {
     this._votesChecks = false;
   }
   // no answer: the number stays until the next look, but an open window, whose warnings may be old, asks again in a
-  // moment – three times, as _loadLater
+  // moment – three times after each change; a page in the background waits until it is shown
   _votesLater() {
     clearTimeout(this._votesClock);
-    if (!this._votesWindow?.ids() || (this._votesTries = (this._votesTries || 0) + 1) > 3) return;
-    this._votesClock = setTimeout(() => { if (!document.hidden) this._votesCheck(); }, 3e3);
+    if (!this._votesWindow?.ids() || (this._votesTries || 0) >= 3) return;
+    this._votesClock = setTimeout(() => {
+      if (document.hidden) { this._votesLater(); return; }
+      this._votesTries = (this._votesTries || 0) + 1;
+      this._votesCheck();
+    }, 3e3);
   }
   // the voting window: only when its hint or a notification (tapped) was tapped
   async _votesShow(tapped = false) {
@@ -2175,7 +2179,11 @@ class AppleFooodieCard extends HTMLElement {
   _marksChanged() {
     fooodiePlanChanges++;
     const cards = new Set([this, ...this._timerPage().cards]);
-    for (const c of cards) if (c._votesWindow?.ids()) c._votesCheck();
+    for (const c of cards) {
+      if (!c._votesWindow?.ids()) continue;
+      c._votesTries = 0;
+      c._votesCheck();
+    }
   }
   _message(text, error, ms) {
     this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());      // one message at a time, never a stack

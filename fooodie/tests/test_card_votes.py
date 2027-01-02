@@ -232,17 +232,42 @@ console.log(JSON.stringify([seen, polls.length]));
     def test_an_open_window_asks_again_when_there_was_no_answer(self):
         """Three times, soon after each other; without a window the next look is early enough."""
         r = go(VOTES + SLOW + r"""
-const soon = [], later = globalThis.setTimeout; let down = true, asked = 0;
-globalThis.setTimeout = (f, ms) => (ms === 3e3 ? soon.push(f) : later(f, ms));
+const soon = [], later = globalThis.setTimeout, off = globalThis.clearTimeout; let down = true, asked = 0;
+globalThis.setTimeout = (f, ms) => { if (ms !== 3e3) return later(f, ms); soon.push(f); return f; };
+globalThis.clearTimeout = (x) => { if (soon.includes(x)) soon.splice(soon.indexOf(x), 1); else off(x); };
 const c = open({ _api: async () => { asked++; if (down) throw new Error("down"); return { cards: [], others: [] }; } });
 const look = async () => {
   await c._votesCheck(); while (soon.length) { soon.shift()(); await wait(1); } return asked;
 };
 const seen = [await look()]; c._votesWindow = { ids: () => "1", marks() {} }; seen.push(await look());
 down = false; seen.push(await look()); down = true; seen.push(await look());
+for (const n of [1, 2]) { c._marksChanged(); await wait(1); }           // each change: three times again
+while (soon.length) { soon.shift()(); await wait(1); } seen.push(asked);
+c._marksChanged(); await wait(1); document.hidden = true;
+for (const n of [1, 2, 3, 4, 5]) { soon.shift()(); await wait(1); } seen.push(asked, soon.length);
+document.hidden = false; down = false; soon.shift()(); await wait(1); seen.push(asked, soon.length);
 console.log(JSON.stringify(seen));
 """)
-        self.assertEqual(r, [1, 5, 6, 10])
+        self.assertEqual(r, [1, 5, 6, 10, 15, 16, 1, 17, 0])
+
+    def test_answers_that_overtake_each_other(self):
+        """The one to the later question counts; if that one fails, the earlier one does."""
+        r = go(VOTES + r"""
+const seen = [];
+for (const fails of [false, true]) {
+  const asked = [];
+  const c = open({ _api: () => new Promise((ok, no) => { asked.push([ok, no]); }) });
+  c._votesWindow = { ids: () => "1", marks: (x) => seen.push(x[0].from) };
+  const answer = (from) => ({ cards: [{ from }], others: [] });
+  const looks = [c._votesLoad(), c._votesLoad()].map((x) => x.catch(() => seen.push("failed")));
+  if (fails) asked[0][0](answer("earlier")); else asked[1][0](answer("later"));
+  await wait(1);
+  if (fails) asked[1][1](new Error("down")); else asked[0][0](answer("earlier"));
+  await Promise.all(looks);
+}
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, ["later", "earlier", "failed"])
 
     def test_a_window_put_back_on_the_page_asks(self):
         r = go(VOTES + r"""
