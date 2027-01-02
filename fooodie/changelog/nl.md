@@ -12,6 +12,9 @@
 ### Instellingen
 - **Een beschadigd instellingenbestand wordt niet meer vervangen door een leeg bestand.** Fooodie gaat verder met de laatste goede stand, en een beheerder kan die in de instellingen terughalen. Is er ook geen kopie, dan blijft Fooodie vergrendeld tot een beheerder de instellingen opnieuw instelt.
 
+### Home Assistant-integratie
+- **Als Fooodie start, wordt afgesloten of niet kon starten, staat dat er nu in jouw taal** in plaats van in het Engels.
+
 ### Maaltijdplan
 - **Voorgerechten, bijgerechten en desserts horen bij hun dag.** Je kunt ze op elke dag verwijderen, ook bij restjes of uit eten, en ze gaan mee als een dag wordt verplaatst of geruild – met alles wat voor de boodschappen is genoteerd.
 - **“Uit het plan halen” verwijdert echt alles van een dag** en noemt het eerst in de vraag.
@@ -19,7 +22,7 @@
 
 ### Boodschappen
 - **Diepvriesmaïs heeft een eigen regel op de boodschappenlijst** en wordt geen maïs uit blik meer. Heb je het in de voorraad, haal het daar dan van de maïs af en voeg het opnieuw toe: tot nu toe stond het er als maïs.
-- **Diepvriesproducten heten op de boodschappenlijst ook zo:** ‘Diepvries spinazie’ wordt geen ‘Spinazie’ meer en staat bij de diepvriesproducten.
+- **Diepvriesproducten heten op de boodschappenlijst ook zo:** ‘Diepvries spinazie’ wordt geen ‘Spinazie’ meer en staat bij de diepvriesproducten. Ook bij de winkel wordt nu het diepvriesproduct gezocht.
 - **Meer regels met een keuze houden hun naam:** ‘300 g verse of bevroren frambozen’ staat als ‘Frambozen’ op de boodschappenlijst.
 - **Sperziebonen hebben een eigen regel op de boodschappenlijst**, bij de groente, ook die uit Duitse, Engelse of Franse recepten. In Duitse recepten geldt hetzelfde voor elke soort bessen. Wat in de voorraad, bij de minimumvoorraad of onder ‘altijd in huis’ met de algemene naam bonen of bessen staat (‘beans’, ‘haricots’, ‘Bohnen’, ‘Beeren’), telt daar niet meer voor: voeg het daar opnieuw toe.
 - **Meer ingrediëntregels worden gelezen zoals ze bedoeld zijn:** de grootte van een blik hoort niet meer bij de naam, ‘tonijn in olie’ is tonijn en ‘zout + peper’ zijn twee regels.

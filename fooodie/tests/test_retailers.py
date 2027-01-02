@@ -12,6 +12,7 @@ from unittest import mock
 import api
 import bought
 import ha
+import i18n
 import plan
 import retailers
 import settings
@@ -229,6 +230,16 @@ class Packages(unittest.TestCase):
         self.assertEqual(retailers.package("200 Dosen Mais")[1], 99)           # at most 99 of one thing
         self.assertEqual(got[""], ("", 1, False))
         self.assertEqual(retailers.package("Eier 3x"), ("Eier", 3, False))
+
+    def test_frozen_products_are_searched_as_frozen_ones(self):
+        for line, found in (("TK-Himbeeren: 300 g", ("TK-Himbeeren", 1, True)),
+                            ("TK-Himbeeren 2x", ("TK-Himbeeren", 2, False)),
+                            ("TK-Blattspinat: 300 g", ("TK-Blattspinat", 1, True)),
+                            ("3 TK-Hähnchenbrust", ("TK-Hähnchenbrust", 1, True)),
+                            ("300 g TK-Himbeeren oder frische", ("Himbeeren", 1, True))):          # either will do
+            self.assertEqual(retailers.package(line), found)
+        with i18n.temporarily("en"):
+            self.assertEqual(retailers.package("2 packs frozen spinach"), ("Frozen spinach", 2, False))
 
 
 def cart_ha(missing=("Unbekanntes",), entries=None, fail_script=False, slow=(), **kw):

@@ -12,6 +12,9 @@
 ### Settings
 - **A damaged settings file is no longer replaced by an empty one.** Fooodie goes on with the last good state, and an administrator can bring it back in the settings. If there is no copy either, Fooodie stays closed until an administrator sets up the settings anew.
 
+### Home Assistant integration
+- **While Fooodie is starting or stopping, or if it could not start, it says so in your language** instead of in English.
+
 ### Meal plan
 - **Starters, sides and desserts belong to their day.** They can be removed on every day, also with leftovers or eating out, and go along when a day is moved or swapped – with everything noted for shopping.
 - **“Remove from plan” really removes everything of a day** and names it in the question first.
@@ -19,7 +22,7 @@
 
 ### Shopping
 - **Frozen corn has its own entry on the shopping list** instead of becoming cans of corn. If you have some in the pantry, take it off the corn there and enter it anew: until now it was kept as corn.
-- **Frozen products say so on the shopping list:** “Frozen spinach” no longer becomes “Spinach”, and it stands with the frozen products.
+- **Frozen products say so on the shopping list:** “Frozen spinach” no longer becomes “Spinach”, and it stands with the frozen products. The search at a retailer now looks for the frozen product, too.
 - **More lines with a choice keep their name:** “300 g fresh or frozen raspberries” or “ground, peeled almonds” no longer stand on the shopping list as an amount without a name.
 - **Green beans stand on the shopping list under their own name** and no longer become cans of beans. In German recipes the same goes for the single kinds of berries. What the pantry, the minimum stock or “always at home” keep as beans or berries no longer counts for them: enter it anew there.
 - **More ingredient lines are read as they are meant:** “1 large can of beans” is a can, “olives in oil” are olives, “salt + pepper” are two entries, a can of tomatoes stands with the cans, and “peas (frozen)” stand with the frozen products.

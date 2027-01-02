@@ -239,7 +239,7 @@ def package(text):
         return packed.group(1).strip()[:120], max(1, min(math.ceil(found["amount"]), 99)), False
     count = int(times.group(1)) if times else found.get("amount")
     word = found.get("mz") if (count or 0) > 1 and found.get("mz") else found.get("display")
-    what = str(word or text).strip()[:120] or text[:120]
+    what = str(found.get("frozen") or word or text).strip()[:120] or text[:120]
     unit = found.get("unit")
     if times:
         return what, max(1, min(count, 99)), False
