@@ -19,9 +19,11 @@ class Takeover(unittest.TestCase):
         self.folder = tempfile.mkdtemp()
         self.path = os.path.join(self.folder, "settings.json")
         self.old = os.path.join(self.folder, "options.json")
-        self._p = mock.patch.object(options, "PATH", self.path)
-        self._p.start()
-        self.addCleanup(self._p.stop)
+        # a database of its own, too: the usual one, shared by test runs side by side, counts as in use while it is locked
+        for patch in (mock.patch.object(options, "PATH", self.path),
+                      mock.patch.dict(os.environ, {"FOOODIE_DB": os.path.join(self.folder, "fooodie.db")})):
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def test_supervisor_answers(self):
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
