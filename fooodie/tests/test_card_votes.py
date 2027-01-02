@@ -191,23 +191,70 @@ console.log(JSON.stringify(seen));
     def test_every_button_that_changes_allergies_has_the_votes_asked_for_again(self):
         r = go(VOTES + SLOW + r"""
 const entries = { owned: [{ id: 1, kind: "allergy", value: "nuts" }], unreadable: [{ id: 2, kind: "allergy" }] };
-const api = async (path, d) => (path.startsWith("preferences") ? entries : slow(path, d));
-const seen = {};
+let down = false; const seen = {};
+const api = async (path, d) => {
+  if (!path.startsWith("preferences")) return slow(path, d);
+  if (down) throw new Error("no response");                                  // stored all the same, perhaps
+  return entries;
+};
 for (const name of ["_f_preferences", "_f_welcome"]) {
   const c = open({ _api: api, _rcache: {}, _load() {}, _c: { size: "week", direct: true } }); await c[name]();
   c.dialog.querySelectorAll("input")[0].value = "kiwi";
   const find = (text) => c.dialog.querySelectorAll("button").filter((b) => b.textContent === text);
   seen[name] = [];
-  for (const press of [() => find("Remove")[0], () => find("Remove")[1], () => find("Add")[0]]) {
+  const buttons = [() => find("Remove")[0], () => find("Remove")[1], () => find("Add")[0]];
+  for (const [at, press] of [...buttons, ...buttons].entries()) {
+    down = at > 2; c.dialog.querySelectorAll("input")[0].value = "kiwi";
     const look = c._votesCheck(), button = press(); (button.act || button.on.click)(); await wait(1);
     polls.shift()({ cards: [] }); await wait(1);
     seen[name].push(polls.length); if (polls.length) polls.shift()({ cards: [] });
     await look;
   }
+  down = false;
 }
 console.log(JSON.stringify(seen));
 """)
-        self.assertEqual(r, {"_f_preferences": [1, 1, 1], "_f_welcome": [1, 1, 1]})
+        self.assertEqual(r, {"_f_preferences": [1] * 6, "_f_welcome": [1] * 6})
+
+    def test_the_answer_to_the_last_question_counts(self):
+        """A look from before the window opened asks again with its dishes; also when a later look was answered first."""
+        r = go(VOTES + SLOW + r"""
+const c = open({ _api: slow, _rcache: {}, _load() {} }); top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
+const text = () => c.dialog.querySelector(".w-warnings").children.length;
+const look = c._votesCheck(), shows = c._votesShow(true), [early, late] = polls.splice(0);
+late({ cards: cards(1) }); await shows; const seen = [text()];
+c._prefsChanged({ owned: [] }); early({ cards: cards(1) }); await wait(1);
+polls.shift()({ cards: [{ ...cards(1)[0], fits_not: true }], others: [] }); await look; seen.push(text());
+console.log(JSON.stringify([seen, polls.length]));
+""")
+        self.assertEqual(r, [[0, 1], 0])
+
+    def test_an_open_window_asks_again_when_there_was_no_answer(self):
+        """Three times, soon after each other; without a window the next look is early enough."""
+        r = go(VOTES + SLOW + r"""
+const soon = [], later = globalThis.setTimeout; let down = true, asked = 0;
+globalThis.setTimeout = (f, ms) => (ms === 3e3 ? soon.push(f) : later(f, ms));
+const c = open({ _api: async () => { asked++; if (down) throw new Error("down"); return { cards: [], others: [] }; } });
+const look = async () => { await c._votesCheck(); while (soon.length) { soon.shift()(); await wait(1); } return asked; };
+const seen = [await look()]; c._votesWindow = { ids: () => "1", marks() {} }; seen.push(await look());
+down = false; seen.push(await look()); down = true; seen.push(await look());
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, [1, 5, 6, 10])
+
+    def test_a_window_put_back_on_the_page_asks(self):
+        r = go(VOTES + r"""
+globalThis.window.addEventListener = () => {}; globalThis.setInterval = () => 0;
+const nothing = Object.fromEntries(["_cookResume", "_searchSoon", "_tapWatch", "_fitLater", "_snapForget"]
+  .map((name) => [name, () => {}]));
+const seen = [];
+for (const ids of ["", "1"]) {
+  const c = open({ ...nothing, _snapSource: () => "x" }); c._votesWindow = { ids: () => ids, marks() {} };
+  c.connectedCallback(); await wait(1); seen.push(c.asked);
+}
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, [0, 1])
 
     def test_a_window_that_opens_while_the_votes_are_asked_for(self):
         """The answer does not know which dishes the window holds: one withdrawn since would keep its old marks."""

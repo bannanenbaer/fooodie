@@ -1008,6 +1008,7 @@ class AppleFooodieCard extends HTMLElement {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
     this._tlook = setInterval(() => this._timersLook(), 20e3);   // a timer started on another device: seen within ~20 s
     this._timerPage().cards.add(this);
+    if (this._votesWindow?.ids()) this._votesCheck();      // a change made while it was off the page did not reach it
     if (this._memMissed) this._rememberAgain();
     // a recipe left open while the card was off the page (another view): the servings may have changed meanwhile
     if (this.shadowRoot) for (const z of this.shadowRoot.querySelectorAll(".servings")) if (z._refresh) z._refresh();
@@ -2067,20 +2068,21 @@ class AppleFooodieCard extends HTMLElement {
     this._voteTapped = false;
     this._votesShow(true);
   }
-  // the dishes this person has not voted on yet; the number stays when a newer look came meanwhile
+  // the dishes this person has not voted on yet; an answer that comes after the one to a later question counts no more
   async _votesLoad() {
-    const look = this._votesLook = (this._votesLook || 0) + 1;
-    let open, before, shown;
+    let open, before, shown, look;
     // an answer from before a vote would bring that dish back, one from before the window opened does not know all its
     // dishes: ask again
     do {
+      look = this._votesLook = (this._votesLook || 0) + 1;
       before = fooodiePlanChanges;
       shown = this._votesWindow?.ids();
       const held = shown ? `&shown=${shown}` : "";
       open = await _withDeadline(this._api(`poll?who=${encodeURIComponent(this._who)}${held}`), 60e3);
       if (!Array.isArray((open || {}).cards)) throw new Error(T("no response"));      // (an empty page of a proxy)
     } while (before !== fooodiePlanChanges || (!shown && this._votesWindow?.ids()));
-    if (look === this._votesLook) {
+    if (look > (this._votesAnswered || 0)) {
+      this._votesAnswered = look; this._votesTries = 0;
       this._votesNow(open.cards);
       this._votesWindow?.marks([...open.cards, ...(open.others || [])], !!shown && !!open.others);
     }
@@ -2104,9 +2106,16 @@ class AppleFooodieCard extends HTMLElement {
     this._votesChecks = true;
     for (let before; before !== fooodiePlanChanges;) {              // failed, and a change came meanwhile: once more
       before = fooodiePlanChanges;
-      try { await this._votesLoad(); break; } catch (e) { /* the number stays until the next look */ }
+      try { await this._votesLoad(); break; } catch (e) { this._votesLater(); }
     }
     this._votesChecks = false;
+  }
+  // no answer: the number stays until the next look, but an open window, whose warnings may be old, asks again in a
+  // moment – three times, as _loadLater
+  _votesLater() {
+    clearTimeout(this._votesClock);
+    if (!this._votesWindow?.ids() || (this._votesTries = (this._votesTries || 0) + 1) > 3) return;
+    this._votesClock = setTimeout(() => { if (!document.hidden) this._votesCheck(); }, 3e3);
   }
   // the voting window: only when its hint or a notification (tapped) was tapped
   async _votesShow(tapped = false) {
