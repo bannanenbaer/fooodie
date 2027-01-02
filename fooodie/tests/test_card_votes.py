@@ -188,6 +188,27 @@ console.log(JSON.stringify(seen));
 """)
         self.assertEqual(r, [1, True, 1, True, False, 0])                        # only read: nothing to ask again
 
+    def test_every_button_that_changes_allergies_has_the_votes_asked_for_again(self):
+        r = go(VOTES + SLOW + r"""
+const entries = { owned: [{ id: 1, kind: "allergy", value: "nuts" }], unreadable: [{ id: 2, kind: "allergy" }] };
+const api = async (path, d) => (path.startsWith("preferences") ? entries : slow(path, d));
+const seen = {};
+for (const name of ["_f_preferences", "_f_welcome"]) {
+  const c = open({ _api: api, _rcache: {}, _load() {}, _c: { size: "week", direct: true } }); await c[name]();
+  c.dialog.querySelectorAll("input")[0].value = "kiwi";
+  const find = (text) => c.dialog.querySelectorAll("button").filter((b) => b.textContent === text);
+  seen[name] = [];
+  for (const press of [() => find("Remove")[0], () => find("Remove")[1], () => find("Add")[0]]) {
+    const look = c._votesCheck(), button = press(); (button.act || button.on.click)(); await wait(1);
+    polls.shift()({ cards: [] }); await wait(1);
+    seen[name].push(polls.length); if (polls.length) polls.shift()({ cards: [] });
+    await look;
+  }
+}
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, {"_f_preferences": [1, 1, 1], "_f_welcome": [1, 1, 1]})
+
     def test_a_vote_at_a_day_or_a_dish_added_reaches_the_other_cards(self):
         r = go(VOTES + SLOW + r"""
 const c = open({ _api: slow, _load() {} }), other = open();
