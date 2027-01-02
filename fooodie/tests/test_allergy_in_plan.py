@@ -156,14 +156,15 @@ class VotingWindow(unittest.TestCase):
           await c._votesLoad(); out.push(warnings());                                  // nothing left to warn about
           const [old, still] = open(dish(4, { fits_not: true }));
           old.answer = { cards: [] }; await old._votesLoad(); out.push(still());       // an older server
-          // withdrawn, and its number given to another dish: the one shown keeps its warning
-          old.answer = { cards: [dish(4, { recipe_id: 8 })] }; await old._votesLoad(); out.push(still());
+          // withdrawn, and its number given to another dish: the one shown keeps its warning, and nobody checks it now
+          old.answer = { cards: [dish(4, { recipe_id: 8 })], others: [] }; await old._votesLoad(); out.push(still());
           old.frame.isConnected = false; await old._votesLoad();                       // closed: asks for no dish
           console.log(JSON.stringify([...out, asked]));
         })();""")
         fits = "⚠ not suitable for everyone (allergy)"
         partly = "⚠ The ingredients were not read completely – please compare them with the original."
-        self.assertEqual(shown, [[partly], [fits], 1, [fits], [fits], [], [], [fits], [fits],
+        unknown = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself."
+        self.assertEqual(shown, [[partly], [fits], 1, [fits], [fits, unknown], [], [], [fits], [fits, unknown],
                                  ["1,2,3", None, "4", "4", None]])
 
     def test_the_cards_have_the_marks_of_the_plan(self):

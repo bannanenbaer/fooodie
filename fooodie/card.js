@@ -2069,16 +2069,17 @@ class AppleFooodieCard extends HTMLElement {
   // the dishes this person has not voted on yet; the number stays when a newer look came meanwhile
   async _votesLoad() {
     const look = this._votesLook = (this._votesLook || 0) + 1;
-    let open, before;
+    let open, before, shown;
     do {                                 // an answer from before a vote would bring that dish back: ask again
       before = fooodiePlanChanges;
-      const shown = this._votesWindow?.ids(), held = shown ? `&shown=${shown}` : "";
+      shown = this._votesWindow?.ids();
+      const held = shown ? `&shown=${shown}` : "";
       open = await _withDeadline(this._api(`poll?who=${encodeURIComponent(this._who)}${held}`), 60e3);
       if (!Array.isArray((open || {}).cards)) throw new Error(T("no response"));      // (an empty page of a proxy)
     } while (before !== fooodiePlanChanges);
     if (look === this._votesLook) {
       this._votesNow(open.cards);
-      this._votesWindow?.marks([...open.cards, ...(open.others || [])]);
+      this._votesWindow?.marks([...open.cards, ...(open.others || [])], !!shown && !!open.others);
     }
     return open;
   }
@@ -6685,10 +6686,10 @@ class AppleFooodieCard extends HTMLElement {
     // an allergy entered or a recipe compared while the window is open: a newer answer counts for every dish in it
     this._votesWindow = {
       ids: () => (f.isConnected ? cards.slice(i).map((k) => k.suggestion_id).join(",") : ""),
-      marks: (now) => {
+      marks: (now, all) => {                       // all: asked for every dish, so one that is missing is unknown now
         for (const k of cards) {                    // the number of a withdrawn dish may be given to another one
           const same = now.find((v) => v.suggestion_id === k.suggestion_id && v.recipe_id === k.recipe_id);
-          const { fits_not, allergy_unknown, read_partly } = same || k;
+          const { fits_not, allergy_unknown, read_partly } = same || (all ? { ...k, allergy_unknown: true } : k);
           Object.assign(k, { fits_not, allergy_unknown, read_partly });
         }
         warn();
