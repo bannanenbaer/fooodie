@@ -250,6 +250,27 @@ console.log(JSON.stringify(seen));
 """)
         self.assertEqual(r, [1, 5, 6, 10, 15, 16, 1, 17, 0])
 
+    def test_no_answer_soon_after_a_change(self):
+        """The dishes say that they cannot be checked, until an answer comes; a warning that stood there stays."""
+        r = go(VOTES + SLOW + r"""
+const soon = [], later = globalThis.setTimeout, off = globalThis.clearTimeout;
+globalThis.setTimeout = (f, ms) => { if (ms !== 2e3) return later(f, ms); soon.push(f); return f; };
+globalThis.clearTimeout = (x) => { if (soon.includes(x)) soon.splice(soon.indexOf(x), 1); else off(x); };
+const c = open({ _api: slow, _rcache: {}, _load() {} }); top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
+const marked = (more) => ({ cards: [{ ...cards(1)[0], ...more }], others: [] }), seen = [];
+const texts = () => seen.push(c.dialog.querySelector(".w-warnings").children.map((x) => x.textContent));
+const shows = c._votesShow(true); polls.shift()(marked({ fits_not: true })); await shows; texts();
+c._marksChanged(); c._marksChanged(); seen.push(soon.length); soon.shift()(); texts();
+for (const n of [1, 2]) { polls.shift()(marked({ read_partly: true })); await wait(1); }
+texts();
+c._marksChanged(); polls.shift()(marked({})); await wait(1); seen.push(soon.length);
+console.log(JSON.stringify(seen));
+""")
+        warning, unknown = r[0][0], r[2][-1]
+        self.assertEqual(r[:3] + [len(r[3]), r[4]], [[warning], 1, [warning, unknown], 1, 0])
+        self.assertNotIn(r[3][0], (warning, unknown))
+        self.assertIn("cannot be checked", unknown)
+
     def test_answers_that_overtake_each_other(self):
         """The one to the later question counts; if that one fails, the earlier one does."""
         r = go(VOTES + r"""

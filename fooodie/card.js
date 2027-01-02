@@ -1008,7 +1008,7 @@ class AppleFooodieCard extends HTMLElement {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
     this._tlook = setInterval(() => this._timersLook(), 20e3);   // a timer started on another device: seen within ~20 s
     this._timerPage().cards.add(this);
-    if (this._votesWindow?.ids()) this._votesCheck();      // a change made while it was off the page did not reach it
+    this._votesAgain();                          // a change made while it was off the page did not reach it
     if (this._memMissed) this._rememberAgain();
     // a recipe left open while the card was off the page (another view): the servings may have changed meanwhile
     if (this.shadowRoot) for (const z of this.shadowRoot.querySelectorAll(".servings")) if (z._refresh) z._refresh();
@@ -2083,6 +2083,7 @@ class AppleFooodieCard extends HTMLElement {
     } while (before !== fooodiePlanChanges || (!shown && this._votesWindow?.ids()));
     if (look > (this._votesAnswered || 0)) {
       this._votesAnswered = look; this._votesTries = 0;
+      clearTimeout(this._votesDoubt); this._votesDoubt = 0;
       this._votesNow(open.cards);
       this._votesWindow?.marks([...open.cards, ...(open.others || [])], !!shown && !!open.others);
     }
@@ -2109,6 +2110,16 @@ class AppleFooodieCard extends HTMLElement {
       try { await this._votesLoad(); break; } catch (e) { this._votesLater(); }
     }
     this._votesChecks = false;
+  }
+  // an open window asks after a change; without an answer soon, its dishes say that they cannot be checked
+  _votesAgain() {
+    if (!this._votesWindow?.ids()) return;
+    this._votesDoubt = this._votesDoubt || setTimeout(() => {
+      this._votesDoubt = 0;
+      this._votesWindow.marks([], true);
+    }, 2e3);
+    this._votesTries = 0;
+    this._votesCheck();
   }
   // no answer: the number stays until the next look, but an open window, whose warnings may be old, asks again in a
   // moment – three times after each change; a page in the background waits until it is shown
@@ -2178,12 +2189,7 @@ class AppleFooodieCard extends HTMLElement {
   // a recipe or the allergies changed here: an answer on its way is asked for again, an open voting window asks now
   _marksChanged() {
     fooodiePlanChanges++;
-    const cards = new Set([this, ...this._timerPage().cards]);
-    for (const c of cards) {
-      if (!c._votesWindow?.ids()) continue;
-      c._votesTries = 0;
-      c._votesCheck();
-    }
+    for (const c of new Set([this, ...this._timerPage().cards])) c._votesAgain();
   }
   _message(text, error, ms) {
     this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());      // one message at a time, never a stack
