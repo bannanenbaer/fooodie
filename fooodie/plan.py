@@ -7,6 +7,7 @@
 The rules: docs/how-it-works.md#meal-plan
 """
 import datetime as dt
+import functools
 import random
 import sqlite3
 import time
@@ -116,6 +117,7 @@ def check_admin(who):
 
 SIDES_MAX = 5           # side dishes per day
 SUGGESTIONS_MAX = 20    # suggestions per day: every plan view reads and checks them all
+VOTES_SHOWN = (MAX_DAYS + 1) * SUGGESTIONS_MAX     # dishes a voting window can hold (open_cards: both ends count)
 
 
 def days_limit(days, default=7):
@@ -1134,6 +1136,46 @@ def allergy_entries():
         return []
 
 
+def _dish_marks(entries: list[tuple[Any, ...]]) -> Callable[[int], dict[str, bool]]:
+    """Recipe -> what is said about it as a dish: read only in part, and with entries whether it suits everyone. Only
+    yes/no: who is affected is not revealed."""
+    import preferences
+    partly = {r["id"] for r in db.rows("SELECT id FROM recipes WHERE read_partly IS NOT NULL AND compared_at IS NULL")}
+
+    @functools.cache                  # each recipe once, on however many days it stands
+    def marks(rid: int) -> dict[str, bool]:
+        said = {"read_partly": True} if rid in partly else {}
+        if not entries:
+            return said
+        recipe = db.recipe(rid)
+        if recipe is None:                 # deleted or merged since the dishes were read: nothing left to look at
+            return {**said, "allergy_unknown": True}
+        return {**said, "fits_not": bool(preferences.hits(recipe, entries)["allergy"])}
+    return marks
+
+
+def vote_cards(who: str, shown: str = "") -> dict[str, Any]:
+    """The open votes (open_cards) for the voting window: each dish with the warnings it has in the plan.
+    shown: ids of the dishes an open window still holds. Those no longer waiting for a vote (another one of the day was
+    chosen) come under “others”, with their warnings only."""
+    votes: dict[str, Any] = open_cards(who)
+    held = [int(vid) for vid in shown.split(",")[:VOTES_SHOWN] if vid.isascii() and vid.isdigit() and len(vid) < 19]
+    asked = {card["suggestion_id"] for card in votes["cards"]}
+    others = db.rows("SELECT v.id AS suggestion_id, v.recipe_id FROM suggestions v JOIN recipes r ON r.id=v.recipe_id "
+                     "WHERE v.id IN (%s)" % ",".join("?" * len(held)), *held) if who in voters() else []
+    votes["others"] = [v for v in others if v["suggestion_id"] not in asked]
+    dishes = [*votes["cards"], *votes["others"]]
+    if not dishes:
+        return votes
+    try:
+        marks, unknown = _dish_marks(allergy_entries()), {}
+    except Error:                                 # allergies that cannot be read: said on every dish
+        marks, unknown = _dish_marks([]), {"allergy_unknown": True}
+    for dish in dishes:
+        dish.update(marks(dish["recipe_id"]), **unknown)
+    return votes
+
+
 def overview(start=None, days=7, who=None):
     days = days_limit(days)
     import recipe_search
@@ -1146,13 +1188,7 @@ def overview(start=None, days=7, who=None):
     except Error:                                 # allergies that cannot be read: a general hint (no names – Codex 1)
         entries, unknown = [], True
     stars = preferences.sections()
-    checked: dict[int, bool] = {}                 # each recipe once, on however many days it stands
-
-    def fits_not(rid):
-        if rid not in checked:
-            checked[rid] = bool(preferences.hits(db.recipe(rid), entries)["allergy"])
-        return checked[rid]
-    partly = {r["id"] for r in db.rows("SELECT id FROM recipes WHERE read_partly IS NOT NULL AND compared_at IS NULL")}
+    marks = _dish_marks(entries)
     res = []
     for i in range(days):
         d = iso(start + dt.timedelta(days=i))
@@ -1161,17 +1197,12 @@ def overview(start=None, days=7, who=None):
             v = next(v for v in t["suggestions"] if v["id"] == t["winner"])
             t["recipe_id"] = v["recipe_id"]
         for v in t["suggestions"]:
-            v["stars"] = stars.get(v["recipe_id"])
-            if v["recipe_id"] in partly:
-                v["read_partly"] = True
-            if entries:      # only yes/no – the plan does not reveal who is affected
-                v["fits_not"] = fits_not(v["recipe_id"])
-        for c in t["courses"]:
-            if c["recipe_id"] in partly:
-                c["read_partly"] = True
-        for c in t["courses"] if entries else ():        # a starter or a dessert, by its recipe or its name
-            recipe = db.recipe(c["recipe_id"]) if c["recipe_id"] else {"ingredients": [sides.in_full(c["text"])]}
-            c["fits_not"] = bool(preferences.hits(recipe, entries)["allergy"])
+            v.update(marks(v["recipe_id"]), stars=stars.get(v["recipe_id"]))
+        for c in t["courses"]:                           # a starter or a dessert, by its recipe or its name
+            if c["recipe_id"]:
+                c.update(marks(c["recipe_id"]))
+            elif entries:
+                c["fits_not"] = bool(preferences.hits({"ingredients": [sides.in_full(c["text"])]}, entries)["allergy"])
         if who and _date(d) <= today():
             t["my_stars"] = preferences.my_at(who, d)
         if (not t["suggestions"] or t["status"] == "rejected") and d in recipe_search.running:

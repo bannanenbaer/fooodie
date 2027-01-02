@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The week plan says at the top of a day that its dish is not for everyone, and marks my own allergies among the ingredients."""
+import datetime as dt
 import json
 import os
 import unittest
@@ -64,6 +65,16 @@ class Plan(unittest.TestCase):
         marked = [["Für den Salat:", None], ["2 Kiwis", "allergy"], ["1 Apfel", None]]
         self.assertEqual(run(DAY), {"true": [1, 1, 3, marked, 1, 1, [1, 1, 1]], "false": [0, 0, 0, marked, 0, 0, [0, 0, 0]]})
 
+    def test_the_top_of_the_day_names_each_warning_of_its_dishes(self):
+        js = """const c = card({ _el: (_tag, _class, text) => ({ textContent: text, setAttribute() {} }) });
+          const top = (...x) => c._dayWarning(...x).map((w) => w.textContent);
+          const unknown = { allergy_unknown: true };
+          console.log(JSON.stringify([top({}, unknown), top({ courses: [{}, unknown] }, {}), top({}, unknown, true),
+            top({ courses: [unknown, { read_partly: true }] }, { fits_not: true }), top({ courses: [{}] }, {})]));"""
+        dish, dessert, sign, every, none = run(js)
+        self.assertEqual((len(dish), dessert, sign, none), (1, dish, ["⚠"], []))
+        self.assertEqual((len(every), every[1]), (3, dish[0]))
+
 
 MORE = r"""
 (async () => {
@@ -103,6 +114,159 @@ class Courses(unittest.TestCase):
         with mock.patch("preferences.planning_entries", return_value=[(a, "allergy", allergens.GROUPS["eggs"])]):
             day = plan.overview(days=1, who=a)["days"][0]
         self.assertEqual([(c["kind"], c["fits_not"]) for c in day["courses"]], [("starter", False), ("side", True), ("dessert", True)])
+        with mock.patch("preferences.planning_entries", return_value=[]):            # no allergies: nothing is said
+            day = plan.overview(days=1, who=a)["days"][0]
+        self.assertEqual([c["kind"] for c in day["courses"] if "fits_not" not in c], ["starter", "side", "dessert"])
+
+
+VOTE = r"""
+globalThis.document = { addEventListener() {} };
+const node = (tag, cls, text) => ({ cls: cls || "", text: text || "", children: [], style: {},
+  classList: { add() {} }, append(...x) { this.children.push(...x); }, drawn: 0,
+  replaceChildren(...x) { this.children = x; this.drawn++; }, addEventListener() {},
+  setAttribute(name, value) { this[name] = value; },
+  get textContent() { return this.text + this.children.map((x) => x.textContent).join(""); },
+  set textContent(text) { this.text = text; this.children = []; } });
+const all = (n) => [n, ...n.children.flatMap(all)];
+const dish = (id, marks) => ({ suggestion_id: id, recipe_id: 7, title: "Bowl", date: "x", for_it: [], ...marks });
+const asked = [];
+const open = (...cards) => {
+  const frame = Object.assign(node(), { isConnected: true });
+  const c = card({ _el: node, _window: () => frame, _before: (n) => n, _dayName: () => ["", ""],
+    _imageBox: () => node(), _button: (text, press) => Object.assign(node("button", "", text), { press }),
+    _h: { user: { name: "Anna" } }, _api: async (path) => { asked.push(path.split("&shown=")[1]); return c.answer; } });
+  Object.defineProperty(c, "shadowRoot", { value: { querySelector: () => null } });
+  c._f_swipe({ cards });
+  return [Object.assign(c, { frame }), () => all(frame).filter((n) => n.cls === "warning").map((n) => n.text),
+    () => all(frame).find((n) => n.text === "Later").press()];
+};
+"""
+
+
+class VotingWindow(unittest.TestCase):
+    @unittest.skipUnless(NODE, "node is missing")
+    def test_it_says_what_the_plan_says(self):
+        fits = "⚠ not suitable for everyone (allergy)"
+        partly = "⚠ The ingredients were not read completely – please compare them with the original."
+        unknown = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself."
+        shown = run(VOTE + """
+          const marks = [{}, { fits_not: false }, { fits_not: true }, { read_partly: true },
+            { allergy_unknown: true, read_partly: true }];
+          console.log(JSON.stringify(marks.map((m) => open(dish(1, m))[1]())));""")
+        self.assertEqual(shown, [[], [], [fits], [partly], [unknown, partly]])
+
+    @unittest.skipUnless(NODE, "node is missing")
+    def test_an_open_window_follows_a_newer_answer(self):
+        """An allergy entered or a recipe compared meanwhile: for the dish shown and for those still to come."""
+        shown = run(VOTE + """(async () => {
+          const [c, warnings, later] = open(dish(1, { read_partly: true }), dish(2), dish(3, { fits_not: true }));
+          const out = [warnings()];
+          // the second no longer waits for a vote, the third is gone
+          c.answer = { cards: [dish(1, { fits_not: true })],
+            others: [{ suggestion_id: 2, recipe_id: 7, fits_not: true }] };
+          await c._votesLoad(); out.push(warnings(), c._votes.length);
+          for (let n = 0; n < 3; n++) { later(); out.push(warnings()); }
+          await c._votesLoad(); out.push(warnings());                                  // nothing left to warn about
+          const [old, still] = open(dish(4, { fits_not: true }));
+          old.answer = { cards: [] }; await old._votesLoad(); out.push(still());       // an older server
+          // withdrawn, and its number given to another dish: the one shown keeps its warning, and nobody checks it now
+          old.answer = { cards: [dish(4, { recipe_id: 8 })], others: [] }; await old._votesLoad(); out.push(still());
+          old.frame.isConnected = false; await old._votesLoad();                       // closed: asks for no dish
+          console.log(JSON.stringify([...out, asked]));
+        })();""")
+        fits = "⚠ not suitable for everyone (allergy)"
+        partly = "⚠ The ingredients were not read completely – please compare them with the original."
+        unknown = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself."
+        self.assertEqual(shown, [[partly], [fits], 1, [fits], [fits, unknown], [], [], [fits], [fits, unknown],
+                                 ["1,2,3", None, "4", "4", None]])
+
+    @unittest.skipUnless(NODE, "node is missing")
+    def test_a_screen_reader_says_a_new_warning_once(self):
+        """The focus stays on the buttons, so a warning that comes while the window is open has to be said."""
+        said = run(VOTE + """(async () => {
+          const [c] = open(dish(1, {}));
+          const box = all(c.frame).find((n) => n.cls === "w-warnings"), out = [box.role, box.drawn];
+          for (const fits_not of [false, true, true, false]) {
+            c.answer = { cards: [dish(1, { fits_not })] }; await c._votesLoad(); out.push(box.drawn);
+          }
+          console.log(JSON.stringify(out));
+        })();""")
+        self.assertEqual(said, ["status", 0, 0, 1, 1, 2])
+
+    def test_every_dish_a_window_can_hold_is_looked_up(self):
+        """As many as there can be from the first to the last day of a vote: one left out would count as not checked."""
+        db.reconnect(":memory:")
+        voter = os.environ["FOOODIE_VOTERS"].split(",")[1]
+        recipe = db.save_recipe({"title": "Salat", "ingredients": ["1 Gurke"], "steps": []})
+        most = (plan.MAX_DAYS + 1) * plan.SUGGESTIONS_MAX
+        row = "INSERT INTO suggestions (date, recipe_id, author, ts) VALUES ('2026-12-24', ?, ?, 1)"
+        held = [db.run(row, recipe, voter) for _ in range(most + 1)]
+        others = plan.vote_cards(voter, ",".join(map(str, held)))["others"]
+        self.assertEqual([v["suggestion_id"] for v in others], held[:most])
+
+    def test_a_recipe_gone_while_the_dishes_are_put_together(self):
+        # deleted or merged after the dishes were read: this one cannot be checked, the others are, and no request fails
+        db.reconnect(":memory:")
+        cook, voter = os.environ["FOOODIE_VOTERS"].split(",")[:2]
+        gone, eggs = (db.save_recipe({"title": title, "ingredients": ["2 Eier"], "steps": ["Kochen."]})
+                      for title in ("Rührei", "Omelett"))
+        for day, recipe in enumerate((gone, eggs), 1):
+            plan.suggest(plan.iso(plan.today() + dt.timedelta(days=day)), recipe, cook)
+        plan.poll_create(cook, plan.iso(plan.today()), 7)
+        recipe_of = db.recipe
+        with mock.patch("preferences.planning_entries", return_value=[(cook, "allergy", allergens.GROUPS["eggs"])]), \
+                mock.patch.object(db, "recipe", lambda rid: None if rid == gone else recipe_of(rid)):
+            cards = plan.vote_cards(voter)["cards"]
+            days = plan.overview(days=3, who=voter)["days"]
+        want = {gone: (True, None), eggs: (None, True)}
+        for dishes in (cards, [v for day in days for v in day["suggestions"]]):
+            self.assertEqual({v["recipe_id"]: (v.get("allergy_unknown"), v.get("fits_not")) for v in dishes}, want)
+
+    def test_the_cards_have_the_marks_of_the_plan(self):
+        db.reconnect(":memory:")
+        cook, voter = os.environ["FOOODIE_VOTERS"].split(",")[:2]
+        dishes = ({"title": "Rührei", "ingredients": ["2 Eier"]}, {"title": "Salat", "ingredients": ["1 Gurke"]},
+                  {"title": "Suppe", "ingredients": ["1 Lauch"], "not_read": ["text"]})
+        for day, dish in enumerate(dishes, 1):
+            recipe = db.save_recipe({**dish, "steps": ["Kochen."]})
+            plan.suggest(plan.iso(plan.today() + dt.timedelta(days=day)), recipe, cook)
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,'allergy','not readable',1.0)", cook)
+        plan.poll_create(cook, plan.iso(plan.today()), 7)
+        eggs = [(cook, "allergy", allergens.GROUPS["eggs"])]
+        names = ("fits_not", "read_partly", "allergy_unknown")
+        for entries, want in (
+                ({"return_value": eggs}, [(True, None, None), (False, None, None), (False, True, None)]),
+                ({"return_value": []}, [(None, None, None), (None, None, None), (None, True, None)]),
+                ({"side_effect": OSError("no key")}, [(None, None, True), (None, None, True), (None, True, True)])):
+            with self.subTest(entries), mock.patch("preferences.planning_entries", **entries):
+                cards = plan.vote_cards(voter)["cards"]
+                self.assertEqual([tuple(card.get(name) for name in names) for card in cards], want)
+                shown = [s for day in plan.overview(days=5, who=voter)["days"] for s in day["suggestions"]]
+                self.assertEqual([[card.get(name) for name in names[:2]] for card in cards],
+                                 [[s.get(name) for name in names[:2]] for s in shown])
+        self.assertEqual(plan.vote_cards("Kiosk"), {"cards": [], "others": []})
+
+    def test_a_dish_an_open_window_still_shows(self):
+        """Another one of its day was chosen: it no longer waits for a vote, but may still get one."""
+        db.reconnect(":memory:")
+        cook, voter = os.environ["FOOODIE_VOTERS"].split(",")[:2]
+        eggs = [(cook, "allergy", allergens.GROUPS["eggs"])]
+        recipes = [db.save_recipe({"title": title, "ingredients": [line], "steps": []})
+                   for title, line in (("Rührei", "2 Eier"), ("Salat", "1 Gurke"))]
+        ids = [plan.suggest(plan.iso(plan.today()), recipe, cook) for recipe in recipes]
+        plan.poll_create(cook, plan.iso(plan.today()), 1)
+        shown = ",".join(map(str, ids))
+        with mock.patch("preferences.planning_entries", return_value=eggs):
+            self.assertEqual(plan.vote_cards(voter, shown)["others"], [])
+            plan.vote(ids[1], voter, "yes")
+            votes = plan.vote_cards(voter, shown + ",,x,-1,²," + "9" * 30)
+            self.assertEqual(votes["cards"], [])
+            marks = {v["suggestion_id"]: v["fits_not"] for v in votes["others"]}
+            self.assertEqual(marks, {ids[0]: True, ids[1]: False})
+            self.assertEqual(plan.vote_cards(voter)["others"], [])
+            self.assertEqual(plan.vote_cards("Kiosk", shown)["others"], [])
+            db.run("DELETE FROM recipes WHERE id=?", recipes[0])               # deleted for good meanwhile
+            self.assertEqual([v["suggestion_id"] for v in plan.vote_cards(voter, shown)["others"]], [ids[1]])
 
 
 class Heading(unittest.TestCase):

@@ -5,6 +5,7 @@
 """A settings file that cannot be read is no new install: it stays as it is, the last good state applies, nothing is
 saved, and nobody gets rights that were not given."""
 import contextlib
+import datetime as dt
 import json
 import os
 import pathlib
@@ -24,6 +25,7 @@ import options
 import pantry
 import plan
 import preferences
+import reminders
 import runtime
 import settings
 from tests.test_card_startup import NODE
@@ -113,6 +115,31 @@ class Damaged(Files):
         with self.assertRaises(options.Damaged):
             options.save({"days": 3})
         self.assertEqual(options.problem(), "nothing")
+
+    def test_once_it_is_closed_nobody_is_reminded(self):
+        """Damaged while it runs, without a copy: nothing is switched on any more, and nobody is entered."""
+        db.reconnect(":memory:")
+        self.path.write_text(json.dumps(GOOD), encoding="utf-8")
+        settings.export()
+        now = dt.datetime.combine(dt.date.today(), dt.time(19, 5))
+        goulash = {"title": "Gulasch", "ingredients": ["800 g Rindfleisch"], "steps": ["Kochen."]}
+        plan.suggest(plan.iso(now.date() + dt.timedelta(days=1)), db.save_recipe(goulash), "Quill")
+        on = {"thaw_remind": True, "thaw_time": "19:00"}
+
+        def reached():
+            db.run("DELETE FROM reminded")
+            sent = []
+            reminders.check(now, lambda names, title, text, target: sent.append(names), list)
+            return sent
+        settings.current.update(on)
+        self.assertEqual(reached(), [["Quill"]])
+        self.path.write_text("{", encoding="utf-8")
+        self.last.unlink()
+        self.assertEqual(self.call("/settings", {"values": {"days": 3}})[0], 400)      # the first to find it damaged
+        self.assertTrue(plan.locked())
+        self.assertEqual(reached(), [])
+        settings.current.update(on)                          # even if this setting were still known
+        self.assertEqual(reached(), [[]])
 
     def test_without_a_copy_it_is_closed_for_everyone(self):
         self.broken(copy=False)

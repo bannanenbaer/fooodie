@@ -2515,7 +2515,7 @@ def route(c, method, p, q, d, own=None):
     if p == "/poll":
         if method == "POST":
             return poll_send(who, d.get("start"), d.get("days"), test=bool(d.get("test")))
-        return plan.open_cards(who)
+        return plan.vote_cards(who, str(q.get("shown") or ""))
     if p == "/suggestion/fixed" and method == "POST":
         return plan.fix(int(d["id"]), who, d.get("fixed", True) is not False)
     if p == "/day/empty" and method == "POST":

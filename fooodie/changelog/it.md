@@ -18,7 +18,7 @@
 ### Piano dei pasti
 - **Antipasti, contorni e dolci appartengono al loro giorno.** Si possono togliere in qualsiasi giorno, anche con gli avanzi o mangiando fuori, e seguono il giorno quando viene spostato o scambiato – con tutto ciò che è annotato per la spesa.
 - **«Togli dal piano» toglie davvero tutto da un giorno** e prima lo elenca nella domanda.
-- **La finestra di voto non si apre più da sola.** Un piccolo «Vota (3)» in alto a destra mostra quanti piatti aspettano il tuo voto; un tocco li apre, e anche la notifica. I piatti rifiutati non contano più. Se sei già a favore di un piatto di un giorno, quel giorno ti chiede di nuovo solo per i piatti proposti dopo.
+- **La finestra di voto non si apre più da sola.** Un piccolo «Vota (3)» in alto a destra mostra quanti piatti aspettano il tuo voto; un tocco li apre, e anche la notifica. I piatti rifiutati non contano più. Se sei già a favore di un piatto di un giorno, quel giorno ti chiede di nuovo solo per i piatti proposti dopo. La finestra avvisa anche se un piatto non è adatto a tutti per un'allergia, se al momento le allergie non si possono controllare o se gli ingredienti non sono stati letti del tutto.
 - **Un voto vale solo per il piatto che vedi.** Se l'ultima proposta veniva ritirata e ne veniva fatta un'altra, una pagina ancora aperta poteva votare per il nuovo piatto. Lo stesso vale per allergie e cibi non graditi, confezioni nella dispensa, note alle ricette, filtri, attività e chiavi di accesso: una pagina ancora aperta non può più eliminare o modificare per errore una voce più recente. Per questo il primo avvio dopo l'aggiornamento ricrea gli elenchi interessati nel database; una copia fatta prima resta per 30 giorni come `fooodie.db.before-rebuild` accanto al database.
 
 ### Spesa
