@@ -24,7 +24,13 @@ RECIPES = 200
 # what people have entered. Not in here: marks and caches the app keeps for itself and may renew at any start
 TABLES: dict[str, tuple[str, ...] | None] = {
           "recipes": ("id", "title", "source", "image", "servings", "minutes", "ingredients", "steps", "status", "origin", "created"),
-          "suggestions": None, "votes": None, "ratings": None, "courses": None, "comments": None}
+          "suggestions": None, "votes": None, "ratings": None, "courses": None, "comments": None,
+          "preferences": None, "stock": ("id", "name", "amount", "unit", "who"), "activities": ("id", "name"),
+          "filter": ("id", "name"), "api_keys": ("id", "name", "hash", "who", "permission")}
+
+
+# tables whose rows never get the number of a deleted one (db.NUMBERS_ONCE); stock is there once the pantry was used
+ONCE = ("suggestions", "preferences", "stock", "comments", "filter", "activities", "api_keys")
 
 
 def expect(what, found, wanted):
@@ -33,6 +39,8 @@ def expect(what, found, wanted):
 
 
 def seed():
+    # Fooodie makes its own filters when the recipes are first asked for: after the update they would count as new rows
+    urllib.request.urlopen("http://127.0.0.1:8098/api/recipes", timeout=20).read()
     today = dt.date.today()
     c = sqlite3.connect("/data/fooodie.db", timeout=30, isolation_level=None)
     os.makedirs("/data/images", exist_ok=True)
@@ -54,6 +62,16 @@ def seed():
             c.execute("INSERT INTO votes (suggestion_id, who, value, ts) VALUES (?,?,?,6.0)", (plan, who, value))
         c.execute("INSERT INTO courses (date, kind, recipe_id, who, ts) VALUES (?,'dessert',?,'Ben',7.0)", (date, day + 50))
         c.execute("INSERT INTO comments (recipe_id, who, text, ts) VALUES (?,'Ben','Weniger Salz',8.0)", (day + 8,))
+    for n, who in enumerate(("Anna", "Ben", "Anna"), 1):
+        # no key fits this text: it stays as it is, and must never be lost either
+        c.execute("INSERT INTO preferences (who, kind, value, ts) VALUES (?,'allergy',?,9.0)", (who, "text %d" % n))
+        c.execute("INSERT INTO stock (ingredient, name, amount, unit, who, ts) VALUES ('milch',?,1,'l',?,9.0)",
+                  ("Milch %d" % n, who))
+        c.execute("INSERT INTO activities (name, position) VALUES (?,?)", ("Ausflug %d" % n, 90 + n))
+        c.execute("INSERT INTO filter (name, description, rule, position) VALUES (?,'','{}',?)",
+                  ("Eigener Filter %d" % n, 90 + n))
+        c.execute("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,'read',9.0)",
+                  ("Gerät %d" % n, "hash %d" % n, who))
     c.execute("COMMIT")
     c.close()
 
@@ -67,13 +85,13 @@ def dump():
     for path in glob.glob("/data/images/*.jpg"):
         with open(path, "rb") as f:
             pictures[os.path.basename(path)] = hashlib.sha256(f.read()).hexdigest()
-    built_again = {t: "AUTOINCREMENT" in c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
-                                                   (t,)).fetchone()[0].upper() for t in ("recipes", "suggestions")}
-    json.dump({"tables": tables, "pictures": pictures, "built_again": built_again["recipes"],
-               "suggestions_built_again": built_again["suggestions"],
+    made = c.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
+    used_again = [name for name, sql in made
+                  if name in ("recipes", *ONCE) and "AUTOINCREMENT" not in sql.upper()]
+    json.dump({"tables": tables, "pictures": pictures, "built_again": "recipes" not in used_again,
+               "used_again": used_again,
                "version": c.execute("PRAGMA user_version").fetchone()[0], "whole": c.execute("PRAGMA integrity_check").fetchone()[0],
-               "left_over": [r[0] for r in c.execute("SELECT name FROM sqlite_master "
-                                                     "WHERE name IN ('recipes_new', 'suggestions_new')")]}, sys.stdout)
+               "left_over": [name for name, _ in made if name.endswith("_new")]}, sys.stdout)
 
 
 def serves():
@@ -115,7 +133,7 @@ def stuck(before, now):
 def same(before, after):
     compare(before, after, True)
     with open(after, encoding="utf-8") as f:      # the app starts without it, so only this shows that it went wrong
-        expect("suggestions built again", json.load(f)["suggestions_built_again"], True)
+        expect("tables that use a number again", json.load(f)["used_again"], [])
 
 
 MODES: dict[str, Callable[..., Any]] = {"seed": seed, "dump": dump, "serves": serves, "stuck": stuck, "same": same}
