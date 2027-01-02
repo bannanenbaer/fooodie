@@ -237,13 +237,16 @@ class OlderDatabase(unittest.TestCase):
         self.untouched(c)
 
     def test_the_disk_gets_full(self):
-        for broken in (self.copying_fails("database or disk is full"),
-                       mock.patch.object(db.os, "replace", side_effect=OSError("disk full"))):
-            with self.subTest(broken.attribute):
-                with broken:
-                    c = self.start()
-                self.still_old(c)
-        self.assertEqual(ALL, kept(self.start()))
+        with self.copying_fails("database or disk is full"):
+            c = self.start()
+        self.untouched(c)
+
+    def test_the_copy_gets_its_name_at_the_next_start(self):
+        with mock.patch.object(db.os, "replace", side_effect=OSError("in use")):
+            self.assertEqual(ALL, kept(self.start()))
+        self.assertTrue(os.path.exists(self.copy + ".part"))
+        self.assertNotIn("copied to", self.said)
+        self.test_a_copy_is_made_before()
 
     def test_what_a_start_cut_off_left_behind(self):
         with open(self.copy + ".part", "wb") as f:
@@ -285,8 +288,17 @@ class OlderDatabase(unittest.TestCase):
         # the way back from an earlier rebuild: it stays, whether the new copy fails or the rebuild after it
         with open(self.copy, "wb") as f:
             f.write(b"before the earlier rebuild")
+        connect, left = sqlite3.connect, ["RELEASE numbers_once"]
+
+        class NotStored(sqlite3.Connection):
+            def execute(self, sql, *a):
+                if sql in left:
+                    left.remove(sql)               # only the first time: the one after the rollback works
+                    raise sqlite3.OperationalError("disk I/O error")
+                return super().execute(sql, *a)
         for broken in (self.copying_fails("database or disk is full"),
-                       mock.patch.object(db.os, "replace", side_effect=OSError("disk full")),
+                       mock.patch.object(db.sqlite3, "connect",
+                                         lambda path, **k: connect(path, factory=NotStored, **k)),
                        mock.patch.object(db, "_keep_numbers", side_effect=MemoryError("out of memory"))):
             with self.subTest(broken.attribute):
                 with broken:
@@ -297,6 +309,7 @@ class OlderDatabase(unittest.TestCase):
                 with open(self.copy, "rb") as f:
                     self.assertEqual(f.read(), b"before the earlier rebuild")
                 self.assertFalse(os.path.exists(self.copy + ".part"))
+        self.assertEqual(left, [])
         self.test_a_copy_is_made_before()                     # only a rebuild that worked puts a new one in its place
 
     def test_an_error_that_cannot_be_undone(self):

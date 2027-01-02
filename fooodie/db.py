@@ -330,27 +330,30 @@ def _numbers_once(c: sqlite3.Connection) -> None:
     # stock is only there once the pantry was set up
     there = {name for name, in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     old = [table for table in NUMBERS_ONCE if table in there and not _numbers_kept(c, table)]
-    if not old:
-        return
-    copy, part = path + COPY_SUFFIX, path + COPY_SUFFIX + ".part"
-    try:
-        if path:
-            _copy_made(c, part)
-        with _as_one(c, "numbers_once"):
-            for table in old:
-                _keep_numbers(c, table)
-                for named_in, column in ((table, "id"), *NUMBERS_ONCE[table]):
-                    high = "SELECT MAX(%s) FROM %s WHERE typeof(%s)='integer'" % (column, named_in, column)
-                    _counter_above(c, table, [(c.execute(high).fetchone()[0] or 0) + NUMBERS_GAP])
+    part = path + COPY_SUFFIX + ".part"
+    if old:
+        try:
             if path:
-                os.replace(part, copy)          # only now: an error before this leaves the copy of an earlier rebuild
-                print("Database copied to " + copy, flush=True)
-    except (OSError, sqlite3.Error, MemoryError) as e:       # the app starts with the table as it was
-        if c.in_transaction:          # not even undone: what is entered from now on would never be stored
-            raise
+                _copy_made(c, part)
+            with _as_one(c, "numbers_once"):
+                for table in old:
+                    _keep_numbers(c, table)
+                    for named_in, column in ((table, "id"), *NUMBERS_ONCE[table]):
+                        high = "SELECT MAX(%s) FROM %s WHERE typeof(%s)='integer'" % (column, named_in, column)
+                        _counter_above(c, table, [(c.execute(high).fetchone()[0] or 0) + NUMBERS_GAP])
+        except (OSError, sqlite3.Error, MemoryError) as e:       # the app starts with the table as it was
+            if c.in_transaction:          # not even undone: what is entered from now on would never be stored
+                raise
+            with contextlib.suppress(OSError):
+                os.remove(part)          # nothing was changed: the copy would only take up the space
+            print("Database: some tables are built again at the next start (%s)" % e, flush=True)
+            return
+    if path and os.path.exists(part):
+        # Only now it replaces the copy of an earlier rebuild, which is still needed after an error. The rebuild began
+        # once this one was whole: if the start is cut off here, or this fails, the next start does it.
         with contextlib.suppress(OSError):
-            os.remove(part)          # nothing was changed: the copy would only take up the space
-        print("Database: some tables are built again at the next start (%s)" % e, flush=True)
+            os.replace(part, path + COPY_SUFFIX)
+            print("Database copied to " + path + COPY_SUFFIX, flush=True)
 
 
 def _copy_made(c: sqlite3.Connection, target: str) -> None:
