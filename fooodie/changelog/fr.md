@@ -27,6 +27,7 @@
 - **Les haricots verts ont leur propre nom sur la liste de courses** et ne deviennent plus des haricots en boîte. Dans les recettes en allemand, il en va de même pour chaque sorte de baies. Ce qui est noté de façon générale comme haricots ou baies (« haricots », « Beeren ») dans le garde-manger, le stock minimum ou « toujours à la maison » ne compte plus pour eux : ajoute-le à nouveau.
 - **Plus de lignes d'ingrédients sont lues comme elles sont pensées :** la taille d'une boîte ne fait plus partie du nom, « thon à l'huile » est du thon et « sel + poivre » donne deux entrées.
 - **Les produits surgelés ainsi que les fruits et légumes en boîte comptent comme présents à la maison pendant 60 jours après les courses**, même si les produits frais ne comptent que jusqu'à dimanche.
+- **Le garde-manger range maintenant les produits surgelés avec les surgelés**, par exemple « Épinards surgelés ». S'il y a des épinards frais et surgelés, les deux restent avec les légumes. Si tu demandes un ingrédient à la voix, Fooodie répond maintenant exactement pour celui-ci s'il y en a, et non pour un autre produit dont le nom contient le même mot.
 
 ## 0.9.3.7 – les adresses source des recettes sont maintenant vérifiées
 
