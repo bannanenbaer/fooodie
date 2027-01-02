@@ -2181,7 +2181,7 @@ class AppleFooodieCard extends HTMLElement {
     catch (e) { this._message(String(e.message || e), true); return null; }
     finally { if (afterwards) this._votesEverywhere(); }      // after the plan: not all requests at once
   }
-  // stores a change to a recipe or to the allergies; without an answer, or until it comes, it may be stored all the same
+  // stores a change to a recipe or to the allergies; without an answer, or until it comes, it may be stored anyway
   async _store(path, data) {
     const slow = setTimeout(() => this._marksChanged(), 2e3);
     const r = await this._run(() => this._api(path, data), false);
