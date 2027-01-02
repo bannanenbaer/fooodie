@@ -1972,7 +1972,10 @@ class AppleFooodieCard extends HTMLElement {
       this._aiImagesMark();
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
-      if (!same) this._render();
+      if (!same) {
+        fooodiePlanChanges++;                    // also for a voting window that is only opening: its answer is older
+        this._render();
+      }
       this._votesAgain();                        // the plan may bring a change from another device
       for (const look of this._marksOpen || []) look();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
@@ -1992,6 +1995,7 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) {
       over = true;
       refusal(e);                                // also when it came from elsewhere (the device check)
+      this._votesAgain();                        // nor is it known whether an allergy came from another device
       await this._loadFailed(shut || e);
       if (Number(e && e.status) === 429) this._loadLater();
     }
