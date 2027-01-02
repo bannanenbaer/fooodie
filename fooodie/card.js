@@ -1985,6 +1985,7 @@ class AppleFooodieCard extends HTMLElement {
       }
       this._welcomeCheck().then(() => this._newsCheck());
       this._tapCheck();
+      this._votesAgain();                        // the plan may bring a change from another device
       this._votesCheck();
       this._loadSoon();                          // a refresh asked for meanwhile: now that this one is through
       return;
@@ -2113,7 +2114,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     this._votesChecks = false;
   }
-  // an open window asks after a change; without an answer soon, its dishes say that they cannot be checked
+  // an open window asks after a change, or when it may have come to light; without an answer soon, its dishes say that they cannot be checked
   _votesAgain() {
     if (!this._votesWindow?.ids()) return;
     this._votesDoubt = this._votesDoubt || setTimeout(() => {
@@ -6838,6 +6839,7 @@ class AppleFooodieCard extends HTMLElement {
   // look at a recipe briefly above the cards (the swipe dialog stays underneath); from: the button on its card
   async _recipeShort(id, from) {
     const r = await this._recipeForView(id);
+    this._votesAgain();                              // it may show the warning for an allergy from another device
     if (!r || !from.isConnected) return;             // closed, or already voted: another dish is shown by now
     const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
     const name = this._el("b", null, r.title);
