@@ -302,7 +302,8 @@ const nothing = Object.fromEntries(["_cookResume", "_searchSoon", "_tapWatch", "
   .map((name) => [name, () => {}]));
 const seen = [];
 for (const [ids, wall] of [["", false], ["1", false], ["", true], ["1", true]]) {
-  const c = open({ ...nothing, _snapSource: () => "x", _kiosk: () => wall }); c._votesWindow = { ids: () => ids, marks() {} };
+  const c = open({ ...nothing, _snapSource: () => "x", _kiosk: () => wall });
+  c._votesWindow = { ids: () => ids, marks() {} };
   c.connectedCallback(); await wait(1); const back = c.asked;
   await c._votesCheck(); seen.push([back, c.asked - back]);
 }
