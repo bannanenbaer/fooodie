@@ -19,6 +19,7 @@
 - **Entrantes, guarniciones y postres pertenecen a su día.** Se pueden quitar cualquier día, también con sobras o al comer fuera, y se mueven o se intercambian con el día, con todo lo anotado para la compra.
 - **«Quitar del plan» quita de verdad todo lo de un día** y antes lo nombra en la pregunta.
 - **La ventana de votación ya no se abre sola.** Un pequeño «Votar (3)» arriba a la derecha muestra cuántos platos esperan tu voto; un toque los abre, y la notificación también. Los platos rechazados ya no cuentan. Si ya estás a favor de un plato de un día, ese día solo te vuelve a preguntar por los platos propuestos después.
+- **Un voto solo cuenta para el plato que ves.** Si se retiraba la última propuesta y se hacía otra, una página aún abierta podía votar por el plato nuevo. Para ello, el primer inicio tras la actualización vuelve a crear la lista de propuestas en la base de datos; una copia hecha antes se guarda 30 días como `fooodie.db.before-rebuild` junto a la base de datos.
 
 ### Compra
 - **El maíz congelado tiene su propia entrada en la lista de la compra** y ya no se convierte en latas de maíz. Si ya lo tienes en la despensa, réstalo allí del maíz y añádelo de nuevo: hasta ahora estaba guardado como maíz.

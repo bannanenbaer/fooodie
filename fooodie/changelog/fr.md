@@ -19,6 +19,7 @@
 - **Entrées, accompagnements et desserts font partie de leur jour.** Ils peuvent être retirés n'importe quel jour, même avec des restes ou un repas à l'extérieur, et suivent quand un jour est déplacé ou échangé – avec tout ce qui est noté pour les courses.
 - **« Retirer du plan » retire vraiment tout d'un jour** et le nomme d'abord dans la question.
 - **La fenêtre de vote ne s'ouvre plus toute seule.** Un petit « Voter (3) » en haut à droite indique combien de plats attendent votre vote ; un appui les ouvre, la notification aussi. Les plats refusés ne comptent plus. Dès que vous êtes pour un plat d'un jour, ce jour ne vous interroge plus que sur les plats proposés ensuite.
+- **Un vote ne compte plus que pour le plat affiché.** Si la dernière proposition était retirée et qu'une autre était faite, une page encore ouverte pouvait voter pour le nouveau plat. Pour cela, le premier démarrage après la mise à jour recrée la liste des propositions dans la base de données ; une copie faite avant est gardée 30 jours sous `fooodie.db.before-rebuild` à côté de la base de données.
 
 ### Courses
 - **Le maïs surgelé a sa propre entrée sur la liste de courses** et ne devient plus du maïs en boîte. Si tu en as dans le garde-manger, déduis-le du maïs et ajoute-le à nouveau : jusqu'ici, il était enregistré comme maïs.

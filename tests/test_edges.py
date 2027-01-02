@@ -10,6 +10,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import time
 from unittest.mock import patch
 
 import pytest
@@ -64,6 +67,21 @@ async def test_ai_rounds_only_do_what_was_triggered(hass: HomeAssistant, setup_f
     assert not cl.called
     assert fi.call_count == 1
     assert not core.filters.wake.is_set()
+
+
+async def test_the_old_copy_of_the_database_goes(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    """The copy made before a rebuild holds names and allergies: it goes after a month, without a restart."""
+    fooodie = hass.data[DOMAIN]
+    db = fooodie.core.db
+    copy = Path(db.PATH + db.COPY_SUFFIX)
+    for days, there in ((db.COPY_DAYS - 1, True), (db.COPY_DAYS + 1, False)):
+        await hass.async_add_executor_job(copy.write_bytes, b"copy")
+        made = time.time() - days * 86400
+        await hass.async_add_executor_job(os.utime, copy, (made, made))
+        with patch.object(fooodie, "_ai_round"):
+            fooodie._tick_ai_round()
+            await hass.async_block_till_done()
+        assert await hass.async_add_executor_job(copy.exists) is there
 
 
 async def test_no_speaker_stays_loud_when_home_assistant_stops(hass: HomeAssistant,

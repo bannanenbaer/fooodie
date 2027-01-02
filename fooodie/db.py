@@ -20,6 +20,8 @@ import migrate
 import runtime
 
 PATH = runtime.get("FOOODIE_DB", "/data/fooodie.db")
+COPY_SUFFIX = ".before-rebuild"      # the copy made before the suggestions are built again …
+COPY_DAYS = 30                       # … and how long it is kept
 _lock = threading.RLock()
 _con = None
 
@@ -60,7 +62,7 @@ CREATE TABLE IF NOT EXISTS plans (
   id INTEGER PRIMARY KEY, kind TEXT, author TEXT, start TEXT, end_date TEXT, ts REAL
 );
 CREATE TABLE IF NOT EXISTS suggestions (
-  id INTEGER PRIMARY KEY, date TEXT NOT NULL, recipe_id INTEGER NOT NULL, author TEXT, ts REAL,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, recipe_id INTEGER NOT NULL, author TEXT, ts REAL,
   source TEXT,                         -- manual | ai | plan | change | mealie | voice | search
   plan_id INTEGER, note TEXT
 );
@@ -189,6 +191,7 @@ def _upgrade(c):
     _migrate_once(c, 3, "recipe_ids", _recipe_ids)
     # every start, not once: a NAS share that was offline at the migration counts as soon as it is back
     _counter_above(c, "recipes", _image_ids())
+    _suggestion_ids(c)
     # the last course id given counts from the first start on, also when that course goes before a new one comes (plan._course_id)
     c.execute("""INSERT OR IGNORE INTO remembered SELECT '_system', 'course_last_id', CAST(m AS TEXT)
                  FROM (SELECT MAX(id) AS m FROM courses) WHERE m IS NOT NULL""")
@@ -262,7 +265,8 @@ def _keep_numbers(c: sqlite3.Connection, table: str) -> None:
     for _cid, name, kind, notnull, default, key in columns:
         # a default in brackets: table_info gives "1+1" for DEFAULT (1+1), which alone would be no valid default
         parts.append('"%s" %s%s%s%s' % (name, kind, " PRIMARY KEY AUTOINCREMENT" if key else "",
-                                       " NOT NULL" if notnull else "", " DEFAULT (%s)" % default if default is not None else ""))
+                                       " NOT NULL" if notnull else "",
+                                       " DEFAULT (%s)" % default if default is not None else ""))
     names = ", ".join('"%s"' % r[1] for r in columns)
     c.execute("CREATE TABLE %s (%s)" % (new, ", ".join(parts)))
     c.execute("INSERT INTO %s (%s) SELECT %s FROM %s" % (new, names, names, table))
@@ -270,8 +274,8 @@ def _keep_numbers(c: sqlite3.Connection, table: str) -> None:
     had, has = (c.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in (table, new))
     if had != has:
         raise sqlite3.DatabaseError("%d of %d %s copied" % (has, had, table))
-    indexes = [r[0] for r in c.execute("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL",
-                                       (table,)).fetchall()]
+    indexes = [r[0] for r in c.execute("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? "
+                                       "AND sql IS NOT NULL", (table,)).fetchall()]
     c.execute("DROP TABLE " + table)
     # legacy: a view or trigger naming the table is not checked (and fails) while it is briefly missing
     c.execute("PRAGMA legacy_alter_table = ON")
@@ -303,6 +307,70 @@ def _counter_above(c: sqlite3.Connection, table: str, ids: Iterable[int]) -> Non
     high = max(ids, default=0)
     if not c.execute("UPDATE sqlite_sequence SET seq=MAX(seq, ?) WHERE name=?", (high, table)).rowcount:
         c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", (table, high))
+
+
+def _suggestion_ids(c: sqlite3.Connection) -> None:
+    """A new suggestion never gets the id of a withdrawn one: a page still open would vote for, fix or delete the new
+    dish instead. Built again as the recipes were, but the app must not stay closed for it: without a copy of the
+    database, or after an error, everything stays as it was and the next start tries again. So this is decided by the
+    table itself, not by user_version."""
+    path = c.execute("PRAGMA database_list").fetchone()[2]                  # empty: in memory (tests)
+    if _numbers_kept(c, "suggestions"):
+        return
+    try:
+        if path:
+            _copy_made(c, path + COPY_SUFFIX)
+        with _as_one(c, "suggestion_ids"):
+            _keep_numbers(c, "suggestions")
+            for table, column in (("suggestions", "id"), ("votes", "suggestion_id")):
+                high = "SELECT MAX(%s) FROM %s WHERE typeof(%s)='integer'" % (column, table, column)
+                _counter_above(c, "suggestions", [c.execute(high).fetchone()[0] or 0])
+    except (OSError, sqlite3.Error, MemoryError) as e:       # the app starts with the table as it was
+        if c.in_transaction:          # not even undone: what is entered from now on would never be stored
+            raise
+        with contextlib.suppress(OSError):
+            os.remove(path + COPY_SUFFIX)          # nothing was changed: the copy would only take up the space
+        print("Database: the suggestions are built again at the next start (%s)" % e, flush=True)
+
+
+def _copy_made(c: sqlite3.Connection, target: str) -> None:
+    """A whole, readable copy of the database at target, or an error and none."""
+    part = target + ".part"
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(part)                            # from a start that was cut off; its space may be the one missing
+    if not room_for_copy(c.execute("PRAGMA database_list").fetchone()[2]):
+        raise OSError("not enough free space for a copy of the database")
+    try:
+        copy = sqlite3.connect(part)
+        try:
+            c.backup(copy)
+            state = copy.execute("PRAGMA quick_check").fetchone()[0]
+        finally:
+            copy.close()
+        if state != "ok":
+            raise sqlite3.DatabaseError("copy: " + state)
+        os.replace(part, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(part)
+        raise
+    print("Database copied to " + target, flush=True)
+
+
+def room_for_copy(path: str) -> bool:
+    """Is there room for a copy of this database, with enough left for everything else?"""
+    import recipe_import          # late: it imports this module
+    size = sum(os.path.getsize(p) for p in (path, path + "-wal") if os.path.isfile(p))
+    free = recipe_import.free_mb(os.path.dirname(os.path.abspath(path)))
+    return bool(free * 1024 * 1024 >= 2 * size + 64 * 1024 * 1024)
+
+
+def old_copy_away() -> None:
+    """The copy made before the rebuild holds the same names and allergies as the database: gone once it is old."""
+    copy = PATH + COPY_SUFFIX
+    with contextlib.suppress(FileNotFoundError):
+        if os.path.getmtime(copy) < time.time() - COPY_DAYS * 86400:
+            os.remove(copy)
 
 
 def _image_ids():
