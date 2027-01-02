@@ -1618,5 +1618,10 @@
 "⚠ Allergies are stored for names that are not entered here: {0}. They still count. Whoever has a new name has to enter their allergies again under it.": "⚠ Des allergies sont enregistrées pour des noms qui ne sont pas ajoutés ici : {0}. Elles comptent toujours. Si quelqu'un a un nouveau nom, il doit saisir à nouveau ses allergies sous ce nom.",
 "Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.": "Fooodie est verrouillé : personne n'y est ajouté. Les recettes et les allergies sont conservées. Il s'ouvre dès qu'un administrateur de Home Assistant a ajouté les personnes, dans « Fooodie » dans la barre latérale.",
 "Vote ({0})": "Voter ({0})",
-"You have voted on everything.": "Vous avez voté pour tout."
+"You have voted on everything.": "Vous avez voté pour tout.",
+"Fooodie is stopping – try again in a moment.": "Fooodie est en train de s’arrêter – réessaie dans un instant.",
+"Fooodie is still starting – try again in a moment.": "Fooodie est encore en train de démarrer – réessaie dans un instant.",
+"Fooodie could not start – it tries again by itself; see the Home Assistant log.": "Fooodie n’a pas pu démarrer – une nouvelle tentative aura lieu automatiquement ; consulte le journal de Home Assistant.",
+"Fooodie could not start – reload the integration; see the Home Assistant log.": "Fooodie n’a pas pu démarrer – recharge l’intégration ; consulte le journal de Home Assistant.",
+"JSON object expected.": "Un objet JSON est attendu."
 }
