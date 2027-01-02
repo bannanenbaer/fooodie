@@ -24,6 +24,7 @@
 - **Green beans stand on the shopping list under their own name** and no longer become cans of beans. In German recipes the same goes for the single kinds of berries. What the pantry, the minimum stock or “always at home” keep as beans or berries no longer counts for them: enter it anew there.
 - **More ingredient lines are read as they are meant:** “1 large can of beans” is a can, “olives in oil” are olives, “salt + pepper” are two entries, a can of tomatoes stands with the cans, and “peas (frozen)” stand with the frozen products.
 - **Frozen products and canned fruit and vegetables count as at home for 60 days after shopping**, like other things that keep, also when the fresh ones only count until Sunday.
+- **The pantry now lists frozen products in the frozen section**, such as “Frozen spinach”. If there is fresh and frozen spinach, both stay with the vegetables. Asked by voice for an ingredient, Fooodie now answers about exactly that one, not about another product with the same word in its name.
 
 ## 0.9.3.7 – recipe source addresses are now checked
 

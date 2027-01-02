@@ -580,16 +580,19 @@ def pantry_question(ingredient):
         raise Error(_("Which ingredient do you mean?"))
     parts = Z.split(ingredient)
     name = parts[0]["name"] if parts and parts[0].get("known") else None
-    for g in pantry.overview()["pantry"]:
-        if (name and g["ingredient"] == name) or t in _flat(g["display"]):
-            if not g["packages"]:
-                return _("%s is not in the pantry right now.") % g["display"]
-            s = g.get("total") or {}
-            sentence = _("Yes, there is %s.") % g["display"]
-            if s.get("amount"):
-                sentence = _("Yes, there is %s – about %s %s.") % (g["display"], ("%g" % s["amount"]), s.get("unit") or "")
-            return sentence + (" " + _("It's running low.") if g.get("low") else "")
-    return _("I couldn't find %s in the pantry.") % ingredient.strip()
+    groups = pantry.overview()["pantry"]
+    found = [g for g in groups if g["ingredient"] == name or _flat(g["display"]) == t] \
+        or [g for g in groups if t in _flat(g["display"])]                   # “Spinat” is no “Rahmspinat” if both are there
+    if not found:
+        return _("I couldn't find %s in the pantry.") % ingredient.strip()
+    g = found[0]
+    if not g["packages"]:
+        return _("%s is not in the pantry right now.") % g["display"]
+    s = g.get("total") or {}
+    sentence = _("Yes, there is %s.") % g["display"]
+    if s.get("amount"):
+        sentence = _("Yes, there is %s – about %s %s.") % (g["display"], ("%g" % s["amount"]), s.get("unit") or "")
+    return sentence + (" " + _("It's running low.") if g.get("low") else "")
 
 
 def shopping(day, code, fill):

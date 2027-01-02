@@ -24,6 +24,7 @@
 - **Sperziebonen hebben een eigen regel op de boodschappenlijst**, bij de groente, ook die uit Duitse, Engelse of Franse recepten. In Duitse recepten geldt hetzelfde voor elke soort bessen. Wat in de voorraad, bij de minimumvoorraad of onder ‘altijd in huis’ met de algemene naam bonen of bessen staat (‘beans’, ‘haricots’, ‘Bohnen’, ‘Beeren’), telt daar niet meer voor: voeg het daar opnieuw toe.
 - **Meer ingrediëntregels worden gelezen zoals ze bedoeld zijn:** de grootte van een blik hoort niet meer bij de naam, ‘tonijn in olie’ is tonijn en ‘zout + peper’ zijn twee regels.
 - **Diepvriesproducten en groente en fruit uit blik tellen na het winkelen 60 dagen als in huis**, ook als de verse maar tot zondag tellen.
+- **In de voorraad staan diepvriesproducten nu bij de diepvries**, zoals ‘Diepvries spinazie’. Is er verse en diepgevroren spinazie, dan blijft alles bij de groente. Vraag je met je stem naar een ingrediënt, dan antwoordt Fooodie nu precies daarover, en niet over een ander product met hetzelfde woord in de naam.
 
 ## 0.9.3.7 – bronadressen van recepten worden nu gecontroleerd
 

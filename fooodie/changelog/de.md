@@ -24,6 +24,7 @@
 - **Grüne Bohnen und einzelne Beerensorten stehen mit ihrem eigenen Namen auf der Einkaufsliste:** Grüne Bohnen werden nicht mehr zu Dosenbohnen, und Erdbeeren und Himbeeren werden nicht mehr als „Beeren“ zusammengezählt. Was im Vorrat, beim Mindestbestand oder unter „immer im Haus“ als „Beeren“ oder „Bohnen“ steht, zählt dafür nicht mehr: Trag es dort neu ein.
 - **Mehr Zutatenzeilen werden so gelesen, wie sie gemeint sind:** „1 große Dose Bohnen“ ist eine Dose, „Oliven in Öl“ sind Oliven, „Salz + Pfeffer“ sind zwei Einträge, eine Dose Tomaten steht bei den Konserven, und „Erbsen (TK)“ stehen bei den Tiefkühl-Produkten.
 - **Tiefgekühltes sowie Obst und Gemüse aus der Dose gelten nach dem Einkauf 60 Tage als im Haus**, wie andere haltbare Sachen, auch wenn das Frische nur bis Sonntag zählt.
+- **Im Vorrat steht Tiefgekühltes jetzt bei den Tiefkühl-Produkten**, zum Beispiel „TK-Spinat“. Ist frischer und gefrorener Spinat da, bleibt beides beim Gemüse. Fragst du per Sprache nach einer Zutat, antwortet Fooodie jetzt genau zu ihr: Auf „Öl“ kommt nicht mehr „Olivenöl“, wenn beides da ist.
 
 ## 0.9.3.7 – Quelladressen von Rezepten werden jetzt geprüft
 
