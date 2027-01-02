@@ -206,7 +206,7 @@ class OlderDatabase(unittest.TestCase):
                 self.assertRaises(SystemExit, server.nas_care)
                 self.assertEqual(os.path.exists(self.copy), there)
 
-    def untouched(self, c):
+    def still_old(self, c):
         self.assertFalse(c.in_transaction)
         self.assertEqual(kept(c), set())
         self.assertEqual((content(c), indexes(c)), (self.before, self.indexes))
@@ -214,22 +214,36 @@ class OlderDatabase(unittest.TestCase):
         self.assertIn("at the next start", self.said)
         self.assertEqual([n for n in os.listdir(os.path.dirname(self.path)) if "before-rebuild" in n], [])
         c.close()
+
+    def untouched(self, c):
+        self.still_old(c)
         self.assertEqual(ALL, kept(self.start()))                     # the next start does it
+
+    def copying_fails(self, error):
+        connect = sqlite3.connect
+
+        class Full(sqlite3.Connection):
+            def backup(self, *a, **k):
+                raise sqlite3.OperationalError(error)
+        return mock.patch.object(db.sqlite3, "connect", lambda path, **k: connect(path, factory=Full, **k))
 
     def test_no_room_for_a_copy(self):
         with open(self.copy + ".part", "wb") as f:       # from a start that was cut off: it goes first
             f.write(b"half a copy")
-        with mock.patch.object(recipe_import, "free_mb", return_value=64), \
-                mock.patch.object(db.os, "replace") as made:
+        with mock.patch.object(recipe_import, "free_mb", return_value=64), self.copying_fails("begun"):
             c = self.start()
-        made.assert_not_called()                       # not even begun
+        self.assertNotIn("begun", self.said)
         self.assertIn("not enough free space", self.said)
         self.untouched(c)
 
-    def test_the_disk_gets_full_while_copying(self):
-        with mock.patch.object(db.os, "replace", side_effect=OSError("disk full")):
-            c = self.start()
-        self.untouched(c)
+    def test_the_disk_gets_full(self):
+        for broken in (self.copying_fails("database or disk is full"),
+                       mock.patch.object(db.os, "replace", side_effect=OSError("disk full"))):
+            with self.subTest(broken.attribute):
+                with broken:
+                    c = self.start()
+                self.still_old(c)
+        self.assertEqual(ALL, kept(self.start()))
 
     def test_what_a_start_cut_off_left_behind(self):
         with open(self.copy + ".part", "wb") as f:
@@ -271,7 +285,8 @@ class OlderDatabase(unittest.TestCase):
         # the way back from an earlier rebuild: it stays, whether the new copy fails or the rebuild after it
         with open(self.copy, "wb") as f:
             f.write(b"before the earlier rebuild")
-        for broken in (mock.patch.object(db.os, "replace", side_effect=OSError("disk full")),
+        for broken in (self.copying_fails("database or disk is full"),
+                       mock.patch.object(db.os, "replace", side_effect=OSError("disk full")),
                        mock.patch.object(db, "_keep_numbers", side_effect=MemoryError("out of memory"))):
             with self.subTest(broken.attribute):
                 with broken:

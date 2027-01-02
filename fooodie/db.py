@@ -343,7 +343,7 @@ def _numbers_once(c: sqlite3.Connection) -> None:
                     high = "SELECT MAX(%s) FROM %s WHERE typeof(%s)='integer'" % (column, named_in, column)
                     _counter_above(c, table, [(c.execute(high).fetchone()[0] or 0) + NUMBERS_GAP])
             if path:
-                os.replace(part, copy)          # only now: after an error the copy of an earlier rebuild is still there
+                os.replace(part, copy)          # only now: an error before this leaves the copy of an earlier rebuild
                 print("Database copied to " + copy, flush=True)
     except (OSError, sqlite3.Error, MemoryError) as e:       # the app starts with the table as it was
         if c.in_transaction:          # not even undone: what is entered from now on would never be stored
