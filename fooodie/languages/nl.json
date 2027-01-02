@@ -1618,5 +1618,10 @@
 "⚠ Allergies are stored for names that are not entered here: {0}. They still count. Whoever has a new name has to enter their allergies again under it.": "⚠ Er zijn allergieën opgeslagen voor namen die hier niet zijn toegevoegd: {0}. Ze tellen nog steeds mee. Wie een nieuwe naam heeft, moet zijn allergieën onder die naam opnieuw invoeren.",
 "Fooodie is locked: nobody is entered. Recipes and allergies are kept. It opens as soon as a Home Assistant administrator has entered the people, in “Fooodie” in the sidebar.": "Fooodie is vergrendeld: er is niemand toegevoegd. Recepten en allergieën blijven bewaard. Het gaat open zodra een beheerder van Home Assistant de personen heeft toegevoegd, in ‘Fooodie’ in de zijbalk.",
 "Vote ({0})": "Stemmen ({0})",
-"You have voted on everything.": "Je hebt overal over gestemd."
+"You have voted on everything.": "Je hebt overal over gestemd.",
+"Fooodie is stopping – try again in a moment.": "Fooodie wordt afgesloten – probeer het zo nog eens.",
+"Fooodie is still starting – try again in a moment.": "Fooodie is nog aan het starten – probeer het zo nog eens.",
+"Fooodie could not start – it tries again by itself; see the Home Assistant log.": "Fooodie kon niet starten – het probeert het vanzelf opnieuw; zie de logs van Home Assistant.",
+"Fooodie could not start – reload the integration; see the Home Assistant log.": "Fooodie kon niet starten – laad de integratie opnieuw; zie de logs van Home Assistant.",
+"JSON object expected.": "Er wordt een JSON-object verwacht."
 }

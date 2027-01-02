@@ -182,7 +182,7 @@ class FooodieApiView(HomeAssistantView):
                 except ValueError:
                     return await _refused(request, fooodie, "Not valid JSON.", 400)
             if not isinstance(data, dict):
-                return _error("JSON object expected.", 400)
+                return await _refused(request, fooodie, "JSON object expected.", 400)
         q = dict(request.query.items())
         code, body, kind = await fooodie.async_api(request[KEY_HASS_USER], method, p, q, data, _language(request))
         if kind == "image":          # bytes, read by the core without following links
