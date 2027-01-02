@@ -229,6 +229,16 @@ console.log(JSON.stringify([seen, polls.length]));
 """)
         self.assertEqual(r, [[0, 1], 0])
 
+    def test_a_window_opens_with_the_newest_answer(self):
+        """Its own question may be answered last."""
+        r = go(VOTES + SLOW + r"""
+const c = open({ _api: slow, _rcache: {}, _load() {} }); top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
+const shows = c._votesShow(true), look = c._votesCheck(), [own, later] = polls.splice(0);
+later({ cards: [{ ...cards(1)[0], fits_not: true }] }); await look; own({ cards: cards(1) }); await shows;
+console.log(JSON.stringify([c.dialog.querySelector(".w-warnings").children.length, polls.length]));
+""")
+        self.assertEqual(r, [1, 0])
+
     def test_an_open_window_asks_again_when_there_was_no_answer(self):
         """Three times, soon after each other; without a window the next look is early enough."""
         r = go(VOTES + SLOW + r"""

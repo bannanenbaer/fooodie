@@ -2068,7 +2068,8 @@ class AppleFooodieCard extends HTMLElement {
     this._voteTapped = false;
     this._votesShow(true);
   }
-  // the dishes this person has not voted on yet; an answer that comes after the one to a later question counts no more
+  // the dishes this person has not voted on yet; after the answer to a later question an earlier one counts no more:
+  // the later one is returned instead
   async _votesLoad() {
     let open, before, shown, look;
     // an answer from before a vote would bring that dish back, one from before the window opened does not know all its
@@ -2082,12 +2083,12 @@ class AppleFooodieCard extends HTMLElement {
       if (!Array.isArray((open || {}).cards)) throw new Error(T("no response"));      // (an empty page of a proxy)
     } while (before !== fooodiePlanChanges || (!shown && this._votesWindow?.ids()));
     if (look > (this._votesAnswered || 0)) {
-      this._votesAnswered = look; this._votesTries = 0;
+      this._votesAnswered = look; this._votesOpen = open; this._votesTries = 0;
       clearTimeout(this._votesDoubt); this._votesDoubt = 0;
       this._votesNow(open.cards);
       this._votesWindow?.marks([...open.cards, ...(open.others || [])], !!shown && !!open.others);
     }
-    return open;
+    return this._votesOpen;
   }
   _votesNow(cards) {
     this._votes = cards;
