@@ -351,9 +351,11 @@ def _numbers_once(c: sqlite3.Connection) -> None:
     if path and os.path.exists(part):
         # Only now it replaces the copy of an earlier rebuild, which is still needed after an error. The rebuild began
         # once this one was whole: if the start is cut off here, or this fails, the next start does it.
-        with contextlib.suppress(OSError):
+        try:
             os.replace(part, path + COPY_SUFFIX)
             print("Database copied to " + path + COPY_SUFFIX, flush=True)
+        except OSError as e:
+            print("The copy of the database stays at %s until the next start (%s)" % (part, e), flush=True)
 
 
 def _copy_made(c: sqlite3.Connection, target: str) -> None:
@@ -380,9 +382,10 @@ def room_for_copy(path: str) -> bool:
 def old_copy_away() -> None:
     """The copy made before the rebuild holds the same names and allergies as the database: gone once it is old."""
     copy = one("PRAGMA database_list")["file"] + COPY_SUFFIX     # as it was named: PATH may be a link to the file
-    with contextlib.suppress(FileNotFoundError):
-        if os.path.getmtime(copy) < time.time() - COPY_DAYS * 86400:
-            os.remove(copy)
+    for name in (copy, copy + ".part"):                          # .part: it could not get its name yet
+        with contextlib.suppress(FileNotFoundError):
+            if os.path.getmtime(name) < time.time() - COPY_DAYS * 86400:
+                os.remove(name)
 
 
 def _image_ids():

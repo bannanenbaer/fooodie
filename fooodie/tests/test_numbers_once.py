@@ -200,13 +200,16 @@ class OlderDatabase(unittest.TestCase):
         with mock.patch.multiple(db, PATH=self.path + "-link", _con=c), \
                 mock.patch.object(recipe_import, "IMAGES", ""), \
                 mock.patch.object(server.time, "sleep", side_effect=SystemExit):
-            for days, there in ((29, True), (31, False), (31, False)):
-                if os.path.exists(self.copy):
-                    os.utime(self.copy, (time.time() - days * 86400,) * 2)
-                self.assertRaises(SystemExit, server.nas_care)
-                self.assertEqual(os.path.exists(self.copy), there)
+            for copy in (self.copy, self.copy + ".part"):         # .part: a copy that could not get its name yet
+                with open(copy, "ab"):
+                    pass
+                for days, there in ((29, True), (31, False), (31, False)):
+                    if os.path.exists(copy):
+                        os.utime(copy, (time.time() - days * 86400,) * 2)
+                    self.assertRaises(SystemExit, server.nas_care)
+                    self.assertEqual(os.path.exists(copy), there)
 
-    def still_old(self, c):
+    def untouched(self, c):
         self.assertFalse(c.in_transaction)
         self.assertEqual(kept(c), set())
         self.assertEqual((content(c), indexes(c)), (self.before, self.indexes))
@@ -214,9 +217,6 @@ class OlderDatabase(unittest.TestCase):
         self.assertIn("at the next start", self.said)
         self.assertEqual([n for n in os.listdir(os.path.dirname(self.path)) if "before-rebuild" in n], [])
         c.close()
-
-    def untouched(self, c):
-        self.still_old(c)
         self.assertEqual(ALL, kept(self.start()))                     # the next start does it
 
     def copying_fails(self, error):
@@ -246,6 +246,7 @@ class OlderDatabase(unittest.TestCase):
             self.assertEqual(ALL, kept(self.start()))
         self.assertTrue(os.path.exists(self.copy + ".part"))
         self.assertNotIn("copied to", self.said)
+        self.assertIn(self.copy + ".part until the next start", self.said)
         self.test_a_copy_is_made_before()
 
     def test_what_a_start_cut_off_left_behind(self):
