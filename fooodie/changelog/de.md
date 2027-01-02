@@ -12,6 +12,9 @@
 ### Einstellungen
 - **Eine beschädigte Einstellungsdatei wird nicht mehr durch eine leere ersetzt.** Fooodie arbeitet mit dem letzten guten Stand weiter, und ein Admin kann ihn in den Einstellungen zurückholen. Gibt es auch keine Kopie, bleibt Fooodie gesperrt, bis ein Admin die Einstellungen neu einrichtet.
 
+### Home-Assistant-Integration
+- **Wenn Fooodie startet, beendet wird oder nicht starten konnte, steht das jetzt in deiner Sprache da** statt auf Englisch.
+
 ### Essensplan
 - **Vorspeise, Beilagen und Nachtisch gehören zum Tag.** Sie lassen sich an jedem Tag löschen, auch bei Resten oder auswärts essen, und gehen beim Verschieben und Tauschen mit – samt allem, was für den Einkauf vermerkt ist.
 - **„Aus dem Plan nehmen“ entfernt wirklich alles an diesem Tag** und nennt es vorher in der Rückfrage.
@@ -19,11 +22,12 @@
 
 ### Einkauf
 - **TK-Mais hat einen eigenen Eintrag auf der Einkaufsliste** und wird nicht mehr zu Dosenmais. Hast du welchen im Vorrat, zieh ihn dort beim Mais ab und trage ihn neu ein: Bisher ist er als Mais gespeichert.
-- **Tiefgekühltes heißt auf der Einkaufsliste auch so:** Aus „TK-Blattspinat“ wird nicht mehr „Blattspinat“, und es steht bei den Tiefkühl-Produkten.
+- **Tiefgekühltes heißt auf der Einkaufsliste auch so:** Aus „TK-Blattspinat“ wird nicht mehr „Blattspinat“, und es steht bei den Tiefkühl-Produkten. Auch beim Händler wird jetzt das Tiefkühlprodukt gesucht.
 - **Mehr Zeilen mit einer Auswahl behalten ihren Namen:** „300 g frische oder TK-Himbeeren“ oder „gemahlene, geschälte Mandeln“ stehen nicht mehr nur als Menge ohne Namen auf der Einkaufsliste.
 - **Grüne Bohnen und einzelne Beerensorten stehen mit ihrem eigenen Namen auf der Einkaufsliste:** Grüne Bohnen werden nicht mehr zu Dosenbohnen, und Erdbeeren und Himbeeren werden nicht mehr als „Beeren“ zusammengezählt. Was im Vorrat, beim Mindestbestand oder unter „immer im Haus“ als „Beeren“ oder „Bohnen“ steht, zählt dafür nicht mehr: Trag es dort neu ein.
 - **Mehr Zutatenzeilen werden so gelesen, wie sie gemeint sind:** „1 große Dose Bohnen“ ist eine Dose, „Oliven in Öl“ sind Oliven, „Salz + Pfeffer“ sind zwei Einträge, eine Dose Tomaten steht bei den Konserven, und „Erbsen (TK)“ stehen bei den Tiefkühl-Produkten.
 - **Tiefgekühltes sowie Obst und Gemüse aus der Dose gelten nach dem Einkauf 60 Tage als im Haus**, wie andere haltbare Sachen, auch wenn das Frische nur bis Sonntag zählt.
+- **Im Vorrat steht Tiefgekühltes jetzt bei den Tiefkühl-Produkten**, zum Beispiel „TK-Spinat“. Ist frischer und gefrorener Spinat da, bleibt beides beim Gemüse. Fragst du per Sprache nach einer Zutat, antwortet Fooodie jetzt genau zu ihr: Auf „Öl“ kommt nicht mehr „Olivenöl“, wenn beides da ist.
 
 ## 0.9.3.7 – Quelladressen von Rezepten werden jetzt geprüft
 

@@ -12,6 +12,9 @@
 ### Ajustes
 - **Un archivo de ajustes dañado ya no se sustituye por uno vacío.** Fooodie sigue con el último estado correcto y un administrador puede recuperarlo en los ajustes. Si tampoco hay copia, Fooodie queda bloqueado hasta que un administrador configure de nuevo los ajustes.
 
+### Integración de Home Assistant
+- **Mientras Fooodie se inicia o se cierra, o si no ha podido iniciarse, lo dice en tu idioma** y no en inglés.
+
 ### Plan de comidas
 - **Entrantes, guarniciones y postres pertenecen a su día.** Se pueden quitar cualquier día, también con sobras o al comer fuera, y se mueven o se intercambian con el día, con todo lo anotado para la compra.
 - **«Quitar del plan» quita de verdad todo lo de un día** y antes lo nombra en la pregunta.
@@ -19,11 +22,12 @@
 
 ### Compra
 - **El maíz congelado tiene su propia entrada en la lista de la compra** y ya no se convierte en latas de maíz. Si ya lo tienes en la despensa, réstalo allí del maíz y añádelo de nuevo: hasta ahora estaba guardado como maíz.
-- **Los productos congelados aparecen como tales en la lista de la compra:** «Espinacas congeladas» ya no se convierte en «Espinaca» y está con los congelados.
+- **Los productos congelados aparecen como tales en la lista de la compra:** «Espinacas congeladas» ya no se convierte en «Espinaca» y está con los congelados. También en el comercio se busca ahora el producto congelado.
 - **Más líneas con una elección conservan su nombre:** una línea que empieza con dos opciones, por ejemplo fresco o congelado, ya no aparece en la lista de la compra sin el nombre del producto.
 - **Las judías verdes tienen su propio nombre en la lista de la compra**, entre las verduras, también las de recetas en alemán, inglés o francés. En las recetas en alemán, lo mismo vale para cada tipo de bayas. Lo que esté en la despensa, en las existencias mínimas o en «siempre en casa» con el nombre general de judías o bayas («beans», «haricots», «Bohnen», «Beeren») ya no cuenta para ellas: añádelo allí de nuevo.
 - **Más líneas de ingredientes se leen como se entienden:** el tamaño de una lata ya no forma parte del nombre, «atún en aceite» es atún y «sal + pimienta» son dos entradas.
 - **Los productos congelados y la fruta y verdura en lata cuentan como disponibles en casa durante 60 días después de la compra**, aunque los frescos solo cuenten hasta el domingo.
+- **La despensa muestra ahora los productos congelados en la sección de congelados**, por ejemplo «Espinacas congeladas». Si hay espinacas frescas y congeladas, ambas se quedan con la verdura. Si preguntas por voz por un ingrediente, Fooodie responde ahora exactamente sobre él si lo hay, y no sobre otro producto que lleve la misma palabra en el nombre.
 
 ## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
 
