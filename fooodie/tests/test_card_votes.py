@@ -220,7 +220,8 @@ const shows = c._votesShow(true), look = c._votesCheck(), [first, second] = poll
 first({ cards: cards(1) }); await shows;
 second({ cards: [], others: [] }); await wait(1);
 polls.shift()({ cards: [], others: [] }); await look;
-console.log(JSON.stringify([paths, c.dialog.querySelector(".w-warnings").children[0]?.textContent || "", polls.length]));
+const warning = c.dialog.querySelector(".w-warnings").children[0]?.textContent || "";
+console.log(JSON.stringify([paths, warning, polls.length]));
 """)
         self.assertEqual(r[0], ["", "", "1"])
         self.assertIn("Allergies cannot be fully checked right now", r[1])
