@@ -304,6 +304,60 @@ console.log(JSON.stringify(seen));
 """)
         self.assertEqual(r, ["later", "earlier", "failed"])
 
+    def test_a_change_from_another_device(self):
+        """The plan or a recipe shows its warning already: the window asks, and says so if no answer comes."""
+        r = go(VOTES + SLOW + r"""
+const soon = [], later = globalThis.setTimeout, seen = [];
+globalThis.setTimeout = (f, ms) => { if (ms !== 2e3) return later(f, ms); soon.push(f); return f; };
+const quiet = Object.fromEntries(["_render", "_searchSoon", "_newsCheck", "_tapCheck", "_deviceConfirm",
+  "_welcomeCheck"].map((name) => [name, async () => {}]));
+const offline = async () => { throw new Error("offline"); };
+const never = () => new Promise(() => {});
+const looks = [["_load"], ["_load", { _trLoad: never }], ["_load", { _loadFailed: never }, offline], ["_recipeShort"],
+  ["_recipeShort", { _recipeForView: offline }]];
+for (const ids of ["", "1"]) for (const [look, broken, api] of looks) {
+  const marks = [], c = open({ ...quiet, _h: {}, _days: () => 7, _load: Card.prototype._load,
+    classList: { toggle() {} }, _trLoad: async () => {}, _recipeForView: async () => null,
+    _api: (p) => (p.startsWith("poll") ? slow(p) : api ? api() : Promise.resolve({ days: [] })), ...broken });
+  c._votesWindow = { ids: () => ids, marks: (...x) => marks.push(x) };
+  const go = () => Promise.race([c[look](1, el("button")), wait(1)]).catch((e) => { if (!broken) throw e; });
+  await go(); await wait(1); for (const f of soon.splice(0)) f();
+  const asked = polls.splice(0); seen.push([look, asked.length, [...marks]]);
+  for (const answer of asked) answer({ cards: [] });
+  await wait(1); c._loading = false; const late = c._votesCheck(); await go();       // an older question is on its way
+  for (const answer of polls.splice(0)) answer({ cards: [] });
+  await wait(1); seen.at(-1).push(polls.length); for (const answer of polls.splice(0)) answer({ cards: [] });
+  await late; soon.length = 0;
+}
+console.log(JSON.stringify(seen));
+""")
+        unchecked = [[[], True]]
+        plan, recipe = ["_load", 1, unchecked, 1], ["_recipeShort", 1, unchecked, 1]
+        closed = ["_recipeShort", 0, [], 0]
+        # as it should be; the plan is there, but its language is not; no plan; the same with a recipe
+        self.assertEqual(r, [["_load", 1, [], 0], ["_load", 0, [], 0], ["_load", 0, [], 0], closed, closed,
+                             plan, plan, plan, recipe, recipe])
+
+    def test_a_change_while_the_window_opens(self):
+        """The answer that opens it is from before the plan with the warning: asked again, unless nothing changed."""
+        r = go(VOTES + SLOW + r"""
+const nothing = Object.fromEntries(["_render", "_searchSoon", "_deviceConfirm"].map((name) => [name, async () => {}]));
+let allergies = "a";
+const c = open({ ...nothing, _h: {}, _days: () => 7, _load: Card.prototype._load, classList: { toggle() {} },
+  _trLoad: () => new Promise(() => {}),
+  _api: (p) => (p.startsWith("poll") ? slow(p) : Promise.resolve({ days: [], allergies })) });
+c._load(); await wait(1);
+const seen = [];
+for (allergies of ["a", "b"]) {
+  const opens = c._votesLoad(); c._load(); await wait(1);
+  polls.shift()({ cards: [] }); await wait(1); seen.push(polls.length);
+  for (const answer of polls.splice(0)) answer({ cards: [] });
+  await opens;
+}
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, [0, 1])
+
     def test_a_window_put_back_on_the_page_asks(self):
         """Also on a wall tablet, which asks for nothing otherwise."""
         r = go(VOTES + r"""

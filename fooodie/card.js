@@ -1972,7 +1972,11 @@ class AppleFooodieCard extends HTMLElement {
       this._aiImagesMark();
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
-      if (!same) this._render();
+      if (!same) {
+        fooodiePlanChanges++;                    // also for a voting window that is only opening: its answer is older
+        this._render();
+      }
+      this._votesAgain();                        // the plan may bring a change from another device
       for (const look of this._marksOpen || []) look();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
       if (s && s.timers) this._timersWatch();     // kitchen timers running (also set on another device): show them here
@@ -1991,6 +1995,7 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) {
       over = true;
       refusal(e);                                // also when it came from elsewhere (the device check)
+      this._votesAgain();                        // nor is it known whether an allergy came from another device
       await this._loadFailed(shut || e);
       if (Number(e && e.status) === 429) this._loadLater();
     }
@@ -2113,7 +2118,8 @@ class AppleFooodieCard extends HTMLElement {
     }
     this._votesChecks = false;
   }
-  // an open window asks after a change; without an answer soon, its dishes say that they cannot be checked
+  // an open window asks after a change, or when one may have come to light; without an answer soon, its dishes say that
+  // they cannot be checked
   _votesAgain() {
     if (!this._votesWindow?.ids()) return;
     this._votesDoubt = this._votesDoubt || setTimeout(() => {
@@ -2121,6 +2127,7 @@ class AppleFooodieCard extends HTMLElement {
       this._votesWindow.marks([], true);
     }, 2e3);
     this._votesTries = 0;
+    if (this._votesChecks) fooodiePlanChanges++;      // the answer on its way may be from before the change
     this._votesCheck();
   }
   // no answer: the number stays until the next look, but an open window, whose warnings may be old, asks again in a
@@ -6837,7 +6844,9 @@ class AppleFooodieCard extends HTMLElement {
   }
   // look at a recipe briefly above the cards (the swipe dialog stays underneath); from: the button on its card
   async _recipeShort(id, from) {
-    const r = await this._recipeForView(id);
+    let r;
+    // it may show the warning for an allergy from another device; not loaded: the window asks for itself
+    try { r = await this._recipeForView(id); } finally { this._votesAgain(); }
     if (!r || !from.isConnected) return;             // closed, or already voted: another dish is shown by now
     const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
     const name = this._el("b", null, r.title);
