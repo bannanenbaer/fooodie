@@ -2114,7 +2114,8 @@ class AppleFooodieCard extends HTMLElement {
     }
     this._votesChecks = false;
   }
-  // an open window asks after a change, or when it may have come to light; without an answer soon, its dishes say that they cannot be checked
+  // an open window asks after a change, or when one may have come to light; without an answer soon, its dishes say that
+  // they cannot be checked
   _votesAgain() {
     if (!this._votesWindow?.ids()) return;
     this._votesDoubt = this._votesDoubt || setTimeout(() => {
@@ -2122,6 +2123,7 @@ class AppleFooodieCard extends HTMLElement {
       this._votesWindow.marks([], true);
     }, 2e3);
     this._votesTries = 0;
+    if (this._votesChecks) fooodiePlanChanges++;      // the answer on its way may be from before the change
     this._votesCheck();
   }
   // no answer: the number stays until the next look, but an open window, whose warnings may be old, asks again in a
