@@ -178,7 +178,8 @@ console.log(JSON.stringify([now, again, left(), other.shown]));
 const seen = [], c = open({ _api: slow, _rcache: {}, _load() {} });
 c._votesWindow = { ids: () => "1", marks: (found) => seen.push(found[0].allergy) };
 const answer = (allergy) => polls.shift()({ cards: [{ ...cards(1)[0], allergy }], others: [] });
-for (const change of [() => c._recipeStored({ id: 7 }), () => c._prefsChanged({ owned: [] }), () => c._prefs({ owned: [] })]) {
+const mine = { owned: [] };
+for (const change of [() => c._recipeStored({ id: 7 }), () => c._prefsChanged(mine), () => c._prefs(mine)]) {
   const look = c._votesCheck(); change(); answer(false); await wait(1);
   seen.push(polls.length); if (polls.length) answer(true);
   await look;
