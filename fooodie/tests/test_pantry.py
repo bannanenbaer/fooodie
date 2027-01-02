@@ -8,7 +8,9 @@ import random
 import unittest
 from unittest import mock
 
+import assist
 import db as db
+import i18n
 import keys
 import pantry
 import plan
@@ -57,6 +59,44 @@ class Pantry(unittest.TestCase):
             with self.subTest(name), mock.patch("urllib.request.urlopen", return_value=answer):
                 product = pantry.product("4008452027701")
                 self.assertEqual((product["ingredient"], product["shelf_life_days"]), ("himbeere", days))
+
+    def test_the_overview_puts_frozen_and_canned_packages_in_their_section(self):
+        fresh, frozen, cans = "Obst & Gemüse", "Tiefkühl", "Nudeln, Reis & Konserven"
+        for names, section in ((["Himbeeren"], fresh), (["TK-Himbeeren"], frozen), (["Frozen spinach"], frozen),
+                               (["TK-Himbeeren", "Tiefgekühlte Himbeeren"], frozen),
+                               (["TK-Himbeeren", "Himbeeren"], fresh), (["1 Dose Tomaten"], cans)):
+            db.run("DELETE FROM stock")
+            for name in names:
+                pantry.check_in({"name": name, "amount": 300, "unit": "g"}, B)
+            with self.subTest(names):
+                self.assertEqual([g["section"] for g in pantry.overview()["pantry"]], [section])
+
+    def test_cooked_answers_and_deducts_in_the_language_of_the_request(self):
+        for name in ("Paprika", "Paprikapulver"):
+            pantry.check_in({"name": name, "amount": 5, "unit": "stk"}, B)
+        plan.suggest(day(0), recipe("Potatoes", ["2 paprika", "500 g potatoes"]), B)
+        with i18n.temporarily("en"):
+            pantry.cooked(day(0), B)
+            with self.assertRaisesRegex(plan.Error, "already marked as cooked"):
+                pantry.cooked(day(0), B)
+        left = {r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}
+        self.assertEqual(left, {"paprika": 5, "paprikapulver": 3})
+
+    def test_the_voice_answer_is_about_the_ingredient_asked_for(self):
+        for name, amount in (("TK-Spinat", 450), ("Iglo Rahmspinat", 300), ("Olivenöl", 500), ("Öl", 900)):
+            pantry.check_in({"name": name, "amount": amount, "unit": "g"}, B)
+        with mock.patch.dict("os.environ", {"FOOODIE_PANTRY": "true"}):
+            for asked, answer in (("Spinat", "Ja, Spinat ist da – etwa 450 g."), ("Öl", "Ja, Öl ist da – etwa 900 g."),
+                                  ("Rahmspinat", "Ja, Rahmspinat ist da – etwa 300 g.")):
+                with self.subTest(asked):
+                    self.assertEqual(assist.pantry_question(asked), answer)
+
+    def test_the_section_of_a_package_is_the_same_in_every_language(self):
+        pantry.check_in({"name": "TK-Paprika", "amount": 300, "unit": "g"}, B)
+        for language in ("de", "en", "es", "fr", "it", "nl"):
+            pantry._package_section.cache_clear()
+            with self.subTest(language), i18n.temporarily(language):
+                self.assertEqual([g["section"] for g in pantry.overview()["pantry"]], ["Tiefkühl"])
 
     def test_product_by_open_food_facts_and_remembered(self):
         answer = mock.MagicMock()

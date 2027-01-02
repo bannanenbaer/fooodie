@@ -28,6 +28,7 @@
 - **Las judías verdes tienen su propio nombre en la lista de la compra**, entre las verduras, también las de recetas en alemán, inglés o francés. En las recetas en alemán, lo mismo vale para cada tipo de bayas. Lo que esté en la despensa, en las existencias mínimas o en «siempre en casa» con el nombre general de judías o bayas («beans», «haricots», «Bohnen», «Beeren») ya no cuenta para ellas: añádelo allí de nuevo.
 - **Más líneas de ingredientes se leen como se entienden:** el tamaño de una lata ya no forma parte del nombre, «atún en aceite» es atún y «sal + pimienta» son dos entradas.
 - **Los productos congelados y la fruta y verdura en lata cuentan como disponibles en casa durante 60 días después de la compra**, aunque los frescos solo cuenten hasta el domingo.
+- **La despensa muestra ahora los productos congelados en la sección de congelados**, por ejemplo «Espinacas congeladas». Si hay espinacas frescas y congeladas, ambas se quedan con la verdura. Si preguntas por voz por un ingrediente, Fooodie responde ahora exactamente sobre él si lo hay, y no sobre otro producto que lleve la misma palabra en el nombre.
 
 ## 0.9.3.7 – ahora se comprueban las direcciones de origen de las recetas
 

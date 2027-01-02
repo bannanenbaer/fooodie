@@ -145,6 +145,15 @@ def ingredient_by(text):
     return key(text)
 
 
+@functools.lru_cache(maxsize=2048)
+def _package_section(name: str, ingredient: str) -> str | None:
+    """Where a package stands: “TK-Himbeeren” with the frozen products, although the pantry keeps them as raspberries.
+    None: its name does not say the ingredient."""
+    with i18n.temporarily("de"):     # as the pantry's names, whatever the request's language
+        line = next((z for z in ingredients.split(name) if z["name"] == ingredient), None)
+        return ingredients.line_section(line) if line else None
+
+
 def _amount_off(text):
     """“500 g”, “1,5 l”, “6 x 0,33 l” -> (amount, unit) in g/ml/stk."""
     t = str(text or "").lower().replace(",", ".")[:60]            # Open Food Facts sometimes delivers very long values
@@ -199,8 +208,7 @@ def product(ean, turn=None):
         pass
     ingredient = ingredient_by(name) if name else ""
     # “TK-Himbeeren” keep longer than fresh ones
-    line = next((z for z in ingredients.split(name) if z["name"] == ingredient), {"name": ingredient})
-    dept = ingredients.line_section(line) or "Sonstiges"
+    dept = _package_section(name, ingredient) or ingredients.section(ingredient) or ingredients.ELSE
     return {"ean": ean, "name": name, "brand": brand, "ingredient": ingredient, "amount": amount, "unit": unit,
             "shelf_life_days": SHELF_LIFE.get(dept, 30), "known": False, "source": source}
 
@@ -367,6 +375,13 @@ def _amount_check(x):
     return m
 
 
+def _group(ingredient: str) -> dict[str, Any]:
+    """An ingredient of the overview, without its packages."""
+    shown = ingredients.display(ingredient if ingredients.entry(ingredient) else None, ingredient)
+    return {"ingredient": ingredient, "display": shown, "packages": [],
+            "section": ingredients.section(ingredient) or ingredients.ELSE}
+
+
 def overview():
     today = _today()
     m = {r["ingredient"]: r for r in db.rows("SELECT * FROM min_stock")}
@@ -376,19 +391,18 @@ def overview():
     short = {x["ingredient"] for x in lows}
     groups: dict[str, dict[str, Any]] = {}
     for r in db.rows("SELECT * FROM stock ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
-        g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"],
-                                                "display": ingredients.display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None,
-                                                                                r["ingredient"]),
-                                            "packages": [], "section": ingredients.section(r["ingredient"]) or "Sonstiges"})
+        g = groups.setdefault(r["ingredient"], _group(r["ingredient"]))
         if r["expiry"]:
             r["days"] = (dt.date.fromisoformat(r["expiry"]) - today).days
         g["packages"].append(r)
     for z in m:
-        groups.setdefault(z, {"ingredient": z, "display": ingredients.display(z if ingredients.entry(z) else None, z), "packages": [],
-                               "section": ingredients.section(z) or "Sonstiges"})
+        groups.setdefault(z, _group(z))
     row = {a: i for i, a in enumerate(ingredients.SECTIONS)}
     items = []
     for g in groups.values():
+        stands = {_package_section(p["name"], g["ingredient"]) or g["section"] for p in g["packages"]}
+        if len(stands) == 1:              # different ones, as fresh and frozen, stand where the fresh ones do
+            g["section"] = stands.pop()
         g["total"] = s.get(g["ingredient"])
         g["min"] = m.get(g["ingredient"])
         g["low"] = g["ingredient"] in short          # the same comparison as the shopping list (low())

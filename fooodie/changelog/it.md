@@ -28,6 +28,7 @@
 - **I fagiolini hanno una voce propria nella lista della spesa**, tra le verdure, anche quelli di ricette in tedesco, inglese o francese. Nelle ricette in tedesco lo stesso vale per ogni tipo di bacche. Ciò che nella dispensa, nella scorta minima o in «sempre in casa» ha il nome generico di fagioli o bacche («beans», «haricots», «Bohnen», «Beeren») non vale più per loro: inseriscilo lì di nuovo.
 - **Più righe degli ingredienti vengono lette come sono intese:** la grandezza di una scatola non fa più parte del nome, «tonno sott'olio» è tonno e «sale + pepe» sono due voci.
 - **I prodotti surgelati e la frutta e verdura in scatola contano come presenti in casa per 60 giorni dopo la spesa**, anche se quelli freschi contano solo fino a domenica.
+- **La dispensa mostra ora i prodotti surgelati tra i surgelati**, per esempio «Spinaci surgelati». Se ci sono spinaci freschi e surgelati, restano entrambi con la verdura. Se chiedi a voce di un ingrediente, Fooodie ora risponde proprio su quello, se c'è, e non su un altro prodotto che ha la stessa parola nel nome.
 
 ## 0.9.3.7 – ora gli indirizzi di origine delle ricette vengono controllati
 
