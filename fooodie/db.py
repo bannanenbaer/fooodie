@@ -383,7 +383,7 @@ def room_for_copy(path: str) -> bool:
 
 def old_copy_away() -> None:
     """The copy made before the rebuild holds the same names and allergies as the database: gone once it is old."""
-    copy = PATH + COPY_SUFFIX
+    copy = one("PRAGMA database_list")["file"] + COPY_SUFFIX     # as it was named: PATH may be a link to the file
     with contextlib.suppress(FileNotFoundError):
         if os.path.getmtime(copy) < time.time() - COPY_DAYS * 86400:
             os.remove(copy)
