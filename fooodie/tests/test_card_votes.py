@@ -172,6 +172,189 @@ console.log(JSON.stringify([now, again, left(), other.shown]));
         rest = [[2], [2]]
         self.assertEqual(r, [[[[2], []], 1, rest], [2, rest, 0], rest, [["swipe", 1]]])
 
+    def test_an_answer_from_before_a_recipe_or_an_allergy_was_saved_is_asked_for_again(self):
+        """Its warnings are the old ones: an open window would keep them until the next look, minutes later."""
+        r = go(VOTES + SLOW + r"""
+const seen = [], c = open({ _api: slow, _rcache: {}, _load() {} });
+c._votesWindow = { ids: () => "1", marks: (found) => seen.push(found[0].allergy) };
+const answer = (allergy) => polls.shift()({ cards: [{ ...cards(1)[0], allergy }], others: [] });
+const mine = { owned: [] };
+for (const change of [() => c._recipeStored({ id: 7 }), () => c._prefsChanged(mine), () => c._prefs(mine)]) {
+  const look = c._votesCheck(); change(); answer(false); await wait(1);
+  seen.push(polls.length); if (polls.length) answer(true);
+  await look;
+}
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, [1, True, 1, True, False, 0])                        # only read: nothing to ask again
+
+    def test_every_button_that_changes_allergies_has_the_votes_asked_for_again(self):
+        r = go(VOTES + SLOW + r"""
+const entries = { owned: [{ id: 1, kind: "allergy", value: "nuts" }], unreadable: [{ id: 2, kind: "allergy" }] };
+let down = false; const seen = {};
+const api = async (path, d) => {
+  if (!path.startsWith("preferences")) return slow(path, d);
+  if (down) throw new Error("no response");                                  // stored all the same, perhaps
+  return entries;
+};
+for (const name of ["_f_preferences", "_f_welcome"]) {
+  const c = open({ _api: api, _rcache: {}, _load() {}, _c: { size: "week", direct: true } }); await c[name]();
+  c.dialog.querySelectorAll("input")[0].value = "kiwi";
+  const find = (text) => c.dialog.querySelectorAll("button").filter((b) => b.textContent === text);
+  seen[name] = [];
+  const buttons = [() => find("Remove")[0], () => find("Remove")[1], () => find("Add")[0]];
+  for (const [at, press] of [...buttons, ...buttons].entries()) {
+    down = at > 2; c.dialog.querySelectorAll("input")[0].value = "kiwi";
+    const look = c._votesCheck(), button = press(); (button.act || button.on.click)(); await wait(1);
+    polls.shift()({ cards: [] }); await wait(1);
+    seen[name].push(polls.length); if (polls.length) polls.shift()({ cards: [] });
+    await look;
+  }
+  down = false;
+}
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, {"_f_preferences": [1] * 6, "_f_welcome": [1] * 6})
+
+    def test_the_answer_to_the_last_question_counts(self):
+        """A look from before the window opened asks again with its dishes, also if a later look is answered first."""
+        r = go(VOTES + SLOW + r"""
+const c = open({ _api: slow, _rcache: {}, _load() {} }); top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
+const text = () => c.dialog.querySelector(".w-warnings").children.length;
+const look = c._votesCheck(), shows = c._votesShow(true), [early, late] = polls.splice(0);
+late({ cards: cards(1) }); await shows; const seen = [text()];
+c._prefsChanged({ owned: [] }); early({ cards: cards(1) }); await wait(1);
+polls.shift()({ cards: [{ ...cards(1)[0], fits_not: true }], others: [] }); await look; seen.push(text());
+console.log(JSON.stringify([seen, polls.length]));
+""")
+        self.assertEqual(r, [[0, 1], 0])
+
+    def test_a_window_opens_with_the_newest_answer(self):
+        """Its own question may be answered last."""
+        r = go(VOTES + SLOW + r"""
+const c = open({ _api: slow, _rcache: {}, _load() {} }); top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
+const shows = c._votesShow(true), look = c._votesCheck(), [own, later] = polls.splice(0);
+later({ cards: [{ ...cards(1)[0], fits_not: true }] }); await look; own({ cards: cards(1) }); await shows;
+console.log(JSON.stringify([c.dialog.querySelector(".w-warnings").children.length, polls.length]));
+""")
+        self.assertEqual(r, [1, 0])
+
+    def test_an_open_window_asks_again_when_there_was_no_answer(self):
+        """Three times, soon after each other; without a window the next look is early enough."""
+        r = go(VOTES + SLOW + r"""
+const soon = [], later = globalThis.setTimeout, off = globalThis.clearTimeout; let down = true, asked = 0;
+globalThis.setTimeout = (f, ms) => { if (ms !== 3e3) return later(f, ms); soon.push(f); return f; };
+globalThis.clearTimeout = (x) => { if (soon.includes(x)) soon.splice(soon.indexOf(x), 1); else off(x); };
+const c = open({ _api: async () => { asked++; if (down) throw new Error("down"); return { cards: [], others: [] }; } });
+const look = async () => {
+  await c._votesCheck(); while (soon.length) { soon.shift()(); await wait(1); } return asked;
+};
+const seen = [await look()]; c._votesWindow = { ids: () => "1", marks() {} }; seen.push(await look());
+down = false; seen.push(await look()); down = true; seen.push(await look());
+for (const n of [1, 2]) { c._marksChanged(); await wait(1); }           // each change: three times again
+while (soon.length) { soon.shift()(); await wait(1); } seen.push(asked);
+c._marksChanged(); await wait(1); document.hidden = true;
+for (const n of [1, 2, 3, 4, 5]) { soon.shift()(); await wait(1); } seen.push(asked, soon.length);
+document.hidden = false; down = false; soon.shift()(); await wait(1); seen.push(asked, soon.length);
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, [1, 5, 6, 10, 15, 16, 1, 17, 0])
+
+    def test_no_answer_soon_after_a_change(self):
+        """The dishes say that they cannot be checked, until an answer comes; a warning that stood there stays."""
+        r = go(VOTES + SLOW + r"""
+const soon = [], later = globalThis.setTimeout, off = globalThis.clearTimeout;
+globalThis.setTimeout = (f, ms) => { if (ms !== 2e3) return later(f, ms); soon.push(f); return f; };
+globalThis.clearTimeout = (x) => { if (soon.includes(x)) soon.splice(soon.indexOf(x), 1); else off(x); };
+const c = open({ _api: slow, _rcache: {}, _load() {} }); top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
+const marked = (more) => ({ cards: [{ ...cards(1)[0], ...more }], others: [] }), seen = [];
+const texts = () => seen.push(c.dialog.querySelector(".w-warnings").children.map((x) => x.textContent));
+const shows = c._votesShow(true); polls.shift()(marked({ fits_not: true })); await shows; texts();
+c._marksChanged(); c._marksChanged(); seen.push(soon.length); soon.shift()(); texts();
+for (const n of [1, 2]) { polls.shift()(marked({ read_partly: true })); await wait(1); }
+texts();
+c._marksChanged(); polls.shift()(marked({ read_partly: true })); await wait(1); seen.push(soon.length);
+const saves = []; c._api = (path, d) => (d ? new Promise((ok) => { saves.push(ok); }) : slow(path));
+const save = c._store("preferences", {}); soon.shift()(); seen.push(soon.length); soon.shift()(); texts();   // it hangs
+polls.shift()(marked({})); saves.shift()({}); await save; await wait(1); seen.push(soon.length);
+console.log(JSON.stringify(seen));
+""")
+        warning, unknown = r[0][0], r[2][-1]
+        partly = r[3][0]
+        self.assertEqual(r, [[warning], 1, [warning, unknown], [partly], 0, 1, [unknown, partly], 0])
+        self.assertNotIn(partly, (warning, unknown))
+        self.assertIn("cannot be fully checked", unknown)
+
+    def test_answers_that_overtake_each_other(self):
+        """The one to the later question counts; if that one fails, the earlier one does."""
+        r = go(VOTES + r"""
+const seen = [];
+for (const fails of [false, true]) {
+  const asked = [];
+  const c = open({ _api: () => new Promise((ok, no) => { asked.push([ok, no]); }) });
+  c._votesWindow = { ids: () => "1", marks: (x) => seen.push(x[0].from) };
+  const answer = (from) => ({ cards: [{ from }], others: [] });
+  const looks = [c._votesLoad(), c._votesLoad()].map((x) => x.catch(() => seen.push("failed")));
+  if (fails) asked[0][0](answer("earlier")); else asked[1][0](answer("later"));
+  await wait(1);
+  if (fails) asked[1][1](new Error("down")); else asked[0][0](answer("earlier"));
+  await Promise.all(looks);
+}
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, ["later", "earlier", "failed"])
+
+    def test_a_window_put_back_on_the_page_asks(self):
+        """Also on a wall tablet, which asks for nothing otherwise."""
+        r = go(VOTES + r"""
+globalThis.window.addEventListener = () => {}; globalThis.setInterval = () => 0;
+const nothing = Object.fromEntries(["_cookResume", "_searchSoon", "_tapWatch", "_fitLater", "_snapForget"]
+  .map((name) => [name, () => {}]));
+const seen = [];
+for (const [ids, wall] of [["", false], ["1", false], ["", true], ["1", true]]) {
+  const c = open({ ...nothing, _snapSource: () => "x", _kiosk: () => wall });
+  c._votesWindow = { ids: () => ids, marks() {} };
+  c.connectedCallback(); await wait(1); const back = c.asked;
+  await c._votesCheck(); seen.push([back, c.asked - back]);
+}
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, [[0, 1], [1, 1], [0, 0], [1, 1]])
+
+    def test_a_window_that_opens_while_the_votes_are_asked_for(self):
+        """The answer does not know which dishes the window holds: one withdrawn since would keep its old marks."""
+        r = go(VOTES + SLOW + r"""
+const paths = [], c = open({ _api: (path, d) => {
+  paths.push(path.split("&shown=")[1] || ""); return slow(path, d);
+} });
+top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
+const shows = c._votesShow(true), look = c._votesCheck(), [first, second] = polls.splice(0);
+first({ cards: cards(1) }); await shows;
+second({ cards: [], others: [] }); await wait(1);
+polls.shift()({ cards: [], others: [] }); await look;
+const warning = c.dialog.querySelector(".w-warnings").children[0]?.textContent || "";
+console.log(JSON.stringify([paths, warning, polls.length]));
+""")
+        self.assertEqual(r[0], ["", "", "1"])
+        self.assertIn("Allergies cannot be fully checked right now", r[1])
+        self.assertEqual(r[2], 0)
+
+    def test_a_change_reaches_a_window_open_on_another_card(self):
+        """Also one whose answer got lost: it may be stored. A card without a window waits for its next look."""
+        r = go(VOTES + SLOW + r"""
+const lost = async () => { throw new Error("no response"); };
+const c = open({ _api: lost, _rcache: {}, _load() {} }), other = open({ _api: slow }), third = open({ _api: slow });
+c._timerPage = () => ({ cards: new Set([c, other, third]) });
+other._votesWindow = { ids: () => "1", marks() {} }; third._votesWindow = { ids: () => "" };
+const seen = [];
+for (const change of [() => c._recipeStored({ id: 7 }), () => c._prefsChanged({ owned: [] }),
+  () => c._store("recipe/7/edit", {})]) {
+  await change(); seen.push(polls.length); polls.shift()?.({ cards: [], others: [] }); await wait(1);
+}
+console.log(JSON.stringify([seen, polls.length]));
+""")
+        self.assertEqual(r, [[1, 1, 1], 0])
+
     def test_a_vote_at_a_day_or_a_dish_added_reaches_the_other_cards(self):
         r = go(VOTES + SLOW + r"""
 const c = open({ _api: slow, _load() {} }), other = open();

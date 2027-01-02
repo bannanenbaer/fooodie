@@ -85,6 +85,25 @@ console.log(JSON.stringify(out));
                              "translated": False, "cancel": [1, ["a", "b", "c"]],
                              "again": [["## M", "a", "b", "## B", "c"], ["a", "b", "c"]]})
 
+    def test_no_answer_to_a_save(self):
+        """It may be stored all the same: open voting windows ask for their warnings again."""
+        r = run(NODES + r"""
+const out = []; let asks = 0;
+for (const label of ["Save", "as before"]) {
+  const target = new N("div");
+  card = Object.assign(Object.create(Card.prototype), {
+    _el: (tag, cls, text) => new N(tag, cls, text),
+    _button: (text, click) => Object.assign(new N("button", null, text), { click }),
+    _rcache: {}, shadowRoot: { activeElement: null }, _message() {}, _load() {}, _marksChanged() { asks += 1; },
+    _run: async () => null, _api: async () => null });
+  const recipe = { id: 1, title: "T", ingredients: ["## M", "a"], steps: ["s"], headings_undo: true };
+  card._recipeEditor(target, recipe, () => {});
+  await target.querySelectorAll("button").find((b) => String(b.text).includes(label)).click(); out.push(asks);
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [1, 2])
+
 
 if __name__ == "__main__":
     unittest.main()

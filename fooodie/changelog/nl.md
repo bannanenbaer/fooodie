@@ -18,7 +18,7 @@
 ### Maaltijdplan
 - **Voorgerechten, bijgerechten en desserts horen bij hun dag.** Je kunt ze op elke dag verwijderen, ook bij restjes of uit eten, en ze gaan mee als een dag wordt verplaatst of geruild – met alles wat voor de boodschappen is genoteerd.
 - **“Uit het plan halen” verwijdert echt alles van een dag** en noemt het eerst in de vraag.
-- **Het stemvenster gaat niet meer vanzelf open.** Een kleine “Stemmen (3)” rechtsboven toont hoeveel gerechten op je stem wachten; een tik opent ze, en de melding ook. Afgewezen gerechten tellen niet meer mee. Ben je voor een gerecht op een dag, dan vraagt die dag alleen nog naar gerechten die later zijn voorgesteld.
+- **Het stemvenster gaat niet meer vanzelf open.** Een kleine “Stemmen (3)” rechtsboven toont hoeveel gerechten op je stem wachten; een tik opent ze, en de melding ook. Afgewezen gerechten tellen niet meer mee. Ben je voor een gerecht op een dag, dan vraagt die dag alleen nog naar gerechten die later zijn voorgesteld. Het venster zegt nu ook wanneer een gerecht door een allergie niet voor iedereen geschikt is, wanneer allergieën op dat moment niet gecontroleerd kunnen worden of wanneer de ingrediënten niet volledig zijn gelezen.
 
 ### Boodschappen
 - **Diepvriesmaïs heeft een eigen regel op de boodschappenlijst** en wordt geen maïs uit blik meer. Heb je het in de voorraad, haal het daar dan van de maïs af en voeg het opnieuw toe: tot nu toe stond het er als maïs.
