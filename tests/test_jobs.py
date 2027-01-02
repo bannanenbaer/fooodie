@@ -50,6 +50,22 @@ async def test_import_runs_in_the_pool_right_away(hass: HomeAssistant, setup_foo
     assert j["recipe"]["title"] == "Pasta"
 
 
+async def test_the_old_copy_of_the_database_goes(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    """The copy made before a rebuild holds names and allergies: it goes after a month, without a restart."""
+    fooodie = hass.data[DOMAIN]
+    db = fooodie.core.db
+    await _idle(hass, fooodie)
+    copy = Path(db.PATH + db.COPY_SUFFIX)
+    for days, there in ((db.COPY_DAYS - 1, True), (db.COPY_DAYS + 1, False)):
+        await hass.async_add_executor_job(copy.write_bytes, b"copy")
+        made = time.time() - days * 86400
+        await hass.async_add_executor_job(os.utime, copy, (made, made))
+        with patch.object(fooodie, "_ai_round"):
+            fooodie._tick_ai_round()
+            await _idle(hass, fooodie)
+        assert await hass.async_add_executor_job(copy.exists) is there
+
+
 async def test_timers_start_rounds_once(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
     fooodie = hass.data[DOMAIN]
     core = fooodie.core
