@@ -22,6 +22,7 @@ import runtime
 PATH = runtime.get("FOOODIE_DB", "/data/fooodie.db")
 COPY_SUFFIX = ".before-rebuild"      # the copy made before the suggestions are built again …
 COPY_DAYS = 30                       # … and how long it is kept
+NUMBERS_GAP = 1000                   # left free at the rebuild: rows deleted before it, which a page may still show
 _lock = threading.RLock()
 _con = None
 
@@ -324,7 +325,7 @@ def _suggestion_ids(c: sqlite3.Connection) -> None:
             _keep_numbers(c, "suggestions")
             for table, column in (("suggestions", "id"), ("votes", "suggestion_id")):
                 high = "SELECT MAX(%s) FROM %s WHERE typeof(%s)='integer'" % (column, table, column)
-                _counter_above(c, "suggestions", [c.execute(high).fetchone()[0] or 0])
+                _counter_above(c, "suggestions", [(c.execute(high).fetchone()[0] or 0) + NUMBERS_GAP])
     except (OSError, sqlite3.Error, MemoryError) as e:       # the app starts with the table as it was
         if c.in_transaction:          # not even undone: what is entered from now on would never be stored
             raise

@@ -83,8 +83,8 @@ class OlderDatabase(unittest.TestCase):
         self.assertEqual(len(self.indexes), 2)
         self.assertEqual(c.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         c.execute("INSERT INTO suggestions (date, recipe_id) VALUES ('2026-12-26', 1)")
-        # above the vote on a suggestion that is gone
-        self.assertEqual(c.execute("SELECT MAX(id) FROM suggestions").fetchone()[0], 13)
+        # above the vote on a suggestion that is gone, and those deleted without a trace shortly before the update
+        self.assertEqual(c.execute("SELECT MAX(id) FROM suggestions").fetchone()[0], 13 + db.NUMBERS_GAP)
 
     def test_a_copy_is_made_before(self):
         self.start()
