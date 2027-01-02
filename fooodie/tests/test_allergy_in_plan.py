@@ -68,9 +68,9 @@ class Plan(unittest.TestCase):
     def test_the_top_of_the_day_names_each_warning_of_its_dishes(self):
         js = """const c = card({ _el: (_tag, _class, text) => ({ textContent: text, setAttribute() {} }) });
           const top = (...x) => c._dayWarning(...x).map((w) => w.textContent);
-          console.log(JSON.stringify([top({}, { allergy_unknown: true }), top({ courses: [{}, { allergy_unknown: true }] }, {}),
-            top({}, { allergy_unknown: true }, true), top({ courses: [{ allergy_unknown: true }, { read_partly: true }] },
-              { fits_not: true }), top({ courses: [{}] }, {})]));"""
+          const unknown = { allergy_unknown: true };
+          console.log(JSON.stringify([top({}, unknown), top({ courses: [{}, unknown] }, {}), top({}, unknown, true),
+            top({ courses: [unknown, { read_partly: true }] }, { fits_not: true }), top({ courses: [{}] }, {})]));"""
         dish, dessert, sign, every, none = run(js)
         self.assertEqual((len(dish), dessert, sign, none), (1, dish, ["⚠"], []))
         self.assertEqual((len(every), every[1]), (3, dish[0]))
