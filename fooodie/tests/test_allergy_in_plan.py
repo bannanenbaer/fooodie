@@ -199,8 +199,8 @@ class VotingWindow(unittest.TestCase):
         voter = os.environ["FOOODIE_VOTERS"].split(",")[1]
         recipe = db.save_recipe({"title": "Salat", "ingredients": ["1 Gurke"], "steps": []})
         most = (plan.MAX_DAYS + 1) * plan.SUGGESTIONS_MAX
-        held = [db.run("INSERT INTO suggestions (date, recipe_id, author, ts) VALUES ('2026-12-24', ?, ?, 1)", recipe, voter)
-                for _ in range(most + 1)]
+        row = "INSERT INTO suggestions (date, recipe_id, author, ts) VALUES ('2026-12-24', ?, ?, 1)"
+        held = [db.run(row, recipe, voter) for _ in range(most + 1)]
         others = plan.vote_cards(voter, ",".join(map(str, held)))["others"]
         self.assertEqual([v["suggestion_id"] for v in others], held[:most])
 
