@@ -11,6 +11,7 @@ import re
 import sqlite3
 import threading
 import time
+from collections.abc import Iterable, Iterator
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -187,7 +188,7 @@ def _upgrade(c):
     # recipe ids are never handed out twice (scan 2026-12-19 F24, follow-up)
     _migrate_once(c, 3, "recipe_ids", _recipe_ids)
     # every start, not once: a NAS share that was offline at the migration counts as soon as it is back
-    _counter_above(c, _image_ids())
+    _counter_above(c, "recipes", _image_ids())
     # the last course id given counts from the first start on, also when that course goes before a new one comes (plan._course_id)
     c.execute("""INSERT OR IGNORE INTO remembered SELECT '_system', 'course_last_id', CAST(m AS TEXT)
                  FROM (SELECT MAX(id) AS m FROM courses) WHERE m IS NOT NULL""")
@@ -204,21 +205,28 @@ def _upgrade(c):
         c.execute("ALTER TABLE api_keys ADD COLUMN device TEXT")
 
 
-def _migrate_once(c, version, name, work):
-    """Run work(c) once and set user_version to version – all or nothing (a savepoint: inside a transaction, too), so a
-    crash halfway changes nothing and the next start tries again."""
-    if c.execute("PRAGMA user_version").fetchone()[0] >= version:
-        return
+@contextlib.contextmanager
+def _as_one(c: sqlite3.Connection, name: str) -> Iterator[None]:
+    """What is done inside counts as a whole or not at all (a savepoint: inside a transaction, too)."""
     c.execute("SAVEPOINT " + name)
     try:
-        work(c)
-        c.execute("PRAGMA user_version = %d" % version)
+        yield
         c.execute("RELEASE " + name)      # in here: a failed commit is rolled back, not left open
     except BaseException:
         if c.in_transaction:          # SQLite may already have rolled back after some errors (disk full, I/O)
             c.execute("ROLLBACK TO " + name)
             c.execute("RELEASE " + name)
         raise
+
+
+def _migrate_once(c, version, name, work):
+    """Run work(c) once and set user_version to version – all or nothing, so a crash halfway changes nothing and the
+    next start tries again."""
+    if c.execute("PRAGMA user_version").fetchone()[0] >= version:
+        return
+    with _as_one(c, name):
+        work(c)
+        c.execute("PRAGMA user_version = %d" % version)
 
 
 def _rating_days(c):
@@ -240,47 +248,61 @@ def _rating_days(c):
             c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, day))
 
 
+def _numbers_kept(c: sqlite3.Connection, table: str) -> bool:
+    """Does this table never give a number twice?"""
+    sql = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+    return "AUTOINCREMENT" in sql.upper()
+
+
+def _keep_numbers(c: sqlite3.Connection, table: str) -> None:
+    """Build a table again with AUTOINCREMENT: same columns, same rows, same indexes."""
+    new = table + "_new"
+    columns = c.execute("PRAGMA table_info(%s)" % table).fetchall()
+    parts = []
+    for _cid, name, kind, notnull, default, key in columns:
+        # a default in brackets: table_info gives "1+1" for DEFAULT (1+1), which alone would be no valid default
+        parts.append('"%s" %s%s%s%s' % (name, kind, " PRIMARY KEY AUTOINCREMENT" if key else "",
+                                       " NOT NULL" if notnull else "", " DEFAULT (%s)" % default if default is not None else ""))
+    names = ", ".join('"%s"' % r[1] for r in columns)
+    c.execute("CREATE TABLE %s (%s)" % (new, ", ".join(parts)))
+    c.execute("INSERT INTO %s (%s) SELECT %s FROM %s" % (new, names, names, table))
+    # the old table goes only once the new one holds every row; any error up to the end brings it back (_as_one)
+    had, has = (c.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in (table, new))
+    if had != has:
+        raise sqlite3.DatabaseError("%d of %d %s copied" % (has, had, table))
+    indexes = [r[0] for r in c.execute("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL",
+                                       (table,)).fetchall()]
+    c.execute("DROP TABLE " + table)
+    # legacy: a view or trigger naming the table is not checked (and fails) while it is briefly missing
+    c.execute("PRAGMA legacy_alter_table = ON")
+    try:
+        c.execute("ALTER TABLE %s RENAME TO %s" % (new, table))
+    finally:
+        c.execute("PRAGMA legacy_alter_table = OFF")
+    for sql in indexes:
+        c.execute(sql)
+
+
 def _recipe_ids(c):
     """Without AUTOINCREMENT SQLite gives a new recipe the id of the newest deleted one – and with it every plan day,
-    vote, tag, timer, import or log entry still pointing at that id. The table is built again with AUTOINCREMENT (same
-    columns, same rows), and its counter starts above every recipe id still named in a recipe_id column (and, at every
-    start, in a picture's file name): such history stays as it is (learning reads it), it just never names another recipe."""
-    sql = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='recipes'").fetchone()[0]
-    if "AUTOINCREMENT" not in sql.upper():
-        columns = c.execute("PRAGMA table_info(recipes)").fetchall()
-        parts = []
-        for _cid, name, kind, notnull, default, key in columns:
-            # a default in brackets: table_info gives "1+1" for DEFAULT (1+1), which alone would be no valid default
-            parts.append('"%s" %s%s%s%s' % (name, kind, " PRIMARY KEY AUTOINCREMENT" if key else "",
-                                           " NOT NULL" if notnull else "", " DEFAULT (%s)" % default if default is not None else ""))
-        names = ", ".join('"%s"' % r[1] for r in columns)
-        c.execute("CREATE TABLE recipes_new (%s)" % ", ".join(parts))
-        c.execute("INSERT INTO recipes_new (%s) SELECT %s FROM recipes" % (names, names))
-        # the old table goes only once the new one holds every row; any error up to the end brings it back (_migrate_once)
-        old, new = (c.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in ("recipes", "recipes_new"))
-        if old != new:
-            raise sqlite3.DatabaseError("%d of %d recipes copied" % (new, old))
-        c.execute("DROP TABLE recipes")
-        # legacy: a view or trigger naming recipes is not checked (and fails) while that table is briefly missing
-        c.execute("PRAGMA legacy_alter_table = ON")
-        try:
-            c.execute("ALTER TABLE recipes_new RENAME TO recipes")
-        finally:
-            c.execute("PRAGMA legacy_alter_table = OFF")
-        c.execute("CREATE INDEX IF NOT EXISTS recipes_status ON recipes (status)")
+    vote, tag, timer, import or log entry still pointing at that id. The table is built again with AUTOINCREMENT, and
+    its counter starts above every recipe id still named in a recipe_id column (and, at every start, in a picture's
+    file name): such history stays as it is (learning reads it), it just never names another recipe."""
+    if not _numbers_kept(c, "recipes"):
+        _keep_numbers(c, "recipes")
     high = c.execute("SELECT COALESCE(MAX(id), 0) FROM recipes").fetchone()[0]
     for (table,) in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
         if "recipe_id" in {r[1] for r in c.execute('PRAGMA table_info("%s")' % table)}:
             n = c.execute('SELECT MAX(recipe_id) FROM "%s" WHERE typeof(recipe_id)=\'integer\'' % table).fetchone()[0]
             high = max(high, n or 0)
-    _counter_above(c, [high])
+    _counter_above(c, "recipes", [high])
 
 
-def _counter_above(c, ids):
-    """New recipes get ids above all of these (the counter never goes down)."""
+def _counter_above(c: sqlite3.Connection, table: str, ids: Iterable[int]) -> None:
+    """New rows of this table get ids above all of these (the counter never goes down)."""
     high = max(ids, default=0)
-    if not c.execute("UPDATE sqlite_sequence SET seq=MAX(seq, ?) WHERE name='recipes'", (high,)).rowcount:
-        c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('recipes', ?)", (high,))
+    if not c.execute("UPDATE sqlite_sequence SET seq=MAX(seq, ?) WHERE name=?", (high, table)).rowcount:
+        c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", (table, high))
 
 
 def _image_ids():
