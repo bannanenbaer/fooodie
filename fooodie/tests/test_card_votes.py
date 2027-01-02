@@ -313,7 +313,8 @@ const quiet = Object.fromEntries(["_render", "_searchSoon", "_newsCheck", "_tapC
   "_welcomeCheck"].map((name) => [name, async () => {}]));
 for (const ids of ["", "1"]) for (const look of ["_load", "_recipeShort"]) {
   const marks = [], c = open({ ...quiet, _h: {}, _days: () => 7, _load: Card.prototype._load,
-    classList: { toggle() {} }, _recipeForView: async () => null, _api: (p) => (p.startsWith("poll") ? slow(p) : Promise.resolve({ days: [] })) });
+    classList: { toggle() {} }, _recipeForView: async () => null,
+    _api: (p) => (p.startsWith("poll") ? slow(p) : Promise.resolve({ days: [] })) });
   c._votesWindow = { ids: () => ids, marks: (...x) => marks.push(x) };
   await c[look](1, el("button")); await wait(1); for (const f of soon.splice(0)) f();
   const asked = polls.splice(0); seen.push([look, asked.length, [...marks]]);
