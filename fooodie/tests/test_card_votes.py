@@ -263,12 +263,16 @@ const shows = c._votesShow(true); polls.shift()(marked({ fits_not: true })); awa
 c._marksChanged(); c._marksChanged(); seen.push(soon.length); soon.shift()(); texts();
 for (const n of [1, 2]) { polls.shift()(marked({ read_partly: true })); await wait(1); }
 texts();
-c._marksChanged(); polls.shift()(marked({})); await wait(1); seen.push(soon.length);
+c._marksChanged(); polls.shift()(marked({ read_partly: true })); await wait(1); seen.push(soon.length);
+const saves = []; c._api = (path, d) => (d ? new Promise((ok) => { saves.push(ok); }) : slow(path));
+const save = c._store("preferences", {}); soon.shift()(); seen.push(soon.length); soon.shift()(); texts();   // it hangs
+polls.shift()(marked({})); saves.shift()({}); await save; await wait(1); seen.push(soon.length);
 console.log(JSON.stringify(seen));
 """)
         warning, unknown = r[0][0], r[2][-1]
-        self.assertEqual(r[:3] + [len(r[3]), r[4]], [[warning], 1, [warning, unknown], 1, 0])
-        self.assertNotIn(r[3][0], (warning, unknown))
+        partly = r[3][0]
+        self.assertEqual(r, [[warning], 1, [warning, unknown], [partly], 0, 1, [unknown, partly], 0])
+        self.assertNotIn(partly, (warning, unknown))
         self.assertIn("cannot be fully checked", unknown)
 
     def test_answers_that_overtake_each_other(self):
@@ -291,18 +295,20 @@ console.log(JSON.stringify(seen));
         self.assertEqual(r, ["later", "earlier", "failed"])
 
     def test_a_window_put_back_on_the_page_asks(self):
+        """Also on a wall tablet, which asks for nothing otherwise."""
         r = go(VOTES + r"""
 globalThis.window.addEventListener = () => {}; globalThis.setInterval = () => 0;
 const nothing = Object.fromEntries(["_cookResume", "_searchSoon", "_tapWatch", "_fitLater", "_snapForget"]
   .map((name) => [name, () => {}]));
 const seen = [];
-for (const ids of ["", "1"]) {
-  const c = open({ ...nothing, _snapSource: () => "x" }); c._votesWindow = { ids: () => ids, marks() {} };
-  c.connectedCallback(); await wait(1); seen.push(c.asked);
+for (const [ids, wall] of [["", false], ["1", false], ["", true], ["1", true]]) {
+  const c = open({ ...nothing, _snapSource: () => "x", _kiosk: () => wall }); c._votesWindow = { ids: () => ids, marks() {} };
+  c.connectedCallback(); await wait(1); const back = c.asked;
+  await c._votesCheck(); seen.push([back, c.asked - back]);
 }
 console.log(JSON.stringify(seen));
 """)
-        self.assertEqual(r, [0, 1])
+        self.assertEqual(r, [[0, 1], [1, 1], [0, 0], [1, 1]])
 
     def test_a_window_that_opens_while_the_votes_are_asked_for(self):
         """The answer does not know which dishes the window holds: one withdrawn since would keep its old marks."""
