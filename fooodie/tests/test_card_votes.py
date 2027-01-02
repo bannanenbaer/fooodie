@@ -172,6 +172,21 @@ console.log(JSON.stringify([now, again, left(), other.shown]));
         rest = [[2], [2]]
         self.assertEqual(r, [[[[2], []], 1, rest], [2, rest, 0], rest, [["swipe", 1]]])
 
+    def test_an_answer_from_before_a_recipe_or_an_allergy_was_saved_is_asked_for_again(self):
+        """Its warnings are the old ones: an open window would keep them until the next look, minutes later."""
+        r = go(VOTES + SLOW + r"""
+const seen = [], c = open({ _api: slow, _rcache: {}, _load() {} });
+c._votesWindow = { ids: () => "1", marks: (found) => seen.push(found[0].allergy) };
+const answer = (allergy) => polls.shift()({ cards: [{ ...cards(1)[0], allergy }], others: [] });
+for (const change of [() => c._recipeStored({ id: 7 }), () => c._prefsChanged({ owned: [] }), () => c._prefs({ owned: [] })]) {
+  const look = c._votesCheck(); change(); answer(false); await wait(1);
+  seen.push(polls.length); if (polls.length) answer(true);
+  await look;
+}
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(r, [1, True, 1, True, False, 0])                        # only read: nothing to ask again
+
     def test_a_vote_at_a_day_or_a_dish_added_reaches_the_other_cards(self):
         r = go(VOTES + SLOW + r"""
 const c = open({ _api: slow, _load() {} }), other = open();

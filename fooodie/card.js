@@ -787,7 +787,8 @@ function fooodieSaidNo(error) {
   const status = Number(error && error.status) || 0;
   return status >= 400 && status < 500 && ![401, 408, 429].includes(status) && error.own !== false;
 }
-// changes this page made to votes or the plan, on whichever card: an answer asked for before does not know them
+// changes this page made to votes, the plan, a recipe or the allergies, on whichever card: an answer asked for before
+// does not know them
 let fooodiePlanChanges = 0;
 // locked (nobody's rights are known) counts like a refusal for the plan on screen and the saved ones, under a name of
 // its own: how far somebody cooked asks only for refusals and outlives a lock
@@ -3810,6 +3811,7 @@ class AppleFooodieCard extends HTMLElement {
   _recipeChanged(id, r) {
     const changes = this._rcacheChanges = this._rcacheChanges || {};
     changes[id] = (changes[id] || 0) + 1;
+    fooodiePlanChanges++;                              // its warning in the voting window may be another one now
     if (r) this._rcache[id] = r; else delete this._rcache[id];
   }
   // the same for one part (picture, notes) of a recipe r that is open. change: recipe -> the part as it is now, asked
@@ -6855,11 +6857,14 @@ class AppleFooodieCard extends HTMLElement {
     return this._vl || [];
   }
   _prefs(r) { this._vl = r.owned; this._vu = r.unreadable || []; this._vlRead = null; }      // unreadable: only id and kind (key lost)
+  // the same after an entry was added or removed here
+  _prefsChanged(r) { fooodiePlanChanges++; this._prefs(r); }
   _unreadableLines(kind, again) {
     return (this._vu || []).filter((e) => e.kind === kind).map((e) => {
       const z = this._el("div", "line");
       z.append(this._el("div", "v-name small", T("not readable – please remove and enter again")), this._button(T("Remove"), async () => {
-        const r = await this._run(() => this._api("preferences/away", { id: e.id, unreadable: true }), false); if (r) { this._prefs(r); again(r.owned); }
+        const r = await this._run(() => this._api("preferences/away", { id: e.id, unreadable: true }), false);
+        if (r) { this._prefsChanged(r); again(r.owned); }
       }, "button small"));
       return z;
     });
@@ -7407,7 +7412,8 @@ AppleFooodieCard.prototype._f_preferences = async function () {
         const z = this._el("div", "line");
         z.append(this._el("div", "v-name", e.value), this._button(T("Remove"), async () => {
           const left = await this._run(() => this._api("preferences/away", { id: e.id }), false);
-          if (left) { this._prefs(left); render_view(left.owned); this._ts = 0; this._dataState = null; this._load(); }
+          if (!left) return;
+          this._prefsChanged(left); render_view(left.owned); this._ts = 0; this._dataState = null; this._load();
         }, "button small"));
         items.append(z);
       }
@@ -7424,7 +7430,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
     const r = await this._run(() => this._api("preferences", { kind, value: value.value.trim() }), false);
     if (r) {
       this.shadowRoot.querySelectorAll(".toast.red").forEach((x) => x.remove());   // an earlier “at least 3 letters” is answered
-      value.value = ""; this._prefs(r); render_view(r.owned); this._ts = 0; this._dataState = null; this._load();
+      value.value = ""; this._prefsChanged(r); render_view(r.owned); this._ts = 0; this._dataState = null; this._load();
     }
   }, "button blue");
   value.addEventListener("keydown", (e) => { if (e.key === "Enter") extra.click(); });
@@ -7539,7 +7545,8 @@ AppleFooodieCard.prototype._f_welcome = async function () {
     for (const e of al) {
       const z = this._el("div", "line");
       z.append(this._el("div", "v-name", e.value), this._button(T("Remove"), async () => {
-        const r = await this._run(() => this._api("preferences/away", { id: e.id }), false); if (r) { this._prefs(r); show(r.owned); }
+        const r = await this._run(() => this._api("preferences/away", { id: e.id }), false);
+        if (r) { this._prefsChanged(r); show(r.owned); }
       }, "button small"));
       mine.append(z);
     }
@@ -7549,7 +7556,7 @@ AppleFooodieCard.prototype._f_welcome = async function () {
   const add = async (value) => {
     if (!value) return;
     const r = await this._run(() => this._api("preferences", { kind: "allergy", value }), false);
-    if (r) { this._prefs(r); show(r.owned); this._ts = 0; this._dataState = null; }
+    if (r) { this._prefsChanged(r); show(r.owned); this._ts = 0; this._dataState = null; }
   };
   f.append(this._el("h4", null, T("Common allergies – tap to add:")));
   const chips = this._el("div", "row");
