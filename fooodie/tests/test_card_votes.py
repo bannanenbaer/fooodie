@@ -269,7 +269,7 @@ console.log(JSON.stringify(seen));
         warning, unknown = r[0][0], r[2][-1]
         self.assertEqual(r[:3] + [len(r[3]), r[4]], [[warning], 1, [warning, unknown], 1, 0])
         self.assertNotIn(r[3][0], (warning, unknown))
-        self.assertIn("cannot be checked", unknown)
+        self.assertIn("cannot be fully checked", unknown)
 
     def test_answers_that_overtake_each_other(self):
         """The one to the later question counts; if that one fails, the earlier one does."""
