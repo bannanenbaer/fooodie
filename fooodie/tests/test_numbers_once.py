@@ -174,10 +174,13 @@ class OlderDatabase(unittest.TestCase):
         copied.assert_not_called()
 
     def test_a_second_start_changes_nothing(self):
-        self.start().close()
+        c, counters = self.start(), "SELECT name, seq FROM sqlite_sequence ORDER BY name"
+        given = [tuple(row) for row in c.execute(counters)]
+        c.close()
         made = os.stat(self.copy).st_mtime_ns
         c = self.start()
         self.assertEqual((content(c), self.said), (self.before, ""))
+        self.assertEqual([tuple(row) for row in c.execute(counters)], given)            # the gap is left only once
         self.assertEqual(os.stat(self.copy).st_mtime_ns, made)
 
     def test_the_copy_goes_after_a_month(self):
