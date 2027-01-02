@@ -401,7 +401,7 @@ def overview():
     items = []
     for g in groups.values():
         stands = {_package_section(p["name"], g["ingredient"]) or g["section"] for p in g["packages"]}
-        if len(stands) == 1:                         # different ones, as fresh and frozen, stand where the fresh ones do
+        if len(stands) == 1:              # different ones, as fresh and frozen, stand where the fresh ones do
             g["section"] = stands.pop()
         g["total"] = s.get(g["ingredient"])
         g["min"] = m.get(g["ingredient"])
