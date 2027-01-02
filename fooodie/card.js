@@ -2162,10 +2162,11 @@ class AppleFooodieCard extends HTMLElement {
     if (!r) this._marksChanged();
     return r;
   }
-  // a recipe or the allergies changed here: an answer still on its way is asked for again, an open voting window asks now
+  // a recipe or the allergies changed here: an answer on its way is asked for again, an open voting window asks now
   _marksChanged() {
     fooodiePlanChanges++;
-    for (const c of new Set([this, ...this._timerPage().cards])) if (c._votesWindow?.ids()) c._votesCheck();
+    const cards = new Set([this, ...this._timerPage().cards]);
+    for (const c of cards) if (c._votesWindow?.ids()) c._votesCheck();
   }
   _message(text, error, ms) {
     this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());      // one message at a time, never a stack

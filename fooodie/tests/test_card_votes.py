@@ -212,13 +212,15 @@ console.log(JSON.stringify(seen));
     def test_a_window_that_opens_while_the_votes_are_asked_for(self):
         """The answer does not know which dishes the window holds: one withdrawn since would keep its old marks."""
         r = go(VOTES + SLOW + r"""
-const paths = [], c = open({ _api: (path, d) => { paths.push(path.split("&shown=")[1] || ""); return slow(path, d); } });
+const paths = [], c = open({ _api: (path, d) => {
+  paths.push(path.split("&shown=")[1] || ""); return slow(path, d);
+} });
 top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
 const shows = c._votesShow(true), look = c._votesCheck(), [first, second] = polls.splice(0);
 first({ cards: cards(1) }); await shows;
 second({ cards: [], others: [] }); await wait(1);
 polls.shift()({ cards: [], others: [] }); await look;
-console.log(JSON.stringify([paths, c.dialog.querySelector(".w-warnings").textContent, polls.length]));
+console.log(JSON.stringify([paths, c.dialog.querySelector(".w-warnings").children[0]?.textContent || "", polls.length]));
 """)
         self.assertEqual(r[0], ["", "", "1"])
         self.assertIn("Allergies cannot be fully checked right now", r[1])
