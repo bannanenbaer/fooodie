@@ -20,8 +20,12 @@ import migrate
 import runtime
 
 PATH = runtime.get("FOOODIE_DB", "/data/fooodie.db")
-COPY_SUFFIX = ".before-rebuild"      # the copy made before the suggestions are built again …
+COPY_SUFFIX = ".before-rebuild"      # the copy made before tables are built again (_numbers_once) …
 COPY_DAYS = 30                       # … and how long it is kept
+# tables whose rows are picked by number on a page that may be old, and where else such a number is stored
+NUMBERS_ONCE: dict[str, tuple[tuple[str, str], ...]] = {
+    "suggestions": (("votes", "suggestion_id"),), "preferences": (), "stock": (), "comments": (),
+    "filter": (("recipe_tags", "filter_id"),), "activities": (), "api_keys": ()}
 _lock = threading.RLock()
 _con = None
 
@@ -38,7 +42,7 @@ CREATE TABLE IF NOT EXISTS ratings (recipe_id INTEGER, who TEXT, date TEXT, star
 -- every request still on its way
 CREATE TEMP TABLE IF NOT EXISTS rated (who TEXT, recipe_id INTEGER, date TEXT, page TEXT, number INTEGER,
                                        PRIMARY KEY (who, recipe_id, date, page));
-CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, who TEXT, kind TEXT, value TEXT, ts REAL);   -- value encrypted
+CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT, kind TEXT, value TEXT, ts REAL);   -- value encrypted
 CREATE TABLE IF NOT EXISTS reminded (kind TEXT, date TEXT, PRIMARY KEY (kind, date));
 CREATE TABLE IF NOT EXISTS bought (name TEXT PRIMARY KEY, amount REAL, unit TEXT, day TEXT, until TEXT);
 CREATE TABLE IF NOT EXISTS list_open (text TEXT PRIMARY KEY);
@@ -48,12 +52,13 @@ CREATE TABLE IF NOT EXISTS scan_recent (ingredient TEXT, ts REAL);
 CREATE TABLE IF NOT EXISTS left_out (date TEXT, recipe_id INTEGER, name TEXT, PRIMARY KEY (date, recipe_id, name));
 CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, date TEXT NOT NULL, kind TEXT NOT NULL, recipe_id INTEGER,
                                    text TEXT, who TEXT, ts REAL);   -- menu: starter, side, dessert for the day's dish
-CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY, name TEXT NOT NULL, emoji TEXT, recipe_id INTEGER,
+CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, emoji TEXT, recipe_id INTEGER,
                                          frequency REAL DEFAULT 0, weekdays TEXT, position INTEGER);   -- leftovers, eating out …
 CREATE TABLE IF NOT EXISTS ingredient_line_cache (raw TEXT, language TEXT, new TEXT, ts REAL, PRIMARY KEY (raw, language));
 CREATE TABLE IF NOT EXISTS remembered (who TEXT, name TEXT, value TEXT, PRIMARY KEY (who, name));
 CREATE TABLE IF NOT EXISTS api_keys (
-  id INTEGER PRIMARY KEY, name TEXT, hash TEXT UNIQUE, who TEXT, permission TEXT, created REAL, last_used REAL, fast TEXT, device TEXT
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, hash TEXT UNIQUE, who TEXT, permission TEXT, created REAL, last_used REAL,
+  fast TEXT, device TEXT
 );
 CREATE TABLE IF NOT EXISTS polls (
   id INTEGER PRIMARY KEY, author TEXT, start TEXT, end_date TEXT, ts REAL
@@ -85,10 +90,10 @@ CREATE TABLE IF NOT EXISTS timers (
   rang REAL, stopped REAL, created REAL, every REAL, times INTEGER, remind TEXT, series INTEGER
 );
 CREATE TABLE IF NOT EXISTS comments (
-  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, who TEXT, text TEXT NOT NULL, step INTEGER, ts REAL
+  id INTEGER PRIMARY KEY AUTOINCREMENT, recipe_id INTEGER NOT NULL, who TEXT, text TEXT NOT NULL, step INTEGER, ts REAL
 );
 CREATE TABLE IF NOT EXISTS learn_log (id INTEGER PRIMARY KEY, ts REAL, date TEXT, recipe_id INTEGER, kind TEXT, who TEXT, reason TEXT);
-CREATE TABLE IF NOT EXISTS filter (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT, rule TEXT, group_name TEXT,
+CREATE TABLE IF NOT EXISTS filter (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, rule TEXT, group_name TEXT,
                                    position INTEGER, preselected INTEGER DEFAULT 0, changed REAL, rule_old TEXT);
 CREATE TABLE IF NOT EXISTS recipe_tags (recipe_id INTEGER, filter_id INTEGER, fits INTEGER, source TEXT, ts REAL,
                                         PRIMARY KEY (recipe_id, filter_id));
@@ -191,7 +196,7 @@ def _upgrade(c):
     _migrate_once(c, 3, "recipe_ids", _recipe_ids)
     # every start, not once: a NAS share that was offline at the migration counts as soon as it is back
     _counter_above(c, "recipes", _image_ids())
-    _suggestion_ids(c)
+    _numbers_once(c)
     # the last course id given counts from the first start on, also when that course goes before a new one comes (plan._course_id)
     c.execute("""INSERT OR IGNORE INTO remembered SELECT '_system', 'course_last_id', CAST(m AS TEXT)
                  FROM (SELECT MAX(id) AS m FROM courses) WHERE m IS NOT NULL""")
@@ -258,7 +263,7 @@ def _numbers_kept(c: sqlite3.Connection, table: str) -> bool:
 
 
 def _keep_numbers(c: sqlite3.Connection, table: str) -> None:
-    """Build a table again with AUTOINCREMENT: same columns, same rows, same indexes."""
+    """Build a table again with AUTOINCREMENT: same columns, rows, indexes and UNIQUE."""
     new = table + "_new"
     columns = c.execute("PRAGMA table_info(%s)" % table).fetchall()
     parts = []
@@ -267,6 +272,9 @@ def _keep_numbers(c: sqlite3.Connection, table: str) -> None:
         parts.append('"%s" %s%s%s%s' % (name, kind, " PRIMARY KEY AUTOINCREMENT" if key else "",
                                        " NOT NULL" if notnull else "",
                                        " DEFAULT (%s)" % default if default is not None else ""))
+    for _seq, index, _unique, origin, _partial in c.execute("PRAGMA index_list(%s)" % table).fetchall():
+        if origin == "u":              # UNIQUE in the table itself: no CREATE INDEX to repeat below
+            parts.append("UNIQUE (%s)" % ", ".join('"%s"' % r[2] for r in c.execute('PRAGMA index_info("%s")' % index)))
     names = ", ".join('"%s"' % r[1] for r in columns)
     c.execute("CREATE TABLE %s (%s)" % (new, ", ".join(parts)))
     c.execute("INSERT INTO %s (%s) SELECT %s FROM %s" % (new, names, names, table))
@@ -309,28 +317,31 @@ def _counter_above(c: sqlite3.Connection, table: str, ids: Iterable[int]) -> Non
         c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", (table, high))
 
 
-def _suggestion_ids(c: sqlite3.Connection) -> None:
-    """A new suggestion never gets the id of a withdrawn one: a page still open would vote for, fix or delete the new
-    dish instead. Built again as the recipes were, but the app must not stay closed for it: without a copy of the
-    database, or after an error, everything stays as it was and the next start tries again. So this is decided by the
-    table itself, not by user_version."""
+def _numbers_once(c: sqlite3.Connection) -> None:
+    """A new row of NUMBERS_ONCE never gets the id of a deleted one: a page still open would change the new one instead,
+    such as delete an allergy it does not even show. Built again as the recipes were, all at once, but the app must not
+    stay closed for it: without a copy of the database, or after an error, everything stays as it was and the next
+    start tries again. So this is decided by the tables themselves, not by user_version."""
     path = c.execute("PRAGMA database_list").fetchone()[2]                  # empty: in memory (tests)
-    if _numbers_kept(c, "suggestions"):
+    there = {name for name, in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}     # stock: with the pantry
+    old = [table for table in NUMBERS_ONCE if table in there and not _numbers_kept(c, table)]
+    if not old:
         return
     try:
         if path:
             _copy_made(c, path + COPY_SUFFIX)
-        with _as_one(c, "suggestion_ids"):
-            _keep_numbers(c, "suggestions")
-            for table, column in (("suggestions", "id"), ("votes", "suggestion_id")):
-                high = "SELECT MAX(%s) FROM %s WHERE typeof(%s)='integer'" % (column, table, column)
-                _counter_above(c, "suggestions", [c.execute(high).fetchone()[0] or 0])
+        with _as_one(c, "numbers_once"):
+            for table in old:
+                _keep_numbers(c, table)
+                for named_in, column in ((table, "id"), *NUMBERS_ONCE[table]):
+                    high = "SELECT MAX(%s) FROM %s WHERE typeof(%s)='integer'" % (column, named_in, column)
+                    _counter_above(c, table, [c.execute(high).fetchone()[0] or 0])
     except (OSError, sqlite3.Error, MemoryError) as e:       # the app starts with the table as it was
         if c.in_transaction:          # not even undone: what is entered from now on would never be stored
             raise
         with contextlib.suppress(OSError):
             os.remove(path + COPY_SUFFIX)          # nothing was changed: the copy would only take up the space
-        print("Database: the suggestions are built again at the next start (%s)" % e, flush=True)
+        print("Database: some tables are built again at the next start (%s)" % e, flush=True)
 
 
 def _copy_made(c: sqlite3.Connection, target: str) -> None:

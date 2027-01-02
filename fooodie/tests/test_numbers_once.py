@@ -2,10 +2,11 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""A suggestion never gets the number of a withdrawn one: an open page would vote for the wrong dish."""
+"""A new suggestion, allergy, package, note … never gets the number of a deleted one: an open page would change the new one."""
 import contextlib
 import io
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -14,13 +15,22 @@ import unittest
 from unittest import mock
 
 import db
+import pantry
 import plan
+import preferences
 import recipe_import
 import server
 from tests.test_plan_more import A, B, Base, day_in
 
-OLD_SCHEMA = db.SCHEMA.replace("id INTEGER PRIMARY KEY AUTOINCREMENT, date", "id INTEGER PRIMARY KEY, date")
-TABLES = ("recipes", "suggestions", "votes", "plans", "approvals", "ratings", "courses")
+ALL = set(db.NUMBERS_ONCE)
+OLD_SCHEMA = re.sub(r"(CREATE TABLE IF NOT EXISTS (?:%s) \(\s*id INTEGER PRIMARY KEY) AUTOINCREMENT" % "|".join(ALL), r"\1",
+                    db.SCHEMA + pantry.SCHEMA)
+TABLES = (*sorted(ALL), "recipes", "votes", "plans", "approvals", "ratings", "courses", "recipe_tags")
+
+
+def kept(c):
+    """The tables that never give a number twice."""
+    return {table for table in ALL if db._numbers_kept(c, table)}
 
 
 def content(c):
@@ -29,7 +39,7 @@ def content(c):
 
 def indexes(c):
     return sorted(tuple(r) for r in c.execute("SELECT name, sql FROM sqlite_master WHERE type='index' "
-                                              "AND tbl_name='suggestions'"))
+                                              "AND tbl_name IN ('%s')" % "','".join(ALL)))
 
 
 class NewSuggestion(Base):
@@ -41,6 +51,28 @@ class NewSuggestion(Base):
         with self.assertRaises(plan.Error):                     # from a page that still shows the withdrawn dish
             plan.vote(old, B, "yes")
         self.assertIsNone(db.one("SELECT 1 FROM votes WHERE who=?", B))
+
+
+class OldView(Base):
+    """A second device still shows the newest entry, which is deleted meanwhile; then a new one is made."""
+    def test_a_new_allergy_is_not_deleted(self):
+        old = preferences.enter(A, "allergy", "Kiwi")
+        preferences.delete(A, old)
+        new = preferences.enter(A, "allergy", "Sesam")
+        preferences.delete(A, old)
+        self.assertEqual([(v["id"], v["value"]) for v in preferences.owned(A)], [(new, "Sesam")])
+
+    def test_no_table_gives_a_number_twice(self):
+        pantry.setup()
+        row = {"suggestions": "(date, recipe_id) VALUES ('2026-12-24', 1)", "preferences": "(who) VALUES ('Anna')",
+               "stock": "(ingredient) VALUES ('milk')", "comments": "(recipe_id, text) VALUES (1, 'good')",
+               "filter": "(name) VALUES ('fast')", "activities": "(name) VALUES ('out')", "api_keys": "(name) VALUES ('tablet')"}
+        self.assertEqual(set(row), ALL)
+        for table, values in row.items():
+            with self.subTest(table):
+                old = db.run("INSERT INTO %s %s" % (table, values))
+                db.run("DELETE FROM %s WHERE id=?" % table, old)
+                self.assertGreater(db.run("INSERT INTO %s %s" % (table, values)), old)
 
 
 class OlderDatabase(unittest.TestCase):
@@ -55,7 +87,7 @@ class OlderDatabase(unittest.TestCase):
         self.copy = self.path + db.COPY_SUFFIX
         with contextlib.closing(sqlite3.connect(self.path, isolation_level=None)) as c:
             c.executescript(OLD_SCHEMA)
-            with mock.patch.object(db, "_suggestion_ids"):               # as 0.9.3.7 leaves it
+            with mock.patch.object(db, "_numbers_once"):               # as 0.9.3.7 leaves it
                 db._upgrade(c)
             c.execute("INSERT INTO recipes (id, title) VALUES (1, 'Dal'), (2, 'Curry')")
             c.execute("INSERT INTO suggestions (id, date, recipe_id, author, ts, source, plan_id, note, fixed) VALUES "
@@ -64,6 +96,13 @@ class OlderDatabase(unittest.TestCase):
             c.execute("INSERT INTO votes VALUES (3, 'Ben', 'yes', 1), (8, 'Anna', 'no', 2), (12, 'Ben', 'yes', 3)")
             c.execute("INSERT INTO plans (id, kind) VALUES (1, 'manual')")
             c.execute("INSERT INTO approvals VALUES (1, 'Ben', 1)")
+            c.execute("INSERT INTO preferences VALUES (4, 'Anna', 'allergy', 'secret', 1.5), (9, 'Ben', NULL, NULL, NULL)")
+            c.execute("INSERT INTO stock (id, ingredient, amount, unit) VALUES (5, 'milk', 1.5, 'l')")
+            c.execute("INSERT INTO comments VALUES (6, 1, 'Anna', 'less salt', 2, 1)")
+            c.execute("INSERT INTO filter (id, name, rule) VALUES (7, 'fast', '{}')")
+            c.execute("INSERT INTO recipe_tags VALUES (1, 7, 1, 'manual', 1), (1, 20, 1, 'ai', 1)")
+            c.execute("INSERT INTO activities (id, name, frequency) VALUES (2, 'eating out', 0.5)")
+            c.execute("INSERT INTO api_keys (id, name, hash, who) VALUES (3, 'tablet', 'abc', 'Anna')")
             self.before, self.indexes = content(c), indexes(c)
 
     def start(self):
@@ -77,19 +116,39 @@ class OlderDatabase(unittest.TestCase):
 
     def test_the_same_rows_numbers_and_indexes(self):
         c = self.start()
-        self.assertTrue(db._numbers_kept(c, "suggestions"))
+        self.assertEqual(ALL, kept(c))
         self.assertEqual(content(c), self.before)
         self.assertEqual(indexes(c), self.indexes)
-        self.assertEqual(len(self.indexes), 2)
+        self.assertIn("sqlite_autoindex_api_keys_1", dict(self.indexes))
+        with self.assertRaises(sqlite3.IntegrityError):                       # the same key twice
+            c.execute("INSERT INTO api_keys (hash) VALUES ('abc')")
         self.assertEqual(c.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         c.execute("INSERT INTO suggestions (date, recipe_id) VALUES ('2026-12-26', 1)")
-        # above the vote on a suggestion that is gone
-        self.assertEqual(c.execute("SELECT MAX(id) FROM suggestions").fetchone()[0], 13)
+        c.execute("INSERT INTO filter (name) VALUES ('cheap')")
+        # above the vote on a suggestion, and the mark of a filter, that is gone
+        self.assertEqual([c.execute("SELECT MAX(id) FROM " + table).fetchone()[0] for table in ("suggestions", "filter")], [13, 21])
+
+    def test_a_pantry_never_used(self):
+        with contextlib.closing(sqlite3.connect(self.path)) as c:
+            c.execute("DROP TABLE stock")
+        c = self.start()
+        self.assertEqual({t for t in ALL - {"stock"} if db._numbers_kept(c, t)}, ALL - {"stock"})
+        c.executescript(pantry.SCHEMA)
+        self.assertEqual(kept(c), ALL)
+
+    def test_only_what_is_still_missing(self):
+        """A database that has its suggestions built again already."""
+        with contextlib.closing(sqlite3.connect(self.path, isolation_level=None)) as c:
+            db._keep_numbers(c, "suggestions")
+        with mock.patch.object(db, "_keep_numbers", wraps=db._keep_numbers) as built:
+            c = self.start()
+        self.assertEqual({call.args[1] for call in built.call_args_list}, ALL - {"suggestions"})
+        self.assertEqual((kept(c), content(c)), (ALL, self.before))
 
     def test_a_copy_is_made_before(self):
         self.start()
         with contextlib.closing(sqlite3.connect(self.copy)) as copy:
-            self.assertFalse(db._numbers_kept(copy, "suggestions"))
+            self.assertEqual(kept(copy), set())
             self.assertEqual(content(copy), self.before)
         self.assertIn("copied to " + self.copy, self.said)
         self.assertEqual([name for name in os.listdir(os.path.dirname(self.path)) if ".part" in name], [])
@@ -99,7 +158,7 @@ class OlderDatabase(unittest.TestCase):
                 mock.patch.object(db, "_copy_made") as copied:
             c.executescript(OLD_SCHEMA)
             db._upgrade(c)
-            self.assertTrue(db._numbers_kept(c, "suggestions"))
+            self.assertEqual(ALL, kept(c))
         copied.assert_not_called()
 
     def test_a_second_start_changes_nothing(self):
@@ -122,13 +181,13 @@ class OlderDatabase(unittest.TestCase):
 
     def untouched(self, c):
         self.assertFalse(c.in_transaction)
-        self.assertFalse(db._numbers_kept(c, "suggestions"))
+        self.assertEqual(kept(c), set())
         self.assertEqual((content(c), indexes(c)), (self.before, self.indexes))
-        self.assertIsNone(c.execute("SELECT 1 FROM sqlite_master WHERE name='suggestions_new'").fetchone())
+        self.assertIsNone(c.execute("SELECT 1 FROM sqlite_master WHERE name LIKE '%@_new' ESCAPE '@'").fetchone())
         self.assertIn("at the next start", self.said)
         self.assertEqual([n for n in os.listdir(os.path.dirname(self.path)) if "before-rebuild" in n], [])
         c.close()
-        self.assertTrue(db._numbers_kept(self.start(), "suggestions"))                     # the next start does it
+        self.assertEqual(ALL, kept(self.start()))                     # the next start does it
 
     def test_no_room_for_a_copy(self):
         with open(self.copy + ".part", "wb") as f:       # from a start that was cut off: it goes first
@@ -148,13 +207,15 @@ class OlderDatabase(unittest.TestCase):
     def test_what_a_start_cut_off_left_behind(self):
         with open(self.copy + ".part", "wb") as f:
             f.write(b"half a copy")
-        self.assertTrue(db._numbers_kept(self.start(), "suggestions"))
+        self.assertEqual(ALL, kept(self.start()))
         self.assertTrue(os.path.exists(self.copy))
         self.assertFalse(os.path.exists(self.copy + ".part"))
 
     def test_a_new_database_has_no_copy(self):
         os.remove(self.path)
-        self.assertTrue(db._numbers_kept(self.start(), "suggestions"))
+        c = self.start()
+        c.executescript(pantry.SCHEMA)
+        self.assertEqual(ALL, kept(c))
         self.assertFalse(os.path.exists(self.copy))
 
     def test_a_copy_that_cannot_be_read(self):
@@ -172,7 +233,7 @@ class OlderDatabase(unittest.TestCase):
         counter_above = db._counter_above
 
         def fail(c, table, ids):
-            if table == "suggestions":
+            if table == list(db.NUMBERS_ONCE)[-1]:
                 raise MemoryError("out of memory")              # neither an OSError nor one of SQLite's
             counter_above(c, table, ids)
         with mock.patch.object(db, "_counter_above", fail):
@@ -183,7 +244,7 @@ class OlderDatabase(unittest.TestCase):
         # a transaction left open would lose everything entered afterwards: this start fails, the next one is clean
         class Broken(sqlite3.Connection):
             def execute(self, sql, *a):
-                if sql.startswith(("ROLLBACK TO suggestion_ids", "DROP TABLE suggestions")):
+                if sql.startswith(("ROLLBACK TO numbers_once", "DROP TABLE suggestions")):
                     raise sqlite3.OperationalError("disk I/O error")
                 return super().execute(sql, *a)
         connect = sqlite3.connect
@@ -191,7 +252,7 @@ class OlderDatabase(unittest.TestCase):
                 self.assertRaisesRegex(sqlite3.OperationalError, "disk I/O"):
             self.start()
         c = self.start()
-        self.assertTrue(db._numbers_kept(c, "suggestions"))
+        self.assertEqual(ALL, kept(c))
         self.assertEqual(content(c), self.before)
 
 

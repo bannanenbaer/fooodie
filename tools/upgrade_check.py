@@ -27,6 +27,10 @@ TABLES: dict[str, tuple[str, ...] | None] = {
           "suggestions": None, "votes": None, "ratings": None, "courses": None, "comments": None}
 
 
+# tables whose rows never get the number of a deleted one (db.NUMBERS_ONCE); stock is there once the pantry was used
+ONCE = ("suggestions", "preferences", "stock", "comments", "filter", "activities", "api_keys")
+
+
 def expect(what, found, wanted):
     if found != wanted:
         sys.exit("%s: %r instead of %r" % (what, found, wanted))
@@ -67,13 +71,13 @@ def dump():
     for path in glob.glob("/data/images/*.jpg"):
         with open(path, "rb") as f:
             pictures[os.path.basename(path)] = hashlib.sha256(f.read()).hexdigest()
-    built_again = {t: "AUTOINCREMENT" in c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
-                                                   (t,)).fetchone()[0].upper() for t in ("recipes", "suggestions")}
-    json.dump({"tables": tables, "pictures": pictures, "built_again": built_again["recipes"],
-               "suggestions_built_again": built_again["suggestions"],
+    used_again = [name for name, sql in c.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
+                  if name in ("recipes", *ONCE) and "AUTOINCREMENT" not in sql.upper()]
+    json.dump({"tables": tables, "pictures": pictures, "built_again": "recipes" not in used_again,
+               "used_again": used_again,
                "version": c.execute("PRAGMA user_version").fetchone()[0], "whole": c.execute("PRAGMA integrity_check").fetchone()[0],
                "left_over": [r[0] for r in c.execute("SELECT name FROM sqlite_master "
-                                                     "WHERE name IN ('recipes_new', 'suggestions_new')")]}, sys.stdout)
+                                                     "WHERE type='table' AND name LIKE '%@_new' ESCAPE '@'")]}, sys.stdout)
 
 
 def serves():
@@ -115,7 +119,7 @@ def stuck(before, now):
 def same(before, after):
     compare(before, after, True)
     with open(after, encoding="utf-8") as f:      # the app starts without it, so only this shows that it went wrong
-        expect("suggestions built again", json.load(f)["suggestions_built_again"], True)
+        expect("tables that use a number again", json.load(f)["used_again"], [])
 
 
 MODES: dict[str, Callable[..., Any]] = {"seed": seed, "dump": dump, "serves": serves, "stuck": stuck, "same": same}

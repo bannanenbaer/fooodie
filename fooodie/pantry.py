@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS products (
   ean TEXT PRIMARY KEY, name TEXT, brand TEXT, ingredient TEXT, amount REAL, unit TEXT, shelf_life_days INTEGER, ts REAL
 );
 CREATE TABLE IF NOT EXISTS stock (
-  id INTEGER PRIMARY KEY, ingredient TEXT NOT NULL, ean TEXT, name TEXT, amount REAL, unit TEXT, expiry TEXT, ts REAL, who TEXT
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ingredient TEXT NOT NULL, ean TEXT, name TEXT, amount REAL, unit TEXT, expiry TEXT,
+  ts REAL, who TEXT
 );
 CREATE TABLE IF NOT EXISTS min_stock (ingredient TEXT PRIMARY KEY, amount REAL, unit TEXT);
 CREATE TABLE IF NOT EXISTS cooked (date TEXT PRIMARY KEY, recipe_id INTEGER, ts REAL);
