@@ -1145,7 +1145,12 @@ def _dish_marks(entries: list[tuple[Any, ...]]) -> Callable[[int], dict[str, boo
     @functools.cache                  # each recipe once, on however many days it stands
     def marks(rid: int) -> dict[str, bool]:
         said = {"read_partly": True} if rid in partly else {}
-        return {**said, "fits_not": bool(preferences.hits(db.recipe(rid), entries)["allergy"])} if entries else said
+        if not entries:
+            return said
+        recipe = db.recipe(rid)
+        if recipe is None:                 # deleted or merged since the dishes were read: nothing left to look at
+            return {**said, "allergy_unknown": True}
+        return {**said, "fits_not": bool(preferences.hits(recipe, entries)["allergy"])}
     return marks
 
 

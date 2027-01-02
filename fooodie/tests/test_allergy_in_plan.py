@@ -65,6 +65,16 @@ class Plan(unittest.TestCase):
         marked = [["Für den Salat:", None], ["2 Kiwis", "allergy"], ["1 Apfel", None]]
         self.assertEqual(run(DAY), {"true": [1, 1, 3, marked, 1, 1, [1, 1, 1]], "false": [0, 0, 0, marked, 0, 0, [0, 0, 0]]})
 
+    def test_the_top_of_the_day_names_each_warning_of_its_dishes(self):
+        js = """const c = card({ _el: (_tag, _class, text) => ({ textContent: text, setAttribute() {} }) });
+          const top = (...x) => c._dayWarning(...x).map((w) => w.textContent);
+          console.log(JSON.stringify([top({}, { allergy_unknown: true }), top({ courses: [{}, { allergy_unknown: true }] }, {}),
+            top({}, { allergy_unknown: true }, true), top({ courses: [{ allergy_unknown: true }, { read_partly: true }] },
+              { fits_not: true }), top({ courses: [{}] }, {})]));"""
+        dish, dessert, sign, every, none = run(js)
+        self.assertEqual((len(dish), dessert, sign, none), (1, dish, ["⚠"], []))
+        self.assertEqual((len(every), every[1]), (3, dish[0]))
+
 
 MORE = r"""
 (async () => {
@@ -166,6 +176,24 @@ class VotingWindow(unittest.TestCase):
         unknown = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself."
         self.assertEqual(shown, [[partly], [fits], 1, [fits], [fits, unknown], [], [], [fits], [fits, unknown],
                                  ["1,2,3", None, "4", "4", None]])
+
+    def test_a_recipe_gone_while_the_dishes_are_put_together(self):
+        # deleted or merged after the dishes were read: this one cannot be checked, the others are, and no request fails
+        db.reconnect(":memory:")
+        cook, voter = os.environ["FOOODIE_VOTERS"].split(",")[:2]
+        gone, eggs = (db.save_recipe({"title": title, "ingredients": ["2 Eier"], "steps": ["Kochen."]})
+                      for title in ("Rührei", "Omelett"))
+        for day, recipe in enumerate((gone, eggs), 1):
+            plan.suggest(plan.iso(plan.today() + dt.timedelta(days=day)), recipe, cook)
+        plan.poll_create(cook, plan.iso(plan.today()), 7)
+        recipe_of = db.recipe
+        with mock.patch("preferences.planning_entries", return_value=[(cook, "allergy", allergens.GROUPS["eggs"])]), \
+                mock.patch.object(db, "recipe", lambda rid: None if rid == gone else recipe_of(rid)):
+            cards = plan.vote_cards(voter)["cards"]
+            days = plan.overview(days=3, who=voter)["days"]
+        want = {gone: (True, None), eggs: (None, True)}
+        for dishes in (cards, [v for day in days for v in day["suggestions"]]):
+            self.assertEqual({v["recipe_id"]: (v.get("allergy_unknown"), v.get("fits_not")) for v in dishes}, want)
 
     def test_the_cards_have_the_marks_of_the_plan(self):
         db.reconnect(":memory:")

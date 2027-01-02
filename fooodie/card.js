@@ -3241,7 +3241,9 @@ class AppleFooodieCard extends HTMLElement {
   _dayWarning(t, g, short) {
     const dishes = [g, ...(t.courses || [])].filter(Boolean);
     const some = (what) => dishes.some((x) => x[what]);
-    const warnings = this._dishWarnings({ fits_not: some("fits_not"), read_partly: some("read_partly") });
+    const warnings = this._dishWarnings({
+      fits_not: some("fits_not"), allergy_unknown: some("allergy_unknown"), read_partly: some("read_partly"),
+    });
     if (!short || !warnings.length) return warnings;
     const w = warnings[0], all = warnings.map((x) => x.textContent).join(" ");
     w.title = all; w.setAttribute("role", "img"); w.setAttribute("aria-label", all); w.textContent = "⚠";
