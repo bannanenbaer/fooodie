@@ -267,6 +267,23 @@ class OlderDatabase(unittest.TestCase):
             c = self.start()
         self.untouched(c)
 
+    def test_an_earlier_copy_outlives_an_error(self):
+        # the way back from an earlier rebuild: it stays, whether the new copy fails or the rebuild after it
+        with open(self.copy, "wb") as f:
+            f.write(b"before the earlier rebuild")
+        for broken in (mock.patch.object(db.os, "replace", side_effect=OSError("disk full")),
+                       mock.patch.object(db, "_keep_numbers", side_effect=MemoryError("out of memory"))):
+            with self.subTest(broken.attribute):
+                with broken:
+                    c = self.start()
+                self.assertEqual(kept(c), set())
+                self.assertIn("at the next start", self.said)
+                c.close()
+                with open(self.copy, "rb") as f:
+                    self.assertEqual(f.read(), b"before the earlier rebuild")
+                self.assertFalse(os.path.exists(self.copy + ".part"))
+        self.test_a_copy_is_made_before()                     # only a rebuild that worked puts a new one in its place
+
     def test_an_error_that_cannot_be_undone(self):
         # a transaction left open would lose everything entered afterwards: this start fails, the next one is clean
         class Broken(sqlite3.Connection):

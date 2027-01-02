@@ -332,45 +332,38 @@ def _numbers_once(c: sqlite3.Connection) -> None:
     old = [table for table in NUMBERS_ONCE if table in there and not _numbers_kept(c, table)]
     if not old:
         return
+    copy, part = path + COPY_SUFFIX, path + COPY_SUFFIX + ".part"
     try:
         if path:
-            _copy_made(c, path + COPY_SUFFIX)
+            _copy_made(c, part)
         with _as_one(c, "numbers_once"):
             for table in old:
                 _keep_numbers(c, table)
                 for named_in, column in ((table, "id"), *NUMBERS_ONCE[table]):
                     high = "SELECT MAX(%s) FROM %s WHERE typeof(%s)='integer'" % (column, named_in, column)
                     _counter_above(c, table, [(c.execute(high).fetchone()[0] or 0) + NUMBERS_GAP])
+            if path:
+                os.replace(part, copy)          # only now: after an error the copy of an earlier rebuild is still there
+                print("Database copied to " + copy, flush=True)
     except (OSError, sqlite3.Error, MemoryError) as e:       # the app starts with the table as it was
         if c.in_transaction:          # not even undone: what is entered from now on would never be stored
             raise
         with contextlib.suppress(OSError):
-            os.remove(path + COPY_SUFFIX)          # nothing was changed: the copy would only take up the space
+            os.remove(part)          # nothing was changed: the copy would only take up the space
         print("Database: some tables are built again at the next start (%s)" % e, flush=True)
 
 
 def _copy_made(c: sqlite3.Connection, target: str) -> None:
-    """A whole, readable copy of the database at target, or an error and none."""
-    part = target + ".part"
+    """A whole, readable copy of the database at target, or an error."""
     with contextlib.suppress(FileNotFoundError):
-        os.remove(part)                            # from a start that was cut off; its space may be the one missing
+        os.remove(target)                          # from a start that was cut off; its space may be the one missing
     if not room_for_copy(c.execute("PRAGMA database_list").fetchone()[2]):
         raise OSError("not enough free space for a copy of the database")
-    try:
-        copy = sqlite3.connect(part)
-        try:
-            c.backup(copy)
-            state = copy.execute("PRAGMA quick_check").fetchone()[0]
-        finally:
-            copy.close()
-        if state != "ok":
-            raise sqlite3.DatabaseError("copy: " + state)
-        os.replace(part, target)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.remove(part)
-        raise
-    print("Database copied to " + target, flush=True)
+    with contextlib.closing(sqlite3.connect(target)) as copy:
+        c.backup(copy)
+        state = copy.execute("PRAGMA quick_check").fetchone()[0]
+    if state != "ok":
+        raise sqlite3.DatabaseError("copy: " + state)
 
 
 def room_for_copy(path: str) -> bool:
