@@ -19,7 +19,7 @@
 - **Entrantes, guarniciones y postres pertenecen a su día.** Se pueden quitar cualquier día, también con sobras o al comer fuera, y se mueven o se intercambian con el día, con todo lo anotado para la compra.
 - **«Quitar del plan» quita de verdad todo lo de un día** y antes lo nombra en la pregunta.
 - **La ventana de votación ya no se abre sola.** Un pequeño «Votar (3)» arriba a la derecha muestra cuántos platos esperan tu voto; un toque los abre, y la notificación también. Los platos rechazados ya no cuentan. Si ya estás a favor de un plato de un día, ese día solo te vuelve a preguntar por los platos propuestos después.
-- **Los avisos se leen mejor con el diseño claro:** los avisos con ⚠, como el de alergias, aparecen ahora en un naranja más oscuro. Los ingredientes y pasos marcados por una alergia están en un rojo más intenso.
+- **Los avisos se leen mejor con el diseño claro:** los avisos con ⚠, como el de alergias, aparecen ahora en un naranja más oscuro. Los ingredientes marcados por una alergia y el aviso en un paso aparecen ahí en un rojo más oscuro.
 
 ### Compra
 - **El maíz congelado tiene su propia entrada en la lista de la compra** y ya no se convierte en latas de maíz. Si ya lo tienes en la despensa, réstalo allí del maíz y añádelo de nuevo: hasta ahora estaba guardado como maíz.

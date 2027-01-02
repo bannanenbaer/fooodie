@@ -19,7 +19,7 @@
 - **Entrées, accompagnements et desserts font partie de leur jour.** Ils peuvent être retirés n'importe quel jour, même avec des restes ou un repas à l'extérieur, et suivent quand un jour est déplacé ou échangé – avec tout ce qui est noté pour les courses.
 - **« Retirer du plan » retire vraiment tout d'un jour** et le nomme d'abord dans la question.
 - **La fenêtre de vote ne s'ouvre plus toute seule.** Un petit « Voter (3) » en haut à droite indique combien de plats attendent votre vote ; un appui les ouvre, la notification aussi. Les plats refusés ne comptent plus. Dès que vous êtes pour un plat d'un jour, ce jour ne vous interroge plus que sur les plats proposés ensuite.
-- **Les avertissements se lisent mieux avec le thème clair :** les avertissements avec ⚠, comme celui sur les allergies, sont maintenant dans un orange plus foncé. Les ingrédients et les étapes marqués à cause d'une allergie sont dans un rouge plus soutenu.
+- **Les avertissements se lisent mieux avec le thème clair :** les avertissements avec ⚠, comme celui sur les allergies, sont maintenant dans un orange plus foncé. Les ingrédients marqués à cause d'une allergie et l'avertissement à une étape y sont dans un rouge plus foncé.
 
 ### Courses
 - **Le maïs surgelé a sa propre entrée sur la liste de courses** et ne devient plus du maïs en boîte. Si tu en as dans le garde-manger, déduis-le du maïs et ajoute-le à nouveau : jusqu'ici, il était enregistré comme maïs.

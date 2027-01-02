@@ -3213,7 +3213,9 @@ class AppleFooodieCard extends HTMLElement {
             const mine = rest.some(([z]) => !this._about(z) && this._myHits(z) === "allergy");
             more.replaceChildren(this._el("span", null, T`… and ${r.ingredients.length - 14} more`));
             const family = rest.some(([, j]) => this._allergyAt(r, "ingredients", j));
-            if (mine || family) more.append(this._allergyMark(mine));
+            if (!mine && !family) return;
+            const mark = this._allergyMark(mine); mark.className += " step-allergy";
+            more.append(mark);
           });
         }
         const abbr = this._el("div", "row");
@@ -9085,6 +9087,7 @@ AppleFooodieCard.css = `
   /* mixed with the text color around it: dark enough on a light card, still bright on a dark one or a picture */
   --ef-warning: color-mix(in srgb, #FF7A00 50%, currentColor);
   --ef-allergy: color-mix(in srgb, #FF453A 60%, currentColor);
+  --ef-allergy-in-muted: color-mix(in srgb, #FF453A 60%, var(--ef-text));      /* the text around it is gray there */
   --ef-font: var(--fooodie-font, -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, system-ui, sans-serif); }
 .card { box-sizing:border-box; height:100%; overflow:auto; scrollbar-width:thin; display:flex; flex-direction:column; gap:14px; padding:16px;
   border-radius: var(--ha-card-border-radius, 22px); background: var(--apple-glas-hg, var(--ha-card-background, var(--card-background-color, rgba(28,28,30,.72))));
@@ -9300,13 +9303,13 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .note { padding:8px 12px; border-radius:12px; background-color: var(--ef-glass); border:.5px solid var(--ef-glass-edge); }
 .note-text { white-space:pre-wrap; margin-top:2px; }
 .c-ingr-head { font-size:13px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color: var(--ef-muted); margin-bottom:6px; }
-li.i-group { list-style:none; margin:10px 0 2px; font-weight:700; opacity:.85; }
+li.i-group { list-style:none; margin:10px 0 2px; font-weight:700; opacity:.85; } li.i-group.allergy { opacity:1; }
 li.i-group:first-child { margin-top:0; }
 .new-ai { margin-top:10px; }
 .ai-proposal { margin-top:10px; }
 .ai-proposal img { display:block; width:100%; max-width:480px; border-radius:14px; margin-bottom:10px; }
 .c-ingr ul { padding-left:0; }      /* the dots stand in the box's own left padding, headings and lines below “All ingredients” */
-.c-ingr li.now { color: var(--ef-accent); font-weight:650; }
+.c-ingr li.now { font-weight:650; } .c-ingr li.now:not(.allergy) { color: var(--ef-accent); } .c-ingr li.now.allergy { font-weight:800; }
 .c-made-list { margin-top:8px; }
 .retailer-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
 .retailer-bar:empty { display:none; }
@@ -9624,7 +9627,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .classification select.input { width:auto; padding:4px 8px; }
 .warning { font-size:12.5px; color: var(--ef-warning); margin-top:2px; }
 .notices .confirm { margin: 6px 0 10px; } .notices .confirm .button { white-space: normal; }
-li.allergy, .step-allergy { color: var(--ef-allergy); font-weight:600; } li.dislike { color: var(--ef-muted); }
+li.allergy, .step-allergy { color: var(--ef-allergy); font-weight:600; } .small .step-allergy { color: var(--ef-allergy-in-muted); } li.dislike { color: var(--ef-muted); }
 li .brand { font-size:12px; font-weight:500; }
 .cook .brand, .cook > .warning, .tvtext .brand { font-size:inherit; }     /* read from a distance: as large as the text */
 .duplicate { border:.5px solid var(--ef-line); border-radius:14px; padding:8px 10px; margin-bottom:10px; display:flex; flex-direction:column; gap:4px; }
