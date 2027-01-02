@@ -309,14 +309,16 @@ console.log(JSON.stringify(seen));
         r = go(VOTES + SLOW + r"""
 const soon = [], later = globalThis.setTimeout, seen = [];
 globalThis.setTimeout = (f, ms) => { if (ms !== 2e3) return later(f, ms); soon.push(f); return f; };
-const quiet = Object.fromEntries(["_render", "_searchSoon", "_newsCheck", "_tapCheck", "_deviceConfirm", "_trLoad",
+const quiet = Object.fromEntries(["_render", "_searchSoon", "_newsCheck", "_tapCheck", "_deviceConfirm",
   "_welcomeCheck"].map((name) => [name, async () => {}]));
-for (const ids of ["", "1"]) for (const [look, broken] of [["_load"], ["_recipeShort"], ["_recipeShort", true]]) {
+for (const ids of ["", "1"]) for (const [look, broken] of [["_load"], ["_load", true], ["_recipeShort"],
+  ["_recipeShort", true]]) {
   const marks = [], c = open({ ...quiet, _h: {}, _days: () => 7, _load: Card.prototype._load,
-    classList: { toggle() {} }, _recipeForView: async () => { if (broken) throw new Error("offline"); return null; },
+    classList: { toggle() {} }, _trLoad: async () => { if (broken) await new Promise(() => {}); },
+    _recipeForView: async () => { if (broken) throw new Error("offline"); return null; },
     _api: (p) => (p.startsWith("poll") ? slow(p) : Promise.resolve({ days: [] })) });
   c._votesWindow = { ids: () => ids, marks: (...x) => marks.push(x) };
-  const go = async () => { try { await c[look](1, el("button")); } catch (e) { if (!broken) throw e; } };
+  const go = () => Promise.race([c[look](1, el("button")), wait(1)]).catch((e) => { if (!broken) throw e; });
   await go(); await wait(1); for (const f of soon.splice(0)) f();
   const asked = polls.splice(0); seen.push([look, asked.length, [...marks]]);
   for (const answer of asked) answer({ cards: [] });
@@ -328,8 +330,10 @@ for (const ids of ["", "1"]) for (const [look, broken] of [["_load"], ["_recipeS
 console.log(JSON.stringify(seen));
 """)
         unchecked = [[[], True]]
-        recipe, asks = ["_recipeShort", 0, [], 0], ["_recipeShort", 1, unchecked, 1]
-        self.assertEqual(r, [["_load", 1, [], 0], recipe, recipe, ["_load", 1, unchecked, 1], asks, asks])
+        plan, recipe = ["_load", 1, unchecked, 1], ["_recipeShort", 1, unchecked, 1]
+        closed = ["_recipeShort", 0, [], 0]
+        # broken: the recipe cannot be loaded, or the plan is there but its language is not
+        self.assertEqual(r, [["_load", 1, [], 0], ["_load", 0, [], 0], closed, closed, plan, plan, recipe, recipe])
 
     def test_a_window_put_back_on_the_page_asks(self):
         """Also on a wall tablet, which asks for nothing otherwise."""

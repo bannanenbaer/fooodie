@@ -1973,6 +1973,7 @@ class AppleFooodieCard extends HTMLElement {
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
+      this._votesAgain();                        // the plan may bring a change from another device
       for (const look of this._marksOpen || []) look();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
       if (s && s.timers) this._timersWatch();     // kitchen timers running (also set on another device): show them here
@@ -1985,7 +1986,6 @@ class AppleFooodieCard extends HTMLElement {
       }
       this._welcomeCheck().then(() => this._newsCheck());
       this._tapCheck();
-      this._votesAgain();                        // the plan may bring a change from another device
       this._votesCheck();
       this._loadSoon();                          // a refresh asked for meanwhile: now that this one is through
       return;
