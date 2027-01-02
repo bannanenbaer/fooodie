@@ -6,6 +6,7 @@
 import contextlib
 import io
 import os
+import pathlib
 import re
 import shutil
 import sqlite3
@@ -164,6 +165,14 @@ class OlderDatabase(unittest.TestCase):
             self.assertEqual(content(copy), self.before)
         self.assertIn("copied to " + self.copy, self.said)
         self.assertEqual([name for name in os.listdir(os.path.dirname(self.path)) if ".part" in name], [])
+
+    def test_the_copy_stays_out_of_backups(self):
+        """Home Assistant matches each pattern with the whole path of a file (PurePath.match)."""
+        with open(os.path.join(os.path.dirname(db.__file__), "config.yaml"), encoding="utf-8") as f:
+            pattern = re.search(r'^backup_exclude:\n  - "(.+)"$', f.read(), re.MULTILINE).group(1)
+        for name, out in (("fooodie.db", False), ("fooodie.db" + db.COPY_SUFFIX, True),
+                          ("fooodie.db" + db.COPY_SUFFIX + ".part", True)):
+            self.assertEqual(pathlib.PurePosixPath("/data/" + name).match(pattern), out, name)
 
     def test_a_database_in_memory_has_no_copy(self):
         with contextlib.closing(sqlite3.connect(":memory:", isolation_level=None)) as c, \
