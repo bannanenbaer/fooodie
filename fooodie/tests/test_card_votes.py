@@ -209,6 +209,37 @@ console.log(JSON.stringify(seen));
 """)
         self.assertEqual(r, {"_f_preferences": [1, 1, 1], "_f_welcome": [1, 1, 1]})
 
+    def test_a_window_that_opens_while_the_votes_are_asked_for(self):
+        """The answer does not know which dishes the window holds: one withdrawn since would keep its old marks."""
+        r = go(VOTES + SLOW + r"""
+const paths = [], c = open({ _api: (path, d) => { paths.push(path.split("&shown=")[1] || ""); return slow(path, d); } });
+top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
+const shows = c._votesShow(true), look = c._votesCheck(), [first, second] = polls.splice(0);
+first({ cards: cards(1) }); await shows;
+second({ cards: [], others: [] }); await wait(1);
+polls.shift()({ cards: [], others: [] }); await look;
+console.log(JSON.stringify([paths, c.dialog.querySelector(".w-warnings").textContent, polls.length]));
+""")
+        self.assertEqual(r[0], ["", "", "1"])
+        self.assertIn("Allergies cannot be fully checked right now", r[1])
+        self.assertEqual(r[2], 0)
+
+    def test_a_change_reaches_a_window_open_on_another_card(self):
+        """Also one whose answer got lost: it may be stored. A card without a window waits for its next look."""
+        r = go(VOTES + SLOW + r"""
+const lost = async () => { throw new Error("no response"); };
+const c = open({ _api: lost, _rcache: {}, _load() {} }), other = open({ _api: slow }), third = open({ _api: slow });
+c._timerPage = () => ({ cards: new Set([c, other, third]) });
+other._votesWindow = { ids: () => "1", marks() {} }; third._votesWindow = { ids: () => "" };
+const seen = [];
+for (const change of [() => c._recipeStored({ id: 7 }), () => c._prefsChanged({ owned: [] }),
+  () => c._store("recipe/7/edit", {})]) {
+  await change(); seen.push(polls.length); polls.shift()?.({ cards: [], others: [] }); await wait(1);
+}
+console.log(JSON.stringify([seen, polls.length]));
+""")
+        self.assertEqual(r, [[1, 1, 1], 0])
+
     def test_a_vote_at_a_day_or_a_dish_added_reaches_the_other_cards(self):
         r = go(VOTES + SLOW + r"""
 const c = open({ _api: slow, _load() {} }), other = open();

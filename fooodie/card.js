@@ -2071,13 +2071,15 @@ class AppleFooodieCard extends HTMLElement {
   async _votesLoad() {
     const look = this._votesLook = (this._votesLook || 0) + 1;
     let open, before, shown;
-    do {                                 // an answer from before a vote would bring that dish back: ask again
+    // an answer from before a vote would bring that dish back, one from before the window opened does not know all its
+    // dishes: ask again
+    do {
       before = fooodiePlanChanges;
       shown = this._votesWindow?.ids();
       const held = shown ? `&shown=${shown}` : "";
       open = await _withDeadline(this._api(`poll?who=${encodeURIComponent(this._who)}${held}`), 60e3);
       if (!Array.isArray((open || {}).cards)) throw new Error(T("no response"));      // (an empty page of a proxy)
-    } while (before !== fooodiePlanChanges);
+    } while (before !== fooodiePlanChanges || (!shown && this._votesWindow?.ids()));
     if (look === this._votesLook) {
       this._votesNow(open.cards);
       this._votesWindow?.marks([...open.cards, ...(open.others || [])], !!shown && !!open.others);
@@ -2153,6 +2155,17 @@ class AppleFooodieCard extends HTMLElement {
     }
     catch (e) { this._message(String(e.message || e), true); return null; }
     finally { if (afterwards) this._votesEverywhere(); }      // after the plan: not all requests at once
+  }
+  // stores a change to a recipe or to the allergies; without an answer it may be stored all the same
+  async _store(path, data) {
+    const r = await this._run(() => this._api(path, data), false);
+    if (!r) this._marksChanged();
+    return r;
+  }
+  // a recipe or the allergies changed here: an answer still on its way is asked for again, an open voting window asks now
+  _marksChanged() {
+    fooodiePlanChanges++;
+    for (const c of new Set([this, ...this._timerPage().cards])) if (c._votesWindow?.ids()) c._votesCheck();
   }
   _message(text, error, ms) {
     this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());      // one message at a time, never a stack
@@ -3811,8 +3824,8 @@ class AppleFooodieCard extends HTMLElement {
   _recipeChanged(id, r) {
     const changes = this._rcacheChanges = this._rcacheChanges || {};
     changes[id] = (changes[id] || 0) + 1;
-    fooodiePlanChanges++;                              // its warning in the voting window may be another one now
     if (r) this._rcache[id] = r; else delete this._rcache[id];
+    this._marksChanged();
   }
   // the same for one part (picture, notes) of a recipe r that is open. change: recipe -> the part as it is now, asked
   // for r and for the kept one each: either may have been read later than the other
@@ -6300,7 +6313,7 @@ class AppleFooodieCard extends HTMLElement {
       }
       clearTimeout(sure); sure = null; button.textContent = label;
       const changes = () => (this._rcacheChanges || {})[r.id], before = changes(), kept = this._rcache[r.id];
-      let now = await this._run(() => this._api(`recipe/${r.id}/compared`, { ingredients: r.ingredients }), false);
+      let now = await this._store(`recipe/${r.id}/compared`, { ingredients: r.ingredients });
       // refused (changed elsewhere), the answer lost on its way, or saved here or read meanwhile: as it is stored now
       const late = !now || changes() !== before || this._rcache[r.id] !== kept;
       if (late) now = await this._recipeFresh(r.id).catch(() => null);
@@ -6399,7 +6412,7 @@ class AppleFooodieCard extends HTMLElement {
     if (!newCreate && r.headings_undo) {         // subheadings fetched from the recipe's page: the list as it was can come back
       undo.append(this._el("span", "small", T("Fooodie added subheadings from the recipe page to the ingredients.")),
         this._button(T("↩ Ingredients as before"), () => (undoing = (async () => {
-          const old = await this._run(() => this._api(`recipe/${r.id}/headings_undo`, {}), false);
+          const old = await this._store(`recipe/${r.id}/headings_undo`, {});
           if (!old) return;
           // what was typed into the editor stays; ingredients changed there only lose the headings that were fetched
           const at = this.shadowRoot.activeElement, gone = at && (undo.contains(at) || zliste.contains(at));
@@ -6498,7 +6511,7 @@ class AppleFooodieCard extends HTMLElement {
       const list = ingredientsRead();
       if (newCreate || JSON.stringify(list) !== JSON.stringify(stored)) data.ingredients = list;
       if (data.ingredients && !newCreate) Object.assign(data, { ingredients_seen: seen }, own && { compared: false });
-      const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data), false);
+      const fresh = await this._store(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data);
       undo.inert = false;
       if (!fresh && data.ingredients_seen) await changedElsewhere(list);
       if (!fresh) return;
@@ -6858,12 +6871,12 @@ class AppleFooodieCard extends HTMLElement {
   }
   _prefs(r) { this._vl = r.owned; this._vu = r.unreadable || []; this._vlRead = null; }      // unreadable: only id and kind (key lost)
   // the same after an entry was added or removed here
-  _prefsChanged(r) { fooodiePlanChanges++; this._prefs(r); }
+  _prefsChanged(r) { this._prefs(r); this._marksChanged(); }
   _unreadableLines(kind, again) {
     return (this._vu || []).filter((e) => e.kind === kind).map((e) => {
       const z = this._el("div", "line");
       z.append(this._el("div", "v-name small", T("not readable – please remove and enter again")), this._button(T("Remove"), async () => {
-        const r = await this._run(() => this._api("preferences/away", { id: e.id, unreadable: true }), false);
+        const r = await this._store("preferences/away", { id: e.id, unreadable: true });
         if (r) { this._prefsChanged(r); again(r.owned); }
       }, "button small"));
       return z;
@@ -7411,7 +7424,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
       for (const e of there) {
         const z = this._el("div", "line");
         z.append(this._el("div", "v-name", e.value), this._button(T("Remove"), async () => {
-          const left = await this._run(() => this._api("preferences/away", { id: e.id }), false);
+          const left = await this._store("preferences/away", { id: e.id });
           if (!left) return;
           this._prefsChanged(left); render_view(left.owned); this._ts = 0; this._dataState = null; this._load();
         }, "button small"));
@@ -7427,7 +7440,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
   let kind = "allergy";
   const choice = this._segment([["allergy", T("Allergy")], ["dislike", T("I don't like")]], kind, (w) => { kind = w; });
   const extra = this._button(T("Add"), async () => {
-    const r = await this._run(() => this._api("preferences", { kind, value: value.value.trim() }), false);
+    const r = await this._store("preferences", { kind, value: value.value.trim() });
     if (r) {
       this.shadowRoot.querySelectorAll(".toast.red").forEach((x) => x.remove());   // an earlier “at least 3 letters” is answered
       value.value = ""; this._prefsChanged(r); render_view(r.owned); this._ts = 0; this._dataState = null; this._load();
@@ -7545,7 +7558,7 @@ AppleFooodieCard.prototype._f_welcome = async function () {
     for (const e of al) {
       const z = this._el("div", "line");
       z.append(this._el("div", "v-name", e.value), this._button(T("Remove"), async () => {
-        const r = await this._run(() => this._api("preferences/away", { id: e.id }), false);
+        const r = await this._store("preferences/away", { id: e.id });
         if (r) { this._prefsChanged(r); show(r.owned); }
       }, "button small"));
       mine.append(z);
@@ -7555,7 +7568,7 @@ AppleFooodieCard.prototype._f_welcome = async function () {
   };
   const add = async (value) => {
     if (!value) return;
-    const r = await this._run(() => this._api("preferences", { kind: "allergy", value }), false);
+    const r = await this._store("preferences", { kind: "allergy", value });
     if (r) { this._prefsChanged(r); show(r.owned); this._ts = 0; this._dataState = null; }
   };
   f.append(this._el("h4", null, T("Common allergies – tap to add:")));
