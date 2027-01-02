@@ -39,6 +39,8 @@ def expect(what, found, wanted):
 
 
 def seed():
+    # Fooodie makes its own filters when the recipes are first asked for: after the update they would count as new rows
+    urllib.request.urlopen("http://127.0.0.1:8098/api/recipes", timeout=20).read()
     today = dt.date.today()
     c = sqlite3.connect("/data/fooodie.db", timeout=30, isolation_level=None)
     os.makedirs("/data/images", exist_ok=True)
