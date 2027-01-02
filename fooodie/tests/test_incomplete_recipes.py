@@ -504,7 +504,9 @@ class Card(unittest.TestCase):
           const button = ours[1], tap2 = async (ms) => { clock += ms; await button.act(); await settle(); };
           await tap2(1000); got.sure = [button.textContent, asked.length];
           await tap2(100); got.doubled = [button.textContent, asked.length];
-          await tap2(1000); got.failed = [button.textContent, asked.length, kept.length, drawn.length];
+          let marks = 0; c._marksChanged = () => { marks += 1; };
+          await tap2(1000); got.failed = [button.textContent, asked.length, kept.length, drawn.length, marks];
+          delete c._marksChanged;
           late = { ...r, id: 8, ingredients: ["Wasser"] };
           const edit = box.all().find((x) => x.textContent === "✏️ Edit" && !x.children.length);
           edit.disabled = true;                                      // “Accept” is on its way
@@ -546,7 +548,7 @@ class Card(unittest.TestCase):
         lines = ["## Nusssoße", "1 Zwiebel", "2 Kiwis", *["1 Apfel"] * 15, "Senf"]
         self.assertEqual(got, {
             "first": ["The AI only read a part of the long text. Not all pages of the PDF could be read.", label],
-            "sure": [sure, 0], "doubled": [sure, 0], "failed": [label, 1, 0, 0],
+            "sure": [sure, 0], "doubled": [sure, 0], "failed": [label, 1, 0, 0, 1],
             "accepting": 0, "editing": 1, "steps": [9, True], "saved": [1, True], "read": [2, True],
             "focus": "Compared with the original by Alex",
             "changed": [3, 0, [8]],                                        # refused: the list as it is now is drawn

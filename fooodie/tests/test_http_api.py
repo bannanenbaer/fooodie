@@ -1090,6 +1090,21 @@ class Planning(Base):
                 mock.patch("ha.available", return_value=True), mock.patch("ha.call_service"):
             self.assertEqual(self.as_device(A, "/api/poll", {"days": 3, "test": True})[1]["notified"], [A])
 
+    def test_open_votes_come_with_the_allergy_warning(self):
+        rid = self.recipe()
+        plan.suggest(day_in(1), rid, A)
+        self.as_device(A, "/api/poll", {"days": 3})
+        with mock.patch("preferences.planning_entries", return_value=[(C, "allergy", "x")]), \
+                mock.patch("preferences.hits", return_value={"allergy": {C}}):
+            asked = "/api/poll?who=" + urllib.parse.quote(B)
+            card = self.call(asked)[1]["cards"][0]
+            self.assertEqual((card["recipe_id"], card["fits_not"]), (rid, True))
+            self.as_device(B, "/api/vote", {"suggestion_id": card["suggestion_id"], "value": "yes"})
+            votes = self.call(asked + "&shown=%d" % card["suggestion_id"])[1]
+        self.assertEqual(votes["cards"], [])
+        marks = [(v["suggestion_id"], v["fits_not"]) for v in votes["others"]]
+        self.assertEqual(marks, [(card["suggestion_id"], True)])
+
     def test_round_on_the_tv(self):
         self.assertEqual(self.call("/api/round")[1]["active"], False)
         self.assertEqual(self.as_device(A, "/api/round", {"date": day_in(1)})[1]["active"], False)
