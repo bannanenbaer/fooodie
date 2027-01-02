@@ -9082,7 +9082,7 @@ AppleFooodieCard.css = `
   --ef-accent: var(--primary-color, #0A84FF);
   --ef-surface: rgba(120,120,128,.14); --ef-surface2: rgba(120,120,128,.24); --ef-line: var(--divider-color, rgba(120,120,128,.3));
   --ef-today: var(--fooodie-accent, #FF9F0A); --ef-good: #30D158;      /* --fooodie-*: set by the sidebar page from the HA theme */
-  /* mixed with the text color around the warning: dark enough on a light card, still bright on a dark one or a picture */
+  /* mixed with the text color around it: dark enough on a light card, still bright on a dark one or a picture */
   --ef-warning: color-mix(in srgb, #FF7A00 50%, currentColor);
   --ef-font: var(--fooodie-font, -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, system-ui, sans-serif); }
 .card { box-sizing:border-box; height:100%; overflow:auto; scrollbar-width:thin; display:flex; flex-direction:column; gap:14px; padding:16px;
