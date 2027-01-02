@@ -12,6 +12,9 @@
 ### Impostazioni
 - **Un file delle impostazioni danneggiato non viene più sostituito da uno vuoto.** Fooodie continua con l'ultimo stato valido e un amministratore può ripristinarlo nelle impostazioni. Se manca anche la copia, Fooodie resta bloccato finché un amministratore non configura di nuovo le impostazioni.
 
+### Integrazione di Home Assistant
+- **Quando Fooodie si avvia, si chiude o non è riuscito ad avviarsi, lo dice nella tua lingua** e non più in inglese.
+
 ### Piano dei pasti
 - **Antipasti, contorni e dolci appartengono al loro giorno.** Si possono togliere in qualsiasi giorno, anche con gli avanzi o mangiando fuori, e seguono il giorno quando viene spostato o scambiato – con tutto ciò che è annotato per la spesa.
 - **«Togli dal piano» toglie davvero tutto da un giorno** e prima lo elenca nella domanda.
@@ -19,7 +22,7 @@
 
 ### Spesa
 - **Il mais surgelato ha una voce propria nella lista della spesa** e non diventa più mais in scatola. Se ne hai nella dispensa, toglilo dal mais e aggiungilo di nuovo: finora era salvato come mais.
-- **I prodotti surgelati sono indicati come tali nella lista della spesa:** «Spinaci surgelati» non diventa più «Spinaci» e sta tra i surgelati.
+- **I prodotti surgelati sono indicati come tali nella lista della spesa:** «Spinaci surgelati» non diventa più «Spinaci» e sta tra i surgelati. Anche nel negozio ora si cerca il prodotto surgelato.
 - **Più righe con una scelta mantengono il loro nome:** una riga che inizia con due possibilità, per esempio fresco o surgelato, non compare più nella lista della spesa senza il nome del prodotto.
 - **I fagiolini hanno una voce propria nella lista della spesa**, tra le verdure, anche quelli di ricette in tedesco, inglese o francese. Nelle ricette in tedesco lo stesso vale per ogni tipo di bacche. Ciò che nella dispensa, nella scorta minima o in «sempre in casa» ha il nome generico di fagioli o bacche («beans», «haricots», «Bohnen», «Beeren») non vale più per loro: inseriscilo lì di nuovo.
 - **Più righe degli ingredienti vengono lette come sono intese:** la grandezza di una scatola non fa più parte del nome, «tonno sott'olio» è tonno e «sale + pepe» sono due voci.

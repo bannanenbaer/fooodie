@@ -12,6 +12,9 @@
 ### Réglages
 - **Un fichier de réglages endommagé n'est plus remplacé par un fichier vide.** Fooodie continue avec le dernier bon état, et un administrateur peut le récupérer dans les réglages. S'il n'y a pas de copie non plus, Fooodie reste verrouillé jusqu'à ce qu'un administrateur configure de nouveau les réglages.
 
+### Intégration Home Assistant
+- **Quand Fooodie démarre, s’arrête ou n’a pas pu démarrer, il le dit dans ta langue** et non plus en anglais.
+
 ### Plan de repas
 - **Entrées, accompagnements et desserts font partie de leur jour.** Ils peuvent être retirés n'importe quel jour, même avec des restes ou un repas à l'extérieur, et suivent quand un jour est déplacé ou échangé – avec tout ce qui est noté pour les courses.
 - **« Retirer du plan » retire vraiment tout d'un jour** et le nomme d'abord dans la question.
@@ -19,7 +22,7 @@
 
 ### Courses
 - **Le maïs surgelé a sa propre entrée sur la liste de courses** et ne devient plus du maïs en boîte. Si tu en as dans le garde-manger, déduis-le du maïs et ajoute-le à nouveau : jusqu'ici, il était enregistré comme maïs.
-- **Les produits surgelés sont indiqués comme tels sur la liste de courses :** « Épinards surgelés » ne devient plus « Épinards » et se trouve avec les surgelés.
+- **Les produits surgelés sont indiqués comme tels sur la liste de courses :** « Épinards surgelés » ne devient plus « Épinards » et se trouve avec les surgelés. Chez le commerçant aussi, c’est désormais le produit surgelé qui est recherché.
 - **Plus de lignes avec un choix gardent leur nom :** une ligne qui commence par deux possibilités, par exemple frais ou surgelé, n’apparaît plus sur la liste de courses sans le nom du produit.
 - **Les haricots verts ont leur propre nom sur la liste de courses** et ne deviennent plus des haricots en boîte. Dans les recettes en allemand, il en va de même pour chaque sorte de baies. Ce qui est noté de façon générale comme haricots ou baies (« haricots », « Beeren ») dans le garde-manger, le stock minimum ou « toujours à la maison » ne compte plus pour eux : ajoute-le à nouveau.
 - **Plus de lignes d'ingrédients sont lues comme elles sont pensées :** la taille d'une boîte ne fait plus partie du nom, « thon à l'huile » est du thon et « sel + poivre » donne deux entrées.
