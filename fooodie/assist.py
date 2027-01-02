@@ -581,8 +581,9 @@ def pantry_question(ingredient):
     parts = Z.split(ingredient)
     name = parts[0]["name"] if parts and parts[0].get("known") else None
     groups = pantry.overview()["pantry"]
+    # “Spinat” is no “Rahmspinat” if both are there
     found = [g for g in groups if g["ingredient"] == name or _flat(g["display"]) == t] \
-        or [g for g in groups if t in _flat(g["display"])]                   # “Spinat” is no “Rahmspinat” if both are there
+        or [g for g in groups if t in _flat(g["display"])]
     if not found:
         return _("I couldn't find %s in the pantry.") % ingredient.strip()
     g = found[0]

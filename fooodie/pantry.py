@@ -375,6 +375,13 @@ def _amount_check(x):
     return m
 
 
+def _group(ingredient: str) -> dict[str, Any]:
+    """An ingredient of the overview, without its packages."""
+    shown = ingredients.display(ingredient if ingredients.entry(ingredient) else None, ingredient)
+    return {"ingredient": ingredient, "display": shown, "packages": [],
+            "section": ingredients.section(ingredient) or ingredients.ELSE}
+
+
 def overview():
     today = _today()
     m = {r["ingredient"]: r for r in db.rows("SELECT * FROM min_stock")}
@@ -384,16 +391,12 @@ def overview():
     short = {x["ingredient"] for x in lows}
     groups: dict[str, dict[str, Any]] = {}
     for r in db.rows("SELECT * FROM stock ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
-        g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"],
-                                                "display": ingredients.display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None,
-                                                                                r["ingredient"]),
-                                            "packages": [], "section": ingredients.section(r["ingredient"]) or ingredients.ELSE})
+        g = groups.setdefault(r["ingredient"], _group(r["ingredient"]))
         if r["expiry"]:
             r["days"] = (dt.date.fromisoformat(r["expiry"]) - today).days
         g["packages"].append(r)
     for z in m:
-        groups.setdefault(z, {"ingredient": z, "display": ingredients.display(z if ingredients.entry(z) else None, z), "packages": [],
-                               "section": ingredients.section(z) or ingredients.ELSE})
+        groups.setdefault(z, _group(z))
     row = {a: i for i, a in enumerate(ingredients.SECTIONS)}
     items = []
     for g in groups.values():
