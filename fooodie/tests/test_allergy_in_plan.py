@@ -122,8 +122,11 @@ class Courses(unittest.TestCase):
 VOTE = r"""
 globalThis.document = { addEventListener() {} };
 const node = (tag, cls, text) => ({ cls: cls || "", text: text || "", children: [], style: {},
-  classList: { add() {} }, append(...x) { this.children.push(...x); },
-  replaceChildren(...x) { this.children = x; }, addEventListener() {}, setAttribute() {} });
+  classList: { add() {} }, append(...x) { this.children.push(...x); }, drawn: 0,
+  replaceChildren(...x) { this.children = x; this.drawn++; }, addEventListener() {},
+  setAttribute(name, value) { this[name] = value; },
+  get textContent() { return this.text + this.children.map((x) => x.textContent).join(""); },
+  set textContent(text) { this.text = text; this.children = []; } });
 const all = (n) => [n, ...n.children.flatMap(all)];
 const dish = (id, marks) => ({ suggestion_id: id, recipe_id: 7, title: "Bowl", date: "x", for_it: [], ...marks });
 const asked = [];
@@ -176,6 +179,30 @@ class VotingWindow(unittest.TestCase):
         unknown = "⚠ Allergies cannot be fully checked right now – please check the ingredients yourself."
         self.assertEqual(shown, [[partly], [fits], 1, [fits], [fits, unknown], [], [], [fits], [fits, unknown],
                                  ["1,2,3", None, "4", "4", None]])
+
+    @unittest.skipUnless(NODE, "node is missing")
+    def test_a_screen_reader_says_a_new_warning_once(self):
+        """The focus stays on the buttons, so a warning that comes while the window is open has to be said."""
+        said = run(VOTE + """(async () => {
+          const [c] = open(dish(1, {}));
+          const box = all(c.frame).find((n) => n.cls === "w-warnings"), out = [box.role, box.drawn];
+          for (const fits_not of [false, true, true, false]) {
+            c.answer = { cards: [dish(1, { fits_not })] }; await c._votesLoad(); out.push(box.drawn);
+          }
+          console.log(JSON.stringify(out));
+        })();""")
+        self.assertEqual(said, ["status", 0, 0, 1, 1, 2])
+
+    def test_every_dish_a_window_can_hold_is_looked_up(self):
+        """As many as there can be from the first to the last day of a vote: one left out would count as not checked."""
+        db.reconnect(":memory:")
+        voter = os.environ["FOOODIE_VOTERS"].split(",")[1]
+        recipe = db.save_recipe({"title": "Salat", "ingredients": ["1 Gurke"], "steps": []})
+        most = (plan.MAX_DAYS + 1) * plan.SUGGESTIONS_MAX
+        held = [db.run("INSERT INTO suggestions (date, recipe_id, author, ts) VALUES ('2026-12-24', ?, ?, 1)", recipe, voter)
+                for _ in range(most + 1)]
+        others = plan.vote_cards(voter, ",".join(map(str, held)))["others"]
+        self.assertEqual([v["suggestion_id"] for v in others], held[:most])
 
     def test_a_recipe_gone_while_the_dishes_are_put_together(self):
         # deleted or merged after the dishes were read: this one cannot be checked, the others are, and no request fails

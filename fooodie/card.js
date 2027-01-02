@@ -6683,8 +6683,12 @@ class AppleFooodieCard extends HTMLElement {
     const yes = new Map();                          // day -> the dish: one 👍 per day, a later one takes the earlier one back
     const several = new Set(cards.map((k) => k.date)).size < cards.length;
     if (several) help.append(this._el("div", null, T("Several dishes for one day: only your last 👍 of that day counts.")));
-    const warnings = this._el("div", "w-warnings");
-    const warn = () => warnings.replaceChildren(...(i < cards.length ? this._dishWarnings(cards[i]) : []));
+    const warnings = this._el("div", "w-warnings"); warnings.setAttribute("role", "status");
+    const warn = () => {
+      const now = i < cards.length ? this._dishWarnings(cards[i]) : [];
+      // only what is new: a screen reader says it each time
+      if (now.map((w) => w.textContent).join("") !== warnings.textContent) warnings.replaceChildren(...now);
+    };
     // an allergy entered or a recipe compared while the window is open: a newer answer counts for every dish in it
     this._votesWindow = {
       ids: () => (f.isConnected ? cards.slice(i).map((k) => k.suggestion_id).join(",") : ""),

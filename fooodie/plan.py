@@ -25,7 +25,6 @@ import sides
 VALUES = ("yes", "no", "must")
 HOUSEHOLD = "Voice assistant"     # speaker without a known person: may suggest and swap, never votes
 SIDES = {"kartoffel": 'Potatoes', "nudeln": 'Pasta', "reis": "Rice"}
-VOTES_SHOWN = 200                 # so many dishes of an open voting window are looked up at most
 _SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
@@ -118,6 +117,7 @@ def check_admin(who):
 
 SIDES_MAX = 5           # side dishes per day
 SUGGESTIONS_MAX = 20    # suggestions per day: every plan view reads and checks them all
+VOTES_SHOWN = (MAX_DAYS + 1) * SUGGESTIONS_MAX     # dishes a voting window can hold (open_cards: both ends count)
 
 
 def days_limit(days, default=7):
