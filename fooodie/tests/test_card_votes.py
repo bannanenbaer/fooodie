@@ -312,7 +312,8 @@ globalThis.setTimeout = (f, ms) => { if (ms !== 2e3) return later(f, ms); soon.p
 const quiet = Object.fromEntries(["_render", "_searchSoon", "_newsCheck", "_tapCheck", "_deviceConfirm",
   "_welcomeCheck"].map((name) => [name, async () => {}]));
 const offline = async () => { throw new Error("offline"); };
-const looks = [["_load"], ["_load", { _trLoad: () => new Promise(() => {}) }], ["_load", {}, offline], ["_recipeShort"],
+const never = () => new Promise(() => {});
+const looks = [["_load"], ["_load", { _trLoad: never }], ["_load", { _loadFailed: never }, offline], ["_recipeShort"],
   ["_recipeShort", { _recipeForView: offline }]];
 for (const ids of ["", "1"]) for (const [look, broken, api] of looks) {
   const marks = [], c = open({ ...quiet, _h: {}, _days: () => 7, _load: Card.prototype._load,
@@ -323,7 +324,7 @@ for (const ids of ["", "1"]) for (const [look, broken, api] of looks) {
   await go(); await wait(1); for (const f of soon.splice(0)) f();
   const asked = polls.splice(0); seen.push([look, asked.length, [...marks]]);
   for (const answer of asked) answer({ cards: [] });
-  await wait(1); const late = c._votesCheck(); await go();       // an older question is on its way
+  await wait(1); c._loading = false; const late = c._votesCheck(); await go();       // an older question is on its way
   for (const answer of polls.splice(0)) answer({ cards: [] });
   await wait(1); seen.at(-1).push(polls.length); for (const answer of polls.splice(0)) answer({ cards: [] });
   await late; soon.length = 0;
