@@ -9082,6 +9082,8 @@ AppleFooodieCard.css = `
   --ef-accent: var(--primary-color, #0A84FF);
   --ef-surface: rgba(120,120,128,.14); --ef-surface2: rgba(120,120,128,.24); --ef-line: var(--divider-color, rgba(120,120,128,.3));
   --ef-today: var(--fooodie-accent, #FF9F0A); --ef-good: #30D158;      /* --fooodie-*: set by the sidebar page from the HA theme */
+  /* mixed with the text color around the warning: dark enough on a light card, still bright on a dark one or a picture */
+  --ef-warning: color-mix(in srgb, #FF7A00 50%, currentColor);
   --ef-font: var(--fooodie-font, -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, system-ui, sans-serif); }
 .card { box-sizing:border-box; height:100%; overflow:auto; scrollbar-width:thin; display:flex; flex-direction:column; gap:14px; padding:16px;
   border-radius: var(--ha-card-border-radius, 22px); background: var(--apple-glas-hg, var(--ha-card-background, var(--card-background-color, rgba(28,28,30,.72))));
@@ -9619,7 +9621,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .ready-sides:empty { display:none; }
 .ready-sides .button { min-height:44px; padding:8px 10px; text-align:left; white-space:normal; overflow-wrap:anywhere; }
 .classification select.input { width:auto; padding:4px 8px; }
-.warning { font-size:12.5px; color:#FF9F0A; margin-top:2px; }
+.warning { font-size:12.5px; color: var(--ef-warning); margin-top:2px; }
 .notices .confirm { margin: 6px 0 10px; } .notices .confirm .button { white-space: normal; }
 li.allergy, .step-allergy { color:#FF6961; font-weight:600; } li.dislike { color: var(--ef-muted); }
 li .brand { font-size:12px; font-weight:500; }

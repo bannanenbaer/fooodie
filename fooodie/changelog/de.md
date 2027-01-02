@@ -19,6 +19,7 @@
 - **Vorspeise, Beilagen und Nachtisch gehören zum Tag.** Sie lassen sich an jedem Tag löschen, auch bei Resten oder auswärts essen, und gehen beim Verschieben und Tauschen mit – samt allem, was für den Einkauf vermerkt ist.
 - **„Aus dem Plan nehmen“ entfernt wirklich alles an diesem Tag** und nennt es vorher in der Rückfrage.
 - **Das Abstimmungsfenster öffnet sich nicht mehr von selbst.** Ein kleines „Abstimmen (3)“ oben rechts zeigt, wie viele Gerichte auf deine Stimme warten; ein Tipp öffnet sie, die Benachrichtigung ebenso. Abgelehnte Gerichte zählen nicht mehr. Bist du an einem Tag für ein Gericht, fragt dieser Tag dich nur noch zu später vorgeschlagenen Gerichten.
+- **Warnungen sind im hellen Design besser zu lesen:** „⚠ passt nicht für alle (Allergie)“ und ähnliche Hinweise stehen dort jetzt in dunklerem Orange.
 
 ### Einkauf
 - **TK-Mais hat einen eigenen Eintrag auf der Einkaufsliste** und wird nicht mehr zu Dosenmais. Hast du welchen im Vorrat, zieh ihn dort beim Mais ab und trage ihn neu ein: Bisher ist er als Mais gespeichert.

@@ -19,6 +19,7 @@
 - **Antipasti, contorni e dolci appartengono al loro giorno.** Si possono togliere in qualsiasi giorno, anche con gli avanzi o mangiando fuori, e seguono il giorno quando viene spostato o scambiato – con tutto ciò che è annotato per la spesa.
 - **«Togli dal piano» toglie davvero tutto da un giorno** e prima lo elenca nella domanda.
 - **La finestra di voto non si apre più da sola.** Un piccolo «Vota (3)» in alto a destra mostra quanti piatti aspettano il tuo voto; un tocco li apre, e anche la notifica. I piatti rifiutati non contano più. Se sei già a favore di un piatto di un giorno, quel giorno ti chiede di nuovo solo per i piatti proposti dopo.
+- **Gli avvisi si leggono meglio con il tema chiaro:** gli avvisi con ⚠, come quello sulle allergie, sono ora in un arancione più scuro.
 
 ### Spesa
 - **Il mais surgelato ha una voce propria nella lista della spesa** e non diventa più mais in scatola. Se ne hai nella dispensa, toglilo dal mais e aggiungilo di nuovo: finora era salvato come mais.
