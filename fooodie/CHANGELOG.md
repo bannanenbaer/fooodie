@@ -19,6 +19,7 @@
 - **Starters, sides and desserts belong to their day.** They can be removed on every day, also with leftovers or eating out, and go along when a day is moved or swapped – with everything noted for shopping.
 - **“Remove from plan” really removes everything of a day** and names it in the question first.
 - **The voting window no longer opens by itself.** A small “Vote (3)” at the top right shows how many dishes wait for your vote; a tap opens them, and so does the notification. Rejected dishes no longer count. Once you are in favour of a dish for a day, that day only asks you again about dishes suggested later. The window also says when a dish is not suitable for everyone because of an allergy, when allergies cannot be checked right now, or when its ingredients were not read completely.
+- **A vote only ever counts for the dish you see.** If the newest suggestion was withdrawn and another one made, a page still open could vote for the new dish instead. For this, the first start after the update builds the list of suggestions in the database again; a copy made before is kept for 30 days as `fooodie.db.before-rebuild` next to the database.
 
 ### Shopping
 - **Frozen corn has its own entry on the shopping list** instead of becoming cans of corn. If you have some in the pantry, take it off the corn there and enter it anew: until now it was kept as corn.

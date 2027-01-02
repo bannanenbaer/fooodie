@@ -67,10 +67,13 @@ def dump():
     for path in glob.glob("/data/images/*.jpg"):
         with open(path, "rb") as f:
             pictures[os.path.basename(path)] = hashlib.sha256(f.read()).hexdigest()
-    sql = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='recipes'").fetchone()[0]
-    json.dump({"tables": tables, "pictures": pictures, "built_again": "AUTOINCREMENT" in sql.upper(),
+    built_again = {t: "AUTOINCREMENT" in c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+                                                   (t,)).fetchone()[0].upper() for t in ("recipes", "suggestions")}
+    json.dump({"tables": tables, "pictures": pictures, "built_again": built_again["recipes"],
+               "suggestions_built_again": built_again["suggestions"],
                "version": c.execute("PRAGMA user_version").fetchone()[0], "whole": c.execute("PRAGMA integrity_check").fetchone()[0],
-               "left_over": [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE name LIKE 'recipes_new%'")]}, sys.stdout)
+               "left_over": [r[0] for r in c.execute("SELECT name FROM sqlite_master "
+                                                     "WHERE name IN ('recipes_new', 'suggestions_new')")]}, sys.stdout)
 
 
 def serves():
@@ -111,6 +114,8 @@ def stuck(before, now):
 
 def same(before, after):
     compare(before, after, True)
+    with open(after, encoding="utf-8") as f:      # the app starts without it, so only this shows that it went wrong
+        expect("suggestions built again", json.load(f)["suggestions_built_again"], True)
 
 
 MODES: dict[str, Callable[..., Any]] = {"seed": seed, "dump": dump, "serves": serves, "stuck": stuck, "same": same}
