@@ -217,7 +217,7 @@ console.log(JSON.stringify(seen));
         self.assertEqual(r, {"_f_preferences": [1] * 6, "_f_welcome": [1] * 6})
 
     def test_the_answer_to_the_last_question_counts(self):
-        """A look from before the window opened asks again with its dishes; also when a later look was answered first."""
+        """A look from before the window opened asks again with its dishes, also if a later look is answered first."""
         r = go(VOTES + SLOW + r"""
 const c = open({ _api: slow, _rcache: {}, _load() {} }); top.append(c.dialog); c._show = (kind, x) => c._f_swipe(x);
 const text = () => c.dialog.querySelector(".w-warnings").children.length;
@@ -235,7 +235,9 @@ console.log(JSON.stringify([seen, polls.length]));
 const soon = [], later = globalThis.setTimeout; let down = true, asked = 0;
 globalThis.setTimeout = (f, ms) => (ms === 3e3 ? soon.push(f) : later(f, ms));
 const c = open({ _api: async () => { asked++; if (down) throw new Error("down"); return { cards: [], others: [] }; } });
-const look = async () => { await c._votesCheck(); while (soon.length) { soon.shift()(); await wait(1); } return asked; };
+const look = async () => {
+  await c._votesCheck(); while (soon.length) { soon.shift()(); await wait(1); } return asked;
+};
 const seen = [await look()]; c._votesWindow = { ids: () => "1", marks() {} }; seen.push(await look());
 down = false; seen.push(await look()); down = true; seen.push(await look());
 console.log(JSON.stringify(seen));
