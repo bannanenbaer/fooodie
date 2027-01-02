@@ -9309,7 +9309,8 @@ li.i-group:first-child { margin-top:0; }
 .ai-proposal { margin-top:10px; }
 .ai-proposal img { display:block; width:100%; max-width:480px; border-radius:14px; margin-bottom:10px; }
 .c-ingr ul { padding-left:0; }      /* the dots stand in the box's own left padding, headings and lines below “All ingredients” */
-.c-ingr li.now { font-weight:650; } .c-ingr li.now:not(.allergy) { color: var(--ef-accent); } .c-ingr li.now.allergy { font-weight:800; }
+.c-ingr li.now { font-weight:650; }
+.c-ingr li.now:not(.allergy) { color: var(--ef-accent); } .c-ingr li.now.allergy { font-weight:800; }
 .c-made-list { margin-top:8px; }
 .retailer-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
 .retailer-bar:empty { display:none; }
@@ -9627,7 +9628,9 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .classification select.input { width:auto; padding:4px 8px; }
 .warning { font-size:12.5px; color: var(--ef-warning); margin-top:2px; }
 .notices .confirm { margin: 6px 0 10px; } .notices .confirm .button { white-space: normal; }
-li.allergy, .step-allergy { color: var(--ef-allergy); font-weight:600; } .small .step-allergy { color: var(--ef-allergy-in-muted); } li.dislike { color: var(--ef-muted); }
+li.allergy, .step-allergy { color: var(--ef-allergy); font-weight:600; }
+.small .step-allergy { color: var(--ef-allergy-in-muted); }
+li.dislike { color: var(--ef-muted); }
 li .brand { font-size:12px; font-weight:500; }
 .cook .brand, .cook > .warning, .tvtext .brand { font-size:inherit; }     /* read from a distance: as large as the text */
 .duplicate { border:.5px solid var(--ef-line); border-radius:14px; padding:8px 10px; margin-bottom:10px; display:flex; flex-direction:column; gap:4px; }
