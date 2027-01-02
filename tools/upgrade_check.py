@@ -83,13 +83,13 @@ def dump():
     for path in glob.glob("/data/images/*.jpg"):
         with open(path, "rb") as f:
             pictures[os.path.basename(path)] = hashlib.sha256(f.read()).hexdigest()
-    tables = c.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
-    used_again = [name for name, sql in tables
+    made = c.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
+    used_again = [name for name, sql in made
                   if name in ("recipes", *ONCE) and "AUTOINCREMENT" not in sql.upper()]
     json.dump({"tables": tables, "pictures": pictures, "built_again": "recipes" not in used_again,
                "used_again": used_again,
                "version": c.execute("PRAGMA user_version").fetchone()[0], "whole": c.execute("PRAGMA integrity_check").fetchone()[0],
-               "left_over": [name for name, _ in tables if name.endswith("_new")]}, sys.stdout)
+               "left_over": [name for name, _ in made if name.endswith("_new")]}, sys.stdout)
 
 
 def serves():

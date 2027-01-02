@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""A new suggestion, allergy, package, note … never gets the number of a deleted one, which an open page may still show."""
+"""A new suggestion, allergy, package, note … never gets the number of a deleted one that a page may still show."""
 import contextlib
 import io
 import os
