@@ -22,7 +22,8 @@ import runtime
 PATH = runtime.get("FOOODIE_DB", "/data/fooodie.db")
 COPY_SUFFIX = ".before-rebuild"      # the copy made before tables are built again (_numbers_once) …
 COPY_DAYS = 30                       # … and how long it is kept
-# tables whose rows are picked by number on a page that may be old, and where else such a number is stored
+NUMBERS_GAP = 1000                   # left free at the rebuild: rows deleted before it, which a page may still show
+# tables whose rows are picked by number on a page that may be old, and the columns of others that name such a row
 NUMBERS_ONCE: dict[str, tuple[tuple[str, str], ...]] = {
     "suggestions": (("votes", "suggestion_id"),), "preferences": (), "stock": (), "comments": (),
     "filter": (("recipe_tags", "filter_id"),), "activities": (), "api_keys": ()}
@@ -42,7 +43,8 @@ CREATE TABLE IF NOT EXISTS ratings (recipe_id INTEGER, who TEXT, date TEXT, star
 -- every request still on its way
 CREATE TEMP TABLE IF NOT EXISTS rated (who TEXT, recipe_id INTEGER, date TEXT, page TEXT, number INTEGER,
                                        PRIMARY KEY (who, recipe_id, date, page));
-CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT, kind TEXT, value TEXT, ts REAL);   -- value encrypted
+CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT, kind TEXT,
+                                        value TEXT, ts REAL);   -- value encrypted
 CREATE TABLE IF NOT EXISTS reminded (kind TEXT, date TEXT, PRIMARY KEY (kind, date));
 CREATE TABLE IF NOT EXISTS bought (name TEXT PRIMARY KEY, amount REAL, unit TEXT, day TEXT, until TEXT);
 CREATE TABLE IF NOT EXISTS list_open (text TEXT PRIMARY KEY);
@@ -52,13 +54,13 @@ CREATE TABLE IF NOT EXISTS scan_recent (ingredient TEXT, ts REAL);
 CREATE TABLE IF NOT EXISTS left_out (date TEXT, recipe_id INTEGER, name TEXT, PRIMARY KEY (date, recipe_id, name));
 CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, date TEXT NOT NULL, kind TEXT NOT NULL, recipe_id INTEGER,
                                    text TEXT, who TEXT, ts REAL);   -- menu: starter, side, dessert for the day's dish
-CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, emoji TEXT, recipe_id INTEGER,
-                                         frequency REAL DEFAULT 0, weekdays TEXT, position INTEGER);   -- leftovers, eating out …
+CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, emoji TEXT,
+                                         recipe_id INTEGER, frequency REAL DEFAULT 0, weekdays TEXT, position INTEGER);   -- leftovers, eating out …
 CREATE TABLE IF NOT EXISTS ingredient_line_cache (raw TEXT, language TEXT, new TEXT, ts REAL, PRIMARY KEY (raw, language));
 CREATE TABLE IF NOT EXISTS remembered (who TEXT, name TEXT, value TEXT, PRIMARY KEY (who, name));
 CREATE TABLE IF NOT EXISTS api_keys (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, hash TEXT UNIQUE, who TEXT, permission TEXT, created REAL, last_used REAL,
-  fast TEXT, device TEXT
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, hash TEXT UNIQUE, who TEXT, permission TEXT, created REAL,
+  last_used REAL, fast TEXT, device TEXT
 );
 CREATE TABLE IF NOT EXISTS polls (
   id INTEGER PRIMARY KEY, author TEXT, start TEXT, end_date TEXT, ts REAL
@@ -93,8 +95,8 @@ CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY AUTOINCREMENT, recipe_id INTEGER NOT NULL, who TEXT, text TEXT NOT NULL, step INTEGER, ts REAL
 );
 CREATE TABLE IF NOT EXISTS learn_log (id INTEGER PRIMARY KEY, ts REAL, date TEXT, recipe_id INTEGER, kind TEXT, who TEXT, reason TEXT);
-CREATE TABLE IF NOT EXISTS filter (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, rule TEXT, group_name TEXT,
-                                   position INTEGER, preselected INTEGER DEFAULT 0, changed REAL, rule_old TEXT);
+CREATE TABLE IF NOT EXISTS filter (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT,
+                                   rule TEXT, group_name TEXT, position INTEGER, preselected INTEGER DEFAULT 0, changed REAL, rule_old TEXT);
 CREATE TABLE IF NOT EXISTS recipe_tags (recipe_id INTEGER, filter_id INTEGER, fits INTEGER, source TEXT, ts REAL,
                                         PRIMARY KEY (recipe_id, filter_id));
 -- “fresh shortly before”: fresh lines of a meal held back from the list until a few days before it (shopping.py)
@@ -323,7 +325,8 @@ def _numbers_once(c: sqlite3.Connection) -> None:
     stay closed for it: without a copy of the database, or after an error, everything stays as it was and the next
     start tries again. So this is decided by the tables themselves, not by user_version."""
     path = c.execute("PRAGMA database_list").fetchone()[2]                  # empty: in memory (tests)
-    there = {name for name, in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}     # stock: with the pantry
+    # stock is only there once the pantry was set up
+    there = {name for name, in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     old = [table for table in NUMBERS_ONCE if table in there and not _numbers_kept(c, table)]
     if not old:
         return
@@ -335,7 +338,7 @@ def _numbers_once(c: sqlite3.Connection) -> None:
                 _keep_numbers(c, table)
                 for named_in, column in ((table, "id"), *NUMBERS_ONCE[table]):
                     high = "SELECT MAX(%s) FROM %s WHERE typeof(%s)='integer'" % (column, named_in, column)
-                    _counter_above(c, table, [c.execute(high).fetchone()[0] or 0])
+                    _counter_above(c, table, [(c.execute(high).fetchone()[0] or 0) + NUMBERS_GAP])
     except (OSError, sqlite3.Error, MemoryError) as e:       # the app starts with the table as it was
         if c.in_transaction:          # not even undone: what is entered from now on would never be stored
             raise

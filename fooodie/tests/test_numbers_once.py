@@ -55,6 +55,14 @@ class NewSuggestion(Base):
 
 class OldView(Base):
     """A second device still shows the newest entry, which is deleted meanwhile; then a new one is made."""
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        key = mock.patch.object(preferences, "KEY", os.path.join(folder, "v.key"))
+        key.start()
+        self.addCleanup(key.stop)
+
     def test_a_new_allergy_is_not_deleted(self):
         old = preferences.enter(A, "allergy", "Kiwi")
         preferences.delete(A, old)
@@ -125,8 +133,8 @@ class OlderDatabase(unittest.TestCase):
         self.assertEqual(c.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         c.execute("INSERT INTO suggestions (date, recipe_id) VALUES ('2026-12-26', 1)")
         c.execute("INSERT INTO filter (name) VALUES ('cheap')")
-        # above the vote on a suggestion, and the mark of a filter, that is gone
-        self.assertEqual([c.execute("SELECT MAX(id) FROM " + table).fetchone()[0] for table in ("suggestions", "filter")], [13, 21])
+        # above the vote on a suggestion, and the mark of a filter, that is gone, and what was deleted without a trace
+        self.assertEqual([c.execute("SELECT MAX(id) FROM " + table).fetchone()[0] for table in ("suggestions", "filter")], [13 + db.NUMBERS_GAP, 21 + db.NUMBERS_GAP])
 
     def test_a_pantry_never_used(self):
         with contextlib.closing(sqlite3.connect(self.path)) as c:

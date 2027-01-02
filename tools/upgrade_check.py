@@ -24,7 +24,9 @@ RECIPES = 200
 # what people have entered. Not in here: marks and caches the app keeps for itself and may renew at any start
 TABLES: dict[str, tuple[str, ...] | None] = {
           "recipes": ("id", "title", "source", "image", "servings", "minutes", "ingredients", "steps", "status", "origin", "created"),
-          "suggestions": None, "votes": None, "ratings": None, "courses": None, "comments": None}
+          "suggestions": None, "votes": None, "ratings": None, "courses": None, "comments": None,
+          "preferences": None, "stock": ("id", "name", "amount", "unit", "who"), "activities": ("id", "name"),
+          "filter": ("id", "name"), "api_keys": ("id", "name", "hash", "who", "permission")}
 
 
 # tables whose rows never get the number of a deleted one (db.NUMBERS_ONCE); stock is there once the pantry was used
@@ -58,6 +60,13 @@ def seed():
             c.execute("INSERT INTO votes (suggestion_id, who, value, ts) VALUES (?,?,?,6.0)", (plan, who, value))
         c.execute("INSERT INTO courses (date, kind, recipe_id, who, ts) VALUES (?,'dessert',?,'Ben',7.0)", (date, day + 50))
         c.execute("INSERT INTO comments (recipe_id, who, text, ts) VALUES (?,'Ben','Weniger Salz',8.0)", (day + 8,))
+    for n, who in enumerate(("Anna", "Ben", "Anna"), 1):
+        # no key fits this text: it stays as it is, and must never be lost either
+        c.execute("INSERT INTO preferences (who, kind, value, ts) VALUES (?,'allergy',?,9.0)", (who, "text %d" % n))
+        c.execute("INSERT INTO stock (ingredient, name, amount, unit, who, ts) VALUES ('milch',?,1,'l',?,9.0)", ("Milch %d" % n, who))
+        c.execute("INSERT INTO activities (name, position) VALUES (?,?)", ("Ausflug %d" % n, 90 + n))
+        c.execute("INSERT INTO filter (name, description, rule, position) VALUES (?,'','{}',?)", ("Eigener Filter %d" % n, 90 + n))
+        c.execute("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,'read',9.0)", ("Gerät %d" % n, "hash %d" % n, who))
     c.execute("COMMIT")
     c.close()
 
