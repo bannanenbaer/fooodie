@@ -29,6 +29,10 @@ hassio_api: true
 # Optional: network shares from HA (Settings → System → Storage → Network storage, usage "Share") under /share/<name>
 map:
   - share:rw
+# The copy of the database made before an update that builds tables again (db.COPY_SUFFIX) stays out of backups: they hold
+# the database itself already, with everybody's allergies
+backup_exclude:
+  - "*.before-rebuild*"
 # Direct port in the home network – off by default: sidebar and cards use Ingress, rest_commands the internal address.
 # Users without Home Assistant access can enable it (Configuration → Network); without an API key it serves no family data.
 ports:
