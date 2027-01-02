@@ -15,7 +15,7 @@
 ### Meal plan
 - **Starters, sides and desserts belong to their day.** They can be removed on every day, also with leftovers or eating out, and go along when a day is moved or swapped – with everything noted for shopping.
 - **“Remove from plan” really removes everything of a day** and names it in the question first.
-- **The voting window no longer opens by itself.** A small “Vote (3)” at the top right shows how many dishes wait for your vote; a tap opens them, and so does the notification. Rejected dishes no longer count. Once you are in favour of a dish for a day, that day only asks you again about dishes suggested later.
+- **The voting window no longer opens by itself.** A small “Vote (3)” at the top right shows how many dishes wait for your vote; a tap opens them, and so does the notification. Rejected dishes no longer count. Once you are in favour of a dish for a day, that day only asks you again about dishes suggested later. The window also says when a dish is not suitable for everyone because of an allergy, when allergies cannot be checked right now, or when its ingredients were not read completely.
 
 ### Shopping
 - **Frozen corn has its own entry on the shopping list** instead of becoming cans of corn. If you have some in the pantry, take it off the corn there and enter it anew: until now it was kept as corn.

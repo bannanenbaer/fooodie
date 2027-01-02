@@ -2072,10 +2072,14 @@ class AppleFooodieCard extends HTMLElement {
     let open, before;
     do {                                 // an answer from before a vote would bring that dish back: ask again
       before = fooodiePlanChanges;
-      open = await _withDeadline(this._api(`poll?who=${encodeURIComponent(this._who)}`), 60e3);
+      const shown = this._votesWindow?.ids(), held = shown ? `&shown=${shown}` : "";
+      open = await _withDeadline(this._api(`poll?who=${encodeURIComponent(this._who)}${held}`), 60e3);
       if (!Array.isArray((open || {}).cards)) throw new Error(T("no response"));      // (an empty page of a proxy)
     } while (before !== fooodiePlanChanges);
-    if (look === this._votesLook) this._votesNow(open.cards);
+    if (look === this._votesLook) {
+      this._votesNow(open.cards);
+      this._votesWindow?.marks([...open.cards, ...(open.others || [])]);
+    }
     return open;
   }
   _votesNow(cards) {
@@ -3244,8 +3248,10 @@ class AppleFooodieCard extends HTMLElement {
   }
   // what the plan says about a dish: it is not for everyone, its ingredients may be incomplete
   _dishWarnings(x) {
-    return [...(x.fits_not ? [this._fitsNot()] : []), ...(x.read_partly ? [this._readPartly()] : [])];
+    return [...(x.fits_not ? [this._fitsNot()] : []), ...(x.allergy_unknown ? [this._allergyUnchecked()] : []),
+      ...(x.read_partly ? [this._readPartly()] : [])];
   }
+  _allergyUnchecked() { return this._el("div", "warning", T(FOOODIE_ALLERGY_UNCHECKED)); }
   _readPartly() { return this._el("div", "warning", T(FOOODIE_READ_PARTLY)); }
   _fitsNot() { return this._el("div", "warning", T("⚠ not suitable for everyone (allergy)")); }
 
@@ -3779,7 +3785,7 @@ class AppleFooodieCard extends HTMLElement {
   _allergyNotice(r, elsewhere = false, partlySaid = false) {
     const allergy = r.allergy || { unknown: true }, notices = [];
     if (allergy.more || elsewhere) notices.push(this._fitsNot());
-    if (allergy.unknown) notices.push(this._el("div", "warning", T(FOOODIE_ALLERGY_UNCHECKED)));
+    if (allergy.unknown) notices.push(this._allergyUnchecked());
     if (!partlySaid && (allergy.read_partly || []).length) notices.push(this._readPartly());
     return notices;
   }
@@ -6674,6 +6680,20 @@ class AppleFooodieCard extends HTMLElement {
     const yes = new Map();                          // day -> the dish: one 👍 per day, a later one takes the earlier one back
     const several = new Set(cards.map((k) => k.date)).size < cards.length;
     if (several) help.append(this._el("div", null, T("Several dishes for one day: only your last 👍 of that day counts.")));
+    const warnings = this._el("div", "w-warnings");
+    const warn = () => warnings.replaceChildren(...(i < cards.length ? this._dishWarnings(cards[i]) : []));
+    // an allergy entered or a recipe compared while the window is open: a newer answer counts for every dish in it
+    this._votesWindow = {
+      ids: () => (f.isConnected ? cards.slice(i).map((k) => k.suggestion_id).join(",") : ""),
+      marks: (now) => {
+        for (const k of cards) {                    // the number of a withdrawn dish may be given to another one
+          const same = now.find((v) => v.suggestion_id === k.suggestion_id && v.recipe_id === k.recipe_id);
+          const { fits_not, allergy_unknown, read_partly } = same || k;
+          Object.assign(k, { fits_not, allergy_unknown, read_partly });
+        }
+        warn();
+      },
+    };
     const fresh = (...next) => {                    // the keyboard stays on the button at the same place
       const at = [...buttons.children].indexOf(this.shadowRoot.activeElement);
       buttons.replaceChildren(...next);
@@ -6696,7 +6716,8 @@ class AppleFooodieCard extends HTMLElement {
       const image = this._imageBox(k, "w-image", true);
       const brand = { yes: this._el("div", "w-brand yes", "👍"), no: this._el("div", "w-brand no", "👎"), must: this._el("div", "w-brand top", "⭐") };
       const tx = this._el("div", "w-text");
-      tx.append(this._el("div", "w-day", `${day} · ${date}`), this._el("div", "w-title", k.title));
+      tx.append(this._el("div", "w-day", `${day} · ${date}`), this._el("div", "w-title", k.title), warnings);
+      warn();
       const meta = [k.minutes ? T`${k.minutes} min` : "", k.source === "ai" ? T("✨ AI plan") : T`by ${this._before(k.author || "")}`,
         k.for_it.length ? `👍 ${k.for_it.map((n) => this._before(n)).join(", ")}` : "", k.other ? T`+${k.other} other suggestions` : ""].filter(Boolean);
       tx.append(this._el("div", "small", meta.join(" · ")));
@@ -9499,6 +9520,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .w-image img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .w-image .placeholder { font-size:64px; opacity:.7; }
 .w-text { padding:14px 16px 16px; text-align:left; display:flex; flex-direction:column; gap:4px; }
+.w-warnings { display:contents; }
 .w-day { font-size:12.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-today); }
 .w-title { font-size:21px; font-weight:700; line-height:1.2; }
 .w-brand { position:absolute; top:18px; font-size:54px; opacity:0; transition: opacity .12s; pointer-events:none; filter: drop-shadow(0 4px 10px rgba(0,0,0,.5)); }
