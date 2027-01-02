@@ -6840,8 +6840,9 @@ class AppleFooodieCard extends HTMLElement {
   }
   // look at a recipe briefly above the cards (the swipe dialog stays underneath); from: the button on its card
   async _recipeShort(id, from) {
-    const r = await this._recipeForView(id);
-    this._votesAgain();                              // it may show the warning for an allergy from another device
+    let r;
+    // it may show the warning for an allergy from another device; not loaded: the window asks for itself
+    try { r = await this._recipeForView(id); } finally { this._votesAgain(); }
     if (!r || !from.isConnected) return;             // closed, or already voted: another dish is shown by now
     const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
     const name = this._el("b", null, r.title);

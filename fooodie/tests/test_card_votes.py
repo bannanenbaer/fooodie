@@ -311,15 +311,16 @@ const soon = [], later = globalThis.setTimeout, seen = [];
 globalThis.setTimeout = (f, ms) => { if (ms !== 2e3) return later(f, ms); soon.push(f); return f; };
 const quiet = Object.fromEntries(["_render", "_searchSoon", "_newsCheck", "_tapCheck", "_deviceConfirm", "_trLoad",
   "_welcomeCheck"].map((name) => [name, async () => {}]));
-for (const ids of ["", "1"]) for (const look of ["_load", "_recipeShort"]) {
+for (const ids of ["", "1"]) for (const [look, broken] of [["_load"], ["_recipeShort"], ["_recipeShort", true]]) {
   const marks = [], c = open({ ...quiet, _h: {}, _days: () => 7, _load: Card.prototype._load,
-    classList: { toggle() {} }, _recipeForView: async () => null,
+    classList: { toggle() {} }, _recipeForView: async () => { if (broken) throw new Error("offline"); return null; },
     _api: (p) => (p.startsWith("poll") ? slow(p) : Promise.resolve({ days: [] })) });
   c._votesWindow = { ids: () => ids, marks: (...x) => marks.push(x) };
-  await c[look](1, el("button")); await wait(1); for (const f of soon.splice(0)) f();
+  const go = async () => { try { await c[look](1, el("button")); } catch (e) { if (!broken) throw e; } };
+  await go(); await wait(1); for (const f of soon.splice(0)) f();
   const asked = polls.splice(0); seen.push([look, asked.length, [...marks]]);
   for (const answer of asked) answer({ cards: [] });
-  await wait(1); const late = c._votesCheck(); await c[look](1, el("button"));       // an older question is on its way
+  await wait(1); const late = c._votesCheck(); await go();       // an older question is on its way
   for (const answer of polls.splice(0)) answer({ cards: [] });
   await wait(1); seen.at(-1).push(polls.length); for (const answer of polls.splice(0)) answer({ cards: [] });
   await late; soon.length = 0;
@@ -327,8 +328,8 @@ for (const ids of ["", "1"]) for (const look of ["_load", "_recipeShort"]) {
 console.log(JSON.stringify(seen));
 """)
         unchecked = [[[], True]]
-        self.assertEqual(r, [["_load", 1, [], 0], ["_recipeShort", 0, [], 0],
-                             ["_load", 1, unchecked, 1], ["_recipeShort", 1, unchecked, 1]])
+        recipe, asks = ["_recipeShort", 0, [], 0], ["_recipeShort", 1, unchecked, 1]
+        self.assertEqual(r, [["_load", 1, [], 0], recipe, recipe, ["_load", 1, unchecked, 1], asks, asks])
 
     def test_a_window_put_back_on_the_page_asks(self):
         """Also on a wall tablet, which asks for nothing otherwise."""
