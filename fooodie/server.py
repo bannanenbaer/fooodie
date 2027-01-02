@@ -238,8 +238,7 @@ def _backup_copy(sqlite3, publish):
     for stale in glob.glob(os.path.join(glob.escape(where), ".backup-*.db")):
         with contextlib.suppress(OSError):
             os.remove(stale)
-    size =sum(os.path.getsize(p) for p in (db.PATH, db.PATH + "-wal") if os.path.isfile(p))
-    if recipe_import.free_mb(where) * 1024 * 1024 < 2 * size + 64 * 1024 * 1024:
+    if not db.room_for_copy(db.PATH):
         source, copy = sqlite3.connect(db.PATH), sqlite3.connect(":memory:")
         try:
             source.backup(copy)
@@ -338,11 +337,13 @@ def _pictures_to_nas():
 
 
 def nas_care():
-    """Hourly, besides clearing up after a power failure: (1) if space on the VM runs low, move pictures to the NAS; (2) once a day a backup of the
-    database to the NAS (the last 7 are kept). The database itself stays on the VM – SQLite on a network share
-    can break when the connection drops."""
+    """Hourly, besides clearing up after a power failure and an old copy of the database: (1) if space on the VM runs
+    low, move pictures to the NAS; (2) once a day a backup of the database to the NAS (7 are kept). The database
+    itself stays on the VM – SQLite on a network share can break when the connection drops."""
     import sqlite3
     while True:
+        with runtime.keep_going():
+            db.old_copy_away()
         with runtime.keep_going():          # what a power failure left behind, also without a NAS
             if os.path.isdir(recipe_import.IMAGES) and not os.path.islink(recipe_import.IMAGES):
                 recipe_import.left_overs_away(recipe_import.IMAGES)

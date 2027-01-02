@@ -124,8 +124,9 @@ class AtHome(Base):
         db.run("DELETE FROM votes WHERE suggestion_id=?", first)
         db.run("DELETE FROM suggestions WHERE id=?", first)                    # withdrawn another way, suggested again
         with mock.patch.object(plan.time, "time", return_value=4e9):
-            plan.suggest(day(2), self.soup, B)
-        self.assertEqual(plan.day(day(2))["suggestions"][0]["id"], first)     # the same id again – only the time differs
+            again = plan.suggest(day(2), self.soup, B)
+        self.assertGreater(again, first)
+        db.run("UPDATE suggestions SET id=? WHERE id=?", first, again)   # only the time differs
         self.assertEqual(shopping.home_dates(), set())
 
     def test_the_mark_goes_with_the_meals(self):

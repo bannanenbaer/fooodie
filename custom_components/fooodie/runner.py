@@ -272,6 +272,7 @@ class Fooodie:
     @callback
     def _tick_ai_round(self, _now: dt.datetime | None = None) -> None:
         self.job("ai", self._ai_round, True)
+        self.job("old copy", self.core.db.old_copy_away)
 
     def _ai_round(self, every: bool) -> None:
         c = self.core
