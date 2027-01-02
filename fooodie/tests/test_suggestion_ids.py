@@ -125,8 +125,10 @@ class OlderDatabase(unittest.TestCase):
 
     def test_the_copy_goes_after_a_month(self):
         # with the hourly tidying, not at a start: an app can run for months
-        self.start()
-        with mock.patch.object(db, "PATH", self.path), mock.patch.object(recipe_import, "IMAGES", ""), \
+        c = self.start()
+        # the copy lies next to the database itself, also when the name in the settings is only a link to it
+        with mock.patch.multiple(db, PATH=self.path + "-link", _con=c), \
+                mock.patch.object(recipe_import, "IMAGES", ""), \
                 mock.patch.object(server.time, "sleep", side_effect=SystemExit):
             for days, there in ((29, True), (31, False), (31, False)):
                 if os.path.exists(self.copy):
